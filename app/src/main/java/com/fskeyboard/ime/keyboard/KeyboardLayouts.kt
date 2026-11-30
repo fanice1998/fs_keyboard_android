@@ -245,7 +245,7 @@ internal object KeyboardLayouts {
             leftWidths = listOf(SplitLayout.FUNCTION) + List(4) { SplitLayout.KEY },
             rightWidths = List(3) { SplitLayout.KEY } + SplitLayout.FUNCTION,
         )
-        val comma = keyed(",", computerKeys, computerMap)
+        val comma = if (computerKeys) keyed(",", computerKeys, computerMap) else emojiKey()
         val period = keyed(".", computerKeys, computerMap)
         val lead = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
@@ -303,7 +303,7 @@ internal object KeyboardLayouts {
                 letters("zxcvbnm", upper, computerKeys, computerMap) +
                 deleteKey(computerKeys, computerMap),
         )
-        val comma = keyed(",", computerKeys, computerMap)
+        val comma = if (computerKeys) keyed(",", computerKeys, computerMap) else emojiKey()
         val period = keyed(".", computerKeys, computerMap)
         val leading = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
@@ -525,7 +525,10 @@ internal object KeyboardLayouts {
         return value.map { letter ->
             val shown = if (shifted) letter.uppercaseChar() else letter
             val swipes = if (computerKeys) computerMap.swipes(letter) else emptyMap()
-            KeySpec(shown.toString(), KeyAction.Character(shown), swipes = swipes)
+            // The emoji key took the bottom-row comma. m carries it as a flick.
+            val extra: Map<SwipeDirection, KeyAction> =
+                if (!computerKeys && letter == 'm') FLICK_COMMA else emptyMap()
+            KeySpec(shown.toString(), KeyAction.Character(shown), swipes = swipes, extraSwipes = extra)
         }
     }
 
@@ -576,4 +579,34 @@ internal object KeyboardLayouts {
     )
 
     private fun space() = KeySpec("空格", KeyAction.Space, weight = 4f, role = KeyRole.SPACE)
+
+    /** The bottom-left flick of m: the comma the emoji key replaced. */
+    private val FLICK_COMMA: Map<SwipeDirection, KeyAction> =
+        mapOf(SwipeDirection.DOWN_LEFT to KeyAction.Character(','))
+
+    /** Emoji around the emoji key. A tap sends [EMOJI_TAP]. */
+    private val EMOJI_SWIPES: Map<SwipeDirection, String> = mapOf(
+        SwipeDirection.UP to "😂",
+        SwipeDirection.UP_RIGHT to "😊",
+        SwipeDirection.RIGHT to "😍",
+        SwipeDirection.DOWN_RIGHT to "😎",
+        SwipeDirection.DOWN to "😭",
+        SwipeDirection.DOWN_LEFT to "🙏",
+        SwipeDirection.LEFT to "👍",
+        SwipeDirection.UP_LEFT to "❤",
+    )
+
+    private const val EMOJI_TAP = "😀"
+
+    /**
+     * The emoji key on the English bottom row. A tap commits 😀 and each swipe
+     * direction commits the emoji drawn in that corner. The comma this key
+     * replaced moved to the bottom-left flick of m. The computer-key layout
+     * keeps its comma, because that key carries grave and meta swipes there.
+     */
+    private fun emojiKey(): KeySpec = KeySpec(
+        label = EMOJI_TAP,
+        action = KeyAction.Punctuation(EMOJI_TAP),
+        extraSwipes = EMOJI_SWIPES.mapValues { KeyAction.Punctuation(it.value) },
+    )
 }

@@ -774,6 +774,8 @@ internal class KeyboardView(context: Context) : View(context) {
                 box,
                 if (action.mode == KeyboardMode.ZHUYIN) "注" else "En",
             )
+            action is KeyAction.Punctuation && box != null -> showSwipePreview(box, action.text)
+            action is KeyAction.Character && box != null -> showSwipePreview(box, action.value.toString())
             direction != null -> {
                 previewBox = null
                 keyPreview.hide()

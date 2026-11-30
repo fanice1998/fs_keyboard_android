@@ -108,6 +108,8 @@ internal fun KeySpec.swipeLabels(): Map<SwipeDirection, String> {
         val text = when (action) {
             is KeyAction.Computer -> action.key.label
             is KeyAction.SetMode -> if (action.mode == KeyboardMode.ZHUYIN) "注" else "En"
+            is KeyAction.Punctuation -> action.text
+            is KeyAction.Character -> action.value.toString()
             else -> null
         }
         if (text != null) labels[direction] = text
