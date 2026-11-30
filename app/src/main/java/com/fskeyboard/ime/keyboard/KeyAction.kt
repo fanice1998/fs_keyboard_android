@@ -94,6 +94,12 @@ internal data class KeySpec(
     val swipes: Map<SwipeDirection, ComputerKey> = emptyMap(),
     /** Swipe actions that are not computer keys, such as switching language. */
     val extraSwipes: Map<SwipeDirection, KeyAction> = emptyMap(),
+    /**
+     * When set, the key face is split by a real diagonal line from top-left to
+     * bottom-right: [first] is drawn small in the upper-left triangle, [second]
+     * in the lower-right triangle, and the main [label] is not drawn.
+     */
+    val diagonal: Pair<String, String>? = null,
 )
 
 internal fun KeySpec.swipeAction(direction: SwipeDirection): KeyAction? {

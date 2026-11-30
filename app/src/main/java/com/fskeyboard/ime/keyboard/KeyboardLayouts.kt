@@ -488,7 +488,14 @@ internal object KeyboardLayouts {
 
     private fun keyed(label: String, computerKeys: Boolean, computerMap: ComputerKeyMap): KeySpec {
         val swipes = if (computerKeys) computerMap.swipes(label[0]) else emptyMap()
-        return KeySpec(label, KeyAction.Character(label[0]), swipes = swipes)
+        // Computer mode: m flicked down-left types a comma (the dedicated comma
+        // key becomes the emoji keyboard switch).
+        val extra = if (computerKeys && label[0].lowercaseChar() == 'm') {
+            mapOf(SwipeDirection.DOWN_LEFT to KeyAction.Punctuation(","))
+        } else {
+            emptyMap()
+        }
+        return KeySpec(label, KeyAction.Character(label[0]), swipes = swipes, extraSwipes = extra)
     }
 
     private fun latinCtrlKey() = KeySpec(
@@ -588,6 +595,7 @@ internal object KeyboardLayouts {
             SwipeDirection.UP_LEFT to KeyAction.Punctuation(","),
             SwipeDirection.DOWN_RIGHT to KeyAction.Punctuation("."),
         ),
+        diagonal = "," to ".",
     )
 
     /** Emoji around the emoji key. A tap sends [EMOJI_TAP]. */
