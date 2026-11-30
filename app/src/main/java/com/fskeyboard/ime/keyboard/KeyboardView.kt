@@ -469,6 +469,8 @@ internal class KeyboardView(context: Context) : View(context) {
                 if (icon != null) {
                     val halo = if (colorsMatch(resolved.labelColor, face)) haloColor(face) else null
                     KeyIcons.draw(canvas, icon, draw, resolved.labelColor, iconPaint, halo = halo)
+                } else if (box.spec.diagonal != null) {
+                    drawDiagonalKey(canvas, box.spec.diagonal!!, draw, ink, palette, face)
                 } else if (box.spec.label.isNotEmpty()) {
                     val hasSwipes = box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty()
                     label.textSize = when {
@@ -1299,6 +1301,44 @@ internal class KeyboardView(context: Context) : View(context) {
             else -> draw.centerY() - height / 2f
         }
         return RectF(left, top, left + width, top + height)
+    }
+
+    /**
+     * Draws a key split by a real diagonal line from top-left to bottom-right.
+     * [pair].first sits in the upper-left triangle, [pair].second in the
+     * lower-right. The main label is not drawn.
+     */
+    private fun drawDiagonalKey(
+        canvas: Canvas,
+        pair: Pair<String, String>,
+        draw: RectF,
+        ink: Int,
+        palette: KeyboardPalette,
+        face: Int,
+    ) {
+        val density = resources.displayMetrics.density
+        fun dp(v: Float) = v * density
+        // The diagonal itself, inset slightly so it does not touch the rounded corners.
+        val inset = dp(6f)
+        stroke.color = palette.hint
+        stroke.strokeWidth = dp(1.2f)
+        stroke.style = Paint.Style.STROKE
+        canvas.drawLine(
+            draw.left + inset, draw.top + inset,
+            draw.right - inset, draw.bottom - inset,
+            stroke,
+        )
+        // Upper-left small label.
+        label.textSize = sp(13f)
+        label.color = ink
+        label.textAlign = Paint.Align.LEFT
+        val ulBaseline = draw.top + dp(4f) - label.ascent()
+        drawHaloText(canvas, pair.first, draw.left + dp(5f), ulBaseline, label, ink, face, density)
+        // Lower-right small label.
+        label.textAlign = Paint.Align.RIGHT
+        val lrBaseline = draw.bottom - dp(4f) - label.descent()
+        drawHaloText(canvas, pair.second, draw.right - dp(5f), lrBaseline, label, ink, face, density)
+        label.textAlign = Paint.Align.LEFT
     }
 
     /** Corner hints stay small. A latched modifier keeps the old accent chip. */

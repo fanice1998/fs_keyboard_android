@@ -3,6 +3,7 @@ package com.fskeyboard.ime.ui
 import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
+import com.fskeyboard.ime.emoji.EmojiKeyboardView
 import com.fskeyboard.ime.keyboard.KeyboardView
 
 /**
@@ -18,7 +19,7 @@ internal class KeyStage(context: Context) : FrameLayout(context) {
         var keyboard: View? = null
         for (index in 0 until childCount) {
             val child = getChildAt(index)
-            if (child is KeyboardView) keyboard = child
+            if (child is KeyboardView || child is EmojiKeyboardView) keyboard = child
         }
         if (keyboard != null && keyboard.visibility != GONE) {
             keyboard.measure(widthSpec, unspecified)
