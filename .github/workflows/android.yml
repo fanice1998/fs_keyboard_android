@@ -55,10 +55,27 @@ jobs:
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
 
+      # The ChiaKey database and the 靈犀 pack are not in git (they are in
+      # .gitignore). Download them from the repo's `lexicon` release so the
+      # lexicon-backed unit tests can run green on CI.
+      - name: Download lexicon data for tests
+        run: |
+          mkdir -p data/chiakey data/lingxi/data/english data/lingxi/select
+          curl -sfL -o data/chiakey/ChiaKeySource.db \
+            "https://github.com/${{ github.repository }}/releases/download/lexicon/ChiaKeySource.db"
+          curl -sfL -o /tmp/lingxi-pack.zip \
+            "https://github.com/${{ github.repository }}/releases/download/lexicon/lingxi-pack.zip"
+          unzip -oq /tmp/lingxi-pack.zip -d /tmp/lingxi-x
+          cp /tmp/lingxi-x/lingxi/lexicon.bin /tmp/lingxi-x/lingxi/lm.bin data/lingxi/data/
+          cp /tmp/lingxi-x/lingxi/english/words.bin data/lingxi/data/english/
+          cp /tmp/lingxi-x/lingxi/select/* data/lingxi/select/
+          ls -lh data/chiakey data/lingxi/data data/lingxi/select
+
       - uses: gradle/actions/setup-gradle@v6
 
-      # The ChiaKey database and the 靈犀 pack are not in git. Skip the pack-time copies.
-      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug -PbundleChiaKeyLexicon=false -PbundleLingxi=false
+      # Lexicon data is present now, so bundle flags stay on and the full
+      # test suite (including lexicon-backed tests) must pass.
+      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
       - uses: actions/upload-artifact@v7
         with:
