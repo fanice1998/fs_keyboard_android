@@ -5,6 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImeSettingsContractTest {
+    private fun keyboardLayout() = readProjectFile("src/main/res/layout/settings_page_keyboard.xml")
+    private fun appearanceLayout() = readProjectFile("src/main/res/layout/settings_page_appearance.xml")
+    private fun inputLayout() = readProjectFile("src/main/res/layout/settings_page_input.xml")
+    private fun systemLayout() = readProjectFile("src/main/res/layout/settings_page_system.xml")
+    private fun menuLayout() = readProjectFile("src/main/res/layout/settings_menu_root.xml")
+    private fun containerLayout() = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+
     @Test
     fun systemKeyboardListOpensTheSettingsActivity() {
         val method = readProjectFile("src/main/res/xml/method.xml")
@@ -21,15 +28,47 @@ class ImeSettingsContractTest {
     }
 
     @Test
+    fun settingsHasAMenuAndFourSubPages() {
+        val container = containerLayout()
+        val menu = menuLayout()
+        val strings = readProjectFile("src/main/res/values/strings.xml")
+        val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
+        assertTrue(container.contains("@+id/settings_root"))
+        assertTrue(container.contains("@layout/settings_menu_root"))
+        assertTrue(container.contains("@layout/settings_page_keyboard"))
+        assertTrue(container.contains("@layout/settings_page_appearance"))
+        assertTrue(container.contains("@layout/settings_page_input"))
+        assertTrue(container.contains("@layout/settings_page_system"))
+        assertTrue(menu.contains("@+id/menu_appearance"))
+        assertTrue(menu.contains("@+id/menu_keyboard"))
+        assertTrue(menu.contains("@+id/menu_input"))
+        assertTrue(menu.contains("@+id/menu_system"))
+        assertTrue(strings.contains("name=\"menu_appearance\""))
+        assertTrue(strings.contains("name=\"menu_keyboard\""))
+        assertTrue(strings.contains("name=\"menu_input\""))
+        assertTrue(strings.contains("name=\"menu_system\""))
+        assertTrue(strings.contains("name=\"settings_back\""))
+        assertTrue(activity.contains("SettingsPage.ROOT"))
+        assertTrue(activity.contains("showPage(SettingsPage.KEYBOARD)"))
+        assertTrue(activity.contains("showPage(SettingsPage.APPEARANCE)"))
+        assertTrue(activity.contains("showPage(SettingsPage.INPUT)"))
+        assertTrue(activity.contains("showPage(SettingsPage.SYSTEM)"))
+        // Each sub-page has its own back button
+        for (page in listOf(keyboardLayout(), appearanceLayout(), inputLayout(), systemLayout())) {
+            assertTrue(page.contains("@+id/page_back"))
+        }
+    }
+
+    @Test
     fun settingsPageClearsTheTitleAndPreviewsHeight() {
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = keyboardLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         assertTrue(activity.contains("SettingsSafeArea.padding"))
         assertTrue(activity.contains("titleBottomInWindow"))
         assertTrue(activity.contains("latin_top_number_row_switch"))
         assertTrue(activity.contains("vibration_switch"))
-        assertTrue(layout.contains("@+id/settings_root"))
+        assertTrue(containerLayout().contains("@+id/settings_root"))
         assertTrue(layout.contains("@+id/keyboard_height_preview"))
         assertTrue(layout.contains("@+id/latin_top_number_row_switch"))
         assertTrue(layout.contains("@+id/vibration_switch"))
@@ -47,7 +86,8 @@ class ImeSettingsContractTest {
 
     @Test
     fun settingsPageOffersAKeyPreviewSwitch() {
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = inputLayout()
+        val appearance = appearanceLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val service = readProjectFile("src/main/java/com/fskeyboard/ime/FsKeyboardService.kt")
@@ -59,7 +99,7 @@ class ImeSettingsContractTest {
         assertTrue(service.contains("keyPreviewEnabled"))
         assertTrue(preferences.contains("key_preview_enabled"))
         assertTrue(preferences.contains("getBoolean(KEY_PREVIEW, true)"))
-        assertTrue(layout.contains("@+id/ink_theme_switch"))
+        assertTrue(appearance.contains("@+id/ink_theme_switch"))
         assertTrue(strings.contains("name=\"ink_theme_switch\""))
         assertTrue(activity.contains("setKeyboardTheme"))
         assertTrue(service.contains("keyboardTheme()"))
@@ -68,7 +108,7 @@ class ImeSettingsContractTest {
 
     @Test
     fun settingsPageOffersAnUnusedHabitSwitch() {
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = inputLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val preferences = readProjectFile("src/main/java/com/fskeyboard/ime/settings/KeyboardPreferences.kt")
@@ -85,7 +125,7 @@ class ImeSettingsContractTest {
 
     @Test
     fun settingsPageOffersTheZhuyinComputerLayout() {
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = keyboardLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val service = readProjectFile("src/main/java/com/fskeyboard/ime/FsKeyboardService.kt")
@@ -100,7 +140,7 @@ class ImeSettingsContractTest {
 
     @Test
     fun settingsPageOffersComputerKeysOnTheEnglishKeyboard() {
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = keyboardLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val service = readProjectFile("src/main/java/com/fskeyboard/ime/FsKeyboardService.kt")
@@ -120,13 +160,13 @@ class ImeSettingsContractTest {
 
     @Test
     fun settingsPageOffersKeyboardAppearance() {
-        val layout = readProjectFile("src/main/res/layout/activity_ime_settings.xml")
+        val layout = appearanceLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val preferences = readProjectFile("src/main/java/com/fskeyboard/ime/settings/KeyboardPreferences.kt")
         val backup = readProjectFile("src/main/res/xml/backup_rules.xml")
         val extraction = readProjectFile("src/main/res/xml/data_extraction_rules.xml")
-        val section = layout.substringAfter("ink_theme_summary").substringBefore("key_preview_switch")
+        val section = layout.substringAfter("ink_theme_summary").substringBefore("appearance_reset_summary")
         for (id in listOf(
             "appearance_background_color",
             "appearance_alpha",
@@ -170,5 +210,24 @@ class ImeSettingsContractTest {
         assertFalse(preferences.contains("remove(KEY_THEME)"))
         val editor = activity.substringAfter("fun refreshEditor").substringBefore("private fun paintSwatch")
         assertFalse(editor.contains("keyboardTheme()"))
+    }
+
+    @Test
+    fun settingsSystemPageOffersLexiconUpdateAndLatency() {
+        val layout = systemLayout()
+        val strings = readProjectFile("src/main/res/values/strings.xml")
+        val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
+        assertTrue(layout.contains("@+id/lexicon_status"))
+        assertTrue(layout.contains("@+id/lexicon_download"))
+        assertTrue(layout.contains("@+id/update_check"))
+        assertTrue(layout.contains("@+id/update_install"))
+        assertTrue(layout.contains("@+id/key_latency_value"))
+        assertTrue(layout.contains("@+id/key_latency_reset"))
+        assertTrue(strings.contains("name=\"lexicon_section\""))
+        assertTrue(strings.contains("name=\"update_section\""))
+        assertTrue(strings.contains("name=\"key_latency_label\""))
+        assertTrue(activity.contains("LexiconDownload.missing"))
+        assertTrue(activity.contains("AppUpdater"))
+        assertTrue(activity.contains("KeyLatency.stats.clear()"))
     }
 }

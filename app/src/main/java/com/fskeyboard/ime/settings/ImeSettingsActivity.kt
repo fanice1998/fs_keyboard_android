@@ -56,6 +56,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 class ImeSettingsActivity : Activity() {
     private lateinit var keyboardPreferences: KeyboardPreferences
+
+    // Navigation
+    private var currentPage = SettingsPage.ROOT
+    private lateinit var menuView: View
+    private lateinit var pageKeyboard: View
+    private lateinit var pageAppearance: View
+    private lateinit var pageInput: View
+    private lateinit var pageSystem: View
+
+    // Keyboard page
     private lateinit var heightSeek: SeekBar
     private lateinit var heightValue: TextView
     private lateinit var strengthSeek: SeekBar
@@ -63,6 +73,8 @@ class ImeSettingsActivity : Activity() {
     private lateinit var previewKeyboard: KeyboardView
     private lateinit var previewBar: CandidateBarView
     private lateinit var editorKeyboard: KeyboardView
+
+    // Appearance page
     private lateinit var alphaSeek: SeekBar
     private lateinit var alphaValue: TextView
     private lateinit var backgroundColorButton: Button
@@ -79,23 +91,15 @@ class ImeSettingsActivity : Activity() {
     private lateinit var imageClear: Button
     private lateinit var contrastNote: TextView
     private var bindingAppearance = false
-    private var progressDialog: AlertDialog? = null
-    private val copyCancelled = AtomicBoolean(false)
-    private val onImageBusy: () -> Unit = { if (::imagePick.isInitialized) imagePick.isEnabled = false }
-    private val onImageIdle: () -> Unit = { if (::imagePick.isInitialized) imagePick.isEnabled = true }
-    private val previewCandidates = CandidateUiState(
-        candidates = listOf(
-            Candidate("你", engineIndex = 0),
-            Candidate("妳", engineIndex = 1),
-            Candidate("泥", engineIndex = 2),
-        ),
-    )
-    private lateinit var letterLabel: TextView
-    private lateinit var padCenter: TextView
+
+    // System page
     private lateinit var latencyValue: TextView
-    private var settingsRoot: View? = null
+
+    // Computer key editor
     private var editorMap = ComputerKeyMap.DEFAULT
     private var editorLetter: Char? = null
+    private lateinit var letterLabel: TextView
+    private lateinit var padCenter: TextView
     private val padButtons = linkedMapOf<SwipeDirection, Button>()
     private val padDirections: List<SwipeDirection?> = listOf(
         SwipeDirection.UP_LEFT,
@@ -109,6 +113,21 @@ class ImeSettingsActivity : Activity() {
         SwipeDirection.DOWN_RIGHT,
     )
 
+    // Image copy
+    private var progressDialog: AlertDialog? = null
+    private val copyCancelled = AtomicBoolean(false)
+    private val onImageBusy: () -> Unit = { if (::imagePick.isInitialized) imagePick.isEnabled = false }
+    private val onImageIdle: () -> Unit = { if (::imagePick.isInitialized) imagePick.isEnabled = true }
+
+    private val previewCandidates = CandidateUiState(
+        candidates = listOf(
+            Candidate("你", engineIndex = 0),
+            Candidate("妳", engineIndex = 1),
+            Candidate("泥", engineIndex = 2),
+        ),
+    )
+
+    private var settingsRoot: View? = null
     private val onLayout = ViewTreeObserver.OnGlobalLayoutListener { applySafeArea() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -123,122 +142,95 @@ class ImeSettingsActivity : Activity() {
         root.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
         root.requestApplyInsets()
 
-        val preferences = RerankPreferences(this)
-        val toggle = findViewById<Switch>(R.id.rerank_switch)
-        toggle.isChecked = preferences.isEnabled()
-        toggle.setOnCheckedChangeListener { _, checked ->
-            preferences.setEnabled(checked)
-        }
-        val model = findViewById<TextView>(R.id.rerank_model)
-        model.text = if (OnnxModelStore(this).hasModel()) {
-            getString(R.string.rerank_model_ready)
-        } else {
-            getString(R.string.rerank_model_missing)
-        }
-
-        latencyValue = findViewById(R.id.key_latency_value)
-        findViewById<Button>(R.id.key_latency_reset).setOnClickListener {
-            KeyLatency.stats.clear()
-            showLatency()
-        }
-
-        // 注音詞庫. A store build ships without it; the settings page downloads it.
-        val lexiconStatus = findViewById<TextView>(R.id.lexicon_status)
-        val lexiconButton = findViewById<Button>(R.id.lexicon_download)
-        if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
-            lexiconStatus.text = getString(R.string.lexicon_missing)
-            lexiconButton.setOnClickListener {
-                lexiconButton.isEnabled = false
-                com.fskeyboard.ime.lexicon.LexiconDownload.download(
-                    this,
-                    onProgress = { percent ->
-                        lexiconStatus.text = if (percent >= 0) {
-                            getString(R.string.lexicon_downloading, percent)
-                        } else {
-                            getString(R.string.lexicon_downloading_plain)
-                        }
-                    },
-                    onDone = { ok ->
-                        lexiconButton.isEnabled = true
-                        lexiconStatus.text = if (ok) {
-                            getString(R.string.lexicon_done)
-                        } else {
-                            getString(R.string.lexicon_failed)
-                        }
-                        lexiconButton.visibility =
-                            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) View.VISIBLE else View.GONE
-                    },
-                )
-            }
-        } else {
-            lexiconStatus.text = getString(R.string.lexicon_installed)
-            lexiconButton.visibility = View.GONE
-        }
-
-        // 版本與更新. A manual check ignores the keyboard-open interval.
-        val updater = com.fskeyboard.ime.update.AppUpdater(this)
-        findViewById<TextView>(R.id.update_version_value).text =
-            getString(R.string.update_installed, updater.installedVersion())
-        val updateStatus = findViewById<TextView>(R.id.update_status)
-        val updateInstall = findViewById<Button>(R.id.update_install)
-        val updateCheck = findViewById<Button>(R.id.update_check)
-        updateCheck.setOnClickListener {
-            updateCheck.isEnabled = false
-            updateStatus.text = getString(R.string.update_checking)
-            updateInstall.visibility = View.GONE
-            updater.checkNow { result ->
-                updateCheck.isEnabled = true
-                when (result) {
-                    is com.fskeyboard.ime.update.CheckResult.Available -> {
-                        updateStatus.text = getString(R.string.update_available, result.offer.version)
-                        updateInstall.visibility = View.VISIBLE
-                        updateInstall.setOnClickListener {
-                            updateInstall.isEnabled = false
-                            updateStatus.text = getString(R.string.update_downloading)
-                            updater.install(result.offer) { ok ->
-                                updateInstall.isEnabled = true
-                                if (!ok) {
-                                    updateStatus.text = getString(R.string.update_download_failed)
-                                    Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_SHORT).show()
-                                } else {
-                                    // The system installer has the stage now.
-                                    updateStatus.text = ""
-                                }
-                            }
-                        }
-                    }
-                    is com.fskeyboard.ime.update.CheckResult.Current -> {
-                        updateStatus.text = getString(R.string.update_current)
-                        updateInstall.visibility = View.GONE
-                    }
-                    is com.fskeyboard.ime.update.CheckResult.Failed -> {
-                        updateStatus.text = getString(R.string.update_failed)
-                    }
-                }
-            }
-        }
-
         keyboardPreferences = KeyboardPreferences(this)
-        val fullWidth = findViewById<Switch>(R.id.full_width_switch)
+
+        menuView = findViewById(R.id.settings_menu)
+        pageKeyboard = findViewById(R.id.page_keyboard)
+        pageAppearance = findViewById(R.id.page_appearance)
+        pageInput = findViewById(R.id.page_input)
+        pageSystem = findViewById(R.id.page_system)
+
+        initMenu()
+        initKeyboardPage()
+        initAppearancePage()
+        initInputPage()
+        initSystemPage()
+
+        showPage(SettingsPage.ROOT)
+    }
+
+    // ---------------------------------------------------------------
+    // Navigation
+    // ---------------------------------------------------------------
+
+    private fun initMenu() {
+        menuView.findViewById<View>(R.id.menu_appearance).setOnClickListener { showPage(SettingsPage.APPEARANCE) }
+        menuView.findViewById<View>(R.id.menu_keyboard).setOnClickListener { showPage(SettingsPage.KEYBOARD) }
+        menuView.findViewById<View>(R.id.menu_input).setOnClickListener { showPage(SettingsPage.INPUT) }
+        menuView.findViewById<View>(R.id.menu_system).setOnClickListener { showPage(SettingsPage.SYSTEM) }
+    }
+
+    private fun showPage(page: SettingsPage) {
+        currentPage = page
+        menuView.visibility = if (page == SettingsPage.ROOT) View.VISIBLE else View.GONE
+        pageKeyboard.visibility = if (page == SettingsPage.KEYBOARD) View.VISIBLE else View.GONE
+        pageAppearance.visibility = if (page == SettingsPage.APPEARANCE) View.VISIBLE else View.GONE
+        pageInput.visibility = if (page == SettingsPage.INPUT) View.VISIBLE else View.GONE
+        pageSystem.visibility = if (page == SettingsPage.SYSTEM) View.VISIBLE else View.GONE
+        // Scroll to top when entering a sub-page
+        val target = when (page) {
+            SettingsPage.ROOT -> menuView
+            SettingsPage.KEYBOARD -> pageKeyboard
+            SettingsPage.APPEARANCE -> pageAppearance
+            SettingsPage.INPUT -> pageInput
+            SettingsPage.SYSTEM -> pageSystem
+        }
+        target.post { (target as? android.widget.ScrollView)?.smoothScrollTo(0, 0) }
+        if (page == SettingsPage.SYSTEM) showLatency()
+    }
+
+    private fun bindBackButtons() {
+        for (page in listOf(pageKeyboard, pageAppearance, pageInput, pageSystem)) {
+            page.findViewById<Button>(R.id.page_back)?.setOnClickListener { showPage(SettingsPage.ROOT) }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        if (currentPage != SettingsPage.ROOT) {
+            showPage(SettingsPage.ROOT)
+        } else {
+            super.onBackPressed()
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Keyboard page
+    // ---------------------------------------------------------------
+
+    private fun initKeyboardPage() {
+        bindBackButtons()
+
+        val fullWidth = pageKeyboard.findViewById<Switch>(R.id.full_width_switch)
         fullWidth.isChecked = keyboardPreferences.fullWidthSymbols()
         fullWidth.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setFullWidthSymbols(checked)
         }
-        val zhuyinComputer = findViewById<Switch>(R.id.zhuyin_computer_layout_switch)
+        val zhuyinComputer = pageKeyboard.findViewById<Switch>(R.id.zhuyin_computer_layout_switch)
         zhuyinComputer.isChecked = keyboardPreferences.zhuyinComputerLayout()
         zhuyinComputer.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setZhuyinComputerLayout(checked)
             previewKeyboard.zhuyinComputerLayout = checked
         }
-        val latinTopNumber = findViewById<Switch>(R.id.latin_top_number_row_switch)
+        val latinTopNumber = pageKeyboard.findViewById<Switch>(R.id.latin_top_number_row_switch)
         latinTopNumber.isChecked = keyboardPreferences.latinTopNumberRow()
         latinTopNumber.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setLatinTopNumberRow(checked)
             previewKeyboard.latinTopNumberRow = checked
             if (::editorKeyboard.isInitialized) editorKeyboard.latinTopNumberRow = checked
         }
-        val computerEditor = findViewById<View>(R.id.computer_key_editor)
-        val computerKeys = findViewById<Switch>(R.id.latin_computer_keys_switch)
+        val computerEditor = pageKeyboard.findViewById<View>(R.id.computer_key_editor)
+        val computerKeys = pageKeyboard.findViewById<Switch>(R.id.latin_computer_keys_switch)
         computerKeys.isChecked = keyboardPreferences.computerKeys()
         computerEditor.visibility = if (computerKeys.isChecked) View.VISIBLE else View.GONE
         computerKeys.setOnCheckedChangeListener { _, checked ->
@@ -246,35 +238,15 @@ class ImeSettingsActivity : Activity() {
             previewKeyboard.computerKeys = checked
             computerEditor.visibility = if (checked) View.VISIBLE else View.GONE
         }
-        val vibration = findViewById<Switch>(R.id.vibration_switch)
+        val vibration = pageKeyboard.findViewById<Switch>(R.id.vibration_switch)
         vibration.isChecked = keyboardPreferences.vibrationEnabled()
         vibration.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setVibrationEnabled(checked)
             previewKeyboard.vibrationEnabled = checked
         }
-        val inkTheme = findViewById<Switch>(R.id.ink_theme_switch)
-        inkTheme.isChecked = keyboardPreferences.keyboardTheme().id == KeyboardTheme.INK
-        inkTheme.setOnCheckedChangeListener { _, checked ->
-            val theme = if (checked) KeyboardTheme.ink() else KeyboardTheme.paper()
-            keyboardPreferences.setKeyboardTheme(theme)
-            if (::previewKeyboard.isInitialized) {
-                previewKeyboard.theme = theme
-                refreshAppearance()
-            }
-        }
-        val keyPreview = findViewById<Switch>(R.id.key_preview_switch)
-        keyPreview.isChecked = keyboardPreferences.keyPreviewEnabled()
-        keyPreview.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setKeyPreviewEnabled(checked)
-            previewKeyboard.keyPreviewEnabled = checked
-        }
-        val unusedHabit = findViewById<Switch>(R.id.unused_habit_switch)
-        unusedHabit.isChecked = keyboardPreferences.forgetUnusedPredictions()
-        unusedHabit.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setForgetUnusedPredictions(checked)
-        }
-        heightValue = findViewById(R.id.keyboard_height_value)
-        heightSeek = findViewById(R.id.keyboard_height)
+
+        heightValue = pageKeyboard.findViewById(R.id.keyboard_height_value)
+        heightSeek = pageKeyboard.findViewById(R.id.keyboard_height)
         heightSeek.min = KeyboardHeight.MIN_ROW_DP
         heightSeek.max = KeyboardHeight.MAX_ROW_DP
         val saved = keyboardPreferences.rowHeightDp()
@@ -297,8 +269,8 @@ class ImeSettingsActivity : Activity() {
                 showHeight(seekBar.progress)
             }
         })
-        strengthValue = findViewById(R.id.vibration_strength_value)
-        strengthSeek = findViewById(R.id.vibration_strength)
+        strengthValue = pageKeyboard.findViewById(R.id.vibration_strength_value)
+        strengthSeek = pageKeyboard.findViewById(R.id.vibration_strength)
         strengthSeek.min = 0
         strengthSeek.max = KeyboardPreferences.VIBRATION_SCALE_MAX
         val savedStrength = keyboardPreferences.vibrationScale()
@@ -326,64 +298,6 @@ class ImeSettingsActivity : Activity() {
                 previewKeyboard.playVibrationSample()
             }
         })
-        installAppearance()
-    }
-
-    override fun onDestroy() {
-        settingsRoot?.viewTreeObserver?.let { observer ->
-            if (observer.isAlive) observer.removeOnGlobalLayoutListener(onLayout)
-        }
-        // The copy thread sees this and abandons the generation only if .ok is not written yet.
-        copyCancelled.set(true)
-        dismissImageProgress()
-        if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
-        if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
-        super.onDestroy()
-    }
-
-    override fun onResume() {
-        super.onResume()
-        showLatency()
-        AppearancePipeline.scheduleRecovery(this)
-    }
-
-    override fun onPause() {
-        if (::keyboardPreferences.isInitialized && ::heightSeek.isInitialized) {
-            keyboardPreferences.setRowHeightDp(heightSeek.progress, flush = true)
-        }
-        if (::keyboardPreferences.isInitialized && ::strengthSeek.isInitialized) {
-            keyboardPreferences.setVibrationScale(strengthSeek.progress, flush = true)
-        }
-        if (::keyboardPreferences.isInitialized && ::alphaSeek.isInitialized &&
-            keyboardPreferences.appearance().alphaPercent != null
-        ) {
-            keyboardPreferences.setKeyboardAlpha(alphaSeek.progress, flush = true)
-        }
-        super.onPause()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_BACKGROUND || resultCode != RESULT_OK || isFinishing) return
-        val uri = data?.data ?: return
-        startBackgroundCopy(uri)
-    }
-
-    private fun showLatency() {
-        val summary = KeyLatency.stats.summary()
-        latencyValue.text = if (summary == null) {
-            getString(R.string.key_latency_empty)
-        } else {
-            getString(
-                R.string.key_latency_value,
-                summary.count,
-                summary.p50Millis,
-                summary.p95Millis,
-                summary.p99Millis,
-                summary.maxMillis,
-            )
-        }
     }
 
     private fun showStrength(percent: Int) {
@@ -398,7 +312,7 @@ class ImeSettingsActivity : Activity() {
     }
 
     private fun installPreview(rowDp: Int) {
-        val host = findViewById<LinearLayout>(R.id.keyboard_height_preview)
+        val host = pageKeyboard.findViewById<LinearLayout>(R.id.keyboard_height_preview)
         val stack = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -426,9 +340,9 @@ class ImeSettingsActivity : Activity() {
     }
 
     private fun installComputerEditor(rowDp: Int) {
-        val host = findViewById<LinearLayout>(R.id.computer_key_keyboard)
+        val host = pageKeyboard.findViewById<LinearLayout>(R.id.computer_key_keyboard)
         editorMap = keyboardPreferences.computerKeyMap()
-        letterLabel = findViewById(R.id.computer_key_letter)
+        letterLabel = pageKeyboard.findViewById(R.id.computer_key_letter)
         val keyboard = KeyboardView(this).apply {
             rowHeightDp = rowDp
             latinTopNumberRow = keyboardPreferences.latinTopNumberRow()
@@ -451,14 +365,14 @@ class ImeSettingsActivity : Activity() {
             ),
         )
         editorKeyboard = keyboard
-        findViewById<Button>(R.id.computer_key_reset).setOnClickListener {
+        pageKeyboard.findViewById<Button>(R.id.computer_key_reset).setOnClickListener {
             updateComputerMap(ComputerKeyMap.DEFAULT)
         }
         buildComputerPad()
     }
 
     private fun buildComputerPad() {
-        val pad = findViewById<GridLayout>(R.id.computer_key_pad)
+        val pad = pageKeyboard.findViewById<GridLayout>(R.id.computer_key_pad)
         pad.removeAllViews()
         padButtons.clear()
         padDirections.forEachIndexed { index, direction ->
@@ -582,22 +496,37 @@ class ImeSettingsActivity : Activity() {
         refreshComputerPad()
     }
 
-    private fun installAppearance() {
-        backgroundColorButton = findViewById(R.id.appearance_background_color)
-        keyFillButton = findViewById(R.id.appearance_key_fill)
-        keyBorderSwitch = findViewById(R.id.appearance_key_border)
-        keyBorderColorButton = findViewById(R.id.appearance_key_border_color)
-        keyLabelButton = findViewById(R.id.appearance_key_label)
-        animationGroup = findViewById(R.id.appearance_animation)
-        candidateBarButton = findViewById(R.id.appearance_candidate_bar)
-        candidateSelectedButton = findViewById(R.id.appearance_candidate_selected)
-        candidateUnselectedButton = findViewById(R.id.appearance_candidate_unselected)
-        candidateTextButton = findViewById(R.id.appearance_candidate_text)
-        imagePick = findViewById(R.id.appearance_image_pick)
-        imageClear = findViewById(R.id.appearance_image_clear)
-        contrastNote = findViewById(R.id.appearance_contrast_note)
-        alphaValue = findViewById(R.id.appearance_alpha_value)
-        alphaSeek = findViewById(R.id.appearance_alpha)
+    // ---------------------------------------------------------------
+    // Appearance page
+    // ---------------------------------------------------------------
+
+    private fun initAppearancePage() {
+        val inkTheme = pageAppearance.findViewById<Switch>(R.id.ink_theme_switch)
+        inkTheme.isChecked = keyboardPreferences.keyboardTheme().id == KeyboardTheme.INK
+        inkTheme.setOnCheckedChangeListener { _, checked ->
+            val theme = if (checked) KeyboardTheme.ink() else KeyboardTheme.paper()
+            keyboardPreferences.setKeyboardTheme(theme)
+            if (::previewKeyboard.isInitialized) {
+                previewKeyboard.theme = theme
+                refreshAppearance()
+            }
+        }
+
+        backgroundColorButton = pageAppearance.findViewById(R.id.appearance_background_color)
+        keyFillButton = pageAppearance.findViewById(R.id.appearance_key_fill)
+        keyBorderSwitch = pageAppearance.findViewById(R.id.appearance_key_border)
+        keyBorderColorButton = pageAppearance.findViewById(R.id.appearance_key_border_color)
+        keyLabelButton = pageAppearance.findViewById(R.id.appearance_key_label)
+        animationGroup = pageAppearance.findViewById(R.id.appearance_animation)
+        candidateBarButton = pageAppearance.findViewById(R.id.appearance_candidate_bar)
+        candidateSelectedButton = pageAppearance.findViewById(R.id.appearance_candidate_selected)
+        candidateUnselectedButton = pageAppearance.findViewById(R.id.appearance_candidate_unselected)
+        candidateTextButton = pageAppearance.findViewById(R.id.appearance_candidate_text)
+        imagePick = pageAppearance.findViewById(R.id.appearance_image_pick)
+        imageClear = pageAppearance.findViewById(R.id.appearance_image_clear)
+        contrastNote = pageAppearance.findViewById(R.id.appearance_contrast_note)
+        alphaValue = pageAppearance.findViewById(R.id.appearance_alpha_value)
+        alphaSeek = pageAppearance.findViewById(R.id.appearance_alpha)
         alphaSeek.min = 0
         alphaSeek.max = 100
         backgroundColorButton.setOnClickListener {
@@ -656,7 +585,7 @@ class ImeSettingsActivity : Activity() {
         AppearancePipeline.onActive = onImageBusy
         AppearancePipeline.onIdle = onImageIdle
         imageClear.setOnClickListener { clearBackgroundImage() }
-        findViewById<Button>(R.id.appearance_reset).setOnClickListener { resetAppearance() }
+        pageAppearance.findViewById<Button>(R.id.appearance_reset).setOnClickListener { resetAppearance() }
         refreshAppearance()
     }
 
@@ -862,6 +791,190 @@ class ImeSettingsActivity : Activity() {
         progressDialog = null
         if (dialog.isShowing) dialog.dismiss()
     }
+
+    // ---------------------------------------------------------------
+    // Input behavior page
+    // ---------------------------------------------------------------
+
+    private fun initInputPage() {
+        val keyPreview = pageInput.findViewById<Switch>(R.id.key_preview_switch)
+        keyPreview.isChecked = keyboardPreferences.keyPreviewEnabled()
+        keyPreview.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setKeyPreviewEnabled(checked)
+            previewKeyboard.keyPreviewEnabled = checked
+        }
+        val unusedHabit = pageInput.findViewById<Switch>(R.id.unused_habit_switch)
+        unusedHabit.isChecked = keyboardPreferences.forgetUnusedPredictions()
+        unusedHabit.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setForgetUnusedPredictions(checked)
+        }
+        val preferences = RerankPreferences(this)
+        val toggle = pageInput.findViewById<Switch>(R.id.rerank_switch)
+        toggle.isChecked = preferences.isEnabled()
+        toggle.setOnCheckedChangeListener { _, checked ->
+            preferences.setEnabled(checked)
+        }
+        val model = pageInput.findViewById<TextView>(R.id.rerank_model)
+        model.text = if (OnnxModelStore(this).hasModel()) {
+            getString(R.string.rerank_model_ready)
+        } else {
+            getString(R.string.rerank_model_missing)
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // System page
+    // ---------------------------------------------------------------
+
+    private fun initSystemPage() {
+        latencyValue = pageSystem.findViewById(R.id.key_latency_value)
+        pageSystem.findViewById<Button>(R.id.key_latency_reset).setOnClickListener {
+            KeyLatency.stats.clear()
+            showLatency()
+        }
+
+        // 注音詞庫. A store build ships without it; the settings page downloads it.
+        val lexiconStatus = pageSystem.findViewById<TextView>(R.id.lexicon_status)
+        val lexiconButton = pageSystem.findViewById<Button>(R.id.lexicon_download)
+        if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
+            lexiconStatus.text = getString(R.string.lexicon_missing)
+            lexiconButton.setOnClickListener {
+                lexiconButton.isEnabled = false
+                com.fskeyboard.ime.lexicon.LexiconDownload.download(
+                    this,
+                    onProgress = { percent ->
+                        lexiconStatus.text = if (percent >= 0) {
+                            getString(R.string.lexicon_downloading, percent)
+                        } else {
+                            getString(R.string.lexicon_downloading_plain)
+                        }
+                    },
+                    onDone = { ok ->
+                        lexiconButton.isEnabled = true
+                        lexiconStatus.text = if (ok) {
+                            getString(R.string.lexicon_done)
+                        } else {
+                            getString(R.string.lexicon_failed)
+                        }
+                        lexiconButton.visibility =
+                            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) View.VISIBLE else View.GONE
+                    },
+                )
+            }
+        } else {
+            lexiconStatus.text = getString(R.string.lexicon_installed)
+            lexiconButton.visibility = View.GONE
+        }
+
+        // 版本與更新. A manual check ignores the keyboard-open interval.
+        val updater = com.fskeyboard.ime.update.AppUpdater(this)
+        pageSystem.findViewById<TextView>(R.id.update_version_value).text =
+            getString(R.string.update_installed, updater.installedVersion())
+        val updateStatus = pageSystem.findViewById<TextView>(R.id.update_status)
+        val updateInstall = pageSystem.findViewById<Button>(R.id.update_install)
+        val updateCheck = pageSystem.findViewById<Button>(R.id.update_check)
+        updateCheck.setOnClickListener {
+            updateCheck.isEnabled = false
+            updateStatus.text = getString(R.string.update_checking)
+            updateInstall.visibility = View.GONE
+            updater.checkNow { result ->
+                updateCheck.isEnabled = true
+                when (result) {
+                    is com.fskeyboard.ime.update.CheckResult.Available -> {
+                        updateStatus.text = getString(R.string.update_available, result.offer.version)
+                        updateInstall.visibility = View.VISIBLE
+                        updateInstall.setOnClickListener {
+                            updateInstall.isEnabled = false
+                            updateStatus.text = getString(R.string.update_downloading)
+                            updater.install(result.offer) { ok ->
+                                updateInstall.isEnabled = true
+                                if (!ok) {
+                                    updateStatus.text = getString(R.string.update_download_failed)
+                                    Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    // The system installer has the stage now.
+                                    updateStatus.text = ""
+                                }
+                            }
+                        }
+                    }
+                    is com.fskeyboard.ime.update.CheckResult.Current -> {
+                        updateStatus.text = getString(R.string.update_current)
+                        updateInstall.visibility = View.GONE
+                    }
+                    is com.fskeyboard.ime.update.CheckResult.Failed -> {
+                        updateStatus.text = getString(R.string.update_failed)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun showLatency() {
+        if (!::latencyValue.isInitialized) return
+        val summary = KeyLatency.stats.summary()
+        latencyValue.text = if (summary == null) {
+            getString(R.string.key_latency_empty)
+        } else {
+            getString(
+                R.string.key_latency_value,
+                summary.count,
+                summary.p50Millis,
+                summary.p95Millis,
+                summary.p99Millis,
+                summary.maxMillis,
+            )
+        }
+    }
+
+    // ---------------------------------------------------------------
+    // Lifecycle
+    // ---------------------------------------------------------------
+
+    override fun onDestroy() {
+        settingsRoot?.viewTreeObserver?.let { observer ->
+            if (observer.isAlive) observer.removeOnGlobalLayoutListener(onLayout)
+        }
+        // The copy thread sees this and abandons the generation only if .ok is not written yet.
+        copyCancelled.set(true)
+        dismissImageProgress()
+        if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
+        if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
+        super.onDestroy()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        showLatency()
+        AppearancePipeline.scheduleRecovery(this)
+    }
+
+    override fun onPause() {
+        if (::keyboardPreferences.isInitialized && ::heightSeek.isInitialized) {
+            keyboardPreferences.setRowHeightDp(heightSeek.progress, flush = true)
+        }
+        if (::keyboardPreferences.isInitialized && ::strengthSeek.isInitialized) {
+            keyboardPreferences.setVibrationScale(strengthSeek.progress, flush = true)
+        }
+        if (::keyboardPreferences.isInitialized && ::alphaSeek.isInitialized &&
+            keyboardPreferences.appearance().alphaPercent != null
+        ) {
+            keyboardPreferences.setKeyboardAlpha(alphaSeek.progress, flush = true)
+        }
+        super.onPause()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_BACKGROUND || resultCode != RESULT_OK || isFinishing) return
+        val uri = data?.data ?: return
+        startBackgroundCopy(uri)
+    }
+
+    // ---------------------------------------------------------------
+    // Safe area
+    // ---------------------------------------------------------------
 
     private fun applySafeArea() {
         val root = settingsRoot ?: return
