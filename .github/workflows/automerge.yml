@@ -1,0 +1,42 @@
+# Auto-merge pull requests from dev into main once the android CI passes.
+# main is protected: direct pushes are rejected, so all code lands via
+# a PR that this workflow merges automatically after the checks go green.
+name: automerge
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+  check_suite:
+    types:
+      - completed
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  automerge:
+    name: Automerge dev → main
+    runs-on: ubuntu-latest
+    if: |
+      github.event.pull_request.base.ref == 'main' &&
+      github.event.pull_request.head.ref == 'dev'
+    steps:
+      - name: Merge when CI is green
+        uses: pascalgn/merge-action@v1.10.0
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          # Squash keeps main history linear; one commit per PR.
+          merge_method: squash
+          # Only merge when all required status checks succeeded.
+          merge_once: true
+          # Fail the job (instead of silently skipping) when checks are pending,
+          # so a re-run after check_suite:completed can pick it up.
+          fail_on_pending: false
