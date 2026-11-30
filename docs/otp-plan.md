@@ -119,3 +119,5 @@
 - 各 agent **只碰自己負責的文件**，不要動別人的文件
 - 契約層（OtpCode.kt, OtpExtractor.kt 簽名, CandidateSource.OTP, KeyboardPreferences 的 otp 方法, CandidateController 的 otpOffer/refreshOtp 簽名）已由 main agent 定好，請勿改簽名
 - 編譯指令：`JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew :app:compileDebugKotlin -PbundleChiaKeyLexicon=false -PbundleLingxi=false`
+
+<!-- test automerge pipeline -->
