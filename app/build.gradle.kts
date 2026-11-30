@@ -142,8 +142,8 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
             excludeTestsMatching("com.fskeyboard.ime.candidate.PartialLexiconTest")
             excludeTestsMatching("com.fskeyboard.ime.candidate.LengthBandTest")
             excludeTestsMatching("com.fskeyboard.ime.candidate.ZhuyinNeutralSpacePredictTest")
-            excludeTestsMatching("com.fskeyboard.ime.candidate.ComputerKeyTest")
-            excludeTestsMatching("com.fskeyboard.ime.candidate.KeyPreviewTest")
+            excludeTestsMatching("com.fskeyboard.ime.keyboard.ComputerKeyTest")
+            excludeTestsMatching("com.fskeyboard.ime.keyboard.KeyPreviewTest")
             excludeTestsMatching("com.fskeyboard.ime.lingxi.LingxiChiaKeyMergeTest")
             excludeTestsMatching("com.fskeyboard.ime.lingxi.LingxiSelectTest")
         }
