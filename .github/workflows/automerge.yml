@@ -2,7 +2,7 @@
 # main is protected: direct pushes are rejected, so all code lands via
 # a PR that this workflow merges automatically after the checks complete.
 #
-# Triggered only on pull_request events so github.event.pull_request is
+# Triggered only on pull_request events so context.event.pull_request is
 # always present; the script polls until the android check run completes.
 name: automerge
 
@@ -28,7 +28,7 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            const pr = github.event.pull_request;
+            const pr = context.event.pull_request;
             const prNumber = pr.number;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
