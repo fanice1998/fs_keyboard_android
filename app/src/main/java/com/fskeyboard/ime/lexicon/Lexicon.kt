@@ -33,7 +33,9 @@ internal class AssetLexicon(
     }
 
     override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> {
-        return partial.candidates(readings)
+        // The same bigram table that predicts the next word scores the transitions
+        // between the segments of a toneless stitched row.
+        return partial.candidates(readings, continuations)
     }
 
     fun replacePartial(next: PartialLexicon) {

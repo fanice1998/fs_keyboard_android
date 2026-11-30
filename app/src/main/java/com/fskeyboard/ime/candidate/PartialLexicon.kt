@@ -1,6 +1,8 @@
 package com.fskeyboard.ime.candidate
 
 import com.fskeyboard.ime.keyboard.ZhuyinTone
+import kotlin.math.exp
+import kotlin.math.ln
 
 /**
  * One row of ChiaKey `unigrams` or `user_unigrams`.
@@ -24,17 +26,28 @@ internal data class UnigramRow(
 /**
  * Sentence guesses for zhuyin that has not been marked tone by tone.
  * Built from ChiaKey unigrams. A lookup is one hash of the syllables actually typed.
+ *
+ * Two signals rank the toneless row beyond the raw unigram score:
+ * - a tone prior: each body's tones share the usage mass its words carry, so a
+ *   toneless syllable prefers the tone that body actually reads most often;
+ * - a segment bigram: when a [WordContinuations] table is given, a stitched row
+ *   earns a bonus for every pair of neighbouring segments the bigram holds.
  */
 internal class PartialLexicon private constructor(
     private val buckets: Map<String, List<Slot>>,
     val wordCount: Int,
+    /** ln of each tone's share of a body's usage mass. A body not here scores zero. */
+    private val tonePriors: Map<String, DoubleArray>,
 ) {
-    fun candidates(readings: List<SyllableReading>): List<Candidate> {
+    fun candidates(
+        readings: List<SyllableReading>,
+        continuations: WordContinuations? = null,
+    ): List<Candidate> {
         if (readings.isEmpty() || buckets.isEmpty()) return emptyList()
         val bodies = readings.map { it.body }
         val tones = readings.map { it.tone }
         val out = ArrayList<Candidate>(DISPLAY)
-        coverAll(bodies, tones)?.let { out += it }
+        coverAll(bodies, tones, continuations)?.let { out += it }
         for (slot in spansFromStart(bodies, tones)) {
             val word = slot.word
             if (out.any { it.text == word.text && it.span == word.syllables.size }) continue
@@ -77,44 +90,113 @@ internal class PartialLexicon private constructor(
         }
     }
 
-    private fun coverAll(bodies: List<String>, tones: List<ZhuyinTone>): Candidate? {
+    /**
+     * Best stitched row over every typed syllable. Each end position keeps up to
+     * [COVER_KEEP] paths keyed by the last chosen word, because whether a segment
+     * fits depends on the word before it. Without a [continuations] table every
+     * arc bonus is zero and the walk keeps the old unigram-only ordering.
+     */
+    private fun coverAll(
+        bodies: List<String>,
+        tones: List<ZhuyinTone>,
+        continuations: WordContinuations?,
+    ): Candidate? {
         val count = bodies.size
-        val score = DoubleArray(count + 1) { Double.NEGATIVE_INFINITY }
-        val text = arrayOfNulls<String>(count + 1)
-        val pieces = IntArray(count + 1)
-        // The stitched row's extra is the sum along the chosen path, not zero.
-        val pathExtra = IntArray(count + 1)
-        score[0] = 0.0
-        text[0] = ""
+        val states = Array(count + 1) { HashMap<String, Cover>() }
+        states[0][""] = Cover(0.0, 0, 0, "", "")
+        val successors = HashMap<String, Set<String>>()
         for (start in 0 until count) {
-            if (score[start] == Double.NEGATIVE_INFINITY) continue
+            if (states[start].isEmpty()) continue
             val room = minOf(MAX_SYLLABLES, count - start)
             for (length in 1..room) {
                 val bucket = buckets[queryKey(bodies, start, length)] ?: continue
                 for (slot in bucket) {
                     if (!toneMatches(slot.word, tones, start)) continue
-                    val end = start + length
-                    val next = score[start] + slot.score
-                    val nextPieces = pieces[start] + 1
-                    val better = next > score[end] || (next == score[end] && nextPieces < pieces[end])
-                    if (!better) continue
-                    score[end] = next
-                    pieces[end] = nextPieces
-                    pathExtra[end] = pathExtra[start] + unmatched(slot.word, bodies, start)
-                    text[end] = text[start] + slot.word.text
+                    val gain = slot.score + toneBonus(slot.word, tones, start)
+                    val extra = unmatched(slot.word, bodies, start)
+                    val target = states[start + length]
+                    for (cover in states[start].values) {
+                        keepBest(
+                            target,
+                            Cover(
+                                cover.score + gain + arcBonus(cover.last, slot.word.text, continuations, successors),
+                                cover.pieces + 1,
+                                cover.extra + extra,
+                                cover.text + slot.word.text,
+                                slot.word.text,
+                            ),
+                        )
+                    }
                 }
             }
         }
-        val phrase = text[count] ?: return null
-        if (phrase.isEmpty() || score[count] == Double.NEGATIVE_INFINITY) return null
+        // The stitched row's extra is the sum along the chosen path, not zero.
+        val best = states[count].values.maxWithOrNull(COMPARE_COVERS) ?: return null
+        if (best.text.isEmpty()) return null
         return Candidate(
-            text = phrase,
+            text = best.text,
             engineIndex = -1,
             source = CandidateSource.SYNTHETIC,
             span = count,
             reading = typedReading(bodies, tones, count),
-            extra = pathExtra[count],
+            extra = best.extra,
         )
+    }
+
+    /** Keeps [next] only when it beats the path already stored for its last word. */
+    private fun keepBest(target: MutableMap<String, Cover>, next: Cover) {
+        val old = target[next.last]
+        if (old != null) {
+            if (COMPARE_COVERS.compare(next, old) > 0) target[next.last] = next
+            return
+        }
+        if (target.size >= COVER_KEEP) {
+            var worstKey: String? = null
+            var worst: Cover? = null
+            for ((key, value) in target) {
+                if (worst == null || COMPARE_COVERS.compare(value, worst) < 0) {
+                    worst = value
+                    worstKey = key
+                }
+            }
+            val key = worstKey
+            if (key == null || worst == null || COMPARE_COVERS.compare(next, worst) <= 0) return
+            target.remove(key)
+        }
+        target[next.last] = next
+    }
+
+    /**
+     * Log bonus for one segment pair. The compiled bigram table holds the next
+     * words after [left]; a cached set keeps this to one row read per left word.
+     */
+    private fun arcBonus(
+        left: String,
+        right: String,
+        continuations: WordContinuations?,
+        cache: MutableMap<String, Set<String>>,
+    ): Double {
+        val table = continuations ?: return 0.0
+        if (left.isEmpty() || right.isEmpty()) return 0.0
+        val next = cache.getOrPut(left) { table.following(left).toHashSet() }
+        return if (right in next) BIGRAM_BONUS else 0.0
+    }
+
+    /**
+     * ln prior of the word's tone on every syllable the user did not mark, taken
+     * from the usage mass the unigram rows put on that body's tones. A body the
+     * priors have not seen scores zero instead of a penalty.
+     */
+    private fun toneBonus(word: Word, tones: List<ZhuyinTone>, start: Int): Double {
+        var bonus = 0.0
+        for (index in word.syllables.indices) {
+            if (tones[start + index] != ZhuyinTone.NONE) continue
+            val slot = toneIndex(word.syllables[index].tone)
+            if (slot < 0) continue
+            val prior = tonePriors[word.syllables[index].body] ?: continue
+            bonus += prior[slot]
+        }
+        return bonus
     }
 
     /**
@@ -144,7 +226,7 @@ internal class PartialLexicon private constructor(
                 } else {
                     slot.word.syllables.size
                 }
-            }.thenByDescending { it.score }
+            }.thenByDescending { it.score + toneBonus(it.word, tones, 0) }
         )
         return found
     }
@@ -190,6 +272,15 @@ internal class PartialLexicon private constructor(
 
     private class Slot(val word: Word, val score: Double)
 
+    /** One stitched path: its score, its segment count, and the last segment chosen. */
+    private class Cover(
+        val score: Double,
+        val pieces: Int,
+        val extra: Int,
+        val text: String,
+        val last: String,
+    )
+
     class Builder {
         private val words = ArrayList<Word>()
         private val identity = HashMap<String, Int>()
@@ -221,7 +312,35 @@ internal class PartialLexicon private constructor(
             }
             val frozen = HashMap<String, List<Slot>>(buckets.size)
             for ((key, top) in buckets) frozen[key] = top.freeze()
-            return PartialLexicon(frozen, words.size)
+            return PartialLexicon(frozen, words.size, tonePriors())
+        }
+
+        /**
+         * Per body, ln of each tone's share of the usage mass. A word spreads its
+         * own probability over the syllables it reads; the score is a log value, so
+         * a positive one still counts once instead of overflowing the share.
+         */
+        private fun tonePriors(): Map<String, DoubleArray> {
+            val mass = HashMap<String, DoubleArray>()
+            for (word in words) {
+                for (syllable in word.syllables) {
+                    val index = toneIndex(syllable.tone)
+                    if (index < 0) continue
+                    val row = mass.getOrPut(syllable.body) { DoubleArray(TONES) }
+                    row[index] += exp(minOf(word.probability, 0.0))
+                }
+            }
+            val priors = HashMap<String, DoubleArray>(mass.size)
+            for ((body, row) in mass) {
+                val total = row.sum()
+                if (total <= 0.0) continue
+                val logs = DoubleArray(TONES)
+                for (index in 0 until TONES) {
+                    logs[index] = if (row[index] > 0.0) ln(row[index] / total) else 0.0
+                }
+                priors[body] = logs
+            }
+            return priors
         }
     }
 
@@ -245,20 +364,35 @@ internal class PartialLexicon private constructor(
     }
 
     companion object {
-        val EMPTY = PartialLexicon(emptyMap(), 0)
+        val EMPTY = PartialLexicon(emptyMap(), 0, emptyMap())
 
         /** Log-score penalty for a consonant, medial, or vowel the user did not type. */
         private const val PENALTY = 2.0
         private const val DISPLAY = 48
         private const val PER_KEY = 64
 
-        /**
-         * A word longer than this stays out of the index.
-         * The toned walker still sees it. Four syllables is the relief valve that
-         * keeps this table under the resident cap on a full ChiaKey unigram scan.
-         */
+        /** Log bonus for a neighbouring segment pair the compiled bigram holds. */
+        private const val BIGRAM_BONUS = 1.0
+
+        /** Stitched paths kept per end position, one per distinct last word. */
+        private const val COVER_KEEP = 4
+
         private const val MAX_SYLLABLES = 4
         private const val KEY_GAP = '\u0001'
+        private const val TONES = 5
+
+        /** Highest score first, and on a tie the row with fewer segments. */
+        private val COMPARE_COVERS = compareBy<Cover> { it.score }.thenByDescending { it.pieces }
+
+        /** [ZhuyinTone.LEVEL] through [ZhuyinTone.NEUTRAL]. [ZhuyinTone.NONE] is absent. */
+        private fun toneIndex(tone: ZhuyinTone): Int = when (tone) {
+            ZhuyinTone.LEVEL -> 0
+            ZhuyinTone.SECOND -> 1
+            ZhuyinTone.THIRD -> 2
+            ZhuyinTone.FOURTH -> 3
+            ZhuyinTone.NEUTRAL -> 4
+            ZhuyinTone.NONE -> -1
+        }
 
         fun index(rows: Iterable<UnigramRow>): PartialLexicon {
             val builder = Builder()
@@ -290,8 +424,8 @@ internal class PartialLexicon private constructor(
                     if (index > 0) key.append(KEY_GAP)
                     key.append(prefix)
                     walk(index + 1, extra + prefixExtra)
-                    key.setLength(base)
                 }
+                key.setLength(base)
             }
             walk(0, 0)
             return out

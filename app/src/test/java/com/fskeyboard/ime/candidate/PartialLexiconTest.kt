@@ -35,9 +35,24 @@ class PartialLexiconTest {
             ),
         )
         val texts = lexicon.candidates(listOf(SyllableReading("ㄓㄨ", ZhuyinTone.NONE))).map { it.text }
-        assertEquals("主", texts.first())
+        // ㄓㄨ carries more usage mass on ˋ than on ˇ, so 注 leads the toneless row.
+        assertEquals("注", texts.first())
         assertTrue(texts.indexOf("主") < texts.indexOf("中"))
         assertTrue(texts.contains("住"))
+    }
+
+    @Test
+    fun aMarkedToneBeatsTheTonePrior() {
+        val lexicon = PartialLexicon.index(
+            listOf(
+                row("主", listOf("ㄓㄨˇ"), -1.0),
+                row("住", listOf("ㄓㄨˋ"), -1.4),
+                row("注", listOf("ㄓㄨˋ"), -1.2),
+                row("中", listOf("ㄓㄨㄥ"), -0.4),
+            ),
+        )
+        val texts = lexicon.candidates(listOf(SyllableReading("ㄓㄨ", ZhuyinTone.THIRD))).map { it.text }
+        assertEquals("主", texts.first())
     }
 
     @Test
