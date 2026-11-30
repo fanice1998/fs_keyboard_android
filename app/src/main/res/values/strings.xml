@@ -84,6 +84,14 @@
     <string name="key_latency_empty">還沒有資料。先用鍵盤打幾個字，再回來看。</string>
     <string name="key_latency_summary">從手指放開到鍵盤畫出結果的時間。只留最近 200 次，鍵盤程式重開後會歸零。</string>
     <string name="key_latency_reset">清除</string>
+    <string name="lexicon_section">注音詞庫</string>
+    <string name="lexicon_missing">尚未安裝注音詞庫，注音鍵盤目前無法選字。下載後關閉鍵盤再重新開啟即可使用。</string>
+    <string name="lexicon_installed">詞庫已安裝。</string>
+    <string name="lexicon_download">下載詞庫</string>
+    <string name="lexicon_downloading">正在下載詞庫 %1$d%%</string>
+    <string name="lexicon_downloading_plain">正在下載詞庫…</string>
+    <string name="lexicon_done">詞庫下載完成。關閉鍵盤再重新開啟即可使用注音。</string>
+    <string name="lexicon_failed">詞庫下載失敗，稍後再試一次。</string>
     <string name="update_section">版本與更新</string>
     <string name="update_installed">目前版本 %1$s</string>
     <string name="update_check">檢查更新</string>

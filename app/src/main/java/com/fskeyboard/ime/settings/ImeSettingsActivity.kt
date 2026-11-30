@@ -142,6 +142,39 @@ class ImeSettingsActivity : Activity() {
             showLatency()
         }
 
+        // 注音詞庫. A store build ships without it; the settings page downloads it.
+        val lexiconStatus = findViewById<TextView>(R.id.lexicon_status)
+        val lexiconButton = findViewById<Button>(R.id.lexicon_download)
+        if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
+            lexiconStatus.text = getString(R.string.lexicon_missing)
+            lexiconButton.setOnClickListener {
+                lexiconButton.isEnabled = false
+                com.fskeyboard.ime.lexicon.LexiconDownload.download(
+                    this,
+                    onProgress = { percent ->
+                        lexiconStatus.text = if (percent >= 0) {
+                            getString(R.string.lexicon_downloading, percent)
+                        } else {
+                            getString(R.string.lexicon_downloading_plain)
+                        }
+                    },
+                    onDone = { ok ->
+                        lexiconButton.isEnabled = true
+                        lexiconStatus.text = if (ok) {
+                            getString(R.string.lexicon_done)
+                        } else {
+                            getString(R.string.lexicon_failed)
+                        }
+                        lexiconButton.visibility =
+                            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) View.VISIBLE else View.GONE
+                    },
+                )
+            }
+        } else {
+            lexiconStatus.text = getString(R.string.lexicon_installed)
+            lexiconButton.visibility = View.GONE
+        }
+
         // 版本與更新. A manual check ignores the keyboard-open interval.
         val updater = com.fskeyboard.ime.update.AppUpdater(this)
         findViewById<TextView>(R.id.update_version_value).text =

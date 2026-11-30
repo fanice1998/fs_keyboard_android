@@ -77,6 +77,8 @@ import com.fskeyboard.ime.ui.resolveKeyboard
 
 class FsKeyboardService : InputMethodService() {
     private var chiakey: ChiaKeySession? = null
+    /** 靈犀 pickup after a settings-page download. Null for a merged pack. */
+    private var lingxiPickup: (() -> Unit)? = null
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var pipeline: CandidatePipeline
@@ -158,11 +160,8 @@ class FsKeyboardService : InputMethodService() {
             lingxi = lingxi,
         )
         controller.onInstallUpdate = { offer -> updater.install(offer) }
-        com.fskeyboard.ime.lingxi.LingxiRuntime.start(this, lingxi) { line ->
-            if (line.startsWith("lingxi resident kb=") || line.startsWith("lingxi pack refused")) {
-                Log.i(TAG, line)
-            }
-        }
+        // A merged pack already holds the unigrams, so 靈犀 does not run for it.
+        if (!mergedPack) startLingxi(lingxi)
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
         if (session != null) {
@@ -170,6 +169,15 @@ class FsKeyboardService : InputMethodService() {
             lexiconListener = listener
             ChiaKeyRuntime.attach(listener)
             startChiaKey(root, session)
+        }
+        if (!mergedPack) {
+            lingxiPickup = {
+                if (lingxi.engine == null &&
+                    com.fskeyboard.ime.lexicon.LexiconDownload.lingxiInstalled(this)
+                ) {
+                    startLingxi(lingxi)
+                }
+            }
         }
     }
 
@@ -265,6 +273,28 @@ class FsKeyboardService : InputMethodService() {
                 ChiaKeyRuntime.finishScan()
             }
         }, "fskeyboard-chiakey-index").start()
+    }
+
+    /** Starts 靈犀: from the bundled pack, or from one the settings page downloaded. */
+    private fun startLingxi(slot: com.fskeyboard.ime.lingxi.LingxiSlot) {
+        com.fskeyboard.ime.lingxi.LingxiRuntime.start(this, slot) { line ->
+            if (line.startsWith("lingxi resident kb=") || line.startsWith("lingxi pack refused")) {
+                Log.i(TAG, line)
+            }
+        }
+    }
+
+    /**
+     * Opens the engines for a lexicon the settings page downloaded after this
+     * process was already running. The checks are cheap; the heavy work runs on
+     * the engines' own threads, and repeated calls are idempotent.
+     */
+    private fun pickupDownloadedLexicon() {
+        val session = chiakey
+        if (session != null && !session.ready && session.database.isFile) {
+            startChiaKey(File(filesDir, "chiakey"), session)
+        }
+        lingxiPickup?.invoke()
     }
 
     private fun millisSince(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000L
@@ -649,6 +679,8 @@ class FsKeyboardService : InputMethodService() {
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
+        // A lexicon the settings page downloaded while this process was alive.
+        pickupDownloadedLexicon()
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
     }

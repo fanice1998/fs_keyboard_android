@@ -44,15 +44,26 @@ internal object LingxiRuntime {
     private fun copyAsset(context: Context, root: File, name: String) {
         val asset = "lingxi/$name"
         val dest = File(root, name)
+        // A pack the settings page downloaded has no bundled asset. The
+        // downloaded file stands in for it, and the load below reads it as is.
+        val input = try {
+            context.assets.open(asset)
+        } catch (_: Exception) {
+            if (!dest.isFile) error("lingxi pack is neither bundled nor downloaded: $asset")
+            return
+        }
         // openFd only works for uncompressed assets. The big tables are stored
         // that way and skipped when the copy already matches. Compressed json
         // falls through and is copied from the stream.
         val packed = runCatching { context.assets.openFd(asset).use { it.length } }.getOrNull()
-        if (packed != null && dest.isFile && dest.length() == packed) return
+        if (packed != null && dest.isFile && dest.length() == packed) {
+            input.close()
+            return
+        }
         dest.parentFile?.mkdirs()
         val partial = File(dest.parentFile, "${dest.name}.partial")
-        context.assets.open(asset).use { input ->
-            partial.outputStream().use { output -> input.copyTo(output) }
+        input.use { stream ->
+            partial.outputStream().use { output -> stream.copyTo(output) }
         }
         if (!partial.renameTo(dest)) {
             partial.copyTo(dest, overwrite = true)
