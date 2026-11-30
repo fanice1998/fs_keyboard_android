@@ -48,7 +48,8 @@ jobs:
               // The android workflow's job is named 'apk'. Consider it done when
               // completed (any conclusion — lexicon test failures are pre-existing).
               const job = checks.check_runs.find(c => c.name === 'apk');
-              return job && job.status === 'completed';
+              // Require green: CI must pass before we merge.
+              return job && job.status === 'completed' && job.conclusion === 'success';
             }
 
             async function tryMerge() {
@@ -60,7 +61,7 @@ jobs:
                 return 'blocked';
               }
               if (!(await androidCheckDone(pull.head.sha))) {
-                core.info('android check still running for ' + pull.head.sha.slice(0, 7));
+                core.info('android check not green yet for ' + pull.head.sha.slice(0, 7) + ' (status=' + (job ? job.status + '/' + job.conclusion : 'missing') + ')');
                 return 'waiting';
               }
               try {
