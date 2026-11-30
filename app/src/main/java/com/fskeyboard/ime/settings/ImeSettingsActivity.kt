@@ -142,6 +142,49 @@ class ImeSettingsActivity : Activity() {
             showLatency()
         }
 
+        // 版本與更新. A manual check ignores the keyboard-open interval.
+        val updater = com.fskeyboard.ime.update.AppUpdater(this)
+        findViewById<TextView>(R.id.update_version_value).text =
+            getString(R.string.update_installed, updater.installedVersion())
+        val updateStatus = findViewById<TextView>(R.id.update_status)
+        val updateInstall = findViewById<Button>(R.id.update_install)
+        val updateCheck = findViewById<Button>(R.id.update_check)
+        updateCheck.setOnClickListener {
+            updateCheck.isEnabled = false
+            updateStatus.text = getString(R.string.update_checking)
+            updateInstall.visibility = View.GONE
+            updater.checkNow { result ->
+                updateCheck.isEnabled = true
+                when (result) {
+                    is com.fskeyboard.ime.update.CheckResult.Available -> {
+                        updateStatus.text = getString(R.string.update_available, result.offer.version)
+                        updateInstall.visibility = View.VISIBLE
+                        updateInstall.setOnClickListener {
+                            updateInstall.isEnabled = false
+                            updateStatus.text = getString(R.string.update_downloading)
+                            updater.install(result.offer) { ok ->
+                                updateInstall.isEnabled = true
+                                if (!ok) {
+                                    updateStatus.text = getString(R.string.update_download_failed)
+                                    Toast.makeText(this, R.string.update_download_failed, Toast.LENGTH_SHORT).show()
+                                } else {
+                                    // The system installer has the stage now.
+                                    updateStatus.text = ""
+                                }
+                            }
+                        }
+                    }
+                    is com.fskeyboard.ime.update.CheckResult.Current -> {
+                        updateStatus.text = getString(R.string.update_current)
+                        updateInstall.visibility = View.GONE
+                    }
+                    is com.fskeyboard.ime.update.CheckResult.Failed -> {
+                        updateStatus.text = getString(R.string.update_failed)
+                    }
+                }
+            }
+        }
+
         keyboardPreferences = KeyboardPreferences(this)
         val fullWidth = findViewById<Switch>(R.id.full_width_switch)
         fullWidth.isChecked = keyboardPreferences.fullWidthSymbols()

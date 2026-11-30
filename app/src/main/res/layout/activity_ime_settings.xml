@@ -502,5 +502,41 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="@string/key_latency_reset" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="24dp"
+            android:text="@string/update_section"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/update_version_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/update_check"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/update_check" />
+
+        <TextView
+            android:id="@+id/update_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:textSize="15sp" />
+
+        <Button
+            android:id="@+id/update_install"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/update_install"
+            android:visibility="gone" />
     </LinearLayout>
 </ScrollView>

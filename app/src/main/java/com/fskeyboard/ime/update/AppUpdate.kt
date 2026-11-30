@@ -17,6 +17,16 @@ import java.net.URL
 internal data class UpdateOffer(val version: String, val apkUrl: String)
 
 /**
+ * What a manual check reports to the settings page. Failed is a network or
+ * GitHub answer problem; Current means this build is the newest one.
+ */
+internal sealed interface CheckResult {
+    data class Available(val offer: UpdateOffer) : CheckResult
+    object Current : CheckResult
+    object Failed : CheckResult
+}
+
+/**
  * Release tag against versionName. Both accept a v prefix, and both cut at the
  * first '-' or '+', so a debug or snapshot suffix does not change the comparison.
  */
@@ -99,14 +109,41 @@ internal class AppUpdater(
         if (System.currentTimeMillis() - prefs.getLong(KEY_AT, 0L) < CHECK_INTERVAL_MS) return
         prefs.edit().putLong(KEY_AT, System.currentTimeMillis()).apply()
         Thread({
-            val found = fetch()
-            if (found != null) {
-                prefs.edit().putString(KEY_VERSION, found.version).putString(KEY_URL, found.apkUrl).apply()
-                main.post { onUpdate(found) }
-            } else {
-                prefs.edit().remove(KEY_VERSION).remove(KEY_URL).apply()
+            try {
+                val found = fetch()
+                if (found != null) {
+                    prefs.edit().putString(KEY_VERSION, found.version).putString(KEY_URL, found.apkUrl).apply()
+                    main.post { onUpdate(found) }
+                } else {
+                    // Up to date. The installer may have run since the last check.
+                    prefs.edit().remove(KEY_VERSION).remove(KEY_URL).apply()
+                }
+            } catch (_: Exception) {
+                // Offline, or GitHub refused. The remembered offer stays as it is.
             }
         }, "fskeyboard-update").apply { isDaemon = true }.start()
+    }
+
+    /**
+     * The settings page's manual check. The interval does not apply, and the
+     * result tells "up to date" apart from "GitHub did not answer".
+     */
+    fun checkNow(onResult: (CheckResult) -> Unit) {
+        Thread({
+            val result = try {
+                val found = fetch()
+                if (found != null) {
+                    prefs.edit().putString(KEY_VERSION, found.version).putString(KEY_URL, found.apkUrl).apply()
+                    CheckResult.Available(found)
+                } else {
+                    prefs.edit().remove(KEY_VERSION).remove(KEY_URL).apply()
+                    CheckResult.Current
+                }
+            } catch (_: Exception) {
+                CheckResult.Failed
+            }
+            main.post { onResult(result) }
+        }, "fskeyboard-update-check").apply { isDaemon = true }.start()
     }
 
     /**
@@ -128,22 +165,22 @@ internal class AppUpdater(
         return if (ReleaseVersion.isNewer(offer.version, installedVersion())) offer else null
     }
 
+    /**
+     * The latest release newer than the installed build, or null when this
+     * build is current. Throws when GitHub is unreachable or answers another way.
+     */
     private fun fetch(): UpdateOffer? {
-        return try {
-            val connection = URL(apiUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = 10_000
-            connection.readTimeout = 15_000
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            try {
-                if (connection.responseCode !in 200..299) return null
-                val body = connection.inputStream.bufferedReader().use { it.readText() }
-                val offer = ReleaseJson.parse(body) ?: return null
-                if (ReleaseVersion.isNewer(offer.version, installedVersion())) offer else null
-            } finally {
-                connection.disconnect()
-            }
-        } catch (_: Exception) {
-            null
+        val connection = URL(apiUrl).openConnection() as HttpURLConnection
+        connection.connectTimeout = 10_000
+        connection.readTimeout = 15_000
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        try {
+            if (connection.responseCode !in 200..299) error("release http ${connection.responseCode}")
+            val body = connection.inputStream.bufferedReader().use { it.readText() }
+            val offer = ReleaseJson.parse(body) ?: return null
+            return if (ReleaseVersion.isNewer(offer.version, installedVersion())) offer else null
+        } finally {
+            connection.disconnect()
         }
     }
 
@@ -184,7 +221,8 @@ internal class AppUpdater(
         context.startActivity(intent)
     }
 
-    private fun installedVersion(): String {
+    /** The installed versionName. Shown on the settings page as it is. */
+    fun installedVersion(): String {
         return try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty()
         } catch (_: Exception) {

@@ -84,4 +84,14 @@
     <string name="key_latency_empty">還沒有資料。先用鍵盤打幾個字，再回來看。</string>
     <string name="key_latency_summary">從手指放開到鍵盤畫出結果的時間。只留最近 200 次，鍵盤程式重開後會歸零。</string>
     <string name="key_latency_reset">清除</string>
+    <string name="update_section">版本與更新</string>
+    <string name="update_installed">目前版本 %1$s</string>
+    <string name="update_check">檢查更新</string>
+    <string name="update_checking">正在檢查…</string>
+    <string name="update_current">已是最新版本。</string>
+    <string name="update_available">有新版本 %1$s。</string>
+    <string name="update_failed">檢查失敗，稍後再試一次。</string>
+    <string name="update_install">下載並安裝</string>
+    <string name="update_downloading">正在下載新版本…</string>
+    <string name="update_download_failed">下載失敗，稍後再試一次。</string>
 </resources>
