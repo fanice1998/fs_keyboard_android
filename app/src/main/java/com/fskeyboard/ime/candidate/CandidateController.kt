@@ -34,6 +34,7 @@ import com.fskeyboard.ime.keyboard.signalKey
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.lexicon.AssetLexicon
 import com.fskeyboard.ime.lexicon.FsLexicon
+import com.fskeyboard.ime.otp.OtpExtractor
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.RerankLimits
 import com.fskeyboard.ime.session.EditorSession
@@ -61,6 +62,8 @@ internal class CandidateController(
     },
     private val letterMode: () -> KeyboardMode = { KeyboardMode.ZHUYIN },
     private val clipboard: () -> ClipOffer? = { readClipboard(context) },
+    /** Whether the OTP chip is offered. Read from KeyboardPreferences by the service. */
+    private val otpEnabled: () -> Boolean = { true },
     continuations: WordContinuations? = null,
     zhuyinEngine: ZhuyinEngine = UnavailableZhuyinEngine(),
     partialLexicon: PartialLexicon = PartialLexicon.EMPTY,
@@ -251,6 +254,35 @@ internal class CandidateController(
     /** Clipboard read for this field. Cleared from the row once the user types. */
     private var clipOffer: ClipOffer? = null
     private var clipVisible = false
+
+    /**
+     * One-time passcode extracted from the clipboard, or null. Set by
+     * [refreshOtp] (called on field start and when the system clipboard
+     * changes). CONTRACT for sub-agent B: populate in [refreshOtp] and
+     * [refreshClipboard], offer a [CandidateSource.OTP] chip in
+     * [clipboardCandidates], and commit only [OtpCode.code] in [onCandidate].
+     */
+    internal var otpOffer: com.fskeyboard.ime.otp.OtpCode? = null
+
+    /**
+     * Re-reads the clipboard and extracts an OTP. Called by the service on
+     * [onStartInput] (through [refreshClipboard]) and when the system clipboard
+     * changes. The offer is kept only when the setting is on and the code is
+     * still fresh; the row is republished either way so a stale chip disappears.
+     */
+    fun refreshOtp() {
+        val extracted = if (otpEnabled()) {
+            try {
+                OtpExtractor.extractOtp(clipboard()?.text)
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+        otpOffer = extracted?.takeIf { it.isFresh() }
+        presenter.publish(null, mode, base)
+    }
 
     fun start() {
         applySavedLetterMode()
@@ -596,6 +628,13 @@ internal class CandidateController(
     fun onCandidate(candidate: Candidate) {
         if (candidate.source == CandidateSource.CLIPBOARD) {
             pasteClipboard()
+            return
+        }
+        if (candidate.source == CandidateSource.OTP) {
+            val code = otpOffer?.code ?: return
+            commit(code)
+            otpOffer = null  // Used once; the chip must not offer it again.
+            presenter.publish(null, mode, base)
             return
         }
         if (candidate.source == CandidateSource.UPDATE) {
@@ -965,6 +1004,7 @@ internal class CandidateController(
      * A tap on the chip does not come through here, so the chip stays for another paste.
      */
     private fun hideClipboard() {
+        otpOffer = null
         if (!clipVisible) return
         clipVisible = false
         presenter.publish(null, mode, base)
@@ -973,6 +1013,7 @@ internal class CandidateController(
     /** Drops the chip after the system clipboard was cleared. The next open reads it again. */
     fun dismissClipboard() {
         clipOffer = null
+        otpOffer = null
         if (!clipVisible) return
         clipVisible = false
         presenter.publish(null, mode, base)
@@ -992,6 +1033,7 @@ internal class CandidateController(
             null
         }
         clipVisible = clipOffer != null
+        refreshOtp()
     }
 
     /** Restores the saved letter keyboard without writing the preference again. */
@@ -1093,11 +1135,27 @@ internal class CandidateController(
         )
     }
 
-    /** One chip, and only on a letter keyboard before the user has typed. */
+    /**
+     * The OTP chip first, then the clipboard chip. Only on a letter keyboard
+     * before the user has typed.
+     */
     private fun clipboardCandidates(): List<Candidate> {
         val offer = clipOffer ?: return emptyList()
         if (!clipVisible || !mode.isLetters) return emptyList()
-        return listOf(
+        val chips = ArrayList<Candidate>(2)
+        val otp = otpOffer
+        if (otp != null) {
+            chips.add(
+                Candidate(
+                    // Hardcoded label: the string resource lands with the settings agent.
+                    text = "驗證碼 ${otp.code}",
+                    engineIndex = -1,
+                    source = CandidateSource.OTP,
+                    span = 0,
+                ),
+            )
+        }
+        chips.add(
             Candidate(
                 text = offer.label,
                 engineIndex = -1,
@@ -1106,6 +1164,7 @@ internal class CandidateController(
                 clipboardImageUri = offer.imageUri,
             ),
         )
+        return chips
     }
 
     private fun readCursor(): CursorSession? {

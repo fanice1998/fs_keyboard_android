@@ -1,6 +1,7 @@
 package com.fskeyboard.ime
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -112,6 +113,11 @@ class FsKeyboardService : InputMethodService() {
     private val navigationBarFramePx by lazy { navigationBarDimension("navigation_bar_frame_height") }
     private val navigationBarHeightPx by lazy { navigationBarDimension("navigation_bar_height") }
     private var pending = ImeUiState()
+    private var clipboardManager: ClipboardManager? = null
+    /** Clipboard changes arrive on the main thread, where [CandidateController.refreshOtp] is safe. */
+    private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
+        if (::controller.isInitialized) controller.refreshOtp()
+    }
     private val latencyProbe = FrameLatencyProbe(KeyLatency.stats) { Log.i(TAG, it) }
     private var coldStartNanos = 0L
     @Volatile private var copyNanos = 0L
@@ -155,6 +161,7 @@ class FsKeyboardService : InputMethodService() {
             editorInfo = { currentInputEditorInfo },
             onUi = ::render,
             letterMode = { KeyboardPreferences(this).letterMode() },
+            otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
             // A not-ready engine swallows bopomofo before 靈犀 is published.
             zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
@@ -164,6 +171,9 @@ class FsKeyboardService : InputMethodService() {
         if (!mergedPack) startLingxi(lingxi)
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
+        // Live clipboard monitoring: a copied OTP shows up in the candidate bar at once.
+        clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
+        clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
         if (session != null) {
             val listener = { lexicon: PartialLexicon -> controller.publishPartialLexicon(lexicon) }
             lexiconListener = listener
@@ -182,6 +192,8 @@ class FsKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        clipboardManager?.removePrimaryClipChangedListener(clipChangedListener)
+        clipboardManager = null
         compositionPreview?.release()
         compositionPreview = null
         destroySpeech()
@@ -676,6 +688,8 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.enterChoice = EnterActions.choose(info)
         keyboard?.clearShiftLock()
         controller.onStartInput(restarting)
+        // Re-check the clipboard when a field opens, in case it changed while hidden.
+        controller.refreshOtp()
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }

@@ -22,6 +22,14 @@ internal enum class CandidateSource {
      * APK download instead of typing into the field.
      */
     UPDATE,
+
+    /**
+     * The one-time passcode chip extracted from the clipboard (SMS/email).
+     * [Candidate.text] is the display label (e.g. "驗證碼 123456").
+     * A tap commits only the digits, not the whole clipboard text.
+     * The controller caches the [com.fskeyboard.ime.otp.OtpCode].
+     */
+    OTP,
 }
 
 /**
@@ -63,6 +71,7 @@ internal fun Candidate.coversOpenSyllables(openSyllables: Int): Boolean {
         !completion &&
         !literal &&
         source != CandidateSource.CLIPBOARD &&
+        source != CandidateSource.OTP &&
         text.isNotEmpty() &&
         span == openSyllables
 }
@@ -71,7 +80,10 @@ internal fun Candidate.coversOpenSyllables(openSyllables: Int): Boolean {
 internal fun accentIndex(candidates: List<Candidate>, openSyllables: Int): Int {
     if (openSyllables > 0) return candidates.indexOfFirst { it.coversOpenSyllables(openSyllables) }
     return candidates.indexOfFirst {
-        it.source != CandidateSource.CLIPBOARD && !it.completion && it.text.isNotEmpty()
+        it.source != CandidateSource.CLIPBOARD &&
+            it.source != CandidateSource.OTP &&
+            !it.completion &&
+            it.text.isNotEmpty()
     }
 }
 

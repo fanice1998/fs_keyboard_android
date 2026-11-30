@@ -57,7 +57,11 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.ZHUYIN, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad.NONE, states.last().numberPad)
-        assertEquals(listOf(CandidateSource.CLIPBOARD), states.last().candidates.candidates.map { it.source })
+        // "9021" is a standalone 4-digit run, so the OTP chip appears alongside the clipboard chip.
+        assertEquals(
+            listOf(CandidateSource.OTP, CandidateSource.CLIPBOARD),
+            states.last().candidates.candidates.map { it.source },
+        )
         assertTrue(writes.isEmpty())
     }
 

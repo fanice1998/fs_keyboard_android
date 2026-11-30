@@ -822,6 +822,11 @@ class ImeSettingsActivity : Activity() {
         } else {
             getString(R.string.rerank_model_missing)
         }
+        val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
+        otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
+        otpSwitch.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setOtpDetectionEnabled(checked)
+        }
     }
 
     // ---------------------------------------------------------------

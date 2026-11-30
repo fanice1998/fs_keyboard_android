@@ -190,6 +190,16 @@ internal class KeyboardPreferences(context: Context) {
     }
 
     /**
+     * Whether the candidate row offers an extracted one-time passcode chip
+     * when the clipboard holds an SMS/email with a code. On by default.
+     */
+    fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
+
+    fun setOtpDetectionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_OTP_DETECTION, enabled).apply()
+    }
+
+    /**
      * The letter keyboard last chosen by the user. Missing or unknown values are zhuyin.
      * Symbol pages are not stored. An email field must not call [setLetterMode].
      */
@@ -221,6 +231,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_PREVIEW = "key_preview_enabled"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
+        const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"
         const val KEY_KEY_FILL_COLOR = "keyboard_key_fill_color"

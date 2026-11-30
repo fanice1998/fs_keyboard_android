@@ -25,6 +25,9 @@
     <string name="rerank_summary">用游標前最近 20 字，對最多 9 個候選重新排序。超過 50ms 或模型出錯就改回原本順序。</string>
     <string name="rerank_model_ready">已找到 model.onnx。鍵盤啟動時會載入一次。</string>
     <string name="rerank_model_missing">尚未放置 model.onnx。放進 assets/rerank/ 後重新安裝，或推到 files/rerank/。鍵盤啟動時載入一次。</string>
+    <string name="otp_switch">自動偵測驗證碼</string>
+    <string name="otp_summary">複製簡訊或信箱中的驗證碼後，候選欄會顯示「驗證碼」按鈕，點一下直接填入數字。複製後五分鐘內有效。</string>
+    <string name="otp_chip_label">驗證碼 %1$s</string>
     <string name="full_width_switch">中文鍵盤使用全形符號</string>
     <string name="full_width_summary">開啟時，從注音鍵盤打開的符號頁是全形中文標點，例如「，。？！」。關閉後改成跟英文鍵盤一樣的半形符號。</string>
     <string name="zhuyin_computer_layout_switch">中文注音使用電腦排列</string>
