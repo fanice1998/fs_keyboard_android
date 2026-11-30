@@ -118,6 +118,7 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")

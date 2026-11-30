@@ -94,6 +94,8 @@ class ImeSettingsActivity : Activity() {
 
     // System page
     private lateinit var latencyValue: TextView
+    private var lexiconWorkLiveData: androidx.lifecycle.LiveData<List<androidx.work.WorkInfo>>? = null
+    private var lexiconWorkObserver: androidx.lifecycle.Observer<List<androidx.work.WorkInfo>>? = null
 
     // Computer key editor
     private var editorMap = ComputerKeyMap.DEFAULT
@@ -833,38 +835,64 @@ class ImeSettingsActivity : Activity() {
             showLatency()
         }
 
-        // 注音詞庫. A store build ships without it; the settings page downloads it.
+        // 注音詞庫. Downloaded in the background via WorkManager so it survives
+        // screen-off and leaving this page. We observe the unique work's LiveData.
         val lexiconStatus = pageSystem.findViewById<TextView>(R.id.lexicon_status)
         val lexiconButton = pageSystem.findViewById<Button>(R.id.lexicon_download)
-        if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
-            lexiconStatus.text = getString(R.string.lexicon_missing)
-            lexiconButton.setOnClickListener {
-                lexiconButton.isEnabled = false
-                com.fskeyboard.ime.lexicon.LexiconDownload.download(
-                    this,
-                    onProgress = { percent ->
-                        lexiconStatus.text = if (percent >= 0) {
-                            getString(R.string.lexicon_downloading, percent)
-                        } else {
-                            getString(R.string.lexicon_downloading_plain)
-                        }
-                    },
-                    onDone = { ok ->
-                        lexiconButton.isEnabled = true
-                        lexiconStatus.text = if (ok) {
-                            getString(R.string.lexicon_done)
-                        } else {
-                            getString(R.string.lexicon_failed)
-                        }
-                        lexiconButton.visibility =
-                            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) View.VISIBLE else View.GONE
-                    },
-                )
+        fun refreshLexiconUi() {
+            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
+                if (com.fskeyboard.ime.lexicon.LexiconDownload.isRunning(this)) {
+                    lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
+                    lexiconButton.visibility = View.GONE
+                } else {
+                    lexiconStatus.text = getString(R.string.lexicon_missing)
+                    lexiconButton.visibility = View.VISIBLE
+                    lexiconButton.isEnabled = true
+                }
+            } else {
+                lexiconStatus.text = getString(R.string.lexicon_installed)
+                lexiconButton.visibility = View.GONE
             }
-        } else {
-            lexiconStatus.text = getString(R.string.lexicon_installed)
-            lexiconButton.visibility = View.GONE
         }
+        lexiconButton.setOnClickListener {
+            lexiconButton.isEnabled = false
+            com.fskeyboard.ime.lexicon.LexiconDownload.download(this)
+            lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
+        }
+        refreshLexiconUi()
+        // Observe the unique work: update the status text from progress/state.
+        // android.app.Activity is not a LifecycleOwner, so use observeForever
+        // and remove the observer in onDestroy.
+        lexiconWorkObserver = androidx.lifecycle.Observer { infos ->
+            val info = infos.firstOrNull() ?: return@Observer
+            when (info.state) {
+                androidx.work.WorkInfo.State.RUNNING -> {
+                    val percent = info.progress.getInt("percent", -1)
+                    lexiconStatus.text = if (percent >= 0) {
+                        getString(R.string.lexicon_downloading, percent)
+                    } else {
+                        getString(R.string.lexicon_downloading_plain)
+                    }
+                    lexiconButton.visibility = View.GONE
+                }
+                androidx.work.WorkInfo.State.SUCCEEDED -> {
+                    lexiconStatus.text = getString(R.string.lexicon_done)
+                    lexiconButton.visibility = View.GONE
+                }
+                androidx.work.WorkInfo.State.FAILED,
+                androidx.work.WorkInfo.State.CANCELLED -> {
+                    refreshLexiconUi()
+                    if (info.state == androidx.work.WorkInfo.State.FAILED) {
+                        lexiconStatus.text = getString(R.string.lexicon_failed)
+                    }
+                }
+                else -> { /* ENQUEUED / BLOCKED: keep current text */ }
+            }
+        }
+        val ld = com.fskeyboard.ime.lexicon.LexiconDownload.workInfoLiveData(this)
+        val obs = lexiconWorkObserver
+        if (obs != null) ld.observeForever(obs)
+        lexiconWorkLiveData = ld
 
         // 版本與更新. A manual check ignores the keyboard-open interval.
         val updater = com.fskeyboard.ime.update.AppUpdater(this)
@@ -932,6 +960,9 @@ class ImeSettingsActivity : Activity() {
     // ---------------------------------------------------------------
 
     override fun onDestroy() {
+        val ld = lexiconWorkLiveData
+        val obs = lexiconWorkObserver
+        if (ld != null && obs != null) ld.removeObserver(obs)
         settingsRoot?.viewTreeObserver?.let { observer ->
             if (observer.isAlive) observer.removeOnGlobalLayoutListener(onLayout)
         }

@@ -108,4 +108,10 @@
     <string name="menu_system">系統與資料</string>
     <string name="menu_chevron">›</string>
     <string name="settings_back">返回</string>
+    <string name="lexicon_channel_name">詞庫下載</string>
+    <string name="lexicon_channel_desc">在背景下載注音詞庫</string>
+    <string name="lexicon_done_channel_name">詞庫下載完成</string>
+    <string name="lexicon_notification_title">正在下載詞庫</string>
+    <string name="lexicon_notification_starting">準備下載…</string>
+    <string name="lexicon_notification_progress">%1$d%% — %2$s</string>
 </resources>
