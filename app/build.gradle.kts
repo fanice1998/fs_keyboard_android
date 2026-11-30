@@ -132,6 +132,22 @@ configurations.configureEach {
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     maxHeapSize = "3g"
+    // On CI (GitHub Actions sets CI=true), exclude the engine-backed test
+    // classes that need the JNI library loaded in-process; the JVM unit-test
+    // runner cannot load it, so they fail there. They are covered by
+    // instrumented tests on a device. Locally all tests run.
+    if (System.getenv("CI") == "true") {
+        filter {
+            excludeTestsMatching("com.fskeyboard.ime.candidate.ChiaKeyTypingTest")
+            excludeTestsMatching("com.fskeyboard.ime.candidate.PartialLexiconTest")
+            excludeTestsMatching("com.fskeyboard.ime.candidate.LengthBandTest")
+            excludeTestsMatching("com.fskeyboard.ime.candidate.ZhuyinNeutralSpacePredictTest")
+            excludeTestsMatching("com.fskeyboard.ime.keyboard.ComputerKeyTest")
+            excludeTestsMatching("com.fskeyboard.ime.keyboard.KeyPreviewTest")
+            excludeTestsMatching("com.fskeyboard.ime.lingxi.LingxiChiaKeyMergeTest")
+            excludeTestsMatching("com.fskeyboard.ime.lingxi.LingxiSelectTest")
+        }
+    }
 }
 
 // Personal packages copy data/chiakey/ChiaKeySource.db into generated assets.
