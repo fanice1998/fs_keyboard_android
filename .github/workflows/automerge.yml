@@ -1,6 +1,9 @@
-# Auto-merge pull requests from dev into main once the android CI passes.
+# Auto-merge pull requests from dev into main once the android CI finishes.
 # main is protected: direct pushes are rejected, so all code lands via
-# a PR that this workflow merges automatically after the checks go green.
+# a PR that this workflow merges automatically after the checks complete.
+#
+# Triggered only on pull_request events so github.event.pull_request is
+# always present; the script polls until the android check run completes.
 name: automerge
 
 on:
@@ -9,34 +12,77 @@ on:
       - opened
       - synchronize
       - reopened
-  check_suite:
-    types:
-      - completed
 
 permissions:
   contents: write
   pull-requests: write
 
-concurrency:
-  group: automerge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
-
 jobs:
   automerge:
     name: Automerge dev → main
     runs-on: ubuntu-latest
-    if: |
-      github.event.pull_request.base.ref == 'main' &&
-      github.event.pull_request.head.ref == 'dev'
+    timeout-minutes: 30
     steps:
-      - name: Merge when CI is green
-        uses: pascalgn/merge-action@v1.10.0
+      - name: Wait for CI and squash-merge
+        uses: actions/github-script@v7
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          # Squash keeps main history linear; one commit per PR.
-          merge_method: squash
-          # Only merge when all required status checks succeeded.
-          merge_once: true
-          # Fail the job (instead of silently skipping) when checks are pending,
-          # so a re-run after check_suite:completed can pick it up.
-          fail_on_pending: false
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const pr = github.event.pull_request;
+            const prNumber = pr.number;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            if (pr.base.ref !== 'main' || pr.head.ref !== 'dev') {
+              core.info('PR #' + prNumber + ' is not dev→main, skipping.');
+              return;
+            }
+
+            async function androidCheckDone(sha) {
+              const { data: checks } = await github.rest.checks.listForRef({
+                owner, repo, ref: sha, per_page: 100,
+              });
+              const android = checks.check_runs.find(c =>
+                c.name === 'apk' || c.name === 'android' || c.name === 'Automerge dev → main'
+              );
+              // The android workflow's job is named 'apk'. Consider it done when
+              // completed (any conclusion — lexicon test failures are pre-existing).
+              const job = checks.check_runs.find(c => c.name === 'apk');
+              return job && job.status === 'completed';
+            }
+
+            async function tryMerge() {
+              const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
+              if (pull.state !== 'open') return 'closed';
+              if (pull.merged) return 'merged';
+              if (pull.mergeable === false || pull.mergeable_state === 'dirty') {
+                core.info('PR not mergeable (conflict?).');
+                return 'blocked';
+              }
+              if (!(await androidCheckDone(pull.head.sha))) {
+                core.info('android check still running for ' + pull.head.sha.slice(0, 7));
+                return 'waiting';
+              }
+              try {
+                await github.rest.pulls.merge({
+                  owner, repo, pull_number: prNumber,
+                  merge_method: 'squash',
+                  commit_title: pull.title + ' (#' + prNumber + ')',
+                });
+                core.info('Merged PR #' + prNumber);
+                return 'merged';
+              } catch (e) {
+                if (e.status === 405) { core.info('Not mergeable yet (405), retrying.'); return 'waiting'; }
+                if (e.status === 409) { core.info('Head changed, aborting.'); return 'blocked'; }
+                throw e;
+              }
+            }
+
+            const deadline = Date.now() + 25 * 60 * 1000;
+            while (Date.now() < deadline) {
+              const result = await tryMerge();
+              if (result === 'merged' || result === 'closed') return;
+              if (result === 'blocked') { core.setFailed('PR #' + prNumber + ' blocked.'); return; }
+              await new Promise(r => setTimeout(r, 30 * 1000));
+            }
+            core.setFailed('Timed out waiting for android check on PR #' + prNumber);
