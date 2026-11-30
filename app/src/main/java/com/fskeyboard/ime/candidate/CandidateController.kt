@@ -491,6 +491,7 @@ internal class CandidateController(
         KeyboardMode.LATIN -> latinState
         KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE -> symbolState
         KeyboardMode.NUMBER -> numberState
+        KeyboardMode.EMOJI -> symbolState // emoji grid commits directly; no composing state needed
     }
 
     /**

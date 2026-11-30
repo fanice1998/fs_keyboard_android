@@ -34,6 +34,8 @@ import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.CandidateWeightMenu
 import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.candidate.clearSystemClipboard
+import com.fskeyboard.ime.emoji.EmojiHistory
+import com.fskeyboard.ime.emoji.EmojiKeyboardView
 import com.fskeyboard.ime.engine.BundledChiaKeyLexicon
 import com.fskeyboard.ime.engine.ChiaKeyIndexPlan
 import com.fskeyboard.ime.engine.ChiaKeyRuntime
@@ -45,6 +47,7 @@ import java.io.File
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
+import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.latency.FrameLatencyProbe
 import com.fskeyboard.ime.latency.KeyLatency
@@ -85,6 +88,8 @@ class FsKeyboardService : InputMethodService() {
     private lateinit var pipeline: CandidatePipeline
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
+    private var emojiView: EmojiKeyboardView? = null
+    private val emojiHistory by lazy { EmojiHistory(this) }
     private var appearanceOverrides = AppearanceOverrides.NONE
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
     private var appearanceDirectory: File? = null
@@ -428,6 +433,31 @@ class FsKeyboardService : InputMethodService() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ),
             )
+            emojiView = EmojiKeyboardView(this@FsKeyboardService).apply {
+                visibility = View.GONE
+                rowHeightDp = KeyboardPreferences(this@FsKeyboardService).rowHeightDp()
+                setHistory(emojiHistory.all())
+                onPick = { emoji ->
+                    currentInputConnection?.commitText(emoji, 1)
+                    emojiHistory.record(emoji)
+                    setHistory(emojiHistory.all())
+                }
+                onLongPressRemove = { emoji ->
+                    emojiHistory.remove(emoji)
+                    setHistory(emojiHistory.all())
+                }
+                onExit = {
+                    val base = pending?.base ?: KeyboardMode.ZHUYIN
+                    controller.onKey(KeyAction.SetMode(base))
+                }
+            }
+            addView(
+                emojiView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
         }
         root.addView(
             keys,
@@ -753,7 +783,14 @@ class FsKeyboardService : InputMethodService() {
         val renderStart = System.nanoTime()
         pending = state
         traced("ime.render") {
-            keyboard?.setMode(state.mode, state.base, state.numberPad)
+            val emojiMode = state.mode == KeyboardMode.EMOJI
+            keyboard?.visibility = if (emojiMode) View.GONE else View.VISIBLE
+            emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
+            if (emojiMode) {
+                emojiView?.setHistory(emojiHistory.all())
+            } else {
+                keyboard?.setMode(state.mode, state.base, state.numberPad)
+            }
             val enterChoice = if (state.hasUnconfirmedText) {
                 EnterChoice(confirming = true)
             } else {

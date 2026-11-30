@@ -32,6 +32,7 @@ internal object KeyboardLayouts {
         KeyboardMode.SYMBOLS -> symbols(base, more = false, fullWidth, enter, split)
         KeyboardMode.SYMBOLS_MORE -> symbols(base, more = true, fullWidth, enter, split)
         KeyboardMode.NUMBER -> number(enter, numberPad)
+        KeyboardMode.EMOJI -> emptyList() // emoji grid is rendered by EmojiKeyboardView, not rows
     }
 
     fun letterKeys(mode: KeyboardMode, shifted: Boolean = false): Set<Char> {
@@ -620,7 +621,6 @@ internal object KeyboardLayouts {
      */
     private fun emojiKey(): KeySpec = KeySpec(
         label = EMOJI_TAP,
-        action = KeyAction.Punctuation(EMOJI_TAP),
-        extraSwipes = EMOJI_SWIPES.mapValues { KeyAction.Punctuation(it.value) },
+        action = KeyAction.SetMode(KeyboardMode.EMOJI),
     )
 }
