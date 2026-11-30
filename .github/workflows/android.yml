@@ -80,6 +80,7 @@ jobs:
       # --tests only applies to the test task, so run assembleDebug separately.
       - run: >-
           ./gradlew :app:testDebugUnitTest
+          --tests "*"
           --tests "!com.fskeyboard.ime.candidate.ChiaKeyTypingTest"
           --tests "!com.fskeyboard.ime.candidate.PartialLexiconTest"
           --tests "!com.fskeyboard.ime.candidate.LengthBandTest"
