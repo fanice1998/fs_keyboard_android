@@ -61,7 +61,7 @@ jobs:
                 return 'blocked';
               }
               if (!(await androidCheckDone(pull.head.sha))) {
-                core.info('android check not green yet for ' + pull.head.sha.slice(0, 7) + ' (status=' + (job ? job.status + '/' + job.conclusion : 'missing') + ')');
+                core.info('android check not green yet for ' + pull.head.sha.slice(0, 7));
                 return 'waiting';
               }
               try {
