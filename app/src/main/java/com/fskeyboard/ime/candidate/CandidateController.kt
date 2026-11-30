@@ -598,6 +598,10 @@ internal class CandidateController(
             pasteClipboard()
             return
         }
+        if (candidate.source == CandidateSource.UPDATE) {
+            updateOffer?.let { offer -> onInstallUpdate?.invoke(offer) }
+            return
+        }
         if (zhuyin.acceptCandidate(candidate)) return
         if (mode == KeyboardMode.LATIN && english.active) {
             english.acceptCandidate(candidate)
@@ -755,6 +759,7 @@ internal class CandidateController(
             index += 1
             candidates.add(idleSuggestion(text, index))
         }
+        updateOffer?.let { candidates.add(0, updateChip(it)) }
         if (candidates == presenter.presented) return
         presenter.show(candidates)
         presenter.publish(EngineSnapshot(candidates = candidates), mode, base)
@@ -765,6 +770,29 @@ internal class CandidateController(
             text = text,
             engineIndex = -index,
             source = CandidateSource.SUGGESTION,
+            span = 0,
+        )
+    }
+
+    /** A newer release the keyboard-open check found. Drawn as the first idle chip. */
+    private var updateOffer: com.fskeyboard.ime.update.UpdateOffer? = null
+
+    /** Runs when the update chip is tapped. The service downloads and installs from here. */
+    var onInstallUpdate: ((com.fskeyboard.ime.update.UpdateOffer) -> Unit)? = null
+
+    /** Remembers a newer release, or clears the chip when the installed build is current. */
+    fun offerUpdate(update: com.fskeyboard.ime.update.UpdateOffer?) {
+        if (updateOffer == update) return
+        updateOffer = update
+        refreshIdleSuggestions()
+    }
+
+    private fun updateChip(update: com.fskeyboard.ime.update.UpdateOffer): Candidate {
+        return Candidate(
+            text = "⬇ 更新 ${update.version}",
+            // Not an engine row and not a ranked suggestion, so no path reads this index.
+            engineIndex = -1000,
+            source = CandidateSource.UPDATE,
             span = 0,
         )
     }

@@ -15,6 +15,13 @@ internal enum class CandidateSource {
      * The paste uses the offer cached by the controller.
      */
     CLIPBOARD,
+
+    /**
+     * The update chip the keyboard-open release check offers.
+     * [Candidate.text] is the label drawn on the chip. A tap starts the
+     * APK download instead of typing into the field.
+     */
+    UPDATE,
 }
 
 /**

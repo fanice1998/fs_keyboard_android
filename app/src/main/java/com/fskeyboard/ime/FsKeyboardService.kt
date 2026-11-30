@@ -77,6 +77,7 @@ import com.fskeyboard.ime.ui.resolveKeyboard
 
 class FsKeyboardService : InputMethodService() {
     private var chiakey: ChiaKeySession? = null
+    private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var pipeline: CandidatePipeline
     private lateinit var controller: CandidateController
@@ -156,6 +157,7 @@ class FsKeyboardService : InputMethodService() {
             zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
         )
+        controller.onInstallUpdate = { offer -> updater.install(offer) }
         com.fskeyboard.ime.lingxi.LingxiRuntime.start(this, lingxi) { line ->
             if (line.startsWith("lingxi resident kb=") || line.startsWith("lingxi pack refused")) {
                 Log.i(TAG, line)
@@ -644,6 +646,9 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.enterChoice = EnterActions.choose(info)
         keyboard?.clearShiftLock()
         controller.onStartInput(restarting)
+        // One GitHub check per interval. The result comes back on the main thread
+        // and turns into the first idle chip when a newer release is out.
+        updater.maybeCheck { offer -> controller.offerUpdate(offer) }
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
     }
