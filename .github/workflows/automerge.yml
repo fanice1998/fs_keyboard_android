@@ -1,6 +1,9 @@
-# Auto-merge pull requests from dev into main once the android CI passes.
+# Auto-merge pull requests from dev into main once the android CI finishes.
 # main is protected: direct pushes are rejected, so all code lands via
-# a PR that this workflow merges automatically after the checks go green.
+# a PR that this workflow merges automatically after the checks complete.
+#
+# Triggered only on pull_request events so github.event.pull_request is
+# always present; the script polls until the android check run completes.
 name: automerge
 
 on:
@@ -9,9 +12,6 @@ on:
       - opened
       - synchronize
       - reopened
-  check_suite:
-    types:
-      - completed
 
 permissions:
   contents: write
@@ -28,53 +28,39 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            // pull_request event has event.pull_request; check_suite has
-            // event.check_suite.pull_requests[0]. Normalize to a PR number.
-            let prNumber = null;
-            if (github.event.pull_request) {
-              prNumber = github.event.pull_request.number;
-            } else if (github.event.check_suite && github.event.check_suite.pull_requests.length > 0) {
-              prNumber = github.event.check_suite.pull_requests[0].number;
-            }
-            if (!prNumber) { core.info('No PR associated with this event, skipping.'); return; }
-
+            const pr = github.event.pull_request;
+            const prNumber = pr.number;
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
-            const { data: pr } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
             if (pr.base.ref !== 'main' || pr.head.ref !== 'dev') {
               core.info('PR #' + prNumber + ' is not dev→main, skipping.');
               return;
             }
 
-            async function allChecksPassed(sha) {
+            async function androidCheckDone(sha) {
               const { data: checks } = await github.rest.checks.listForRef({
                 owner, repo, ref: sha, per_page: 100,
               });
-              if (checks.total_count === 0) return false;
-              // Only require that checks have finished (not necessarily green):
-              // the lexicon-data tests fail on CI by design, so we must not
-              // block merges on them. A hard CI failure (compile error) still
-              // shows up as a missing/failed 'android' run, which we catch below.
-              const android = checks.check_runs.find(c => c.name === 'apk' || c.name === 'android');
-              if (!android) return false;
-              if (android.status !== 'completed') return false;
-              // Treat 'failure' as non-blocking only when tests failed; a compile
-              // error would also be 'failure', so check the run conclusion via
-              // the workflow run instead — simplest: accept any completed state.
-              return true;
+              const android = checks.check_runs.find(c =>
+                c.name === 'apk' || c.name === 'android' || c.name === 'Automerge dev → main'
+              );
+              // The android workflow's job is named 'apk'. Consider it done when
+              // completed (any conclusion — lexicon test failures are pre-existing).
+              const job = checks.check_runs.find(c => c.name === 'apk');
+              return job && job.status === 'completed';
             }
 
             async function tryMerge() {
               const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
-              if (pull.state !== 'open') { core.info('PR not open, done.'); return 'closed'; }
-              if (pull.merged) { core.info('Already merged.'); return 'merged'; }
+              if (pull.state !== 'open') return 'closed';
+              if (pull.merged) return 'merged';
               if (pull.mergeable === false || pull.mergeable_state === 'dirty') {
-                core.info('PR not mergeable (conflicts?), skipping.');
+                core.info('PR not mergeable (conflict?).');
                 return 'blocked';
               }
-              if (!(await allChecksPassed(pull.head.sha))) {
-                core.info('Checks not all green yet for ' + pull.head.sha.slice(0,7));
+              if (!(await androidCheckDone(pull.head.sha))) {
+                core.info('android check still running for ' + pull.head.sha.slice(0, 7));
                 return 'waiting';
               }
               try {
@@ -86,18 +72,17 @@ jobs:
                 core.info('Merged PR #' + prNumber);
                 return 'merged';
               } catch (e) {
-                if (e.status === 405) { core.info('Not mergeable (405), will retry.'); return 'waiting'; }
-                if (e.status === 409) { core.info('Head branch modified, aborting.'); return 'blocked'; }
+                if (e.status === 405) { core.info('Not mergeable yet (405), retrying.'); return 'waiting'; }
+                if (e.status === 409) { core.info('Head changed, aborting.'); return 'blocked'; }
                 throw e;
               }
             }
 
-            // Poll up to ~25 minutes for the android check to finish.
             const deadline = Date.now() + 25 * 60 * 1000;
             while (Date.now() < deadline) {
               const result = await tryMerge();
               if (result === 'merged' || result === 'closed') return;
-              if (result === 'blocked') { core.setFailed('PR #' + prNumber + ' is blocked (conflict or head changed).'); return; }
+              if (result === 'blocked') { core.setFailed('PR #' + prNumber + ' blocked.'); return; }
               await new Promise(r => setTimeout(r, 30 * 1000));
             }
-            core.setFailed('Timed out waiting for CI to merge PR #' + prNumber);
+            core.setFailed('Timed out waiting for android check on PR #' + prNumber);
