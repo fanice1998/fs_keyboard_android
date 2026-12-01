@@ -20,6 +20,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
+import jieba
 import requests
 
 # ---------------------------------------------------------------------------
@@ -81,16 +82,15 @@ def extract_titles(html: str) -> list[str]:
     return [t.strip() for t in titles if t.strip()]
 
 
-def simple_segment(text: str) -> Iterable[str]:
-    """
-    Lightweight Chinese word extractor.
-    For production you should replace this with jieba / ckip.
-    This version keeps consecutive CJK characters as candidate tokens.
-    """
-    # Extract runs of CJK characters
-    for match in re.finditer(r"[\u4e00-\u9fff]+", text):
-        token = match.group(0)
-        if MIN_WORD_LEN <= len(token) <= MAX_WORD_LEN:
+def segment_with_jieba(text: str) -> Iterable[str]:
+    """Segment text using jieba and yield candidate words."""
+    # cut_for_search gives more overlapping candidates, good for slang discovery
+    for token in jieba.cut_for_search(text):
+        token = token.strip()
+        if not token:
+            continue
+        # Keep only CJK-dominant tokens of reasonable length
+        if re.fullmatch(r"[\u4e00-\u9fff]+", token) and MIN_WORD_LEN <= len(token) <= MAX_WORD_LEN:
             yield token
 
 
@@ -140,7 +140,7 @@ def main() -> None:
     # Count candidate words
     counter: Counter[str] = Counter()
     for title in all_titles:
-        for word in simple_segment(title):
+        for word in segment_with_jieba(title):
             counter[word] += 1
 
     existing = load_existing_words()
