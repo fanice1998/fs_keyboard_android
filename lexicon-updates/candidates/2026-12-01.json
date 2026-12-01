@@ -1,0 +1,300 @@
+{
+  "date": "2026-12-01",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 71,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 21
+    },
+    {
+      "word": "新聞",
+      "freq": 20
+    },
+    {
+      "word": "閒聊",
+      "freq": 20
+    },
+    {
+      "word": "請益",
+      "freq": 13
+    },
+    {
+      "word": "問卦",
+      "freq": 12
+    },
+    {
+      "word": "情報",
+      "freq": 7
+    },
+    {
+      "word": "電機學",
+      "freq": 6
+    },
+    {
+      "word": "畢請益",
+      "freq": 6
+    },
+    {
+      "word": "是不是",
+      "freq": 5
+    },
+    {
+      "word": "日本",
+      "freq": 4
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "禁止",
+      "freq": 4
+    },
+    {
+      "word": "討論",
+      "freq": 4
+    },
+    {
+      "word": "第一",
+      "freq": 3
+    },
+    {
+      "word": "蔚藍",
+      "freq": 3
+    },
+    {
+      "word": "同性",
+      "freq": 3
+    },
+    {
+      "word": "理想",
+      "freq": 3
+    },
+    {
+      "word": "國度",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "心得",
+      "freq": 3
+    },
+    {
+      "word": "藍白合",
+      "freq": 2
+    },
+    {
+      "word": "國昌不滿",
+      "freq": 2
+    },
+    {
+      "word": "鄭麗文",
+      "freq": 2
+    },
+    {
+      "word": "重批",
+      "freq": 2
+    },
+    {
+      "word": "位藍委串",
+      "freq": 2
+    },
+    {
+      "word": "綠驚呼",
+      "freq": 2
+    },
+    {
+      "word": "北北基",
+      "freq": 2
+    },
+    {
+      "word": "豪宅",
+      "freq": 2
+    },
+    {
+      "word": "作品",
+      "freq": 2
+    },
+    {
+      "word": "民主",
+      "freq": 2
+    },
+    {
+      "word": "制度",
+      "freq": 2
+    },
+    {
+      "word": "其實",
+      "freq": 2
+    },
+    {
+      "word": "很大",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "震撼",
+      "freq": 2
+    },
+    {
+      "word": "天使",
+      "freq": 2
+    },
+    {
+      "word": "雞排",
+      "freq": 2
+    },
+    {
+      "word": "漲價",
+      "freq": 2
+    },
+    {
+      "word": "每片",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "失聲",
+      "freq": 2
+    },
+    {
+      "word": "少女",
+      "freq": 2
+    },
+    {
+      "word": "心想",
+      "freq": 2
+    },
+    {
+      "word": "太過",
+      "freq": 2
+    },
+    {
+      "word": "溫柔",
+      "freq": 2
+    },
+    {
+      "word": "動畫化",
+      "freq": 2
+    },
+    {
+      "word": "越卷",
+      "freq": 2
+    },
+    {
+      "word": "有人",
+      "freq": 2
+    },
+    {
+      "word": "回事",
+      "freq": 2
+    },
+    {
+      "word": "培訓",
+      "freq": 2
+    },
+    {
+      "word": "提醒",
+      "freq": 2
+    },
+    {
+      "word": "那些",
+      "freq": 2
+    },
+    {
+      "word": "只會生",
+      "freq": 2
+    },
+    {
+      "word": "不會養",
+      "freq": 2
+    },
+    {
+      "word": "家長",
+      "freq": 2
+    },
+    {
+      "word": "只想",
+      "freq": 2
+    },
+    {
+      "word": "補助",
+      "freq": 2
+    },
+    {
+      "word": "發現",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "簽協議",
+      "freq": 2
+    },
+    {
+      "word": "罷工",
+      "freq": 2
+    },
+    {
+      "word": "拒絕",
+      "freq": 2
+    },
+    {
+      "word": "加班",
+      "freq": 2
+    },
+    {
+      "word": "美光",
+      "freq": 2
+    },
+    {
+      "word": "桃園",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
