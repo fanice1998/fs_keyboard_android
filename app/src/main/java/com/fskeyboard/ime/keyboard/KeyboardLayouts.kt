@@ -246,7 +246,7 @@ internal object KeyboardLayouts {
             leftWidths = listOf(SplitLayout.FUNCTION) + List(4) { SplitLayout.KEY },
             rightWidths = List(3) { SplitLayout.KEY } + SplitLayout.FUNCTION,
         )
-        val comma = if (computerKeys) keyed(",", computerKeys, computerMap) else emojiKey()
+        val comma = emojiKey(computerKeys, computerMap)
         val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
         val lead = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
@@ -304,7 +304,7 @@ internal object KeyboardLayouts {
                 letters("zxcvbnm", upper, computerKeys, computerMap) +
                 deleteKey(computerKeys, computerMap),
         )
-        val comma = if (computerKeys) keyed(",", computerKeys, computerMap) else emojiKey()
+        val comma = emojiKey(computerKeys, computerMap)
         val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
         val leading = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
@@ -489,14 +489,7 @@ internal object KeyboardLayouts {
 
     private fun keyed(label: String, computerKeys: Boolean, computerMap: ComputerKeyMap): KeySpec {
         val swipes = if (computerKeys) computerMap.swipes(label[0]) else emptyMap()
-        // Computer mode: m flicked down-left types a comma (the dedicated comma
-        // key becomes the emoji keyboard switch).
-        val extra = if (computerKeys && label[0].lowercaseChar() == 'm') {
-            mapOf(SwipeDirection.DOWN_LEFT to KeyAction.Punctuation(","))
-        } else {
-            emptyMap()
-        }
-        return KeySpec(label, KeyAction.Character(label[0]), swipes = swipes, extraSwipes = extra)
+        return KeySpec(label, KeyAction.Character(label[0]), swipes = swipes)
     }
 
     private fun latinCtrlKey() = KeySpec(
@@ -533,7 +526,14 @@ internal object KeyboardLayouts {
         return value.map { letter ->
             val shown = if (shifted) letter.uppercaseChar() else letter
             val swipes = if (computerKeys) computerMap.swipes(letter) else emptyMap()
-            KeySpec(shown.toString(), KeyAction.Character(shown), swipes = swipes)
+            // Computer mode: m flicked down-left types a comma. The dedicated
+            // comma position is the emoji keyboard switch, so the comma lives here.
+            val extra = if (computerKeys && letter.lowercaseChar() == 'm') {
+                mapOf(SwipeDirection.DOWN_LEFT to KeyAction.Punctuation(","))
+            } else {
+                emptyMap()
+            }
+            KeySpec(shown.toString(), KeyAction.Character(shown), swipes = swipes, extraSwipes = extra)
         }
     }
 
@@ -599,28 +599,21 @@ internal object KeyboardLayouts {
         diagonal = "," to ".",
     )
 
-    /** Emoji around the emoji key. A tap sends [EMOJI_TAP]. */
-    private val EMOJI_SWIPES: Map<SwipeDirection, String> = mapOf(
-        SwipeDirection.UP to "😂",
-        SwipeDirection.UP_RIGHT to "😊",
-        SwipeDirection.RIGHT to "😍",
-        SwipeDirection.DOWN_RIGHT to "😎",
-        SwipeDirection.DOWN to "😭",
-        SwipeDirection.DOWN_LEFT to "🙏",
-        SwipeDirection.LEFT to "👍",
-        SwipeDirection.UP_LEFT to "❤",
-    )
-
-    private const val EMOJI_TAP = "😀"
+    private const val EMOJI_KEY_LABEL = "😀"
 
     /**
-     * The emoji key on the English bottom row. A tap commits 😀 and each swipe
-     * direction commits the emoji drawn in that corner. The comma this key
-     * replaced lives on the period key as the upper-left flick. The computer-key
-     * layout keeps its comma, because that key carries grave and meta swipes there.
+     * The emoji keyboard switch on the English bottom row, where the comma key
+     * used to be. A tap switches to [KeyboardMode.EMOJI]. In computer mode the
+     * comma position's old swipes (grave, meta) stay on this key, and the comma
+     * itself is flicked from m down-left. On the plain layout the comma lives on
+     * the period key as the upper-left flick.
      */
-    private fun emojiKey(): KeySpec = KeySpec(
-        label = EMOJI_TAP,
+    private fun emojiKey(
+        computerKeys: Boolean = false,
+        computerMap: ComputerKeyMap = ComputerKeyMap.DEFAULT,
+    ): KeySpec = KeySpec(
+        label = EMOJI_KEY_LABEL,
         action = KeyAction.SetMode(KeyboardMode.EMOJI),
+        swipes = if (computerKeys) computerMap.swipes(',') else emptyMap(),
     )
 }

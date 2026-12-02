@@ -349,4 +349,50 @@ class KeyboardLayoutTest {
             }
         }
     }
+
+    @Test
+    fun latinPeriodKeyIsTheDiagonalCommaPeriodKey() {
+        for (split in listOf(false, true)) {
+            val bottom = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split).last().keys
+            val period = bottom.first { it.diagonal != null }
+            assertEquals("," to ".", period.diagonal)
+            assertEquals(".", period.label)
+            assertEquals(KeyAction.Character('.'), period.action)
+            assertEquals(KeyAction.Punctuation(","), period.extraSwipes[SwipeDirection.UP_LEFT])
+            assertEquals(KeyAction.Punctuation("."), period.extraSwipes[SwipeDirection.DOWN_RIGHT])
+            assertEquals(KeyAction.Punctuation(","), period.swipeAction(SwipeDirection.UP_LEFT))
+            assertEquals(KeyAction.Punctuation("."), period.swipeAction(SwipeDirection.DOWN_RIGHT))
+            assertEquals(",", period.swipeLabels()[SwipeDirection.UP_LEFT])
+        }
+    }
+
+    @Test
+    fun latinCommaPositionSwitchesToTheEmojiKeyboard() {
+        for (split in listOf(false, true)) {
+            val bottom = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split).last().keys
+            val emoji = bottom.first { it.action == KeyAction.SetMode(KeyboardMode.EMOJI) }
+            assertEquals("😀", emoji.label)
+            assertTrue(emoji.swipes.isEmpty())
+            assertTrue(emoji.extraSwipes.isEmpty())
+            assertFalse(bottom.any { it.action == KeyAction.Character(',') })
+        }
+    }
+
+    @Test
+    fun computerModeMovesCommaToTheMFlickAndKeepsGraveMetaOnTheEmojiKey() {
+        for (split in listOf(false, true)) {
+            val all = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split, computerKeys = true)
+                .flatMap { it.keys }
+            val emoji = all.first { it.action == KeyAction.SetMode(KeyboardMode.EMOJI) }
+            assertEquals(ComputerKey.GRAVE, emoji.swipes[SwipeDirection.UP_LEFT])
+            assertEquals(ComputerKey.META, emoji.swipes[SwipeDirection.DOWN_RIGHT])
+            assertFalse(all.any { it.action == KeyAction.Character(',') })
+            val m = all.first { it.action == KeyAction.Character('m') }
+            assertEquals(KeyAction.Punctuation(","), m.extraSwipes[SwipeDirection.DOWN_LEFT])
+            assertEquals(KeyAction.Punctuation(","), m.swipeAction(SwipeDirection.DOWN_LEFT))
+            assertEquals(",", m.swipeLabels()[SwipeDirection.DOWN_LEFT])
+            val n = all.first { it.action == KeyAction.Character('n') }
+            assertTrue(n.extraSwipes.isEmpty())
+        }
+    }
 }
