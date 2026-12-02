@@ -1,0 +1,212 @@
+{
+  "date": "2026-12-02",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 49,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 20
+    },
+    {
+      "word": "新聞",
+      "freq": 18
+    },
+    {
+      "word": "閒聊",
+      "freq": 14
+    },
+    {
+      "word": "問卦",
+      "freq": 8
+    },
+    {
+      "word": "情報",
+      "freq": 8
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "台灣",
+      "freq": 4
+    },
+    {
+      "word": "同性",
+      "freq": 3
+    },
+    {
+      "word": "理想",
+      "freq": 3
+    },
+    {
+      "word": "國度",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "棒球",
+      "freq": 3
+    },
+    {
+      "word": "冬盟",
+      "freq": 3
+    },
+    {
+      "word": "分享",
+      "freq": 3
+    },
+    {
+      "word": "仁勳",
+      "freq": 3
+    },
+    {
+      "word": "鄭麗文",
+      "freq": 2
+    },
+    {
+      "word": "一天",
+      "freq": 2
+    },
+    {
+      "word": "電商賣",
+      "freq": 2
+    },
+    {
+      "word": "官網",
+      "freq": 2
+    },
+    {
+      "word": "便宜",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "手遊為",
+      "freq": 2
+    },
+    {
+      "word": "好像",
+      "freq": 2
+    },
+    {
+      "word": "很少",
+      "freq": 2
+    },
+    {
+      "word": "搞主線",
+      "freq": 2
+    },
+    {
+      "word": "漫畫化",
+      "freq": 2
+    },
+    {
+      "word": "配音",
+      "freq": 2
+    },
+    {
+      "word": "大陸",
+      "freq": 2
+    },
+    {
+      "word": "工商",
+      "freq": 2
+    },
+    {
+      "word": "培訓",
+      "freq": 2
+    },
+    {
+      "word": "睡覺",
+      "freq": 2
+    },
+    {
+      "word": "列車",
+      "freq": 2
+    },
+    {
+      "word": "提醒",
+      "freq": 2
+    },
+    {
+      "word": "日本",
+      "freq": 2
+    },
+    {
+      "word": "封館",
+      "freq": 2
+    },
+    {
+      "word": "李灝宇",
+      "freq": 2
+    },
+    {
+      "word": "鄭宗哲",
+      "freq": 2
+    },
+    {
+      "word": "嚇醒",
+      "freq": 2
+    },
+    {
+      "word": "山林",
+      "freq": 2
+    },
+    {
+      "word": "消息",
+      "freq": 2
+    },
+    {
+      "word": "討論",
+      "freq": 2
+    },
+    {
+      "word": "是不是",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
