@@ -40,8 +40,9 @@ def parse(path: Path) -> tuple[dict[str, str], list[tuple[str, str, int, str]]]:
     header: dict[str, str] = {}
     rows: list[tuple[str, str, int, str]] = []
     for raw in path.read_text(encoding="utf-8").splitlines():
-        line = raw.strip()
-        if not line:
+        # Keep a trailing tab. An empty extra field is still a fourth column.
+        line = raw.rstrip("\r\n")
+        if not line.strip():
             continue
         if line.startswith("#"):
             body = line[1:].strip()
@@ -246,6 +247,15 @@ def self_test() -> None:
         raise SystemExit("expected measured p95 to use only the measured rows")
     if LABEL not in text:
         raise SystemExit("missing emulator label")
+    empty_extra = "startup\tengine_open\t5\t\nmeasured\tkey_to_first_candidate\t1\tlabel=a\n"
+    parsed_rows = []
+    for raw in empty_extra.splitlines():
+        fields = raw.rstrip("\r\n").split("\t")
+        if len(fields) != 4:
+            raise SystemExit(f"empty extra field split into {len(fields)}")
+        parsed_rows.append(fields)
+    if parsed_rows[0][3] != "":
+        raise SystemExit("empty extra was not preserved")
     print("phase0-summary self-test ok")
 
 
