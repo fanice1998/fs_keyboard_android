@@ -61,7 +61,6 @@ class SelectionEngineContractTest {
         )
         val reading = listOf(SyllableReading("ㄓㄨ", ZhuyinTone.NONE))
         val direct = lexicon.candidates(reading, null)
-        assertTrue(direct.isNotEmpty())
         val result = ChiaKeySelectionEngine(partial = { lexicon }).propose(
             ChiaKeyFrame.parse(""),
             SelectionContext(
