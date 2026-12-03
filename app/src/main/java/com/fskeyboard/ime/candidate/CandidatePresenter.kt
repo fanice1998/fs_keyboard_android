@@ -7,11 +7,18 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.RerankFallback
 import com.fskeyboard.ime.rerank.RerankTrace
+import com.fskeyboard.ime.rerank.RuleBasedRanker
 import com.fskeyboard.ime.rerank.acceptRerankUpdate
 
 /**
- * Applies preference and the rerank pipeline, then hands the row back.
+ * Shows [RuleBasedRanker] on the key thread, then asks the ONNX pipeline
+ * only when a model will score. A timeout, a missing model, or any other
+ * fallback leaves the rule order already on screen. [publish] does not wait
+ * for the model: [CandidatePipeline.presentAsync] returns after submit.
  * Owns the rerank ticket so a later key can drop a stale result.
+ *
+ * The rule ranker uses the default (length band after preference, bigram off),
+ * which is the order this class published before phase 3.
  */
 internal class CandidatePresenter(
     private val pipeline: CandidatePipeline,
@@ -23,6 +30,7 @@ internal class CandidatePresenter(
     private val savePreference: () -> Unit,
     private val onPresented: (List<Candidate>) -> Unit,
 ) {
+    private val rules = RuleBasedRanker(preference)
     private var generation = 0L
 
     var presented: List<Candidate> = emptyList()
@@ -73,9 +81,9 @@ internal class CandidatePresenter(
         }
     }
 
-    /** Preference first. Length bands run after it and are not sorted again. */
+    /** Preference, then length bands. The same objects, so engine indexes stay put. */
     private fun prefer(items: List<Candidate>, syllables: Int): List<Candidate> {
-        return LengthBand.order(preference.apply(items), syllables, preference::isCreated)
+        return rules.order(items, syllables)
     }
 
     private fun applyRerank(ticket: Long, snapshot: EngineSnapshot, trace: RerankTrace) {
