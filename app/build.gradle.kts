@@ -41,9 +41,12 @@ android {
         // -PversionCode overrides the commit count. A shallow clone reports too small a number.
         versionCode = (findProperty("versionCode") as? String)?.toIntOrNull() ?: commitCount
         versionName = (findProperty("versionName") as? String) ?: "0.1.$commitCount"
+        // Empty keeps the shipped ABI. The phase 0 emulator job passes -PperfAbi=x86_64.
+        val perfAbi = (findProperty("perfAbi") as? String)?.trim().orEmpty()
         ndk {
-            abiFilters += listOf("arm64-v8a")
+            abiFilters += if (perfAbi.isEmpty()) "arm64-v8a" else perfAbi
         }
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
                 arguments += "-DANDROID_STL=c++_shared"
@@ -122,6 +125,10 @@ dependencies {
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
+    androidTestImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
 }
 
 configurations.configureEach {
