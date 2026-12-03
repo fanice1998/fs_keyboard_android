@@ -45,6 +45,9 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 | animations | 關閉（`disable-animations: true`） |
 | boot timeout | 900 秒 |
 | emulator options | `-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim` |
+| CPU 加速 | 若 `/dev/kvm` 存在，先 `chmod 666`，`disable-linux-hw-accel: false`。若不存在，`ANDROID_I_WANT_MY_TCG=yes` 且 `disable-linux-hw-accel: true`（模擬器 37 拒絕沒有這個變數的 `-accel off`）。該次跑法寫在 artifact `phase0-kvm.txt`。 |
+| boot timeout | `/dev/kvm` 可用時 900 秒，否則 1800 秒 |
+| job timeout | 120 分鐘 |
 | JDK | Temurin 17 |
 | Android Gradle 套件 | `platform-tools`、`platforms;android-36`、`ndk;27.2.12479018`、`emulator`、上面的 system image |
 | NDK | `27.2.12479018` |

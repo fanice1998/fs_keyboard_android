@@ -19,7 +19,7 @@ concurrency:
 jobs:
   phase0-baseline:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
         with:
@@ -73,9 +73,26 @@ jobs:
           grep -q 'assets/chiakey/ChiaKeySource.db' /tmp/phase0-apk.txt
           grep -q 'assets/lexicon/lexicon.bin' /tmp/phase0-apk.txt
 
+      # Emulator 37 rejects "-accel off" unless ANDROID_I_WANT_MY_TCG=yes.
+      # GitHub-hosted Linux often has /dev/kvm but not writable by the runner.
+      - name: Enable KVM
+        id: kvm
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "kvm=yes" | tee "$GITHUB_WORKSPACE/phase0-kvm.txt"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "kvm=no" | tee "$GITHUB_WORKSPACE/phase0-kvm.txt"
+          fi
+          ls -l /dev/kvm || true
+
       - name: Run the baseline on the emulator
         id: measure
         uses: reactivecircus/android-emulator-runner@v2.38.0
+        env:
+          ANDROID_I_WANT_MY_TCG: ${{ steps.kvm.outputs.available == 'true' && 'no' || 'yes' }}
         with:
           api-level: 34
           target: aosp_atd
@@ -85,7 +102,8 @@ jobs:
           ram-size: 6144M
           disk-size: 8192M
           disable-animations: true
-          emulator-boot-timeout: 900
+          disable-linux-hw-accel: ${{ steps.kvm.outputs.available == 'true' && 'false' || 'true' }}
+          emulator-boot-timeout: ${{ steps.kvm.outputs.available == 'true' && '900' || '1800' }}
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: |
             set -euo pipefail
@@ -126,4 +144,5 @@ jobs:
             phase0-samples.tsv
             phase0-summary.md
             phase0-logcat.txt
+            phase0-kvm.txt
           if-no-files-found: warn
