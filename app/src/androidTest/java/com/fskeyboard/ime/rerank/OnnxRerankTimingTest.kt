@@ -13,7 +13,7 @@ import java.io.File
 import java.io.FileOutputStream
 
 /**
- * Minimal stand-in for the phase 0 ONNX measurement. Phase 0 is not on main
+ * Minimal stand-in for the phase 0 ONNX measurement. Phase 0 is on main
  * (PR #15). This test times the same call: [OnnxRerankModel.score], window 5,
  * empty contextBefore, five warmup calls dropped, nearest-rank off device.
  *

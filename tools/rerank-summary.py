@@ -2,8 +2,8 @@
 """Nearest-rank p50/p95 for the minimal ONNX window=5 timing run.
 
 The percentile is the same rule as the phase 0 harness
-(rank = (percent * n + 99) // 100 on the nanosecond samples). Phase 0 is
-not on this branch. This script only reads onnx_infer rows.
+(rank = (percent * n + 99) // 100 on the nanosecond samples). This script
+only reads onnx_infer rows.
 """
 
 from __future__ import annotations

@@ -91,7 +91,7 @@ CI `train` job 用同一支腳本重跑。上面這張表若和該 job 的 `metr
 
 ## CI 模擬器計時
 
-階段 0 的 harness 在 `cursor/selection-phase0-baseline-2c73` / PR #15，不在 `main`。這一支不把那疊 PR 併進來。
+階段 0 的 harness 已在 `main`（PR #15），合併 `main` 時跟著進來。`rerank-emulator` 仍只量 `OnnxRerankModel.score`，不跑階段 0 的按鍵計時。
 
 `rerank-emulator` job 對齊那份做法裡的 ONNX 部分：
 
