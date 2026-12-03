@@ -10,59 +10,247 @@ import com.fskeyboard.ime.rerank.OnnxContract
 import com.fskeyboard.ime.rerank.RerankEncoder
 import com.fskeyboard.ime.rerank.RerankModel
 import com.fskeyboard.ime.rerank.readScoreVector
+import java.io.Closeable
+import java.io.File
 import java.nio.FloatBuffer
 import java.nio.LongBuffer
 
 /**
- * Loads an ONNX model and runs one scoring pass. [load] creates the session
- * once, on the rerank thread, from the asset copied by [OnnxModelStore].
- * [score] opens it only when that load has not finished or the file appeared
- * later. CPU only, one thread: a small model should stay inside the 50ms
- * budget. Swap [encoder] for character features or raw strings, or replace
- * this class with another [RerankModel].
+ * CPU session for an INT8 rerank file. One intra-op thread and one inter-op
+ * thread, sequential, all graph optimizations, no NNAPI. INT8 is the weight
+ * type of the file (QOperator or QDQ). This session does not dequantize it
+ * onto extra threads.
+ */
+internal data class OnnxSessionSpec(
+    val intraOpThreads: Int,
+    val interOpThreads: Int,
+    val int8Weights: Boolean,
+    val nnapi: Boolean,
+) {
+    fun applyTo(options: OrtSession.SessionOptions) {
+        require(int8Weights) { "rerank model is INT8" }
+        require(!nnapi) { "rerank session stays on CPU" }
+        require(intraOpThreads == 1 && interOpThreads == 1) { "rerank session is one thread" }
+        options.setIntraOpNumThreads(intraOpThreads)
+        options.setInterOpNumThreads(interOpThreads)
+        options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+        options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
+    }
+
+    companion object {
+        val RERANK = OnnxSessionSpec(
+            intraOpThreads = 1,
+            interOpThreads = 1,
+            int8Weights = true,
+            nnapi = false,
+        )
+    }
+}
+
+/** One opened model. [score] does not close it. */
+internal interface RerankSession : Closeable {
+    fun score(encoder: RerankEncoder, input: NeuralRerankInput, outputName: String): FloatArray
+}
+
+/** Opens [file] with [spec]. Tests pass a fake. Production uses [OrtRerankSessions]. */
+internal fun interface RerankSessionFactory {
+    fun open(file: File, spec: OnnxSessionSpec): RerankSession
+}
+
+internal object OrtRerankSessions : RerankSessionFactory {
+    override fun open(file: File, spec: OnnxSessionSpec): RerankSession {
+        val options = OrtSession.SessionOptions()
+        try {
+            spec.applyTo(options)
+            val created = OrtEnvironment.getEnvironment().createSession(file.absolutePath, options)
+            return OrtRerankSession(created)
+        } finally {
+            options.close()
+        }
+    }
+}
+
+/**
+ * Where [OnnxRerankModel] reads `model.onnx`. [OnnxModelStore] is the
+ * installed file. Tests supply a stand-in so no model has to be committed.
+ */
+internal interface RerankModelFiles {
+    fun hasModel(): Boolean
+    fun stamp(): Long
+    fun resolve(): File?
+}
+
+/**
+ * Loads an ONNX model and runs one scoring pass. [load] and [reload] run on
+ * the caller thread. [OnnxCandidateRanker] posts them to the rerank executor,
+ * which is not the key thread.
+ *
+ * [update] opens the new file before it publishes the session. The previous
+ * session stays open until any score already inside it returns, then it is
+ * closed. [available] is false while that open runs and after it fails, so
+ * the keyboard keeps [com.fskeyboard.ime.rerank.RuleBasedRanker] order.
+ * No file leaves [available] false and does not throw.
+ *
+ * The session is [OnnxSessionSpec.RERANK]: INT8 weights, one thread.
+ * Swap [encoder] for character features or raw strings, or replace this
+ * class with another [RerankModel].
  *
  * Expected outputs are named [OnnxContract.SCORES] with shape [N] or [1, N].
  */
 internal class OnnxRerankModel(
-    private val store: OnnxModelStore,
+    private val store: RerankModelFiles,
     private val encoder: RerankEncoder = ContextCandidateEncoder(),
     private val outputName: String = OnnxContract.SCORES,
+    private val sessions: RerankSessionFactory = OrtRerankSessions,
 ) : RerankModel {
-    @Volatile
-    private var session: OrtSession? = null
+    private class Live(val session: RerankSession) {
+        var uses: Int = 0
+        var retired: Boolean = false
+    }
+
+    private val pinLock = Any()
+    private val updateLock = Any()
 
     @Volatile
-    private var failure: Throwable? = null
+    private var current: Live? = null
 
     @Volatile
-    private var failedStamp: Long = 0L
+    private var loading: Boolean = false
 
     @Volatile
-    private var loadAttempted = false
+    private var loadedStamp: Long = 0L
 
-    private val loadLock = Any()
+    @Volatile
+    private var closed: Boolean = false
+
+    private var loadStarted = false
 
     override val available: Boolean
-        get() {
-            if (session != null) return true
-            if (!store.hasModel()) return false
-            if (failure == null) return true
-            val stamp = store.stamp()
-            return stamp != 0L && stamp != failedStamp
-        }
+        get() = !loading && !closed && current != null
 
     override fun load() {
-        if (session != null || loadAttempted) return
-        synchronized(loadLock) {
-            if (session != null || loadAttempted) return
-            loadAttempted = true
-            if (!store.hasModel()) return
-            openSession()
+        synchronized(pinLock) {
+            if (loadStarted || closed) return
+            loadStarted = true
+        }
+        reload()
+    }
+
+    /**
+     * Opens the installed file when [RerankModelFiles.stamp] is not the one
+     * already published. A missing file returns. This does not throw when
+     * the file is absent.
+     */
+    override fun reload() {
+        if (closed || !store.hasModel()) return
+        val file = store.resolve() ?: return
+        val stamp = store.stamp()
+        if (!loading && current != null && loadedStamp == stamp && stamp != 0L) return
+        update(file)
+    }
+
+    /**
+     * Opens [file] on this thread, then swaps it in. Not the key thread.
+     * [com.fskeyboard.ime.rerank.OnnxCandidateRanker.replaceModel] posts it.
+     * Two calls are serialized. A failure removes the published session.
+     */
+    override fun update(file: File) {
+        synchronized(updateLock) {
+            if (closed) return
+            loading = true
+            try {
+                if (!file.isFile || file.length() == 0L) error("rerank model missing")
+                val opened = sessions.open(file, OnnxSessionSpec.RERANK)
+                if (closed) {
+                    opened.close()
+                    loading = false
+                    return
+                }
+                publish(opened, file.lastModified())
+            } catch (error: Throwable) {
+                fail()
+                throw error
+            }
         }
     }
 
     override fun score(input: NeuralRerankInput): FloatArray {
-        val current = openSession()
+        val live = pin() ?: error("rerank model unavailable")
+        try {
+            return live.session.score(encoder, input, outputName)
+        } finally {
+            unpin(live)
+        }
+    }
+
+    override fun close() {
+        val closing = synchronized(pinLock) {
+            closed = true
+            loading = false
+            retireLocked(current).also { current = null }
+        }
+        closing?.close()
+    }
+
+    private fun publish(session: RerankSession, stamp: Long) {
+        val closing = ArrayList<RerankSession>(2)
+        synchronized(pinLock) {
+            if (closed) {
+                loading = false
+                closing += session
+            } else {
+                val previous = current
+                current = Live(session)
+                loadedStamp = stamp
+                loading = false
+                retireLocked(previous)?.let { closing += it }
+            }
+        }
+        closing.forEach { runCatching { it.close() } }
+    }
+
+    private fun fail() {
+        val closing = synchronized(pinLock) {
+            loading = false
+            loadedStamp = 0L
+            if (closed) {
+                null
+            } else {
+                retireLocked(current).also { current = null }
+            }
+        }
+        closing?.close()
+    }
+
+    /** Caller holds [pinLock]. Returns a session that nobody is scoring. */
+    private fun retireLocked(live: Live?): RerankSession? {
+        if (live == null) return null
+        live.retired = true
+        return if (live.uses == 0) live.session else null
+    }
+
+    private fun pin(): Live? = synchronized(pinLock) {
+        if (loading || closed) return null
+        val live = current ?: return null
+        live.uses += 1
+        live
+    }
+
+    private fun unpin(live: Live) {
+        val closing = synchronized(pinLock) {
+            live.uses -= 1
+            if (live.uses == 0 && live.retired) live.session else null
+        }
+        closing?.close()
+    }
+}
+
+private class OrtRerankSession(private val session: OrtSession) : RerankSession {
+    override fun score(
+        encoder: RerankEncoder,
+        input: NeuralRerankInput,
+        outputName: String,
+    ): FloatArray {
         val specs = encoder.encode(input)
         val env = OrtEnvironment.getEnvironment()
         val feeds = LinkedHashMap<String, OnnxTensor>(specs.size)
@@ -70,7 +258,7 @@ internal class OnnxRerankModel(
             for (spec in specs) {
                 feeds[spec.name] = tensor(env, spec)
             }
-            current.run(feeds).use { result ->
+            session.run(feeds).use { result ->
                 val named = result.get(outputName)
                 if (!named.isPresent) error("missing output $outputName")
                 return readScoreVector(named.get().value)
@@ -81,35 +269,7 @@ internal class OnnxRerankModel(
     }
 
     override fun close() {
-        synchronized(loadLock) {
-            session?.close()
-            session = null
-        }
-    }
-
-    private fun openSession(): OrtSession {
-        session?.let { return it }
-        synchronized(loadLock) {
-            session?.let { return it }
-            val file = store.resolve() ?: error("rerank model missing")
-            val options = OrtSession.SessionOptions()
-            try {
-                options.setIntraOpNumThreads(1)
-                options.setInterOpNumThreads(1)
-                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                options.setExecutionMode(OrtSession.SessionOptions.ExecutionMode.SEQUENTIAL)
-                val created = OrtEnvironment.getEnvironment().createSession(file.absolutePath, options)
-                failure = null
-                session = created
-                return created
-            } catch (error: Throwable) {
-                failedStamp = file.lastModified()
-                failure = error
-                throw error
-            } finally {
-                options.close()
-            }
-        }
+        session.close()
     }
 
     private fun tensor(env: OrtEnvironment, spec: ModelTensor): OnnxTensor {

@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.rerank
 
 import com.fskeyboard.ime.candidate.Candidate
+import java.io.File
 import java.util.concurrent.ExecutorService
 
 /**
@@ -19,8 +20,10 @@ import java.util.concurrent.ExecutorService
  * `assets/rerank/model.onnx`, [willScore] is false and [score][RerankModel.score]
  * is not called. The row on screen is then [RuleBasedRanker].
  *
- * [load] is the one startup load. The IME also calls [rerank] with a
- * [RerankRequest]; that path keeps each [Candidate] and its engine index.
+ * [load] is the startup load. [replaceModel] and [reloadInstalledModel]
+ * swap the file later, on the rerank thread, without restarting the IME.
+ * The IME also calls [rerank] with a [RerankRequest]; that path keeps each
+ * [Candidate] and its engine index.
  */
 internal class OnnxCandidateRanker(
     model: RerankModel,
@@ -45,6 +48,24 @@ internal class OnnxCandidateRanker(
     /** Copies the asset, if needed, and opens the session on the rerank thread. */
     fun load() {
         neural.load()
+    }
+
+    /**
+     * Swaps in [file] on the rerank thread and returns without waiting.
+     * The key thread is not the caller that opens the session.
+     * While the new session is opening, and if that open fails,
+     * [willScore] is false and the row stays [RuleBasedRanker] order.
+     */
+    fun replaceModel(file: File) {
+        neural.updateModel(file)
+    }
+
+    /**
+     * Reloads `files/rerank/model.onnx` when its stamp changed.
+     * Returns without waiting. A missing file does nothing.
+     */
+    fun reloadInstalledModel() {
+        neural.reloadModel()
     }
 
     fun rerank(context: String, candidates: List<String>, preedit: String = ""): List<String> {

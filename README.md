@@ -93,7 +93,7 @@ adb logcat -s FsKeyboard
 
 換模型的方式：
 
-- 字元特徵、輸出仍是 `scores`：換 `model.onnx`。
+- 字元特徵、輸出仍是 `scores`：換 `files/rerank/model.onnx`。不必重開輸入法。新的 session 在重排執行緒打開，成功後才換上並關掉舊的。打開期間與失敗時，候選留在 `RuleBasedRanker` 的順序。沒有檔案時不會呼叫 `score`。Session 是 INT8 權重、CPU、intra-op 與 inter-op 各 1 條執行緒，不開 NNAPI。規格在 `app/src/main/assets/rerank/MODEL.txt`。
 - 模型吃字串：把 encoder 換成 `DirectStringEncoder()`。
 - 輸入名稱不同：做一個新的 `RerankEncoder`，傳給 `OnnxRerankModel`。
 - 不用 ONNX：做一個新的 `RerankModel`，傳給 `OnnxCandidateRanker`。
@@ -111,7 +111,7 @@ adb logcat -s FsKeyboard
 先看 `latency` 的 `lookup` 和 `infer` 哪一個大，再動對應的那一側。
 
 - 重排窗口預設 9。若 `infer` 隨 N 變大，在 `FsKeyboardService` 傳 `NeuralRerankConfig(windowSize = 5)`。
-- 模型量化：`infer` 經常超過 50ms 時，把權重做成 INT8，輸入輸出名稱維持 `MODEL.txt` 的契約。Session 已固定一條 CPU 執行緒、`ALL_OPT`、循序執行。這種 9 列的小模型不要開 NNAPI，啟動時間通常比計算還長。
+- 模型量化：權重是 INT8，輸入輸出名稱維持 `MODEL.txt` 的契約。Session 固定一條 CPU 執行緒（intra-op 與 inter-op 都是 1）、`ALL_OPT`、循序執行。這種 9 列的小模型不要開 NNAPI，啟動時間通常比計算還長。
 - 非同步：鍵盤已經不等推論。50ms 後的結果直接丟棄。不要在按鍵執行緒呼叫 `rerank()`；那條同步 API 最多阻塞一個預算，只留給測試。
 - 同一個 session 一次只跑一筆。上一筆超過 50ms 時，接下來的按鍵會立刻 `BUSY`，並維持原本順序。
 

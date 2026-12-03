@@ -2,6 +2,7 @@ package com.fskeyboard.ime.rerank
 
 import com.fskeyboard.ime.candidate.Candidate
 import java.io.Closeable
+import java.io.File
 
 internal object RerankLimits {
     const val MIN_WINDOW = 5
@@ -81,6 +82,22 @@ internal interface RerankModel : Closeable {
      * catches that so input-method startup continues.
      */
     fun load() {}
+
+    /**
+     * Opens [file] on this thread. Callers are not the key thread.
+     * [OnnxCandidateRanker] posts this to the rerank executor.
+     * [com.fskeyboard.ime.rerank.onnx.OnnxRerankModel] publishes the new
+     * session only after it has opened, then closes the previous one.
+     * While it runs, and if it fails, [available] is false, so the keyboard
+     * keeps [RuleBasedRanker] order. The default does nothing.
+     */
+    fun update(file: File) {}
+
+    /**
+     * Reloads the installed model when its file stamp changed.
+     * Callers are not the key thread. The default does nothing.
+     */
+    fun reload() {}
 
     fun score(input: NeuralRerankInput): FloatArray
 }
