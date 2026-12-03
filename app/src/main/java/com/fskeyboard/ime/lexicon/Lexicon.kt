@@ -38,6 +38,10 @@ internal class AssetLexicon(
         return partial.candidates(readings, continuations)
     }
 
+    fun currentPartial(): PartialLexicon = partial
+
+    fun currentContinuations(): WordContinuations? = continuations
+
     fun replacePartial(next: PartialLexicon) {
         partial = next
     }

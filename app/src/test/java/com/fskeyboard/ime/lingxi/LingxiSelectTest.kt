@@ -18,7 +18,12 @@ import com.fskeyboard.ime.keyboard.TouchModel
 import com.fskeyboard.ime.keyboard.ZhuyinClass
 import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.keyboard.portraitZhuyinAreas
+import com.fskeyboard.ime.candidate.CandidatePreference
+import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.lexicon.Lexicon
+import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
+import com.fskeyboard.ime.selection.SelectionContext
+import com.fskeyboard.ime.selection.SelectionResult
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -632,6 +637,7 @@ class LingxiSelectTest {
     private fun session(host: RecordingHost): ZhuyinCompositionSession {
         val slot = LingxiSlot()
         slot.engine = engine
+        host.attach(ChiaKeySelectionEngine(partial = { PartialLexicon.EMPTY }, lingxi = slot))
         return ZhuyinCompositionSession(IdleZhuyinEngine, NoLexicon, host, slot)
     }
 
@@ -681,6 +687,11 @@ private class RecordingHost(private val context: String) : ZhuyinHost {
     val snapshots = ArrayList<EngineSnapshot>()
     val lines = ArrayList<String>()
     var created: List<Candidate> = emptyList()
+    private lateinit var selection: ChiaKeySelectionEngine
+
+    fun attach(engine: ChiaKeySelectionEngine) {
+        selection = engine
+    }
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) { commits += text }
@@ -693,4 +704,23 @@ private class RecordingHost(private val context: String) : ZhuyinHost {
     override fun refreshIdleSuggestions() = Unit
     override fun committedContext(): String = context
     override fun lingxiLine(message: String) { lines += message }
+    override fun propose(
+        frame: ChiaKeyFrame,
+        reading: List<SyllableReading>,
+        rankLocked: Boolean,
+    ): SelectionResult {
+        return selection.propose(
+            frame,
+            SelectionContext(
+                reading = reading,
+                recentText = context,
+                userPreference = CandidatePreference(),
+                continuations = null,
+                rankLocked = rankLocked,
+            ),
+        )
+    }
+    override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
+    override fun rememberSelection(candidate: Candidate) = selection.remember(candidate)
+    override fun resetSelection() = selection.resetHint()
 }
