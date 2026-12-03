@@ -424,8 +424,8 @@ internal class PartialLexicon private constructor(
                     if (index > 0) key.append(KEY_GAP)
                     key.append(prefix)
                     walk(index + 1, extra + prefixExtra)
+                    key.setLength(base)
                 }
-                key.setLength(base)
             }
             walk(0, 0)
             return out
