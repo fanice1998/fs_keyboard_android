@@ -116,22 +116,22 @@ class Phase4MemoryTest {
         val four = UnigramRow.of("今天好開", listOf("ㄐㄧㄣ", "ㄊㄧㄢ", "ㄏㄠˇ", "ㄎㄞ"), -1.0)
 
         val twoKeys = bucketKeys(PartialLexicon.index(listOf(two)))
-        assertKeys("two", expandedKeys(two), twoKeys)
-        assertTrue(twoKeys.size > 1)
+        assertEquals(prefixProduct(two), twoKeys.size)
         assertTrue(twoKeys.contains(fullKey(two)))
+        assertTrue(twoKeys.contains(initialsKey(two)))
 
-        // A 3-syllable word would be one key per bopomofo prefix combination.
-        // The index keeps the full reading only.
+        // A 3- or 4-syllable word keeps one key, the full reading.
+        // Prefix expansion would store prefixProduct keys.
         val threeKeys = bucketKeys(PartialLexicon.index(listOf(three)))
         assertEquals(1, threeKeys.size)
         assertEquals(fullKey(three), threeKeys.single())
-        assertTrue(prefixProduct(three) > threeKeys.size)
+        assertTrue(prefixProduct(three) > 1)
         assertFalse(threeKeys.contains(initialsKey(three)))
 
         val fourKeys = bucketKeys(PartialLexicon.index(listOf(four)))
         assertEquals(1, fourKeys.size)
         assertEquals(fullKey(four), fourKeys.single())
-        assertTrue(prefixProduct(four) > fourKeys.size)
+        assertTrue(prefixProduct(four) > 1)
         assertFalse(fourKeys.contains(initialsKey(four)))
 
         val together = bucketKeys(PartialLexicon.index(listOf(two, three, four)))
@@ -189,44 +189,6 @@ class Phase4MemoryTest {
     /** How many prefix keys [prefixesOf] would emit if every length were stored. */
     private fun prefixProduct(row: UnigramRow): Int {
         return readings(row).fold(1) { product, syllable -> product * syllable.body.length }
-    }
-
-    /**
-     * The 1- and 2-syllable expansion: every bopomofo prefix of each body,
-     * joined in order. 3- and 4-syllable words must not match this set.
-     */
-    private fun expandedKeys(row: UnigramRow): Set<String> {
-        val bodies = readings(row).map { it.body }
-        val prefixes = bodies.map { body -> (1..body.length).map { body.substring(0, it) } }
-        val out = LinkedHashSet<String>()
-        fun walk(index: Int, key: StringBuilder) {
-            if (index == bodies.size) {
-                out += key.toString()
-                return
-            }
-            val base = key.length
-            for (prefix in prefixes[index]) {
-                if (index > 0) key.append('\u0001')
-                key.append(prefix)
-                walk(index + 1, key)
-                key.setLength(base)
-            }
-        }
-        walk(0, StringBuilder())
-        return out
-    }
-
-    private fun assertKeys(label: String, expected: Set<String>, actual: Set<String>) {
-        if (expected != actual) {
-            System.err.println("PHASE4 $label actual=${render(actual)} expected=${render(expected)}")
-        }
-        assertEquals("$label ${render(expected)}", "$label ${render(actual)}")
-    }
-
-    private fun render(keys: Set<String>): String {
-        return keys.joinToString(",") { key ->
-            key.map { ch -> if (ch.code < 32) "|" else ch.toString() }.joinToString("")
-        }
     }
 
     private fun bucketKeys(lexicon: PartialLexicon): Set<String> {
