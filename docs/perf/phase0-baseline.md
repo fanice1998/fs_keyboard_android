@@ -122,28 +122,33 @@ value = sorted[rank - 1]
 
 ## 這次基線
 
-工作流程跑完之前，下表是未驗證。跑完後把該次 artifact 的摘要填進來，並寫上 run URL。裝置 fingerprint 以該次 `phase0-samples.tsv` 標頭為準，不在這裡先寫。
+來源是 workflow run [47028978875](https://github.com/fanice1998/fs_keyboard_android/actions/runs/47028978875)，commit `d3b2cb7745e9e4b10a68ce2ba286da247d4d07f3`，artifact `phase0-baseline` 的 `phase0-summary.md`。`phase0-kvm.txt` 是 `kvm=yes`（`/dev/kvm` 存在，硬體加速）。
 
 | 指標 | n | p50 | p95 |
 | --- | ---: | ---: | ---: |
-| key-to-first-candidate | 未驗證 | 未驗證 | 未驗證 |
-| lookup | 未驗證 | 未驗證 | 未驗證 |
-| onnx infer window=5 | 未驗證 | 未驗證 | 未驗證 |
+| key-to-first-candidate | 195 | 0.091 ms | 1.403 ms |
+| lookup | 195 | 0.029 ms | 0.994 ms |
+| onnx infer window=5 | 0 | 未驗證 | 未驗證 |
 
 | 啟動項 | 值 |
 | --- | --- |
-| db_copy | 未驗證 |
-| engine_open | 未驗證 |
-| startup_scan | 未驗證 |
-| startup_build | 未驗證 |
-| first_char | 未驗證 |
-| first_char_lookup | 未驗證 |
-| scan_running_at_first_char_return | 未驗證 |
-| 首字是否被掃表阻塞 | 未驗證 |
-| words | 未驗證 |
-| sdk / ABI / fingerprint | 未驗證 |
-| CI run | 未驗證 |
+| db_copy | 340.894 ms |
+| engine_open | 578.063 ms |
+| startup_scan | 4565.585 ms |
+| startup_build | 3115.232 ms |
+| first_char | 1.331 ms |
+| first_char_lookup | 0.183 ms |
+| scan_running_at_first_char_return | true |
+| 首字是否被掃表阻塞 | false（首字返回時掃表執行緒尚未結束） |
+| words | 356811 |
+| sdk_int | 34 |
+| abis | x86_64 |
+| fingerprint | `Android/sdk_slim_x86_64/emulator64_x86_64:14/UE1A.230829.036.A1/11228894:userdebug/test-keys` |
+| heap_max | 603979776 |
+| lexicon_bin | present |
+| rerank_model | absent |
+| CI run | https://github.com/fanice1998/fs_keyboard_android/actions/runs/47028978875 |
 
-上表若填了數字，那些數字是：CI 模擬器數據，僅供前後比較。
+上表每一個有單位的數字都是：CI 模擬器數據，僅供前後比較。
 
-Issue #14 的目標（主執行緒 key-to-first-candidate < 16ms、ONNX p95 < 40ms window=5、掃表不阻塞首字）是否在這顆模擬器上成立：未驗證。
+同一輪在這顆模擬器上：key-to-first-candidate p95 1.403 ms，低於 16 ms。ONNX rerank p95（window=5）是未驗證，因為 `assets/rerank/model.onnx` 沒有打包，`rerank_model=absent`。掃表沒有挡住首字：首字返回時掃表執行緒尚未結束。實機效能：未驗證。靈犀選詞延遲：未驗證。
