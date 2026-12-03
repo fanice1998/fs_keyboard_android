@@ -17,7 +17,7 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 | key-to-first-candidate | 主執行緒上，`ZhuyinCompositionSession.onKey` 進入到返回。裡面含 `SelectionEngine.propose`（階段 1 抽出前的 `offer`）、`CandidatePresenter.publish`（preference 與 length band）。不含 ONNX `score`。 |
 | lookup | `showHeld` 裡 `offer` 的奈秒，與 `KeyStages.noteLookup` 是同一段。`offer` 呼叫 `SelectionEngine.propose`。`Phase0Timing.onLookupNanos` 只在測試掛上；正式版是 null，不影響候選順序。 |
 | onnx infer window=5 | `OnnxRerankModel.score` 的牆鐘時間。候選剛好 5 筆，`contextBefore` 是空字串。這就是 `NeuralCandidateReranker.infer` 呼叫的 `score`。IME 的 50ms budget 不套在這段計時上。 |
-| startup scan | `FsKeyboardService.startChiaKeyIndex` 同一個迴圈：`ChiaKeyUnigramScan.read` 對 `ChiaKeyIndexPlan.ranges()` 的奈秒總和。 |
+| startup scan | `buildChiaKeyIndex` 對 `ChiaKeyIndexPlan.ranges()` 的每一段，把預設單一來源（`LexiconSources.bundled`，weight 恰好是 1，內容是 `ChiaKeyUnigramScan.rows` 的唯讀 cursor）逐列送進 `PartialLexicon.Builder.add` 的奈秒總和。 |
 | startup build | 同一個迴圈裡 `PartialLexicon.Builder.build` 的奈秒總和。 |
 | first char | 掃表執行緒已經進入之後，主執行緒打 `CORPUS` 的第一個字（ㄉ）。此時 partial lexicon 仍是 `PartialLexicon.EMPTY`，和索引尚未 `offer` 的正式路徑相同。 |
 | 首字是否被掃表阻塞 | `onKey` 返回當下讀 `CountDownLatch.count`。掃表執行緒還沒結束則為 false（首字沒有等到掃表結束）。掃表已經結束則這項是 **未驗證**，不從兩個時間倒推成阻塞。 |

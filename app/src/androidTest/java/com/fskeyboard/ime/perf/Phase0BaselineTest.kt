@@ -14,16 +14,15 @@ import com.fskeyboard.ime.candidate.WordContinuations
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.BundledChiaKeyLexicon
-import com.fskeyboard.ime.engine.ChiaKeyIndexPlan
 import com.fskeyboard.ime.engine.ChiaKeyRuntime
 import com.fskeyboard.ime.engine.ChiaKeySession
-import com.fskeyboard.ime.engine.ChiaKeyUnigramScan
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinLayout
 import com.fskeyboard.ime.latency.Phase0Timing
 import com.fskeyboard.ime.lexicon.AssetLexicon
+import com.fskeyboard.ime.lexicon.buildChiaKeyIndex
 import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
 import com.fskeyboard.ime.selection.SelectionContext
 import com.fskeyboard.ime.selection.SelectionResult
@@ -257,23 +256,16 @@ class Phase0BaselineTest {
                     var built: PartialLexicon? = null
                     var scanSum = 0L
                     var buildSum = 0L
-                    for (syllables in ChiaKeyIndexPlan.ranges()) {
-                        val builder = PartialLexicon.Builder()
-                        val scanStart = System.nanoTime()
-                        ChiaKeyUnigramScan.read(root, syllables) { qstring, text, probability ->
-                            builder.add(qstring, text, probability)
-                        }
-                        val scanSlice = System.nanoTime() - scanStart
-                        scanSum += scanSlice
-                        val buildStart = System.nanoTime()
-                        val index = builder.build()
-                        val buildSlice = System.nanoTime() - buildStart
-                        buildSum += buildSlice
+                    val slices = buildChiaKeyIndex(root)
+                    for (slice in slices) {
+                        scanSum += slice.scanNanos
+                        buildSum += slice.buildNanos
                         Log.i(
                             TAG,
-                            "chiakey scan ${scanSlice / 1_000_000L}ms build ${buildSlice / 1_000_000L}ms words=${index.wordCount}",
+                            "chiakey scan ${slice.scanNanos / 1_000_000L}ms " +
+                                "build ${slice.buildNanos / 1_000_000L}ms words=${slice.lexicon.wordCount}",
                         )
-                        built = index
+                        built = slice.lexicon
                     }
                     val index = checkNotNull(built) { "scan produced no index" }
                     Log.i(TAG, "chiakey unigram index ready: ${index.wordCount} words")
