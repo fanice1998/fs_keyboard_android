@@ -82,7 +82,7 @@ adb logcat -s FsKeyboard
 
 `lookup` 是這次查詞的耗時（不含在佇列裡等待）。`infer` 是 `score()` 本身。`elapsed` 是從送出推論到結果回來，含排隊。`fallback=none` 才會改順序。`fallback=stale` 表示下一鍵已經發生。模型沒載入時只會看到 `rime=` 那一行。
 
-模型檔先留空。規格在 `app/src/main/assets/rerank/MODEL.txt`。
+模型檔不進 git。CI 用 `tools/train-rerank.py` 從詞庫與 bigram 訓練後，打包進 `assets/rerank/model.onnx`。規格在 `app/src/main/assets/rerank/MODEL.txt`，作法在 `docs/rerank/onnx-model.md`。
 
 兩種輸入都實作 `RerankEncoder`，在 `FsKeyboardService` 替換：
 
@@ -145,7 +145,7 @@ adb logcat -s FsKeyboard
 
 ## 載入 librime 與方案
 
-注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。神經重排的 `model.onnx` 沒有包進去。
+注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。CI 會把當次訓練的 `model.onnx` 打進 APK；git 仍不收這個檔。
 
 下面是舊的 librime 接法，現在不要做。
 

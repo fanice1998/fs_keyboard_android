@@ -1,4 +1,8 @@
-神經重排模型 model.onnx 不在這個目錄裡。這份 assets 檔是出貨位置。
+神經重排模型 model.onnx 不進 git。CI 的 train job 用 tools/train-rerank.py
+從 data/lexicon/mcbopomofo.tsv 與 data/lexicon/bigram.tsv 訓練、做成 INT8，
+再放到這個路徑打包。作法在 docs/rerank/onnx-model.md。
+沒有這個檔時，輸入法仍會起來，候選維持原本順序。
+這份 assets 目錄是出貨位置。
 鍵盤啟動時在背景載入一次：有需要才複製到 App 的檔案目錄，讓 ONNX Runtime 讀路徑。
 沒有檔案、檔案是空的、或圖無法解析，輸入法仍會起來，候選維持原本順序。
 
