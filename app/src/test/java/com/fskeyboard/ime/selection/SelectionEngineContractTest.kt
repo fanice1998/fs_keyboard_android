@@ -54,12 +54,12 @@ class SelectionEngineContractTest {
     fun partialRowsMatchLexiconOrderAndUseNegativeIndices() {
         val lexicon = PartialLexicon.index(
             listOf(
-                UnigramRow.of("天", listOf("ㄊㄧㄢ"), -0.2),
-                UnigramRow.of("甜", listOf("ㄊㄧㄢˊ"), -0.4),
-                UnigramRow.of("田", listOf("ㄊㄧㄢˊ"), -0.5),
+                UnigramRow.of("注", listOf("ㄓㄨˋ"), -1.2),
+                UnigramRow.of("主", listOf("ㄓㄨˇ"), -1.0),
+                UnigramRow.of("中", listOf("ㄓㄨㄥ"), -0.4),
             ),
         )
-        val reading = listOf(SyllableReading("ㄊㄧㄢ", ZhuyinTone.NONE))
+        val reading = listOf(SyllableReading("ㄓㄨ", ZhuyinTone.NONE))
         val direct = lexicon.candidates(reading, null)
         assertTrue(direct.isNotEmpty())
         val result = ChiaKeySelectionEngine(partial = { lexicon }).propose(
@@ -77,7 +77,7 @@ class SelectionEngineContractTest {
         assertEquals(direct.map { it.engineIndex }, words.map { it.engineIndex })
         assertEquals(direct.map { it.span }, words.map { it.span })
         assertTrue(words.all { it.engineIndex < 0 && it.source == CandidateSource.SYNTHETIC })
-        assertEquals("ㄊㄧㄢ", result.candidates.last().text)
+        assertEquals("ㄓㄨ", result.candidates.last().text)
         assertTrue(result.candidates.last().literal)
         assertTrue(result.candidates.last().engineIndex < 0)
         assertFalse(result.rankLocked)
