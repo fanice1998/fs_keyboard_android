@@ -13,6 +13,9 @@ on:
   pull_request:
     branches:
       - main
+      # Stacked selection phases open against the previous phase branch, not main.
+      - 'cursor/selection-*'
+      - 'selection/*'
   workflow_dispatch:
 
 permissions:

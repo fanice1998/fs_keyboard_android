@@ -1,0 +1,133 @@
+# Issue #14 phase 0. Measures the zhuyin key path on an emulator.
+# Numbers from this job are for before/after comparison on this image only.
+# This workflow does not run on the dev branch and does not merge anything.
+name: phase0-baseline
+
+on:
+  pull_request:
+    branches:
+      - main
+      # Stacked selection phases open against the previous phase branch, not main.
+      - 'cursor/selection-*'
+      - 'selection/*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phase0-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  phase0-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Checkout ChiaKey
+        run: |
+          git -c http.https://github.com/.extraheader= \
+            submodule update --init --depth 1 third_party/chiakey
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools platforms;android-36 ndk;27.2.12479018 emulator system-images;android-34;aosp_atd;x86_64
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - name: Build lexicon.bin
+        run: bash tools/build-lexicon.sh
+
+      - name: Download ChiaKey database
+        run: |
+          mkdir -p data/chiakey
+          curl -sfL -o data/chiakey/ChiaKeySource.db \
+            "https://github.com/${{ github.repository }}/releases/download/lexicon/ChiaKeySource.db"
+          ls -lh data/chiakey/ChiaKeySource.db
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Check percentile script
+        run: python3 tools/phase0-summary.py --self-test
+
+      # bundleLingxi=false keeps the ChiaKey database in the APK and leaves the
+      # unigram scan on the path FsKeyboardService uses when the pack is not merged.
+      # perfAbi selects the emulator ABI. The default APK stays arm64-v8a.
+      - name: Assemble measurement APKs
+        run: >-
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest
+          -PperfAbi=x86_64 -PbundleLingxi=false --stacktrace
+
+      - name: Check the APK ABI
+        run: |
+          unzip -l app/build/outputs/apk/debug/app-debug.apk | tee /tmp/phase0-apk.txt
+          grep -q 'lib/x86_64/libfs_chiakey.so' /tmp/phase0-apk.txt
+          grep -q 'assets/chiakey/ChiaKeySource.db' /tmp/phase0-apk.txt
+          grep -q 'assets/lexicon/lexicon.bin' /tmp/phase0-apk.txt
+
+      # Emulator 37 rejects "-accel off" unless ANDROID_I_WANT_MY_TCG=yes.
+      # GitHub-hosted Linux often has /dev/kvm but not writable by the runner.
+      - name: Enable KVM
+        id: kvm
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod 666 /dev/kvm
+            echo "available=true" >> "$GITHUB_OUTPUT"
+            echo "kvm=yes" | tee "$GITHUB_WORKSPACE/phase0-kvm.txt"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "kvm=no" | tee "$GITHUB_WORKSPACE/phase0-kvm.txt"
+          fi
+          ls -l /dev/kvm || true
+
+      - name: Run the baseline on the emulator
+        id: measure
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        env:
+          ANDROID_I_WANT_MY_TCG: ${{ steps.kvm.outputs.available == 'true' && 'no' || 'yes' }}
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 6144M
+          disk-size: 8192M
+          disable-animations: true
+          disable-linux-hw-accel: ${{ steps.kvm.outputs.available == 'true' && 'false' || 'true' }}
+          emulator-boot-timeout: ${{ steps.kvm.outputs.available == 'true' && '900' || '1800' }}
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          # One line. The action runs each line in a new shell.
+          script: bash tools/phase0-emulator.sh
+
+      - name: Publish the job summary
+        if: always()
+        run: |
+          if [ -f phase0-summary.md ]; then
+            cat phase0-summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "phase0-summary.md 不存在。這次沒有完整基線。" >> "$GITHUB_STEP_SUMMARY"
+            echo "未驗證" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: phase0-baseline
+          path: |
+            phase0-samples.tsv
+            phase0-summary.md
+            phase0-logcat.txt
+            phase0-kvm.txt
+          if-no-files-found: warn

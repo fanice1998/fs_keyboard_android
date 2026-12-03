@@ -1,13 +1,18 @@
 package com.fskeyboard.ime.engine
 
+import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
+import com.fskeyboard.ime.candidate.UnigramRow
 import java.io.File
 
 /**
  * One pass over ChiaKey `unigrams`, then `user_unigrams` when that table exists.
  * The scan is not on the key thread. It does not run a prefix query.
+ * [rows] streams the cursor. It does not copy the table into a list first.
  */
 internal object ChiaKeyUnigramScan {
+    fun userUnigramFile(root: File): File = File(root, "writable/SmartMandarinUserData.db")
+
     /**
      * Reads unigrams whose qstring length is [syllables] times two bytes.
      * The connection is read-only and, when the platform allows it, immutable,
@@ -22,18 +27,39 @@ internal object ChiaKeyUnigramScan {
         syllables: IntRange,
         accept: (qstring: String, text: String, probability: Double) -> Unit,
     ) {
-        val database = File(root, "ChiaKeySource.db")
-        if (!database.isFile) return
-        val where = lengthClause(syllables)
-        readTable(database, "unigrams", where, accept)
-        val user = File(root, "writable/SmartMandarinUserData.db")
-        if (user.isFile) readTable(user, "user_unigrams", where, accept)
+        for (row in rows(root, syllables)) {
+            accept(row.qstring, row.text, row.probability)
+        }
+    }
+
+    /**
+     * `unigrams` in `ChiaKeySource.db`, then `user_unigrams` when that file exists.
+     * One cursor at a time. A missing file or table yields nothing.
+     */
+    fun rows(root: File, syllables: IntRange): Sequence<UnigramRow> {
+        return stream(
+            listOf(
+                File(root, "ChiaKeySource.db") to "unigrams",
+                userUnigramFile(root) to "user_unigrams",
+            ),
+            lengthClause(syllables),
+        )
+    }
+
+    /**
+     * One of [table] `unigrams` or `user_unigrams`, limited to [syllables].
+     * The same read-only open as [rows]. A missing file or table yields nothing.
+     */
+    fun tableRows(file: File, table: String, syllables: IntRange): Sequence<UnigramRow> {
+        require(table == "unigrams" || table == "user_unigrams") { "unsupported unigram table" }
+        return stream(listOf(file to table), lengthClause(syllables))
     }
 
     /** Read-only `user_unigrams`. Missing file or table yields nothing. Does not open the engine. */
     fun readUserFile(file: File, accept: (qstring: String, text: String, probability: Double) -> Unit) {
-        if (!file.isFile) return
-        readTable(file, "user_unigrams", null, accept)
+        for (row in tableRows(file, "user_unigrams", 1..Int.MAX_VALUE)) {
+            accept(row.qstring, row.text, row.probability)
+        }
     }
 
     /** One syllable is two ASCII bytes in ChiaKey's absolute order. */
@@ -45,32 +71,126 @@ internal object ChiaKeyUnigramScan {
         return "length(qstring) BETWEEN $min AND $max"
     }
 
-    private fun readTable(
-        file: File,
-        table: String,
-        where: String?,
-        accept: (qstring: String, text: String, probability: Double) -> Unit,
-    ) {
-        val db = openReadOnly(file)
+    /**
+     * One cursor at a time. [yield] stays in this lambda: a helper cannot call it.
+     * The cursor closes when the sequence finishes or the caller stops on an error.
+     */
+    private fun stream(tables: List<Pair<File, String>>, where: String?): Sequence<UnigramRow> = sequence {
+        val scan = TableScan(tables, where)
         try {
-            if (!hasTable(db, table)) return
+            while (scan.hasNext()) {
+                yield(scan.next())
+            }
+        } finally {
+            scan.close()
+        }
+    }
+
+    private class TableScan(
+        private val tables: List<Pair<File, String>>,
+        private val where: String?,
+    ) : Iterator<UnigramRow>, AutoCloseable {
+        private var nextTable = 0
+        private var db: SQLiteDatabase? = null
+        private var cursor: Cursor? = null
+        private var qstring = -1
+        private var text = -1
+        private var probability = -1
+        private var pending: UnigramRow? = null
+        private var done = false
+
+        override fun hasNext(): Boolean {
+            if (pending != null) return true
+            if (done) return false
+            pending = advance()
+            if (pending == null) {
+                done = true
+                close()
+            }
+            return pending != null
+        }
+
+        override fun next(): UnigramRow {
+            if (!hasNext()) throw NoSuchElementException()
+            val row = pending ?: throw NoSuchElementException()
+            pending = null
+            return row
+        }
+
+        override fun close() {
+            done = true
+            try {
+                cursor?.close()
+            } catch (_: RuntimeException) {
+            }
+            cursor = null
+            try {
+                db?.close()
+            } catch (_: RuntimeException) {
+            }
+            db = null
+        }
+
+        private fun advance(): UnigramRow? {
+            while (true) {
+                val current = cursor
+                if (current != null) {
+                    if (!current.moveToNext()) {
+                        closeCursor()
+                        continue
+                    }
+                    if (current.isNull(qstring) || current.isNull(text) || current.isNull(probability)) {
+                        continue
+                    }
+                    return UnigramRow(
+                        current.getString(qstring),
+                        current.getString(text),
+                        current.getDouble(probability),
+                    )
+                }
+                if (nextTable >= tables.size) return null
+                val (file, table) = tables[nextTable]
+                nextTable += 1
+                if (!file.isFile) continue
+                open(file, table)
+            }
+        }
+
+        private fun open(file: File, table: String) {
+            val opened = openReadOnly(file)
+            db = opened
+            if (!hasTable(opened, table)) {
+                closeCursor()
+                return
+            }
             val sql = if (where == null) {
                 "SELECT qstring, current, probability FROM $table"
             } else {
                 "SELECT qstring, current, probability FROM $table WHERE $where"
             }
-            db.rawQuery(sql, null).use { cursor ->
-                val qstring = cursor.getColumnIndex("qstring")
-                val text = cursor.getColumnIndex("current")
-                val probability = cursor.getColumnIndex("probability")
-                if (qstring < 0 || text < 0 || probability < 0) return
-                while (cursor.moveToNext()) {
-                    if (cursor.isNull(qstring) || cursor.isNull(text) || cursor.isNull(probability)) continue
-                    accept(cursor.getString(qstring), cursor.getString(text), cursor.getDouble(probability))
-                }
+            val queried = opened.rawQuery(sql, null)
+            qstring = queried.getColumnIndex("qstring")
+            text = queried.getColumnIndex("current")
+            probability = queried.getColumnIndex("probability")
+            if (qstring < 0 || text < 0 || probability < 0) {
+                queried.close()
+                closeCursor()
+                return
             }
-        } finally {
-            db.close()
+            cursor = queried
+        }
+
+        private fun closeCursor() {
+            try {
+                cursor?.close()
+            } catch (_: RuntimeException) {
+            }
+            cursor = null
+            try {
+                db?.close()
+            } catch (_: RuntimeException) {
+            }
+            db = null
         }
     }
 

@@ -13,6 +13,7 @@ import com.fskeyboard.ime.compose.EnglishCompositionSession
 import com.fskeyboard.ime.compose.EnglishHost
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
+import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.engine.ZhuyinEngine
@@ -37,6 +38,10 @@ import com.fskeyboard.ime.lexicon.FsLexicon
 import com.fskeyboard.ime.otp.OtpExtractor
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.RerankLimits
+import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
+import com.fskeyboard.ime.selection.SelectionContext
+import com.fskeyboard.ime.selection.SelectionEngine
+import com.fskeyboard.ime.selection.SelectionResult
 import com.fskeyboard.ime.session.EditorSession
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.state.CompositionLeave
@@ -68,7 +73,8 @@ internal class CandidateController(
     zhuyinEngine: ZhuyinEngine = UnavailableZhuyinEngine(),
     partialLexicon: PartialLexicon = PartialLexicon.EMPTY,
     private val userLexicon: FsLexicon? = null,
-    lingxi: com.fskeyboard.ime.lingxi.LingxiSlot? = null,
+    private val lingxi: com.fskeyboard.ime.lingxi.LingxiSlot? = null,
+    selectionEngine: SelectionEngine? = null,
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -116,6 +122,10 @@ internal class CandidateController(
         continuations = continuations,
         partial = partialLexicon,
     )
+    private val selection: SelectionEngine = selectionEngine ?: ChiaKeySelectionEngine(
+        partial = { lexiconStore.currentPartial() },
+        lingxi = lingxi,
+    )
     private val presenter = CandidatePresenter(
         pipeline = pipeline,
         preference = preference,
@@ -152,6 +162,26 @@ internal class CandidateController(
             }
             override fun lingxiLine(message: String) {
                 if (message.startsWith("lingxi key-to-row ms=")) Log.i("FsKeyboard", message)
+            }
+
+            override fun propose(
+                frame: ChiaKeyFrame,
+                reading: List<SyllableReading>,
+                rankLocked: Boolean,
+            ): SelectionResult {
+                return proposeSelection(frame, reading, rankLocked)
+            }
+
+            override fun noteKeyStarted(nanos: Long) {
+                (selection as? ChiaKeySelectionEngine)?.noteKeyStarted(nanos)
+            }
+
+            override fun rememberSelection(candidate: Candidate) {
+                (selection as? ChiaKeySelectionEngine)?.remember(candidate)
+            }
+
+            override fun resetSelection() {
+                (selection as? ChiaKeySelectionEngine)?.resetHint()
             }
         },
     )
@@ -905,6 +935,36 @@ internal class CandidateController(
             commit("\n")
             refreshIdleSuggestions()
         }
+    }
+
+    /**
+     * Zhuyin asks for a row here, then [apply] publishes it.
+     * Glide, edit depth, and selection updates stay on this controller.
+     */
+    private fun proposeSelection(
+        frame: ChiaKeyFrame,
+        reading: List<SyllableReading>,
+        rankLocked: Boolean,
+    ): SelectionResult {
+        val recentText = if (reading.isNotEmpty() && lingxi?.engine != null) {
+            try {
+                editor.textBefore(64)?.toString().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        } else {
+            recent.toString()
+        }
+        return selection.propose(
+            frame,
+            SelectionContext(
+                reading = reading,
+                recentText = recentText,
+                userPreference = preference,
+                continuations = lexiconStore.currentContinuations(),
+                rankLocked = rankLocked,
+            ),
+        )
     }
 
     private fun apply(snapshot: EngineSnapshot) {
