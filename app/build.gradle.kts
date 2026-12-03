@@ -41,7 +41,7 @@ android {
         // -PversionCode overrides the commit count. A shallow clone reports too small a number.
         versionCode = (findProperty("versionCode") as? String)?.toIntOrNull() ?: commitCount
         versionName = (findProperty("versionName") as? String) ?: "0.1.$commitCount"
-        // Empty keeps the shipped ABI. The phase 0 emulator job passes -PperfAbi=x86_64.
+        // Empty keeps the shipped ABI. The phase 0 emulator job and the rerank emulator job pass -PperfAbi=x86_64.
         val perfAbi = (findProperty("perfAbi") as? String)?.trim().orEmpty()
         ndk {
             abiFilters += if (perfAbi.isEmpty()) "arm64-v8a" else perfAbi
