@@ -184,7 +184,8 @@ class Phase0BaselineTest {
                     check(guard < 64) {
                         "composition stuck reading=${composition.previewReading}"
                     }
-                    composition.onKey(KeyAction.Backspace)
+                    // ZhuyinStateController sends backspace here, not to onKey.
+                    check(composition.onBackspace()) { "backspace was not consumed" }
                     guard += 1
                 }
             }
