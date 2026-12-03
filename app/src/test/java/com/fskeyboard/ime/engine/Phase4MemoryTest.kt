@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.engine
 
 import android.database.sqlite.SQLiteDatabase
+import com.fskeyboard.ime.candidate.BopomofoOrder
 import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.candidate.UnigramRow
@@ -115,20 +116,26 @@ class Phase4MemoryTest {
         val four = UnigramRow.of("今天好開", listOf("ㄐㄧㄣ", "ㄊㄧㄢ", "ㄏㄠˇ", "ㄎㄞ"), -1.0)
 
         val twoKeys = bucketKeys(PartialLexicon.index(listOf(two)))
-        assertEquals(setOf("ㄋ\u0001ㄏ", "ㄋ\u0001ㄏㄠ", "ㄋㄧ\u0001ㄏ", "ㄋㄧ\u0001ㄏㄠ"), twoKeys)
+        assertKeys("two", expandedKeys(two), twoKeys)
+        assertTrue(twoKeys.size > 1)
+        assertTrue(twoKeys.contains(fullKey(two)))
 
-        // ㄏㄠ×ㄎㄞ×ㄒㄧㄣ would be 2×2×3 prefix keys. Only the full reading is stored.
+        // A 3-syllable word would be one key per bopomofo prefix combination.
+        // The index keeps the full reading only.
         val threeKeys = bucketKeys(PartialLexicon.index(listOf(three)))
-        assertEquals(setOf("ㄏㄠ\u0001ㄎㄞ\u0001ㄒㄧㄣ"), threeKeys)
-        assertFalse(threeKeys.contains("ㄏ\u0001ㄎ\u0001ㄒ"))
+        assertEquals(1, threeKeys.size)
+        assertEquals(fullKey(three), threeKeys.single())
+        assertTrue(prefixProduct(three) > threeKeys.size)
+        assertFalse(threeKeys.contains(initialsKey(three)))
 
-        // ㄐㄧㄣ×ㄊㄧㄢ×ㄏㄠ×ㄎㄞ would be 3×2×2×2 prefix keys.
         val fourKeys = bucketKeys(PartialLexicon.index(listOf(four)))
-        assertEquals(setOf("ㄐㄧㄣ\u0001ㄊㄧㄢ\u0001ㄏㄠ\u0001ㄎㄞ"), fourKeys)
-        assertFalse(fourKeys.contains("ㄐ\u0001ㄊ\u0001ㄏ\u0001ㄎ"))
+        assertEquals(1, fourKeys.size)
+        assertEquals(fullKey(four), fourKeys.single())
+        assertTrue(prefixProduct(four) > fourKeys.size)
+        assertFalse(fourKeys.contains(initialsKey(four)))
 
         val together = bucketKeys(PartialLexicon.index(listOf(two, three, four)))
-        assertEquals(6, together.size)
+        assertEquals(twoKeys.size + 2, together.size)
 
         val short = PartialLexicon.index(listOf(two))
         val shortHit = short.candidates(
@@ -163,6 +170,63 @@ class Phase4MemoryTest {
             ),
         )
         assertTrue(fourPrefix.none { it.text == "今天好開" })
+    }
+
+    private fun readings(row: UnigramRow): List<SyllableReading> {
+        return BopomofoOrder.decode(row.qstring) ?: error("unreadable ${row.text}")
+    }
+
+    /** Full reading, the only key a 3- or 4-syllable word is allowed to keep. */
+    private fun fullKey(row: UnigramRow): String {
+        return readings(row).joinToString("\u0001") { it.body }
+    }
+
+    /** First letter of each syllable. Prefix expansion would store this. */
+    private fun initialsKey(row: UnigramRow): String {
+        return readings(row).joinToString("\u0001") { it.body.take(1) }
+    }
+
+    /** How many prefix keys [prefixesOf] would emit if every length were stored. */
+    private fun prefixProduct(row: UnigramRow): Int {
+        return readings(row).fold(1) { product, syllable -> product * syllable.body.length }
+    }
+
+    /**
+     * The 1- and 2-syllable expansion: every bopomofo prefix of each body,
+     * joined in order. 3- and 4-syllable words must not match this set.
+     */
+    private fun expandedKeys(row: UnigramRow): Set<String> {
+        val bodies = readings(row).map { it.body }
+        val prefixes = bodies.map { body -> (1..body.length).map { body.substring(0, it) } }
+        val out = LinkedHashSet<String>()
+        fun walk(index: Int, key: StringBuilder) {
+            if (index == bodies.size) {
+                out += key.toString()
+                return
+            }
+            val base = key.length
+            for (prefix in prefixes[index]) {
+                if (index > 0) key.append('\u0001')
+                key.append(prefix)
+                walk(index + 1, key)
+                key.setLength(base)
+            }
+        }
+        walk(0, StringBuilder())
+        return out
+    }
+
+    private fun assertKeys(label: String, expected: Set<String>, actual: Set<String>) {
+        if (expected != actual) {
+            System.err.println("PHASE4 $label actual=${render(actual)} expected=${render(expected)}")
+        }
+        assertEquals("$label ${render(expected)}", "$label ${render(actual)}")
+    }
+
+    private fun render(keys: Set<String>): String {
+        return keys.joinToString(",") { key ->
+            key.map { ch -> if (ch.code < 32) "|" else ch.toString() }.joinToString("")
+        }
     }
 
     private fun bucketKeys(lexicon: PartialLexicon): Set<String> {
