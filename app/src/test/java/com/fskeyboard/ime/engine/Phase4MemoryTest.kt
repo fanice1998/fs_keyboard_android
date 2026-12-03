@@ -117,8 +117,10 @@ class Phase4MemoryTest {
 
         val twoKeys = bucketKeys(PartialLexicon.index(listOf(two)))
         assertEquals(prefixProduct(two), twoKeys.size)
-        assertTrue(twoKeys.contains(fullKey(two)))
-        assertTrue(twoKeys.contains(initialsKey(two)))
+        assertTrue(
+            "full=${codes(fullKey(two))} initials=${codes(initialsKey(two))} keys=${twoKeys.joinToString(";") { codes(it) }}",
+            twoKeys.contains(fullKey(two)) && twoKeys.contains(initialsKey(two)),
+        )
 
         // A 3- or 4-syllable word keeps one key, the full reading.
         // Prefix expansion would store prefixProduct keys.
@@ -190,6 +192,8 @@ class Phase4MemoryTest {
     private fun prefixProduct(row: UnigramRow): Int {
         return readings(row).fold(1) { product, syllable -> product * syllable.body.length }
     }
+
+    private fun codes(key: String): String = key.map { "u${it.code}" }.joinToString(".")
 
     private fun bucketKeys(lexicon: PartialLexicon): Set<String> {
         val field = PartialLexicon::class.java.getDeclaredField("buckets")
