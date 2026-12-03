@@ -24,6 +24,11 @@ import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinLayout
 import com.fskeyboard.ime.latency.Phase0Timing
 import com.fskeyboard.ime.lexicon.AssetLexicon
+import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
+import com.fskeyboard.ime.selection.SelectionContext
+import com.fskeyboard.ime.selection.SelectionResult
+import com.fskeyboard.ime.engine.ChiaKeyFrame
+import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.ContextCandidateEncoder
 import com.fskeyboard.ime.rerank.NeuralRerankInput
@@ -140,9 +145,14 @@ class Phase0BaselineTest {
             pipeline = keyPipeline
             var shown: List<Candidate> = emptyList()
             var preedit = ""
+            val preference = CandidatePreference()
+            val selection = ChiaKeySelectionEngine(
+                partial = { lexicon.currentPartial() },
+                lingxi = null,
+            )
             val presenter = CandidatePresenter(
                 pipeline = keyPipeline,
-                preference = CandidatePreference(),
+                preference = preference,
                 post = { it.run() },
                 closed = { false },
                 contextBefore = { "" },
@@ -163,6 +173,24 @@ class Phase0BaselineTest {
                 override fun savePreference() = Unit
                 override fun createdMatching(reading: String): List<Candidate> = emptyList()
                 override fun refreshIdleSuggestions() = Unit
+                override fun propose(
+                    frame: ChiaKeyFrame,
+                    reading: List<SyllableReading>,
+                    rankLocked: Boolean,
+                ): SelectionResult {
+                    return selection.propose(
+                        frame,
+                        SelectionContext(
+                            reading = reading,
+                            recentText = "",
+                            userPreference = preference,
+                            continuations = lexicon.currentContinuations(),
+                            rankLocked = rankLocked,
+                        ),
+                    )
+                }
+                override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
+                override fun resetSelection() = selection.resetHint()
             }
             val composition = ZhuyinCompositionSession(
                 engine = opened,

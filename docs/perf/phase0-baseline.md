@@ -14,8 +14,8 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 
 | 指標 | 定義 |
 | --- | --- |
-| key-to-first-candidate | 主執行緒上，`ZhuyinCompositionSession.onKey` 進入到返回。裡面含 `offer`、`CandidatePresenter.publish`（preference 與 length band）。不含 ONNX `score`。 |
-| lookup | `showHeld` 裡 `offer` 的奈秒，與 `KeyStages.noteLookup` 是同一段。`Phase0Timing.onLookupNanos` 只在測試掛上；正式版是 null，不影響候選順序。 |
+| key-to-first-candidate | 主執行緒上，`ZhuyinCompositionSession.onKey` 進入到返回。裡面含 `SelectionEngine.propose`（階段 1 抽出前的 `offer`）、`CandidatePresenter.publish`（preference 與 length band）。不含 ONNX `score`。 |
+| lookup | `showHeld` 裡 `offer` 的奈秒，與 `KeyStages.noteLookup` 是同一段。`offer` 呼叫 `SelectionEngine.propose`。`Phase0Timing.onLookupNanos` 只在測試掛上；正式版是 null，不影響候選順序。 |
 | onnx infer window=5 | `OnnxRerankModel.score` 的牆鐘時間。候選剛好 5 筆，`contextBefore` 是空字串。這就是 `NeuralCandidateReranker.infer` 呼叫的 `score`。IME 的 50ms budget 不套在這段計時上。 |
 | startup scan | `FsKeyboardService.startChiaKeyIndex` 同一個迴圈：`ChiaKeyUnigramScan.read` 對 `ChiaKeyIndexPlan.ranges()` 的奈秒總和。 |
 | startup build | 同一個迴圈裡 `PartialLexicon.Builder.build` 的奈秒總和。 |
@@ -31,7 +31,7 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 | 項目 | 值 |
 | --- | --- |
 | workflow | `.github/workflows/phase0-baseline.yml`，job `phase0-baseline` |
-| 觸發 | pull request 到 `main`，以及 `workflow_dispatch` |
+| 觸發 | pull request 到 `main`、`cursor/selection-*` 或 `selection/*`，以及 `workflow_dispatch` |
 | runner | `ubuntu-latest` |
 | emulator action | `reactivecircus/android-emulator-runner@v2.38.0` |
 | system image | `system-images;android-34;aosp_atd;x86_64` |

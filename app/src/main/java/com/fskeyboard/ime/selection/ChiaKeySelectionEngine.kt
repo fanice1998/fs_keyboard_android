@@ -1,0 +1,221 @@
+package com.fskeyboard.ime.selection
+
+import com.fskeyboard.ime.candidate.Candidate
+import com.fskeyboard.ime.candidate.CandidateSource
+import com.fskeyboard.ime.candidate.PartialLexicon
+import com.fskeyboard.ime.candidate.SyllableReading
+import com.fskeyboard.ime.engine.ChiaKeyFrame
+import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
+import com.fskeyboard.ime.lingxi.LINGXI_KEY_BUDGET_NS
+import com.fskeyboard.ime.lingxi.LingxiSlot
+
+private const val ZHUYIN_CHAR_LIMIT = 48
+private const val ZHUYIN_PREFIX_LIMIT = 8
+
+/**
+ * The zhuyin row that [com.fskeyboard.ime.compose.ZhuyinCompositionSession] used to build
+ * inside `offer`: ChiaKey frame rows, then 靈犀 or [PartialLexicon], then the raw bopomofo.
+ *
+ * Frame rows keep [Candidate.engineIndex] so select still addresses the engine.
+ * Partial-lexicon and 靈犀 rows stay synthetic and use a negative index.
+ * Preference rank steps and length bands stay on the presenter, so this method
+ * returns the same order `offer` returned. [SelectionContext.userPreference] is the
+ * live preference object; created phrases are still inserted by the session, which
+ * reads that same object, and are not inserted a second time here.
+ */
+internal class ChiaKeySelectionEngine(
+    private val partial: () -> PartialLexicon,
+    private val lingxi: LingxiSlot? = null,
+) : SelectionEngine {
+    private var offeredHint = ""
+    private val remembered = HashMap<String, String>()
+    private var keyStartedNs = 0L
+    private var served = false
+    private var reorder: String? = null
+
+    /** Same clock [ZhuyinCompositionSession] starts at the beginning of a bopomofo key. */
+    fun noteKeyStarted(nanos: Long) {
+        keyStartedNs = nanos
+    }
+
+    /** A 靈犀 row the user picked. The next select for that reading prefers it. */
+    fun remember(candidate: Candidate) {
+        if (candidate.reading.isEmpty()) return
+        remembered[candidate.reading] = candidate.text
+    }
+
+    /** Drops the bubble tail when the composition is cleared. Remembered picks stay. */
+    fun resetHint() {
+        offeredHint = ""
+    }
+
+    override fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult {
+        if (context.reading.isEmpty()) {
+            return SelectionResult(
+                candidates = frameRows(frame),
+                rankLocked = context.rankLocked,
+            )
+        }
+        val previousHint = offeredHint
+        val rows = lookup(context)
+        if (rows.isEmpty() && previousHint.isNotEmpty() && context.reading.size > 1) {
+            offeredHint = previousHint
+            return SelectionResult(
+                candidates = emptyList(),
+                rankLocked = context.rankLocked || served,
+                hint = offeredHint,
+                reorder = reorder,
+            )
+        }
+        return SelectionResult(
+            candidates = withLiteral(context.reading, rows),
+            rankLocked = context.rankLocked || served,
+            hint = offeredHint,
+            reorder = reorder,
+        )
+    }
+
+    /** ChiaKey order, index by index. Select uses that index and no other. */
+    private fun frameRows(frame: ChiaKeyFrame): List<Candidate> {
+        return frame.candidates.mapIndexed { index, text ->
+            Candidate(text = text, engineIndex = index, source = CandidateSource.RIME)
+        }
+    }
+
+    /**
+     * 靈犀 rows when the pack is resident. Otherwise the partial lexicon.
+     * An unfinished next syllable keeps the previous row, so the bar does not blank mid-word.
+     */
+    private fun lookup(context: SelectionContext): List<Candidate> {
+        offeredHint = ""
+        served = false
+        reorder = null
+        val readings = context.reading
+        val engine = lingxi?.engine
+        if (engine == null || readings.isEmpty()) {
+            return partial().candidates(readings, context.continuations)
+        }
+        val syllables = readings.map { it.body + it.tone.mark }
+        val openTone = BooleanArray(readings.size) { !readings[it].tone.chosen }
+        val readingKey = buildString { for (syllable in syllables) append(syllable) }
+        val started = keyStartedNs
+        val deadline = if (started == 0L) System.nanoTime() + LINGXI_KEY_BUDGET_NS else started + LINGXI_KEY_BUDGET_NS
+        // Candidates come only from the syllables actually typed, so this is the one
+        // select per key: a neighbouring key never replaces the typed reading.
+        val chosen = try {
+            engine.select(
+                syllables,
+                context.recentText,
+                remembered[readingKey],
+                deadline,
+                openTone = openTone,
+            )
+        } catch (_: Exception) {
+            com.fskeyboard.ime.lingxi.LingxiResult(emptyList(), "miss")
+        }
+        served = true
+        reorder = chosen.reorder
+        if (chosen.candidates.isEmpty()) return emptyList()
+        // A row the typed reading only partially spells (extra > 0) does not cover every
+        // open syllable, so Enter must not commit it as the covering Hanzi. A complete
+        // syllable (extra == 0) keeps span = readings.size.
+        val extraBySurface = HashMap<String, Int>()
+        try {
+            for (hit in engine.exactHits(syllables, openTone, includeSupplements = true)) {
+                val known = extraBySurface[hit.surface]
+                if (known == null || hit.extra > known) extraBySurface[hit.surface] = hit.extra
+            }
+        } catch (_: Exception) {
+        }
+        val rows = chosen.candidates.map { text ->
+            @Suppress("UNUSED_VARIABLE")
+            val extra = extraBySurface[text] ?: 0
+            Candidate(
+                text = text,
+                engineIndex = LINGXI_CANDIDATE,
+                source = CandidateSource.SYNTHETIC,
+                span = readings.size, // full typed syllables; extra only affects ranking, not consumption
+                reading = readingKey,
+            )
+        }
+        val phrases = chosen.completion?.let { hint ->
+            offeredHint = hint.tail
+            listOf(
+                Candidate(
+                    text = hint.surface,
+                    engineIndex = LINGXI_CANDIDATE,
+                    source = CandidateSource.SYNTHETIC,
+                    span = readings.size,
+                    reading = readingKey,
+                    completion = true,
+                    labelReading = readingKey,
+                    labelTail = hint.tail,
+                ),
+            )
+        }.orEmpty()
+        val prefixes = prefixRows(syllables, openTone)
+        return phrases + rows + prefixes
+    }
+
+    private fun prefixRows(syllables: List<String>, openTone: BooleanArray): List<Candidate> {
+        val engine = lingxi?.engine ?: return emptyList()
+        val rows = ArrayList<Candidate>()
+        val seen = HashSet<String>()
+        for (length in syllables.size - 1 downTo 1) {
+            val hits = try {
+                engine.exactHits(
+                    syllables.subList(0, length),
+                    openTone.copyOfRange(0, length),
+                    includeSupplements = false,
+                )
+            } catch (_: Exception) {
+                emptyList()
+            }
+            val reading = buildString {
+                for (index in 0 until length) append(syllables[index])
+            }
+            val limit = if (length == 1) ZHUYIN_CHAR_LIMIT else ZHUYIN_PREFIX_LIMIT
+            var kept = 0
+            for (hit in hits.sortedByDescending { it.prw }) {
+                if (hit.surface.isEmpty()) continue
+                if (length == 1 && hit.surface.codePointCount(0, hit.surface.length) != 1) continue
+                if (!seen.add("$length\t${hit.surface}")) continue
+                rows += Candidate(
+                    text = hit.surface,
+                    engineIndex = LINGXI_CANDIDATE,
+                    source = CandidateSource.SYNTHETIC,
+                    span = length,
+                    reading = reading,
+                )
+                kept += 1
+                if (kept == limit) break
+            }
+        }
+        return rows
+    }
+
+    private fun withLiteral(readings: List<SyllableReading>, rows: List<Candidate>): List<Candidate> {
+        if (rows.any { it.literal }) return rows
+        val literal = literalCandidate(readings) ?: return rows
+        return rows + literal
+    }
+
+    private fun literalCandidate(readings: List<SyllableReading>): Candidate? {
+        if (readings.isEmpty()) return null
+        val text = buildString {
+            for (syllable in readings) {
+                append(syllable.body)
+                append(syllable.tone.mark)
+            }
+        }
+        if (text.isEmpty()) return null
+        return Candidate(
+            text = text,
+            engineIndex = LINGXI_CANDIDATE,
+            source = CandidateSource.SYNTHETIC,
+            span = readings.size,
+            reading = text,
+            literal = true,
+        )
+    }
+}
