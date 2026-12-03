@@ -7,10 +7,17 @@ import java.util.concurrent.ExecutorService
  * Reorders at most [RerankLimits.MAX_WINDOW] candidate strings using the
  * last [RerankLimits.CONTEXT_CHARS] characters of [context].
  *
+ * Window and budget are [config] ([NeuralRerankConfig], default window
+ * [RerankLimits.DEFAULT_WINDOW], budget [RerankLimits.BUDGET_MILLIS]).
+ * The encoder is the [RerankEncoder] on [model]; [com.fskeyboard.ime.rerank.onnx.OnnxRerankModel]
+ * takes [ContextCandidateEncoder] unless the caller passes another one.
+ *
  * The returned list is a permutation of the same string instances, so
  * duplicate texts stay distinguishable. Anything past the window keeps
  * its original place. Timeout, a model error, a missing file, or the
- * settings switch returns the original list.
+ * settings switch returns the original list and does not throw. With no
+ * `assets/rerank/model.onnx`, [willScore] is false and [score][RerankModel.score]
+ * is not called. The row on screen is then [RuleBasedRanker].
  *
  * [load] is the one startup load. The IME also calls [rerank] with a
  * [RerankRequest]; that path keeps each [Candidate] and its engine index.

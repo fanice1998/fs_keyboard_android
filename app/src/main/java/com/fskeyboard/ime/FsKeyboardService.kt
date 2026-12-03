@@ -141,6 +141,10 @@ class FsKeyboardService : InputMethodService() {
         super.onCreate()
         configureWindow()
         val preferences = RerankPreferences(this)
+        // Window and budget are NeuralRerankConfig() (9 and 50ms). The encoder
+        // is the OnnxRerankModel argument. No assets/rerank/model.onnx, so this
+        // ranker does not score; CandidatePresenter shows RuleBasedRanker
+        // (preference, then length bands, bigram off).
         val ranker = OnnxCandidateRanker(
             model = OnnxRerankModel(
                 store = OnnxModelStore(this),
