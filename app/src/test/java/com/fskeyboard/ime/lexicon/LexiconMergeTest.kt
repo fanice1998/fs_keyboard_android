@@ -131,7 +131,10 @@ class LexiconMergeTest {
 
         val reading = listOf(SyllableReading("ㄓ", ZhuyinTone.NONE))
         val words = PartialLexicon.index(merged).candidates(reading)
-        assertEquals(listOf("注", "主", "中"), words.map { it.text })
+        // 注 is ahead because its weighted score is higher. 中 stays ahead of 主:
+        // 中 is the only tone of ㄓㄨㄥ, so its tone prior is zero, while 主 shares
+        // ㄓㄨ with the heavier 注 and keeps a lower prior.
+        assertEquals(listOf("注", "中", "主"), words.map { it.text })
         assertEquals(listOf(-1, -1, -1), words.map { it.engineIndex })
         assertTrue(words.all { it.source == CandidateSource.SYNTHETIC })
     }
