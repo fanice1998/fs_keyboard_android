@@ -55,10 +55,10 @@ class Phase4OnnxTest {
     @Test
     fun absentModelDoesNotOpenAndKeepsRuleOrder() {
         val opens = AtomicInteger()
-        val model = model(files(null), factory { _, _ ->
+        val model = model(files(null)) { _, _ ->
             opens.incrementAndGet()
             error("opened")
-        })
+        }
         model.load()
         model.reload()
         assertFalse(model.available)
