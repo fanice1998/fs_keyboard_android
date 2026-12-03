@@ -37,13 +37,12 @@ import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
 import com.fskeyboard.ime.engine.BundledChiaKeyLexicon
-import com.fskeyboard.ime.engine.ChiaKeyIndexPlan
 import com.fskeyboard.ime.engine.ChiaKeyRuntime
 import com.fskeyboard.ime.engine.ChiaKeySession
-import com.fskeyboard.ime.engine.ChiaKeyUnigramScan
 import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.engine.ZhuyinEngine
 import java.io.File
+import com.fskeyboard.ime.lexicon.buildChiaKeyIndex
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
@@ -266,21 +265,15 @@ class FsKeyboardService : InputMethodService() {
         Thread({
             try {
                 if (!File(root, "ChiaKeySource.db").isFile) return@Thread
-                var built: PartialLexicon? = null
-                for (syllables in ChiaKeyIndexPlan.ranges()) {
-                    val builder = PartialLexicon.Builder()
-                    val scanStart = System.nanoTime()
-                    ChiaKeyUnigramScan.read(root, syllables) { qstring, text, probability ->
-                        builder.add(qstring, text, probability)
-                    }
-                    val scanMs = millisSince(scanStart)
-                    val buildStart = System.nanoTime()
-                    val index = builder.build()
-                    val buildMs = millisSince(buildStart)
-                    Log.i(TAG, "chiakey scan ${scanMs}ms build ${buildMs}ms words=${index.wordCount}")
-                    built = index
+                val slices = buildChiaKeyIndex(root)
+                for (slice in slices) {
+                    Log.i(
+                        TAG,
+                        "chiakey scan ${slice.scanNanos / 1_000_000L}ms " +
+                            "build ${slice.buildNanos / 1_000_000L}ms words=${slice.lexicon.wordCount}",
+                    )
                 }
-                val index = built ?: return@Thread
+                val index = slices.lastOrNull()?.lexicon ?: return@Thread
                 Log.i(TAG, "chiakey unigram index ready: ${index.wordCount} words")
                 Log.i(TAG, "chiakey ready ${readyMs()}ms")
                 ChiaKeyRuntime.offer(index, done = true)

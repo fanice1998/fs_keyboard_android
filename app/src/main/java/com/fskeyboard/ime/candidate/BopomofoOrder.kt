@@ -16,6 +16,30 @@ internal object BopomofoOrder {
         return out.toString()
     }
 
+    /**
+     * Syllables of a bopomofo [reading].
+     * A space separates syllables (`ㄓㄨˋ ㄧㄣ`).
+     * With no spaces, a glyph whose slot is already filled, or which belongs
+     * before the slot just filled, starts the next syllable. That is the spelling
+     * [com.fskeyboard.ime.lexicon.ChiaKeyLexiconConverter.readingOf] writes.
+     * A leading tone mark, an unknown glyph, or an empty syllable is unreadable.
+     */
+    fun syllables(reading: String): List<String>? {
+        if (reading.isEmpty()) return null
+        if (' ' in reading) {
+            val parts = reading.split(' ')
+            if (parts.any { it.isEmpty() }) return null
+            val out = ArrayList<String>(parts.size)
+            for (part in parts) {
+                val one = segment(part) ?: return null
+                if (one.size != 1) return null
+                out += one[0]
+            }
+            return out
+        }
+        return segment(reading)
+    }
+
     fun decode(qstring: String): List<SyllableReading>? {
         if (qstring.isEmpty() || qstring.length % 2 != 0) return null
         val out = ArrayList<SyllableReading>(qstring.length / 2)
@@ -33,6 +57,39 @@ internal object BopomofoOrder {
             index += 2
         }
         return out
+    }
+
+    private fun segment(reading: String): List<String>? {
+        if (reading.isEmpty()) return null
+        val syllables = ArrayList<String>()
+        val current = StringBuilder()
+        var filled = -1
+        var body = false
+        fun flush(): Boolean {
+            if (current.isEmpty()) return true
+            if (!body) return false
+            syllables += current.toString()
+            current.setLength(0)
+            filled = -1
+            body = false
+            return true
+        }
+        for (ch in reading) {
+            val component = COMPONENT[ch] ?: return null
+            val rank = when (maskOf(component)) {
+                CONSONANT -> 0
+                MEDIAL -> 1
+                VOWEL -> 2
+                else -> 3
+            }
+            if (filled >= 0 && rank <= filled && !flush()) return null
+            if (rank == 3 && current.isEmpty()) return null
+            current.append(ch)
+            if (rank < 3) body = true
+            filled = rank
+        }
+        if (!flush() || syllables.isEmpty()) return null
+        return syllables
     }
 
     private fun encodeSyllable(text: String): String? {

@@ -68,22 +68,9 @@ internal class FsLexicon(private val file: File) {
         if (lines.isEmpty() || lines[0] != VERSION) return emptyList()
         val out = ArrayList<Row>()
         for (index in 1 until lines.size) {
-            parse(lines[index])?.let { out += it }
+            parseLine(lines[index])?.let { out += it }
         }
         return out
-    }
-
-    private fun parse(line: String): Row? {
-        if (line.isEmpty()) return null
-        val parts = line.split('\t')
-        if (parts.size != 4) return null
-        val reading = parts[0]
-        val text = parts[1]
-        val weight = parts[2].toDoubleOrNull() ?: return null
-        val source = parts[3]
-        if (source != SOURCE_BUILTIN && source != SOURCE_USER) return null
-        if (!fieldOk(reading) || !fieldOk(text) || !weight.isFinite()) return null
-        return Row(reading, text, weight, source)
     }
 
     private fun write(rows: List<Row>) {
@@ -119,6 +106,41 @@ internal class FsLexicon(private val file: File) {
         const val SOURCE_BUILTIN = "builtin"
         const val SOURCE_USER = "user"
         const val FILE_NAME = "lexicon/fslexicon.txt"
+
+        /** One data line. The version line is not a row. A bad line is null. */
+        internal fun parseLine(line: String): Row? {
+            if (line.isEmpty()) return null
+            val parts = line.split('\t')
+            if (parts.size != 4) return null
+            val reading = parts[0]
+            val text = parts[1]
+            val weight = parts[2].toDoubleOrNull() ?: return null
+            val source = parts[3]
+            if (source != SOURCE_BUILTIN && source != SOURCE_USER) return null
+            if (!fieldOk(reading) || !fieldOk(text) || !weight.isFinite()) return null
+            return Row(reading, text, weight, source)
+        }
+
+        /**
+         * Rows of [file], one line at a time. A missing file or a wrong version
+         * yields nothing. Does not read the whole file into a list first.
+         */
+        internal fun stream(file: File): Sequence<Row> = sequence {
+            if (!file.isFile) return@sequence
+            val reader = try {
+                file.bufferedReader(Charsets.UTF_8)
+            } catch (_: Exception) {
+                return@sequence
+            }
+            reader.use { lines ->
+                val header = lines.readLine() ?: return@use
+                if (header != VERSION) return@use
+                while (true) {
+                    val line = lines.readLine() ?: break
+                    parseLine(line)?.let { yield(it) }
+                }
+            }
+        }
 
         fun fieldOk(value: String): Boolean {
             if (value.isEmpty()) return false

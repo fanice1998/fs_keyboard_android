@@ -1,13 +1,17 @@
 package com.fskeyboard.ime.engine
 
 import android.database.sqlite.SQLiteDatabase
+import com.fskeyboard.ime.candidate.UnigramRow
 import java.io.File
 
 /**
  * One pass over ChiaKey `unigrams`, then `user_unigrams` when that table exists.
  * The scan is not on the key thread. It does not run a prefix query.
+ * [rows] streams the cursor. It does not copy the table into a list first.
  */
 internal object ChiaKeyUnigramScan {
+    fun userUnigramFile(root: File): File = File(root, "writable/SmartMandarinUserData.db")
+
     /**
      * Reads unigrams whose qstring length is [syllables] times two bytes.
      * The connection is read-only and, when the platform allows it, immutable,
@@ -22,18 +26,36 @@ internal object ChiaKeyUnigramScan {
         syllables: IntRange,
         accept: (qstring: String, text: String, probability: Double) -> Unit,
     ) {
-        val database = File(root, "ChiaKeySource.db")
-        if (!database.isFile) return
+        for (row in rows(root, syllables)) {
+            accept(row.qstring, row.text, row.probability)
+        }
+    }
+
+    /**
+     * `unigrams` in `ChiaKeySource.db`, then `user_unigrams` when that file exists.
+     * One cursor at a time. A missing file or table yields nothing.
+     */
+    fun rows(root: File, syllables: IntRange): Sequence<UnigramRow> = sequence {
         val where = lengthClause(syllables)
-        readTable(database, "unigrams", where, accept)
-        val user = File(root, "writable/SmartMandarinUserData.db")
-        if (user.isFile) readTable(user, "user_unigrams", where, accept)
+        yieldTable(File(root, "ChiaKeySource.db"), "unigrams", where)
+        yieldTable(userUnigramFile(root), "user_unigrams", where)
+    }
+
+    /**
+     * One of [table] `unigrams` or `user_unigrams`, limited to [syllables].
+     * The same read-only open as [rows]. A missing file or table yields nothing.
+     */
+    fun tableRows(file: File, table: String, syllables: IntRange): Sequence<UnigramRow> {
+        require(table == "unigrams" || table == "user_unigrams") { "unsupported unigram table" }
+        val where = lengthClause(syllables)
+        return sequence { yieldTable(file, table, where) }
     }
 
     /** Read-only `user_unigrams`. Missing file or table yields nothing. Does not open the engine. */
     fun readUserFile(file: File, accept: (qstring: String, text: String, probability: Double) -> Unit) {
-        if (!file.isFile) return
-        readTable(file, "user_unigrams", null, accept)
+        for (row in tableRows(file, "user_unigrams", 1..Int.MAX_VALUE)) {
+            accept(row.qstring, row.text, row.probability)
+        }
     }
 
     /** One syllable is two ASCII bytes in ChiaKey's absolute order. */
@@ -45,28 +67,35 @@ internal object ChiaKeyUnigramScan {
         return "length(qstring) BETWEEN $min AND $max"
     }
 
-    private fun readTable(
-        file: File,
-        table: String,
-        where: String?,
-        accept: (qstring: String, text: String, probability: Double) -> Unit,
-    ) {
+    private inline fun SequenceScope<UnigramRow>.yieldTable(file: File, table: String, where: String?) {
+        if (!file.isFile) return
         val db = openReadOnly(file)
         try {
-            if (!hasTable(db, table)) return
-            val sql = if (where == null) {
-                "SELECT qstring, current, probability FROM $table"
-            } else {
-                "SELECT qstring, current, probability FROM $table WHERE $where"
-            }
-            db.rawQuery(sql, null).use { cursor ->
-                val qstring = cursor.getColumnIndex("qstring")
-                val text = cursor.getColumnIndex("current")
-                val probability = cursor.getColumnIndex("probability")
-                if (qstring < 0 || text < 0 || probability < 0) return
-                while (cursor.moveToNext()) {
-                    if (cursor.isNull(qstring) || cursor.isNull(text) || cursor.isNull(probability)) continue
-                    accept(cursor.getString(qstring), cursor.getString(text), cursor.getDouble(probability))
+            if (hasTable(db, table)) {
+                val sql = if (where == null) {
+                    "SELECT qstring, current, probability FROM $table"
+                } else {
+                    "SELECT qstring, current, probability FROM $table WHERE $where"
+                }
+                val cursor = db.rawQuery(sql, null)
+                try {
+                    val qstring = cursor.getColumnIndex("qstring")
+                    val text = cursor.getColumnIndex("current")
+                    val probability = cursor.getColumnIndex("probability")
+                    if (qstring >= 0 && text >= 0 && probability >= 0) {
+                        while (cursor.moveToNext()) {
+                            if (cursor.isNull(qstring) || cursor.isNull(text) || cursor.isNull(probability)) continue
+                            yield(
+                                UnigramRow(
+                                    cursor.getString(qstring),
+                                    cursor.getString(text),
+                                    cursor.getDouble(probability),
+                                ),
+                            )
+                        }
+                    }
+                } finally {
+                    cursor.close()
                 }
             }
         } finally {
