@@ -43,7 +43,6 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 | RAM | `6144M` |
 | disk | `8192M` |
 | animations | 關閉（`disable-animations: true`） |
-| boot timeout | 900 秒 |
 | emulator options | `-no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim` |
 | CPU 加速 | 若 `/dev/kvm` 存在，先 `chmod 666`，`disable-linux-hw-accel: false`。若不存在，`ANDROID_I_WANT_MY_TCG=yes` 且 `disable-linux-hw-accel: true`（模擬器 37 拒絕沒有這個變數的 `-accel off`）。該次跑法寫在 artifact `phase0-kvm.txt`。 |
 | boot timeout | `/dev/kvm` 可用時 900 秒，否則 1800 秒 |
@@ -60,12 +59,13 @@ Issue #14 的階段 0。這一頁只定義怎麼量、以及這次 CI 跑出來�
 
 測試在模擬器上的指令：
 
+模擬器 action 把 `script` 依換行拆成各自的 shell，所以 workflow 只呼叫一行 `bash tools/phase0-emulator.sh`。那個腳本做：
+
 ```sh
 adb install -r -d app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t -d app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb logcat -c
-adb shell am instrument -w -e class com.fskeyboard.ime.perf.Phase0BaselineTest \
-  com.fskeyboard.ime.debug.test/androidx.test.runner.AndroidJUnitRunner
+adb shell am instrument -w -e class com.fskeyboard.ime.perf.Phase0BaselineTest com.fskeyboard.ime.debug.test/androidx.test.runner.AndroidJUnitRunner
 adb logcat -d -s FsKeyboard
 adb exec-out run-as com.fskeyboard.ime.debug cat files/phase0/samples.tsv
 python3 tools/phase0-summary.py phase0-samples.tsv --markdown phase0-summary.md
