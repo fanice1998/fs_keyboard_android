@@ -52,9 +52,8 @@ class SelectionEngineContractTest {
 
     @Test
     fun populatedPartialRowsMatchTheLexiconAndStaySynthetic() {
-        // One bopomofo. A longer body such as ㄓㄨ is not stored under that spelling:
-        // keysOf restores the key buffer only after every prefix of a syllable, so the
-        // second prefix is concatenated onto the first. ㄓ is the key that actually hits.
+        // One bopomofo letter. These rows are also stored under the full body ㄓㄨ.
+        // This contract checks the first letter, which hits in either prefix layout.
         val lexicon = PartialLexicon.index(
             listOf(
                 UnigramRow.of("注", listOf("ㄓㄨˋ"), -1.2),
