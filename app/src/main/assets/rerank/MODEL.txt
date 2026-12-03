@@ -6,7 +6,7 @@
 鍵盤啟動時在背景載入一次：有需要才複製到 App 的檔案目錄，讓 ONNX Runtime 讀路徑。
 沒有檔案、檔案是空的、或圖無法解析，輸入法仍會起來，候選維持原本順序。
 
-檔案目錄裡已有內容時，優先用那一份，方便不重裝就換模型：
+檔案目錄裡已有內容時，優先用那一份。換成新檔不必重開輸入法行程：
 
     files/rerank/model.onnx
 
@@ -16,7 +16,13 @@
     adb shell run-as com.fskeyboard.ime mkdir -p files/rerank
     adb shell run-as com.fskeyboard.ime cp /data/local/tmp/model.onnx files/rerank/model.onnx
 
-換好模型後，到系統設定把鍵盤關掉再打開。載入不會在每個按鍵重做。
+寫入完成（或下次把鍵盤叫出來）時，輸入法在重排執行緒打開新的 session。
+那個執行緒不是按鍵執行緒。新的 session 開成功才換上，舊的 session 等手上的
+score 返回後才關。打開期間，以及打開失敗時，候選維持 RuleBasedRanker 的順序
+（preference，然後 length band；bigram 預設關）。沒有這個檔案時不會呼叫 score。
+
+模型權重是 INT8（QOperator 或 QDQ）。Session 固定 CPU、一條執行緒：
+intra-op 與 inter-op 都是 1，ALL_OPT，循序執行，不開 NNAPI。
 
 輸入是游標前最近 20 字，加上最多 9 個候選字串。輸出是這 9 個的新順序，後面的候選不動。
 分數愈高愈前面。同分保持原本順序。單次推論超過 50ms、分數不合、或執行失敗，就整列退回原順序。
@@ -42,5 +48,5 @@ features 的 64 維：
 系統鍵盤設定裡的「神經重排」關掉之後，這份模型不會被呼叫。
 
 延遲看 logcat 標籤 FsKeyboard 的 latency。rime 是 librime，infer 是這份模型的 score()。
-infer 經常超過 50ms 時，把權重量化成 INT8，張量名稱不要改。9 列的模型保持 CPU、一條執行緒。
-結果若超過 50ms 就不會改候選列，按鍵執行緒也不等它。
+權重維持 INT8，張量名稱不要改。9 列的模型保持 CPU、一條執行緒（intra-op 與 inter-op 都是 1）。
+結果若超過 50ms 就不會改候選列，按鍵執行緒也不等它。模型還在換、或換失敗時，畫面上留著 RuleBasedRanker 的順序。

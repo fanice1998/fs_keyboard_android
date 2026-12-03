@@ -139,6 +139,10 @@ configurations.configureEach {
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     maxHeapSize = "3g"
+    testLogging {
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
     // On CI (GitHub Actions sets CI=true), exclude the engine-backed test
     // classes that need the JNI library loaded in-process; the JVM unit-test
     // runner cannot load it, so they fail there. They are covered by

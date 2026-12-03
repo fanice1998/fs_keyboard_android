@@ -5,6 +5,13 @@ import android.database.sqlite.SQLiteDatabase
 import com.fskeyboard.ime.candidate.UnigramRow
 import java.io.File
 
+/** Read-only immutable open of one unigram file. [flags] is [SQLiteDatabase.OPEN_READONLY]. */
+internal data class UnigramOpen(
+    val uri: String,
+    val fallbackPath: String,
+    val flags: Int,
+)
+
 /**
  * One pass over ChiaKey `unigrams`, then `user_unigrams` when that table exists.
  * The scan is not on the key thread. It does not run a prefix query.
@@ -197,13 +204,22 @@ internal object ChiaKeyUnigramScan {
     /**
      * Immutable open takes no file lock, so this scan does not stall the
      * engine. A platform that rejects the URI falls back to a plain read.
+     * [unigramOpen] is the only flag set this scan uses.
      */
+    internal fun unigramOpen(file: File): UnigramOpen {
+        return UnigramOpen(
+            uri = "file:${file.absolutePath}?mode=ro&immutable=1",
+            fallbackPath = file.absolutePath,
+            flags = SQLiteDatabase.OPEN_READONLY,
+        )
+    }
+
     private fun openReadOnly(file: File): SQLiteDatabase {
-        val uri = "file:${file.absolutePath}?mode=ro&immutable=1"
+        val spec = unigramOpen(file)
         val opened = try {
-            SQLiteDatabase.openDatabase(uri, null, SQLiteDatabase.OPEN_READONLY)
+            SQLiteDatabase.openDatabase(spec.uri, null, spec.flags)
         } catch (_: RuntimeException) {
-            SQLiteDatabase.openDatabase(file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+            SQLiteDatabase.openDatabase(spec.fallbackPath, null, spec.flags)
         }
         try {
             opened.execSQL("PRAGMA busy_timeout = 2000")

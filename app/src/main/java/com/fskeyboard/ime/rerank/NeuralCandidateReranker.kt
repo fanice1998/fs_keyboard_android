@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.rerank
 
 import com.fskeyboard.ime.candidate.Candidate
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -46,10 +47,25 @@ internal class NeuralCandidateReranker(
      */
     fun load() {
         if (closed.get() || !loadStarted.compareAndSet(false, true)) return
+        submit { model.load() }
+    }
+
+    /** [RerankModel.update] on the rerank thread. Returns without waiting. */
+    fun updateModel(file: File) {
+        submit { model.update(file) }
+    }
+
+    /** [RerankModel.reload] on the rerank thread. Returns without waiting. */
+    fun reloadModel() {
+        submit { model.reload() }
+    }
+
+    private fun submit(block: () -> Unit) {
+        if (closed.get()) return
         try {
             executor.execute {
                 try {
-                    model.load()
+                    block()
                 } catch (error: Throwable) {
                     logger.info("rerank load failed ${error.javaClass.simpleName}")
                 }

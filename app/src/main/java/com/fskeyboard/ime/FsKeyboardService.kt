@@ -13,6 +13,7 @@ import android.graphics.drawable.Drawable
 import java.lang.ref.WeakReference
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -85,6 +86,8 @@ class FsKeyboardService : InputMethodService() {
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var pipeline: CandidatePipeline
+    private var rerankRanker: OnnxCandidateRanker? = null
+    private var rerankWatcher: FileObserver? = null
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
     private var emojiView: EmojiKeyboardView? = null
@@ -145,6 +148,8 @@ class FsKeyboardService : InputMethodService() {
         // is the OnnxRerankModel argument. No assets/rerank/model.onnx, so this
         // ranker does not score; CandidatePresenter shows RuleBasedRanker
         // (preference, then length bands, bigram off).
+        val modelDirectory = File(filesDir, OnnxModelStore.DIR)
+        modelDirectory.mkdirs()
         val ranker = OnnxCandidateRanker(
             model = OnnxRerankModel(
                 store = OnnxModelStore(this),
@@ -154,7 +159,10 @@ class FsKeyboardService : InputMethodService() {
             enabled = preferences::isEnabled,
             logger = RerankLogger { message -> Log.i(TAG, message) },
         )
+        rerankRanker = ranker
         ranker.load()
+        rerankWatcher = watchRerankModel(modelDirectory) { ranker.reloadInstalledModel() }
+        rerankWatcher?.startWatching()
         pipeline = CandidatePipeline(reranker = ranker)
         val mergedPack = lingxiMergedPackaged()
         val root = File(filesDir, "chiakey")
@@ -215,6 +223,9 @@ class FsKeyboardService : InputMethodService() {
         // The native runtime and the unigram index stay in this process.
         // Closing them here deadlocks the next open against the scan, and
         // building the index a second time exhausts the heap.
+        rerankWatcher?.stopWatching()
+        rerankWatcher = null
+        rerankRanker = null
         lexiconListener?.let { ChiaKeyRuntime.detach(it) }
         lexiconListener = null
         if (::controller.isInitialized) {
@@ -720,6 +731,9 @@ class FsKeyboardService : InputMethodService() {
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
+        // A model file dropped into files/rerank while this process was alive.
+        // The open runs on the rerank thread. This call only schedules it.
+        rerankRanker?.reloadInstalledModel()
         // A lexicon the settings page downloaded while this process was alive.
         pickupDownloadedLexicon()
         window?.window?.decorView?.requestApplyInsets()
@@ -980,5 +994,24 @@ class FsKeyboardService : InputMethodService() {
         const val TAG = "FsKeyboard"
         const val IME_NAVIGATION_FRAME =
             "android.inputmethodservice.navigationbar.NavigationBarFrame"
+    }
+}
+
+/**
+ * Watches `files/rerank/model.onnx`. [onModelFile] only schedules a reload.
+ * The session is opened on the rerank thread, not on this callback and not
+ * on the key thread.
+ */
+@Suppress("DEPRECATION")
+internal fun watchRerankModel(directory: File, onModelFile: () -> Unit): FileObserver {
+    // The mask constructor is API 29. minSdk is 26, so watch every event and filter.
+    return object : FileObserver(directory.absolutePath) {
+        override fun onEvent(event: Int, path: String?) {
+            if (path != OnnxModelStore.FILE_NAME) return
+            val kind = event and FileObserver.ALL_EVENTS
+            if (kind == FileObserver.CLOSE_WRITE || kind == FileObserver.MOVED_TO || kind == FileObserver.CREATE) {
+                onModelFile()
+            }
+        }
     }
 }
