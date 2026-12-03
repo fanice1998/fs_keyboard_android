@@ -1,0 +1,192 @@
+{
+  "date": "2026-12-03",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 44,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 20
+    },
+    {
+      "word": "問卦",
+      "freq": 17
+    },
+    {
+      "word": "閒聊",
+      "freq": 14
+    },
+    {
+      "word": "新聞",
+      "freq": 6
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "討論",
+      "freq": 4
+    },
+    {
+      "word": "不要",
+      "freq": 3
+    },
+    {
+      "word": "美國",
+      "freq": 3
+    },
+    {
+      "word": "證會",
+      "freq": 3
+    },
+    {
+      "word": "同性",
+      "freq": 3
+    },
+    {
+      "word": "理想",
+      "freq": 3
+    },
+    {
+      "word": "國度",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "分享",
+      "freq": 3
+    },
+    {
+      "word": "眼睛",
+      "freq": 3
+    },
+    {
+      "word": "情報",
+      "freq": 3
+    },
+    {
+      "word": "仁勳",
+      "freq": 2
+    },
+    {
+      "word": "到底",
+      "freq": 2
+    },
+    {
+      "word": "幾個",
+      "freq": 2
+    },
+    {
+      "word": "問啦",
+      "freq": 2
+    },
+    {
+      "word": "大家",
+      "freq": 2
+    },
+    {
+      "word": "可能",
+      "freq": 2
+    },
+    {
+      "word": "這麼",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "培訓",
+      "freq": 2
+    },
+    {
+      "word": "睡覺",
+      "freq": 2
+    },
+    {
+      "word": "巴菲",
+      "freq": 2
+    },
+    {
+      "word": "菲特",
+      "freq": 2
+    },
+    {
+      "word": "巴菲特",
+      "freq": 2
+    },
+    {
+      "word": "冬盟",
+      "freq": 2
+    },
+    {
+      "word": "是不是",
+      "freq": 2
+    },
+    {
+      "word": "那麼",
+      "freq": 2
+    },
+    {
+      "word": "舒服",
+      "freq": 2
+    },
+    {
+      "word": "請進",
+      "freq": 2
+    },
+    {
+      "word": "心情",
+      "freq": 2
+    },
+    {
+      "word": "紅粉",
+      "freq": 2
+    },
+    {
+      "word": "知己",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "請益",
+      "freq": 2
+    },
+    {
+      "word": "流量",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
