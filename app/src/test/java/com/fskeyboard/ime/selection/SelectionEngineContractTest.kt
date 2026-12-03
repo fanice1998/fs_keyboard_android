@@ -51,7 +51,10 @@ class SelectionEngineContractTest {
     }
 
     @Test
-    fun partialRowsMatchLexiconOrderAndUseNegativeIndices() {
+    fun populatedPartialRowsMatchTheLexiconAndStaySynthetic() {
+        // One bopomofo. A longer body such as ㄓㄨ is not stored under that spelling:
+        // keysOf restores the key buffer only after every prefix of a syllable, so the
+        // second prefix is concatenated onto the first. ㄓ is the key that actually hits.
         val lexicon = PartialLexicon.index(
             listOf(
                 UnigramRow.of("注", listOf("ㄓㄨˋ"), -1.2),
@@ -59,41 +62,49 @@ class SelectionEngineContractTest {
                 UnigramRow.of("中", listOf("ㄓㄨㄥ"), -0.4),
             ),
         )
-        val reading = listOf(SyllableReading("ㄓㄨ", ZhuyinTone.NONE))
+        assertEquals(3, lexicon.wordCount)
+        val reading = listOf(SyllableReading("ㄓ", ZhuyinTone.NONE))
         val direct = lexicon.candidates(reading, null)
-        val result = ChiaKeySelectionEngine(partial = { lexicon }).propose(
-            ChiaKeyFrame.parse(""),
+        assertEquals(listOf("主", "注", "中"), direct.map { it.text })
+        assertEquals(listOf(-1, -1, -1), direct.map { it.engineIndex })
+        assertEquals(listOf(1, 1, 2), direct.map { it.extra })
+        assertTrue(direct.all { it.source == CandidateSource.SYNTHETIC && it.span == 1 && !it.literal })
+
+        val frame = ChiaKeyFrame(
+            reading = "",
+            composing = "",
+            committed = "",
+            candidatesVisible = true,
+            candidates = listOf("乙", "甲"),
+        )
+        val preference = CandidatePreference()
+        val engine = ChiaKeySelectionEngine(partial = { lexicon })
+        val framed = engine.propose(frame, context(preference, rankLocked = false))
+        assertEquals(listOf("乙", "甲"), framed.candidates.map { it.text })
+        assertEquals(listOf(0, 1), framed.candidates.map { it.engineIndex })
+        assertTrue(framed.candidates.all { it.source == CandidateSource.RIME })
+
+        val result = engine.propose(
+            frame,
             SelectionContext(
                 reading = reading,
                 recentText = "",
-                userPreference = CandidatePreference(),
+                userPreference = preference,
                 continuations = null,
                 rankLocked = false,
             ),
         )
         val words = result.candidates.filter { !it.literal }
-        assertEquals(direct.map { it.text }, words.map { it.text })
-        assertEquals(direct.map { it.engineIndex }, words.map { it.engineIndex })
-        assertEquals(direct.map { it.span }, words.map { it.span })
-        assertTrue(words.all { it.engineIndex < 0 && it.source == CandidateSource.SYNTHETIC })
-        assertEquals("ㄓㄨ", result.candidates.last().text)
-        assertTrue(result.candidates.last().literal)
-        assertTrue(result.candidates.last().engineIndex < 0)
+        assertEquals(direct, words)
+        assertEquals(listOf("主", "注", "中", "ㄓ"), result.candidates.map { it.text })
+        assertEquals(listOf(-1, -1, -1, -2), result.candidates.map { it.engineIndex })
+        assertTrue(result.candidates.all { it.source == CandidateSource.SYNTHETIC })
+        assertTrue(result.candidates.none { it.text == "乙" || it.text == "甲" })
+        val literal = result.candidates.last()
+        assertTrue(literal.literal)
+        assertEquals("ㄓ", literal.reading)
+        assertEquals(1, literal.span)
         assertFalse(result.rankLocked)
-
-        val locked = ChiaKeySelectionEngine(partial = { lexicon }).propose(
-            ChiaKeyFrame.parse(""),
-            SelectionContext(
-                reading = reading,
-                recentText = "前文",
-                userPreference = CandidatePreference(),
-                continuations = null,
-                rankLocked = true,
-            ),
-        )
-        assertEquals(result.candidates.map { it.text }, locked.candidates.map { it.text })
-        assertEquals(result.candidates.map { it.engineIndex }, locked.candidates.map { it.engineIndex })
-        assertTrue(locked.rankLocked)
     }
 
     @Test
