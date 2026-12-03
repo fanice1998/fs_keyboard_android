@@ -17,6 +17,7 @@ import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import com.fskeyboard.ime.latency.KeyStages
+import com.fskeyboard.ime.latency.Phase0Timing
 import com.fskeyboard.ime.lexicon.Lexicon
 
 private const val ZHUYIN_CHAR_LIMIT = 48
@@ -413,7 +414,10 @@ internal class ZhuyinCompositionSession(
         val readings = chain.readings()
         val lookupStart = System.nanoTime()
         val found = offer(readings)
-        KeyStages.noteLookup(System.nanoTime() - lookupStart)
+        val lookupNanos = System.nanoTime() - lookupStart
+        KeyStages.noteLookup(lookupNanos)
+        // Null in production. The phase 0 harness reads the same interval noteLookup just stored.
+        Phase0Timing.onLookupNanos?.invoke(lookupNanos)
         presentComposition(chain.text, found)
     }
 
