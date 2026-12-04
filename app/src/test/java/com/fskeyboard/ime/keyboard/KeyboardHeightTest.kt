@@ -18,4 +18,30 @@ class KeyboardHeightTest {
         assertEquals(KeyboardHeight.MAX_ROW_DP, KeyboardHeight.clamp(200))
         assertEquals(52, KeyboardHeight.clamp(52))
     }
+
+    @Test
+    fun zeroRowHeightUsesTheDefault() {
+        assertEquals(KeyboardHeight.DEFAULT_ROW_DP, KeyboardHeight.rowDpOrDefault(0))
+        assertEquals(KeyboardHeight.DEFAULT_ROW_DP, KeyboardHeight.rowDpOrDefault(-4))
+        assertEquals(52, KeyboardHeight.rowDpOrDefault(52))
+    }
+
+    @Test
+    fun emptyRowsStillReserveAKeyArea() {
+        val density = 2.75f
+        val height = KeyboardHeight.keyAreaHeightPx(rowCount = 0, rowDp = 0, density = density)
+        val rowPx = (KeyboardHeight.DEFAULT_ROW_DP * density).toInt()
+        val padPx = (6f * density).toInt()
+        assertEquals(KeyboardHeight.FALLBACK_ROW_COUNT * rowPx + padPx, height)
+        assertTrue(height > 0)
+    }
+
+    @Test
+    fun loadedRowsMatchTheKeyboardViewFormula() {
+        val density = 2.75f
+        val height = KeyboardHeight.keyAreaHeightPx(rowCount = 5, rowDp = 42, density = density)
+        val rowPx = (42 * density).toInt()
+        val padPx = (6f * density).toInt()
+        assertEquals(5 * rowPx + padPx, height)
+    }
 }

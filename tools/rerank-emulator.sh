@@ -47,6 +47,31 @@ instrument_output_passed() {
 
 adb install -r -d app/build/outputs/apk/debug/app-debug.apk
 adb install -r -t -d app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+
+# Same emulator session as the ONNX timing below. KeyStage must not measure
+# to zero when the emoji surface is still gone (issue #23).
+run_instrument() {
+  local class_name="$1"
+  local output status normalized
+  set +e
+  output=$(adb shell am instrument -w -r -e class "$class_name" \
+    com.fskeyboard.ime.debug.test/androidx.test.runner.AndroidJUnitRunner 2>&1)
+  status=$?
+  set -e
+  printf '%s\n' "$output"
+  if [ "$status" -ne 0 ]; then
+    echo "instrumentation exited $status for $class_name" >&2
+    exit "$status"
+  fi
+  normalized=$(printf '%s\n' "$output" | tr -d '\r')
+  if ! instrument_output_passed "$normalized"; then
+    echo "instrumentation report failed for $class_name" >&2
+    exit 1
+  fi
+}
+
+run_instrument com.fskeyboard.ime.ui.KeyStageHeightTest
+
 adb logcat -c
 
 set +e
