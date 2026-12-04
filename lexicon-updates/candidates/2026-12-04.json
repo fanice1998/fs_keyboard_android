@@ -1,0 +1,204 @@
+{
+  "date": "2026-12-04",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 47,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 20
+    },
+    {
+      "word": "新聞",
+      "freq": 16
+    },
+    {
+      "word": "情報",
+      "freq": 10
+    },
+    {
+      "word": "閒聊",
+      "freq": 8
+    },
+    {
+      "word": "問卦",
+      "freq": 6
+    },
+    {
+      "word": "分享",
+      "freq": 5
+    },
+    {
+      "word": "仁勳",
+      "freq": 4
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "日本",
+      "freq": 3
+    },
+    {
+      "word": "同性",
+      "freq": 3
+    },
+    {
+      "word": "理想",
+      "freq": 3
+    },
+    {
+      "word": "國度",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "棒球",
+      "freq": 3
+    },
+    {
+      "word": "聯盟",
+      "freq": 3
+    },
+    {
+      "word": "大聯盟",
+      "freq": 3
+    },
+    {
+      "word": "美國",
+      "freq": 3
+    },
+    {
+      "word": "請益",
+      "freq": 3
+    },
+    {
+      "word": "八卦",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "活動",
+      "freq": 2
+    },
+    {
+      "word": "培訓",
+      "freq": 2
+    },
+    {
+      "word": "巴菲",
+      "freq": 2
+    },
+    {
+      "word": "菲特",
+      "freq": 2
+    },
+    {
+      "word": "巴菲特",
+      "freq": 2
+    },
+    {
+      "word": "冬季",
+      "freq": 2
+    },
+    {
+      "word": "萬日圓",
+      "freq": 2
+    },
+    {
+      "word": "曾峻岳",
+      "freq": 2
+    },
+    {
+      "word": "冬盟",
+      "freq": 2
+    },
+    {
+      "word": "球迷",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "力士",
+      "freq": 2
+    },
+    {
+      "word": "海力士",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "建廠",
+      "freq": 2
+    },
+    {
+      "word": "輝達延",
+      "freq": 2
+    },
+    {
+      "word": "提交",
+      "freq": 2
+    },
+    {
+      "word": "表格",
+      "freq": 2
+    },
+    {
+      "word": "原因",
+      "freq": 2
+    },
+    {
+      "word": "清楚",
+      "freq": 2
+    },
+    {
+      "word": "流量",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
