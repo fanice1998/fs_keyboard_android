@@ -14,4 +14,24 @@ internal object KeyboardHeight {
     /** Percentage relative to the standard 46 dp row height (42 dp is 91%). */
     fun percentOfDefault(rowDp: Int): Int =
         (clamp(rowDp) * 100f / STANDARD_ROW_DP).roundToInt()
+
+    /**
+     * Zhuyin is four phonetic rows plus the bottom row. Used when no rows
+     * have been built yet, so the key area does not measure to nothing.
+     */
+    const val FALLBACK_ROW_COUNT = 5
+
+    /** A non-positive value keeps [DEFAULT_ROW_DP]. Zero must not collapse the keys. */
+    fun rowDpOrDefault(rowDp: Int): Int = if (rowDp > 0) clamp(rowDp) else DEFAULT_ROW_DP
+
+    /**
+     * Pixel height of the key area: `rows * dp(rowDp) + dp(6)`.
+     * An empty row list still reserves [FALLBACK_ROW_COUNT].
+     */
+    fun keyAreaHeightPx(rowCount: Int, rowDp: Int, density: Float): Int {
+        val rows = if (rowCount > 0) rowCount else FALLBACK_ROW_COUNT
+        val rowPx = (rowDpOrDefault(rowDp) * density).toInt()
+        val padPx = (6f * density).toInt()
+        return (rows * rowPx + padPx).coerceAtLeast(1)
+    }
 }

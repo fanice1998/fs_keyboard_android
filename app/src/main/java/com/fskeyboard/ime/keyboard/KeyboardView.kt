@@ -82,7 +82,7 @@ internal class KeyboardView(context: Context) : View(context) {
     var onTrackpadActive: (Boolean) -> Unit = {}
     var rowHeightDp: Int = KeyboardHeight.DEFAULT_ROW_DP
         set(value) {
-            val next = KeyboardHeight.clamp(value)
+            val next = KeyboardHeight.rowDpOrDefault(value)
             if (field == next) return
             field = next
             requestLayout()
@@ -380,10 +380,15 @@ internal class KeyboardView(context: Context) : View(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = if (split && width > 0) {
+        val height = if (split && width > 0 && rows.isNotEmpty()) {
             (rows.size * SplitLayout.rowSpan(width.toFloat())).toInt().coerceAtLeast(1)
         } else {
-            rows.size * dp(rowHeightDp) + dp(6)
+            // Empty rows still reserve a key area. A non-positive row height uses the default.
+            KeyboardHeight.keyAreaHeightPx(
+                rows.size,
+                rowHeightDp,
+                resources.displayMetrics.density,
+            )
         }
         setMeasuredDimension(width, height)
     }
