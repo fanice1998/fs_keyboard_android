@@ -164,10 +164,10 @@ class FsKeyboardService : InputMethodService() {
         rerankWatcher = watchRerankModel(modelDirectory) { ranker.reloadInstalledModel() }
         rerankWatcher?.startWatching()
         pipeline = CandidatePipeline(reranker = ranker)
-        val mergedPack = lingxiMergedPackaged()
+        val engines = zhuyinEnginesFor(lingxiMergedPackaged())
         val root = File(filesDir, "chiakey")
-        // A merged lexicon already holds the unigrams, so this process does not open the engine.
-        val session = if (mergedPack) null else ChiaKeyRuntime.session(root)
+        // A merged lexicon already holds the unigrams, and the database is not packaged.
+        val session = if (engines.openChiaKey) ChiaKeyRuntime.session(root) else null
         chiakey = session
         val lingxi = com.fskeyboard.ime.lingxi.LingxiSlot()
         controller = CandidateController(
@@ -183,8 +183,8 @@ class FsKeyboardService : InputMethodService() {
             lingxi = lingxi,
         )
         controller.onInstallUpdate = { offer -> updater.install(offer) }
-        // A merged pack already holds the unigrams, so 靈犀 does not run for it.
-        if (!mergedPack) startLingxi(lingxi)
+        // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
+        if (engines.startLingxi) startLingxi(lingxi)
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
         // Live clipboard monitoring: a copied OTP shows up in the candidate bar at once.
@@ -196,7 +196,7 @@ class FsKeyboardService : InputMethodService() {
             ChiaKeyRuntime.attach(listener)
             startChiaKey(root, session)
         }
-        if (!mergedPack) {
+        if (engines.openChiaKey) {
             lingxiPickup = {
                 if (lingxi.engine == null &&
                     com.fskeyboard.ime.lexicon.LexiconDownload.lingxiInstalled(this)
@@ -305,6 +305,12 @@ class FsKeyboardService : InputMethodService() {
         com.fskeyboard.ime.lingxi.LingxiRuntime.start(this, slot) { line ->
             if (line.startsWith("lingxi resident kb=") || line.startsWith("lingxi pack refused")) {
                 Log.i(TAG, line)
+            }
+            // The decode thread publishes the engine, then this line. An open
+            // syllable typed during that decode still holds only the literal chip
+            // until something asks for the row again.
+            if (line.startsWith("lingxi resident kb=") && ::controller.isInitialized) {
+                controller.onLingxiResident()
             }
         }
     }
