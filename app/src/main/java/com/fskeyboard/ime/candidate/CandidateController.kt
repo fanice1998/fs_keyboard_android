@@ -1478,6 +1478,17 @@ internal class CandidateController(
         }
     }
 
+    /**
+     * 靈犀 finished decoding. The key that arrived first still shows the literal
+     * bopomofo; ask for that row again so the Hanzi replaces it without another key.
+     */
+    fun onLingxiResident() {
+        post {
+            if (closed || mode != KeyboardMode.ZHUYIN) return@post
+            zhuyin.afterPartialLexicon()
+        }
+    }
+
     /** Writes the phrase the user assembled. A missing files directory is ignored in tests. */
     private fun rememberUserRow(candidate: Candidate) {
         val lexicon = userLexicon
