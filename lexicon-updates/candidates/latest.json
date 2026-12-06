@@ -1,0 +1,232 @@
+{
+  "date": "2026-12-06",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 54,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 28
+    },
+    {
+      "word": "公告",
+      "freq": 20
+    },
+    {
+      "word": "閒聊",
+      "freq": 12
+    },
+    {
+      "word": "請益",
+      "freq": 7
+    },
+    {
+      "word": "情報",
+      "freq": 6
+    },
+    {
+      "word": "分享",
+      "freq": 5
+    },
+    {
+      "word": "問卦",
+      "freq": 4
+    },
+    {
+      "word": "美國",
+      "freq": 4
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "冬盟",
+      "freq": 4
+    },
+    {
+      "word": "威力",
+      "freq": 4
+    },
+    {
+      "word": "電機學",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "處理",
+      "freq": 3
+    },
+    {
+      "word": "心得",
+      "freq": 3
+    },
+    {
+      "word": "司法",
+      "freq": 3
+    },
+    {
+      "word": "法部",
+      "freq": 3
+    },
+    {
+      "word": "司法部",
+      "freq": 3
+    },
+    {
+      "word": "證據",
+      "freq": 3
+    },
+    {
+      "word": "表明",
+      "freq": 3
+    },
+    {
+      "word": "英偉達",
+      "freq": 3
+    },
+    {
+      "word": "或黃仁",
+      "freq": 3
+    },
+    {
+      "word": "畢請益",
+      "freq": 3
+    },
+    {
+      "word": "討論",
+      "freq": 3
+    },
+    {
+      "word": "決定",
+      "freq": 2
+    },
+    {
+      "word": "矽谷",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "路人",
+      "freq": 2
+    },
+    {
+      "word": "彼岸",
+      "freq": 2
+    },
+    {
+      "word": "青山",
+      "freq": 2
+    },
+    {
+      "word": "紅葉",
+      "freq": 2
+    },
+    {
+      "word": "其實",
+      "freq": 2
+    },
+    {
+      "word": "創作",
+      "freq": 2
+    },
+    {
+      "word": "感覺",
+      "freq": 2
+    },
+    {
+      "word": "趣圖",
+      "freq": 2
+    },
+    {
+      "word": "巴菲",
+      "freq": 2
+    },
+    {
+      "word": "菲特",
+      "freq": 2
+    },
+    {
+      "word": "巴菲特",
+      "freq": 2
+    },
+    {
+      "word": "地獄",
+      "freq": 2
+    },
+    {
+      "word": "台彩",
+      "freq": 2
+    },
+    {
+      "word": "明年",
+      "freq": 2
+    },
+    {
+      "word": "日本",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "專家",
+      "freq": 2
+    },
+    {
+      "word": "央行",
+      "freq": 2
+    },
+    {
+      "word": "升息",
+      "freq": 2
+    },
+    {
+      "word": "面試",
+      "freq": 2
+    },
+    {
+      "word": "流量",
+      "freq": 2
+    }
+  ]
+}
