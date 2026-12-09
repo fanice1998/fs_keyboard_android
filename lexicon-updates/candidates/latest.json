@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-06",
+  "date": "2026-12-09",
   "source": "ptt-titles",
   "boards": [
     "Gossiping",
@@ -10,50 +10,30 @@
     "Stock",
     "Tech_Job"
   ],
-  "candidate_count": 54,
+  "candidate_count": 26,
   "candidates": [
     {
-      "word": "新聞",
-      "freq": 28
-    },
-    {
       "word": "公告",
-      "freq": 20
+      "freq": 19
     },
     {
-      "word": "閒聊",
-      "freq": 12
+      "word": "新聞",
+      "freq": 14
     },
     {
       "word": "請益",
+      "freq": 9
+    },
+    {
+      "word": "閒聊",
       "freq": 7
     },
     {
-      "word": "情報",
+      "word": "問卦",
       "freq": 6
     },
     {
-      "word": "分享",
-      "freq": 5
-    },
-    {
-      "word": "問卦",
-      "freq": 4
-    },
-    {
-      "word": "美國",
-      "freq": 4
-    },
-    {
       "word": "板板規",
-      "freq": 4
-    },
-    {
-      "word": "冬盟",
-      "freq": 4
-    },
-    {
-      "word": "威力",
       "freq": 4
     },
     {
@@ -61,43 +41,15 @@
       "freq": 4
     },
     {
+      "word": "一年",
+      "freq": 3
+    },
+    {
       "word": "板規",
       "freq": 3
     },
     {
-      "word": "處理",
-      "freq": 3
-    },
-    {
-      "word": "心得",
-      "freq": 3
-    },
-    {
-      "word": "司法",
-      "freq": 3
-    },
-    {
-      "word": "法部",
-      "freq": 3
-    },
-    {
-      "word": "司法部",
-      "freq": 3
-    },
-    {
-      "word": "證據",
-      "freq": 3
-    },
-    {
-      "word": "表明",
-      "freq": 3
-    },
-    {
-      "word": "英偉達",
-      "freq": 3
-    },
-    {
-      "word": "或黃仁",
+      "word": "情報",
       "freq": 3
     },
     {
@@ -109,19 +61,15 @@
       "freq": 3
     },
     {
-      "word": "決定",
+      "word": "種族",
       "freq": 2
     },
     {
-      "word": "矽谷",
+      "word": "日本",
       "freq": 2
     },
     {
       "word": "禁止",
-      "freq": 2
-    },
-    {
-      "word": "一年",
       "freq": 2
     },
     {
@@ -130,70 +78,6 @@
     },
     {
       "word": "政問",
-      "freq": 2
-    },
-    {
-      "word": "路人",
-      "freq": 2
-    },
-    {
-      "word": "彼岸",
-      "freq": 2
-    },
-    {
-      "word": "青山",
-      "freq": 2
-    },
-    {
-      "word": "紅葉",
-      "freq": 2
-    },
-    {
-      "word": "其實",
-      "freq": 2
-    },
-    {
-      "word": "創作",
-      "freq": 2
-    },
-    {
-      "word": "感覺",
-      "freq": 2
-    },
-    {
-      "word": "趣圖",
-      "freq": 2
-    },
-    {
-      "word": "巴菲",
-      "freq": 2
-    },
-    {
-      "word": "菲特",
-      "freq": 2
-    },
-    {
-      "word": "巴菲特",
-      "freq": 2
-    },
-    {
-      "word": "地獄",
-      "freq": 2
-    },
-    {
-      "word": "台彩",
-      "freq": 2
-    },
-    {
-      "word": "明年",
-      "freq": 2
-    },
-    {
-      "word": "日本",
-      "freq": 2
-    },
-    {
-      "word": "棒球",
       "freq": 2
     },
     {
@@ -209,15 +93,15 @@
       "freq": 2
     },
     {
-      "word": "專家",
+      "word": "輝達",
       "freq": 2
     },
     {
-      "word": "央行",
+      "word": "盤中",
       "freq": 2
     },
     {
-      "word": "升息",
+      "word": "心得",
       "freq": 2
     },
     {
@@ -226,6 +110,10 @@
     },
     {
       "word": "流量",
+      "freq": 2
+    },
+    {
+      "word": "處理",
       "freq": 2
     }
   ]

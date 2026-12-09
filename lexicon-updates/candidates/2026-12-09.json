@@ -1,0 +1,120 @@
+{
+  "date": "2026-12-09",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 26,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 19
+    },
+    {
+      "word": "新聞",
+      "freq": 14
+    },
+    {
+      "word": "請益",
+      "freq": 9
+    },
+    {
+      "word": "閒聊",
+      "freq": 7
+    },
+    {
+      "word": "問卦",
+      "freq": 6
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "電機學",
+      "freq": 4
+    },
+    {
+      "word": "一年",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "情報",
+      "freq": 3
+    },
+    {
+      "word": "畢請益",
+      "freq": 3
+    },
+    {
+      "word": "討論",
+      "freq": 3
+    },
+    {
+      "word": "種族",
+      "freq": 2
+    },
+    {
+      "word": "日本",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "輝達",
+      "freq": 2
+    },
+    {
+      "word": "盤中",
+      "freq": 2
+    },
+    {
+      "word": "心得",
+      "freq": 2
+    },
+    {
+      "word": "面試",
+      "freq": 2
+    },
+    {
+      "word": "流量",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
