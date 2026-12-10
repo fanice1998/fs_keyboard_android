@@ -255,6 +255,19 @@ internal class CandidateController(
     @Volatile private var preferenceLoaded = false
     @Volatile private var symbolsLoaded = false
     @Volatile private var startupFilesQueued = false
+
+    /**
+     * False until the startup snapshot has been applied on this thread.
+     * Saves before that would persist an empty table plus one new row and
+     * wipe the file the snapshot has not read yet.
+     */
+    @Volatile private var startupApplied = false
+    @Volatile private var preferenceDirty = false
+    @Volatile private var symbolsDirty = false
+    @Volatile private var englishDirty = false
+    @Volatile private var emailDirty = false
+    /** True once the English asset was applied, so a deferred user-word save has the file rows too. */
+    @Volatile private var englishMerged = false
     private var cursorSession: CursorSession? = null
     private var composingGlide = false
     private var glideOrigin = 0
@@ -339,8 +352,12 @@ internal class CandidateController(
                     null
                 }
                 post {
-                    if (closed || snapshot == null) return@post
-                    applyStartupSnapshot(snapshot)
+                    if (closed) return@post
+                    val merged = snapshot != null
+                    if (snapshot != null) applyStartupSnapshot(snapshot)
+                    startupApplied = true
+                    // A failed read must not flush the session-only table over the files.
+                    if (merged) flushDeferredSaves()
                 }
             }
         } catch (_: Exception) {
@@ -349,6 +366,8 @@ internal class CandidateController(
             loadEnglish()
             loadCandidatePreference()
             loadSymbolFrequency()
+            startupApplied = true
+            flushDeferredSaves()
         }
     }
 
@@ -907,16 +926,11 @@ internal class CandidateController(
 
     private fun learnSymbol(before: String, symbol: String) {
         if (closed || !symbolFrequency.learn(before, symbol)) return
-        val lines = symbolFrequency.serialize()
-        englishWorker.execute {
-            try {
-                val file = symbolFile
-                file.parentFile?.mkdirs()
-                file.writeText(lines.joinToString("\n", postfix = "\n"))
-            } catch (e: Exception) {
-                Log.e(TAG, "failed to save symbol frequency", e)
-            }
+        if (!startupApplied) {
+            symbolsDirty = true
+            return
         }
+        writeSymbolFile(symbolFrequency.serialize())
     }
 
     private fun loadSymbolFrequency() {
@@ -1372,27 +1386,33 @@ internal class CandidateController(
         try {
             // A missing asset used to skip the user list and the email history too.
             if (english == null) return
+            // User words and email history add onto what this session already learned.
             englishLexicon.load(english)
             if (user != null) englishLexicon.loadUser(user)
             if (email != null) emailSuggest.loadHistory(email)
+            englishMerged = true
         } catch (_: Exception) {
             // The letters still go into the field. The bar just has no completions.
         }
     }
 
     private fun applyPreferenceLines(lines: List<String>?) {
+        val pending = if (preferenceDirty) preference.serialize() else emptyList()
         try {
             if (lines == null) return
             preference.load(lines)
+            if (pending.isNotEmpty()) preference.mergeLines(pending)
         } catch (_: Exception) {
             // The row still shows the lexicon order.
         }
     }
 
     private fun applySymbolLines(lines: List<String>?) {
+        val pending = if (symbolsDirty) symbolFrequency.serialize() else emptyList()
         try {
             if (lines == null) return
             symbolFrequency.load(lines)
+            if (pending.isNotEmpty()) symbolFrequency.addLines(pending)
         } catch (_: Exception) {
             // The row simply has no learned symbols until the next one is typed.
         }
@@ -1487,29 +1507,19 @@ internal class CandidateController(
     }
 
     private fun savePreference() {
-        val lines = preference.serialize()
-        englishWorker.execute {
-            try {
-                preferenceFile.parentFile?.mkdirs()
-                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
-                preferenceFile.writeText(text)
-            } catch (e: Exception) {
-                Log.e(TAG, "failed to save candidate preference", e)
-            }
+        if (!startupApplied) {
+            preferenceDirty = true
+            return
         }
+        writePreferenceFile(preference.serialize())
     }
 
     private fun rewriteUserEnglish() {
-        val lines = englishLexicon.userEntries()
-        englishWorker.execute {
-            try {
-                userEnglishFile.parentFile?.mkdirs()
-                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
-                userEnglishFile.writeText(text)
-            } catch (e: Exception) {
-                Log.e(TAG, "failed to save english words", e)
-            }
+        if (!startupApplied) {
+            englishDirty = true
+            return
         }
+        writeEnglishFile(englishLexicon.userEntries())
     }
 
     private fun trimRecent(count: Int) {
@@ -1523,13 +1533,76 @@ internal class CandidateController(
     }
 
     private fun saveEmailHistory() {
+        if (!startupApplied) {
+            emailDirty = true
+            return
+        }
+        writeEmailFile(emailSuggest.serializeHistory())
+    }
+
+    /** Writes the session rows that arrived before the startup files, after those files are in memory. */
+    private fun flushDeferredSaves() {
+        if (symbolsDirty) {
+            symbolsDirty = false
+            writeSymbolFile(symbolFrequency.serialize())
+        }
+        if (preferenceDirty) {
+            preferenceDirty = false
+            writePreferenceFile(preference.serialize())
+        }
+        if (englishDirty && englishMerged) {
+            englishDirty = false
+            writeEnglishFile(englishLexicon.userEntries())
+        }
+        if (emailDirty && englishMerged) {
+            emailDirty = false
+            writeEmailFile(emailSuggest.serializeHistory())
+        }
+    }
+
+    private fun writeSymbolFile(lines: List<String>) {
+        englishWorker.execute {
+            try {
+                val file = symbolFile
+                file.parentFile?.mkdirs()
+                file.writeText(lines.joinToString("\n", postfix = "\n"))
+            } catch (e: Exception) {
+                runCatching { Log.e(TAG, "failed to save symbol frequency", e) }
+            }
+        }
+    }
+
+    private fun writePreferenceFile(lines: List<String>) {
+        englishWorker.execute {
+            try {
+                preferenceFile.parentFile?.mkdirs()
+                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
+                preferenceFile.writeText(text)
+            } catch (e: Exception) {
+                runCatching { Log.e(TAG, "failed to save candidate preference", e) }
+            }
+        }
+    }
+
+    private fun writeEnglishFile(lines: List<Pair<String, Int>>) {
+        englishWorker.execute {
+            try {
+                userEnglishFile.parentFile?.mkdirs()
+                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
+                userEnglishFile.writeText(text)
+            } catch (e: Exception) {
+                runCatching { Log.e(TAG, "failed to save english words", e) }
+            }
+        }
+    }
+
+    private fun writeEmailFile(lines: List<String>) {
         englishWorker.execute {
             try {
                 emailHistoryFile.parentFile?.mkdirs()
-                val lines = emailSuggest.serializeHistory()
                 emailHistoryFile.writeText(lines.joinToString("") { "$it\n" })
             } catch (e: Exception) {
-                Log.e(TAG, "failed to save email history", e)
+                runCatching { Log.e(TAG, "failed to save email history", e) }
             }
         }
     }

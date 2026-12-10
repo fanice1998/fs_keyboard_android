@@ -14,24 +14,55 @@ internal class CandidatePreference {
     fun load(lines: Iterable<String>) {
         entries.clear()
         for (line in lines) {
-            val parts = line.trim().split('\t')
-            if (parts.size != 4 && parts.size != 6) continue
-            val reading = parts[0]
-            val text = parts[1]
-            if (reading.indexOf('\n') >= 0 || text.indexOf('\n') >= 0) continue
-            val steps = parts[2].toIntOrNull() ?: continue
-            val hidden = parts[3] == "1"
-            val created = parts.size == 6 && parts[4] == "1"
-            val shows = if (parts.size == 6) parts[5].toIntOrNull() ?: continue else 0
-            if (steps == 0 && !hidden && !created && shows == 0) continue
-            entries[key(reading, text)] = Pref(
+            val parsed = parseLine(line) ?: continue
+            entries[parsed.key] = parsed.pref
+        }
+    }
+
+    /**
+     * Adds rows that were learned from an empty table onto entries already
+     * loaded from disk. Steps and show counts add. Hidden and created stick
+     * if either side has them. A file row with no session change is left as it was.
+     */
+    fun mergeLines(lines: Iterable<String>) {
+        for (line in lines) {
+            val parsed = parseLine(line) ?: continue
+            val current = entries[parsed.key]
+            val steps = ((current?.steps ?: 0) + parsed.pref.steps).coerceIn(-CAP, CAP)
+            val hidden = (current?.hidden == true) || parsed.pref.hidden
+            val created = (current?.created == true) || parsed.pref.created
+            val shows = (current?.shows ?: 0) + parsed.pref.shows
+            if (steps == 0 && !hidden && !created && shows == 0) {
+                entries.remove(parsed.key)
+            } else {
+                entries[parsed.key] = Pref(steps, hidden, created, shows)
+            }
+        }
+    }
+
+    private fun parseLine(line: String): Parsed? {
+        val parts = line.trim().split('\t')
+        if (parts.size != 4 && parts.size != 6) return null
+        val reading = parts[0]
+        val text = parts[1]
+        if (reading.indexOf('\n') >= 0 || text.indexOf('\n') >= 0) return null
+        val steps = parts[2].toIntOrNull() ?: return null
+        val hidden = parts[3] == "1"
+        val created = parts.size == 6 && parts[4] == "1"
+        val shows = if (parts.size == 6) parts[5].toIntOrNull() ?: return null else 0
+        if (steps == 0 && !hidden && !created && shows == 0) return null
+        return Parsed(
+            key(reading, text),
+            Pref(
                 steps.coerceIn(-CAP, CAP),
                 hidden,
                 created,
                 shows.coerceAtLeast(0),
-            )
-        }
+            ),
+        )
     }
+
+    private class Parsed(val key: String, val pref: Pref)
 
     fun serialize(): List<String> {
         val lines = ArrayList<String>()

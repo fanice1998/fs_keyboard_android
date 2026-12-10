@@ -39,12 +39,23 @@ internal class SymbolFrequency {
 
     fun load(lines: List<String>) {
         counts.clear()
+        ingest(lines)
+    }
+
+    /** Adds [serialize] rows on top of the counts already stored. Does not clear. */
+    fun addLines(lines: List<String>) {
+        ingest(lines)
+        trim()
+    }
+
+    private fun ingest(lines: List<String>) {
         for (line in lines) {
             val parts = line.split('\t')
             if (parts.size != 3) continue
             val count = parts[2].toIntOrNull() ?: continue
             if (count <= 0 || parts[0].isEmpty() || !isSymbol(parts[1])) continue
-            counts.getOrPut(parts[0]) { HashMap() }[parts[1]] = count
+            val row = counts.getOrPut(parts[0]) { HashMap() }
+            row[parts[1]] = (row[parts[1]] ?: 0) + count
         }
     }
 
