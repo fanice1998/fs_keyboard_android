@@ -53,9 +53,9 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
     private var currentCategory = 0
 
     private val gridScroll: ScrollView
-    private val grid: GridLayout
+    private lateinit var grid: GridLayout
     private val catBar: LinearLayout
-    private val returnKey: TextView
+    private lateinit var returnKey: TextView
     private var cellSize = 0
 
     init {
