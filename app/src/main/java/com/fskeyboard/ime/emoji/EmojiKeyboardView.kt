@@ -3,7 +3,6 @@ package com.fskeyboard.ime.emoji
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -11,22 +10,38 @@ import android.view.ViewGroup
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.keyboard.KeyboardHeight
+import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
 /**
- * The emoji keyboard: a scrollable grid of emoji cells plus a bottom category
- * bar. Height follows [rowHeightDp] like the zhuyin keyboard. The first
- * category is always the LRU history page.
+ * Emoji keyboard. The grid scrolls inside the letter keyboard's key-area
+ * height, and the category bar stays at the bottom. History is category 0;
+ * an empty history opens on the first catalog category. The bottom-left key
+ * leaves for the letter keyboard named by [returnBase].
  */
 internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
 
     var rowHeightDp: Int = KeyboardHeight.DEFAULT_ROW_DP
         set(value) {
-            field = KeyboardHeight.clamp(value)
-            rebuild()
+            val next = KeyboardHeight.clamp(value)
+            if (field == next) return
+            field = next
+            requestLayout()
+        }
+
+    /**
+     * Letter keyboard the bottom-left key returns to.
+     * Zhuyin shows 注. English shows ABC.
+     */
+    var returnBase: KeyboardMode = KeyboardMode.ZHUYIN
+        set(value) {
+            field = value
+            if (::returnKey.isInitialized) returnKey.text = emojiReturnLabel(value)
         }
 
     var onPick: ((String) -> Unit)? = null
@@ -37,11 +52,10 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
     private var history: List<String>
     private var currentCategory = 0
 
+    private val gridScroll: ScrollView
     private val grid: GridLayout
     private val catBar: LinearLayout
-    private val catScroll: HorizontalScrollView
-    private val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val cellText = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    private val returnKey: TextView
     private var cellSize = 0
 
     init {
@@ -57,27 +71,104 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             columnCount = 8
             useDefaultMargins = false
         }
-        addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        gridScroll = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = true
+            isFillViewport = false
+            isFocusable = false
+            isFocusableInTouchMode = false
+            overScrollMode = OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        gridScroll.addView(
+            grid,
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        addView(gridScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        catScroll = HorizontalScrollView(context).apply {
+        val palette = KeyboardPalette.of(night)
+        returnKey = TextView(context).apply {
+            text = emojiReturnLabel(returnBase)
+            textSize = 16f
+            gravity = Gravity.CENTER
+            minWidth = dp(48)
+            val padH = dp(12)
+            val padV = dp(8)
+            setPadding(padH, padV, padH, padV)
+            setTextColor(palette.text)
+            setBackgroundColor(palette.key)
+            setOnClickListener { onExit?.invoke() }
+        }
+        val catScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
+            isFocusable = false
+            isFocusableInTouchMode = false
         }
         catBar = LinearLayout(context).apply { orientation = HORIZONTAL }
         catScroll.addView(catBar)
-        addView(catScroll, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        val bottom = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isBaselineAligned = false
+        }
+        bottom.addView(
+            returnKey,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply { marginEnd = dp(4) },
+        )
+        bottom.addView(
+            catScroll,
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
+        )
+        addView(bottom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
         rebuild()
     }
 
     fun setHistory(items: List<String>) {
+        if (items == history) return
         history = items
-        rebuild()
+        // Another category stays put, so a history update does not jump the scroll.
+        if (visibility != VISIBLE || currentCategory == 0) {
+            rebuild()
+            if (visibility == VISIBLE) gridScroll.scrollTo(0, 0)
+        }
     }
 
+    override fun setVisibility(visibility: Int) {
+        val becomingVisible = visibility == VISIBLE && this.visibility != VISIBLE
+        super.setVisibility(visibility)
+        if (becomingVisible && ::grid.isInitialized) showOpeningCategory()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val height = emojiKeyboardHeightPx(rowHeightDp, resources.displayMetrics.density)
+        super.onMeasure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+        )
+        setMeasuredDimension(width, height)
+    }
+
+    private fun showOpeningCategory() {
+        currentCategory = emojiOpeningCategory(history.isEmpty(), categories().size)
+        rebuild()
+        gridScroll.scrollTo(0, 0)
+    }
+
+    private fun categories(): List<EmojiCategory> =
+        listOf(EmojiCategory(EmojiCatalog.HISTORY_ID, EmojiCatalog.HISTORY_LABEL, history)) + catalog
+
     private fun rebuild() {
-        val cats = listOf(EmojiCategory(EmojiCatalog.HISTORY_ID, EmojiCatalog.HISTORY_LABEL, history)) + catalog
+        if (!::grid.isInitialized) return
+        val cats = categories()
+        currentCategory = currentCategory.coerceIn(0, cats.lastIndex)
         buildCategoryBar(cats)
-        showCategory(currentCategory.coerceIn(0, cats.lastIndex), cats)
+        showCategory(currentCategory, cats)
     }
 
     private fun buildCategoryBar(cats: List<EmojiCategory>) {
@@ -92,23 +183,14 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                 setPadding(pad, pad / 2, pad, pad / 2)
                 setTextColor(if (index == currentCategory) 0xFF1A73E8.toInt() else if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt())
                 setOnClickListener {
+                    if (currentCategory == index) return@setOnClickListener
                     currentCategory = index
-                    buildCategoryBar(cats)
-                    showCategory(index, cats)
+                    rebuild()
+                    gridScroll.scrollTo(0, 0)
                 }
             }
             catBar.addView(tv)
         }
-        // Exit button at the end of the bar.
-        val exit = TextView(context).apply {
-            text = "⌫"
-            textSize = 16f
-            gravity = Gravity.CENTER
-            val pad = dp(12)
-            setPadding(pad, pad / 2, pad, pad / 2)
-            setOnClickListener { onExit?.invoke() }
-        }
-        catBar.addView(exit)
     }
 
     private fun showCategory(index: Int, cats: List<EmojiCategory>) {
@@ -123,6 +205,8 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(40), 0, 0)
+                val night = isNightMode()
+                setTextColor(if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt())
             }
             val ep = GridLayout.LayoutParams()
             ep.width = 0
@@ -176,7 +260,12 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                     downX = event.x
                     downY = event.y
                     longPressFired = false
-                    postDelayed({ if (!longPressFired && System.currentTimeMillis() - downTime >= longPressThreshold) { longPressFired = true; onLongPress?.invoke() } }, longPressThreshold)
+                    postDelayed({
+                        if (!longPressFired && System.currentTimeMillis() - downTime >= longPressThreshold) {
+                            longPressFired = true
+                            onLongPress?.invoke()
+                        }
+                    }, longPressThreshold)
                     return true
                 }
                 MotionEvent.ACTION_UP -> {
@@ -184,6 +273,11 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                         kotlin.math.abs(event.x - downX) < 20 && kotlin.math.abs(event.y - downY) < 20) {
                         onTap?.invoke()
                     }
+                    return true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    // A scroll takes the gesture. Do not treat that as a long-press delete.
+                    longPressFired = true
                     return true
                 }
             }
