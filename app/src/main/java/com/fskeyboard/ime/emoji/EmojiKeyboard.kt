@@ -1,0 +1,36 @@
+package com.fskeyboard.ime.emoji
+
+import com.fskeyboard.ime.keyboard.KeyboardHeight
+import com.fskeyboard.ime.keyboard.KeyboardMode
+
+/**
+ * Category shown when the emoji keyboard opens.
+ * Index 0 is history. An empty history page has no emoji, so the keyboard
+ * opens on the first catalog category. [categoryCount] includes history.
+ */
+internal fun emojiOpeningCategory(historyEmpty: Boolean, categoryCount: Int): Int {
+    if (categoryCount <= 0) return 0
+    val preferred = if (historyEmpty) 1 else 0
+    return preferred.coerceAtMost(categoryCount - 1)
+}
+
+/**
+ * Label of the key that leaves the emoji keyboard for [base].
+ * English returns to ABC. Zhuyin, and every other base, returns to 注.
+ * That matches `pending?.base ?: KeyboardMode.ZHUYIN`.
+ */
+internal fun emojiReturnLabel(base: KeyboardMode): String =
+    if (base == KeyboardMode.LATIN) "ABC" else "注"
+
+/**
+ * Pixel height of the emoji surface. Same helper and row count as the letter
+ * keyboard's key area: [KeyboardHeight.FALLBACK_ROW_COUNT] is the zhuyin
+ * keyboard (four phonetic rows plus the bottom row). The emoji count is not
+ * an input, so the surface does not grow as the grid gets longer.
+ */
+internal fun emojiKeyboardHeightPx(rowDp: Int, density: Float): Int =
+    KeyboardHeight.keyAreaHeightPx(
+        rowCount = KeyboardHeight.FALLBACK_ROW_COUNT,
+        rowDp = rowDp,
+        density = density,
+    )

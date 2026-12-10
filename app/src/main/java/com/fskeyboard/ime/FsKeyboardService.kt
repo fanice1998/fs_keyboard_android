@@ -715,7 +715,9 @@ class FsKeyboardService : InputMethodService() {
         super.onStartInputView(info, restarting)
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)
-        keyboard?.rowHeightDp = preferences.rowHeightDp()
+        val rowDp = preferences.rowHeightDp()
+        keyboard?.rowHeightDp = rowDp
+        emojiView?.rowHeightDp = rowDp
         keyboard?.fullWidthSymbols = preferences.fullWidthSymbols()
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()
@@ -801,6 +803,9 @@ class FsKeyboardService : InputMethodService() {
         pending = state
         traced("ime.render") {
             val emojiMode = state.mode == KeyboardMode.EMOJI
+            // Label the switch-back key before the surface is shown. onExit
+            // reads the same base (pending is this state).
+            if (emojiMode) emojiView?.returnBase = state.base
             keyboard?.visibility = if (emojiMode) View.GONE else View.VISIBLE
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
             if (emojiMode) {
