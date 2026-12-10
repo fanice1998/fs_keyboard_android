@@ -1,0 +1,164 @@
+{
+  "date": "2026-12-05",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 37,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 21
+    },
+    {
+      "word": "新聞",
+      "freq": 16
+    },
+    {
+      "word": "閒聊",
+      "freq": 13
+    },
+    {
+      "word": "請益",
+      "freq": 12
+    },
+    {
+      "word": "問卦",
+      "freq": 7
+    },
+    {
+      "word": "電機學",
+      "freq": 6
+    },
+    {
+      "word": "畢請益",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "情報",
+      "freq": 4
+    },
+    {
+      "word": "心得",
+      "freq": 4
+    },
+    {
+      "word": "禁止",
+      "freq": 3
+    },
+    {
+      "word": "仁勳",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "棒球",
+      "freq": 3
+    },
+    {
+      "word": "分享",
+      "freq": 3
+    },
+    {
+      "word": "面試",
+      "freq": 3
+    },
+    {
+      "word": "討論",
+      "freq": 3
+    },
+    {
+      "word": "處理",
+      "freq": 3
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "培訓",
+      "freq": 2
+    },
+    {
+      "word": "巴菲",
+      "freq": 2
+    },
+    {
+      "word": "菲特",
+      "freq": 2
+    },
+    {
+      "word": "巴菲特",
+      "freq": 2
+    },
+    {
+      "word": "女兒",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "傳輝",
+      "freq": 2
+    },
+    {
+      "word": "供應鏈",
+      "freq": 2
+    },
+    {
+      "word": "出貨",
+      "freq": 2
+    },
+    {
+      "word": "煞車",
+      "freq": 2
+    },
+    {
+      "word": "少數",
+      "freq": 2
+    },
+    {
+      "word": "疑慮",
+      "freq": 2
+    },
+    {
+      "word": "流量",
+      "freq": 2
+    }
+  ]
+}
