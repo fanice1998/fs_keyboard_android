@@ -52,17 +52,31 @@ internal object LexiconFiles {
     }
 
     /**
-     * Release-sized files must match the release digest. A smaller SQLite file is a
-     * bundled copy from another build and is not checked against that digest.
+     * A release-sized file must match the release digest. Any other size is kept only
+     * when [markBundledCopy] recorded that length at asset install. A truncated download
+     * has the SQLite header and no bundled sidecar, so it is not trusted.
      */
     fun chiaKeyTrusted(file: File): Boolean {
         if (!hasSqliteHeader(file)) return false
-        if (file.length() != CHIAKEY_BYTES) return true
+        if (matchesBundledCopy(file)) return true
+        if (file.length() != CHIAKEY_BYTES) return false
         val side = File(file.parentFile, "${file.name}.sha256")
         if (side.isFile && side.readText().trim() == CHIAKEY_SHA256) return true
         val ok = sha256(file) == CHIAKEY_SHA256
         if (ok) side.writeText(CHIAKEY_SHA256)
         return ok
+    }
+
+    fun markBundledCopy(file: File) {
+        File(file.parentFile, "${file.name}.bundled").writeText(file.length().toString())
+    }
+
+    fun matchesBundledCopy(file: File): Boolean {
+        if (!file.isFile || !hasSqliteHeader(file)) return false
+        val side = File(file.parentFile, "${file.name}.bundled")
+        if (!side.isFile) return false
+        val expected = side.readText().trim().toLongOrNull() ?: return false
+        return file.length() == expected
     }
 
     fun rememberChiaKey(file: File) {
@@ -138,7 +152,7 @@ internal object LexiconFiles {
             CrashLog.appendNote(filesDir, "chiakey open did not finish twice; removed ChiaKeySource.db")
             return true
         }
-        if (database.isFile && !hasSqliteHeader(database)) {
+        if (database.isFile && !chiaKeyTrusted(database)) {
             database.delete()
             CrashLog.appendNote(filesDir, "chiakey file failed verification; deleted")
         }

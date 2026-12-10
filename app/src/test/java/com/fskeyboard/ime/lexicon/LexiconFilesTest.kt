@@ -86,17 +86,23 @@ class LexiconFilesTest {
     }
 
     @Test
-    fun aBadHeaderIsDeletedAndASmallerSqliteFileIsKept() {
+    fun aTruncatedSqliteDatabaseIsDeletedUnlessItIsTheBundledCopy() {
         val root = Files.createTempDirectory("lex-short").toFile()
         val bad = File(root, "ChiaKeySource.db")
         bad.writeBytes(ByteArray(32))
         assertTrue(LexiconFiles.recoverChiaKey(bad, root))
         assertFalse(bad.exists())
 
+        val truncated = sqliteFile(root, "ChiaKeySource.db", 32)
+        assertFalse(LexiconFiles.chiaKeyTrusted(truncated))
+        assertTrue(LexiconFiles.recoverChiaKey(truncated, root))
+        assertFalse(truncated.exists())
+
         val bundled = sqliteFile(root, "ChiaKeySource.db", 32)
+        LexiconFiles.markBundledCopy(bundled)
+        assertTrue(LexiconFiles.chiaKeyTrusted(bundled))
         assertTrue(LexiconFiles.recoverChiaKey(bundled, root))
         assertTrue(bundled.isFile)
-        assertTrue(LexiconFiles.chiaKeyTrusted(bundled))
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.engine
 
+import com.fskeyboard.ime.lexicon.LexiconFiles
 import java.io.File
 import java.io.InputStream
 
@@ -35,6 +36,7 @@ internal object BundledChiaKeyLexicon {
                     partial.delete()
                 }
                 wrote = destination.isFile
+                if (wrote) LexiconFiles.markBundledCopy(destination)
             } catch (_: Exception) {
                 partial.delete()
             }
