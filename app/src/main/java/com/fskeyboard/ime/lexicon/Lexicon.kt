@@ -54,7 +54,7 @@ internal class AssetLexicon(
                 context.assets.open(LEXICON_BIN).use { input ->
                     WordContinuations.open(input.readBytes())
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 null
             }
             post {

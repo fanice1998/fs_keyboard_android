@@ -82,7 +82,9 @@ internal class LexiconDownloadWorker(
             setProgressAsync(workDataOf(KEY_PERCENT to 100, KEY_FILE to ""))
             postDoneNotification(true)
             Result.success()
-        } catch (e: Exception) {
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Throwable) {
             postDoneNotification(false)
             if (runAttemptCount < 2) {
                 Result.retry()

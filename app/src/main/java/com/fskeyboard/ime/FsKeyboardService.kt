@@ -146,6 +146,7 @@ class FsKeyboardService : InputMethodService() {
         coldStartNanos = System.nanoTime()
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
+        com.fskeyboard.ime.CrashLog.install(this)
         notePreviousExit()
         configureWindow()
         val preferences = RerankPreferences(this)
@@ -289,6 +290,8 @@ class FsKeyboardService : InputMethodService() {
                 val openStart = System.nanoTime()
                 session.open()
                 Log.i(TAG, "chiakey open ${millisSince(openStart)}ms")
+            } catch (error: Throwable) {
+                Log.w(TAG, "chiakey open failed ${error.javaClass.simpleName}")
             } finally {
                 ChiaKeyRuntime.finishOpen()
             }

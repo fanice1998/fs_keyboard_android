@@ -246,6 +246,7 @@ internal class OnnxRerankModel(
 }
 
 private class OrtRerankSession(private val session: OrtSession) : RerankSession {
+    private val closedOnce = java.util.concurrent.atomic.AtomicBoolean(false)
     override fun score(
         encoder: RerankEncoder,
         input: NeuralRerankInput,
@@ -269,7 +270,8 @@ private class OrtRerankSession(private val session: OrtSession) : RerankSession 
     }
 
     override fun close() {
-        session.close()
+        if (!closedOnce.compareAndSet(false, true)) return
+        runCatching { session.close() }
     }
 
     private fun tensor(env: OrtEnvironment, spec: ModelTensor): OnnxTensor {

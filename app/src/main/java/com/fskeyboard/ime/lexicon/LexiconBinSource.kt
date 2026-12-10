@@ -49,7 +49,7 @@ internal class LexiconBinSource(
                 channel = null
                 opened
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             try {
                 channel?.close()
             } catch (_: Exception) {

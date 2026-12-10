@@ -119,5 +119,36 @@
             android:layout_marginTop="8dp"
             android:text="@string/key_latency_reset" />
 
+        <LinearLayout
+            android:id="@+id/crash_section"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="24dp"
+                android:text="@string/crash_section"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/crash_body"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:paddingTop="8dp"
+                android:textIsSelectable="true"
+                android:textSize="12sp"
+                android:typeface="monospace" />
+
+            <Button
+                android:id="@+id/crash_share"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="@string/crash_share" />
+        </LinearLayout>
+
     </LinearLayout>
 </ScrollView>

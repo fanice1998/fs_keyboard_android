@@ -38,16 +38,14 @@ internal class LingxiSequence private constructor(
     private val charIds: Map<String, Int>,
     private val baseIds: Map<String, Int>,
 ) : LingxiScorer {
-    @Volatile private var closed = false
+    private val gate = SessionGate()
 
-    /** Closes the OrtSession. Safe to call twice, and after a failed warm-up. */
+    /**
+     * Closes the OrtSession once nobody is inside [score]. A second call does
+     * nothing. A score that is already running finishes, then closes the session.
+     */
     override fun close() {
-        if (closed) return
-        synchronized(this) {
-            if (closed) return
-            closed = true
-        }
-        runCatching { session.close() }
+        if (gate.close()) runCatching { session.close() }
     }
 
     override fun warm() {
@@ -65,6 +63,8 @@ internal class LingxiSequence private constructor(
         candidates: List<String>,
         textOnly: Boolean,
     ): DoubleArray {
+        if (!gate.enter()) error("lingxi closed")
+        try {
         val prepared = prepare(context, reading, candidates, textOnly)
         val env = OrtEnvironment.getEnvironment()
         val feeds = LinkedHashMap<String, OnnxTensor>(9)
@@ -106,6 +106,9 @@ internal class LingxiSequence private constructor(
             }
         } finally {
             feeds.values.forEach { runCatching { it.close() } }
+        }
+        } finally {
+            if (gate.exit()) runCatching { session.close() }
         }
     }
 
@@ -424,5 +427,37 @@ private fun jsonStringArray(json: String, key: String): List<String> {
         out += scan.string()
     }
     return out
+}
+
+/**
+ * One session, many scores. [close] does not drop the session while [enter]
+ * is unmatched. The caller that sees true from [close] or [exit] closes it.
+ */
+internal class SessionGate {
+    private val lock = Any()
+    private var users = 0
+    private var closed = false
+
+    fun enter(): Boolean = synchronized(lock) {
+        if (closed) {
+            false
+        } else {
+            users += 1
+            true
+        }
+    }
+
+    /** True when this score was the last one and [close] already asked to release. */
+    fun exit(): Boolean = synchronized(lock) {
+        users -= 1
+        closed && users == 0
+    }
+
+    /** True when no score is inside and this is the first close. */
+    fun close(): Boolean = synchronized(lock) {
+        if (closed) return@synchronized false
+        closed = true
+        users == 0
+    }
 }
 

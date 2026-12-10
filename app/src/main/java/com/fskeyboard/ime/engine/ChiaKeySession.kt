@@ -30,6 +30,8 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
         var opened = 0L
         try {
             opened = openNative()
+        } catch (_: Throwable) {
+            opened = 0L
         } finally {
             synchronized(gate) {
                 opening = false
@@ -51,7 +53,11 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
         val current = handle
         if (current == 0L) return
         handle = 0L
-        ChiaKeyNative.nativeClose(current)
+        try {
+            ChiaKeyNative.nativeClose(current)
+        } catch (_: Throwable) {
+            // The handle is already dropped. A later key must not call into it.
+        }
     }
 
     override fun handleAscii(key: Char): ChiaKeyFrame = call { ChiaKeyNative.nativeAscii(it, key) }
@@ -63,7 +69,11 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
     override fun acknowledge() {
         synchronized(gate) {
             val current = handle
-            if (current != 0L) ChiaKeyNative.nativeAck(current)
+            if (current == 0L) return
+            try {
+                ChiaKeyNative.nativeAck(current)
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -73,12 +83,23 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
             if (current == 0L) return
             // A failed clear must not drop the runtime. The next key still
             // needs this handle; closing it left zhuyin dead until relaunch.
-            ChiaKeyNative.nativeReset(current)
+            try {
+                ChiaKeyNative.nativeReset(current)
+            } catch (_: Throwable) {
+            }
         }
     }
 
     private fun call(block: (Long) -> String): ChiaKeyFrame = synchronized(gate) {
         val current = handle
-        if (current == 0L) ChiaKeyFrame.parse("") else ChiaKeyFrame.parse(block(current))
+        if (current == 0L) {
+            ChiaKeyFrame.parse("")
+        } else {
+            try {
+                ChiaKeyFrame.parse(block(current))
+            } catch (_: Throwable) {
+                ChiaKeyFrame.parse("")
+            }
+        }
     }
 }

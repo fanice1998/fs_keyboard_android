@@ -110,7 +110,7 @@ internal class ChiaKeySelectionEngine(
                 deadline,
                 openTone = openTone,
             )
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             com.fskeyboard.ime.lingxi.LingxiResult(emptyList(), "miss")
         }
         served = true
@@ -125,7 +125,7 @@ internal class ChiaKeySelectionEngine(
                 val known = extraBySurface[hit.surface]
                 if (known == null || hit.extra > known) extraBySurface[hit.surface] = hit.extra
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
         }
         val rows = chosen.candidates.map { text ->
             @Suppress("UNUSED_VARIABLE")
@@ -168,7 +168,7 @@ internal class ChiaKeySelectionEngine(
                     openTone.copyOfRange(0, length),
                     includeSupplements = false,
                 )
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 emptyList()
             }
             val reading = buildString {
