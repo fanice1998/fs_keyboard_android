@@ -61,8 +61,11 @@ internal class CandidatePresenter(
             val rankStart = System.nanoTime()
             presented = if (snapshot.rankLocked) shown else prefer(shown, snapshot.readingSyllables)
             // logd is a binder call. A line on every key holds the frame that shows that key.
+            // Unit tests throw from the Log stub. A slow lookup must still publish.
             if (snapshot.decodeMillis >= SLOW_LOOKUP_MS) {
-                Log.i(TAG, "latency lookup=${snapshot.decodeMillis}ms candidates=${snapshot.candidates.size}")
+                runCatching {
+                    Log.i(TAG, "latency lookup=${snapshot.decodeMillis}ms candidates=${snapshot.candidates.size}")
+                }
             }
             KeyStages.noteRank(System.nanoTime() - rankStart)
         }
@@ -90,11 +93,13 @@ internal class CandidatePresenter(
         val superseded = closed() || ticket != generation
         if (superseded || worthLogging(trace)) {
             val fallback = if (superseded) "stale" else trace.fallback?.name ?: "none"
-            Log.i(
-                TAG,
-                "latency lookup=${snapshot.decodeMillis}ms infer=${trace.inferMillis}ms " +
-                    "elapsed=${trace.elapsedMillis}ms fallback=$fallback",
-            )
+            runCatching {
+                Log.i(
+                    TAG,
+                    "latency lookup=${snapshot.decodeMillis}ms infer=${trace.inferMillis}ms " +
+                        "elapsed=${trace.elapsedMillis}ms fallback=$fallback",
+                )
+            }
         }
         if (superseded || !acceptRerankUpdate(ticket, generation, trace.fallback)) return
         val ordered = prefer(trace.candidates, snapshot.readingSyllables)
