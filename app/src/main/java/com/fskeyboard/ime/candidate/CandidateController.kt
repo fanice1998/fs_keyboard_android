@@ -266,7 +266,15 @@ internal class CandidateController(
     @Volatile private var symbolsDirty = false
     @Volatile private var englishDirty = false
     @Volatile private var emailDirty = false
-    /** True once the English asset was applied, so a deferred user-word save has the file rows too. */
+    /**
+     * True only after the packaged English list was applied.
+     * [EnglishLexicon.load] replaces that list. [EnglishLexicon.loadUser] and
+     * [EmailSuggest.loadHistory] add onto words and domains learned earlier in
+     * this session; they do not clear them.
+     * When the asset is missing this stays false for the rest of the process.
+     * [flushDeferredSaves] then does not write the user-English or email files,
+     * so the rows learned this session stay in memory and are not saved.
+     */
     @Volatile private var englishMerged = false
     private var cursorSession: CursorSession? = null
     private var composingGlide = false
@@ -1384,9 +1392,10 @@ internal class CandidateController(
 
     private fun applyEnglishLines(english: List<String>?, user: List<String>?, email: List<String>?) {
         try {
-            // A missing asset used to skip the user list and the email history too.
+            // A missing asset skips the user list and the email history too.
+            // englishMerged stays false, and those deferred saves are not written.
             if (english == null) return
-            // User words and email history add onto what this session already learned.
+            // load replaces the packaged list. loadUser and loadHistory add on.
             englishLexicon.load(english)
             if (user != null) englishLexicon.loadUser(user)
             if (email != null) emailSuggest.loadHistory(email)
@@ -1550,6 +1559,7 @@ internal class CandidateController(
             preferenceDirty = false
             writePreferenceFile(preference.serialize())
         }
+        // Missing English asset: leave the files alone for the rest of this process.
         if (englishDirty && englishMerged) {
             englishDirty = false
             writeEnglishFile(englishLexicon.userEntries())

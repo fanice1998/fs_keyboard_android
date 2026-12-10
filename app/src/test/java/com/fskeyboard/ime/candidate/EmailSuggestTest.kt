@@ -66,4 +66,15 @@ class EmailSuggestTest {
         assertEquals("other", otherCandidates[0])
         assertEquals("other@gmail.com", otherCandidates[1])
     }
+
+    @Test
+    fun loadHistoryAddsOntoADomainChosenThisSession() {
+        val emailSuggest = EmailSuggest()
+        emailSuggest.recordChoice("ada@example.com")
+        emailSuggest.loadHistory(listOf("ada\texample.com\t4", "ada\tother.com\t2"))
+        assertEquals(
+            listOf("ada\texample.com\t5", "ada\tother.com\t2"),
+            emailSuggest.serializeHistory().sorted(),
+        )
+    }
 }
