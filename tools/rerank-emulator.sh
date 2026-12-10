@@ -93,6 +93,17 @@ run_instrument() {
 run_instrument com.fskeyboard.ime.settings.ImeSettingsLaunchTest#noCrashFileReachesResumed
 run_instrument com.fskeyboard.ime.settings.ImeSettingsLaunchTest#largeCrashFileReachesResumed
 
+# The same process starts when a text field takes focus. Restore the previous
+# IME afterwards so the ONNX timing step is not measuring our keyboard.
+previous_ime=$(adb shell settings get secure default_input_method | tr -d '\r')
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell ime enable com.fskeyboard.ime.debug/com.fskeyboard.ime.FsKeyboardService
+adb shell ime set com.fskeyboard.ime.debug/com.fskeyboard.ime.FsKeyboardService
+run_instrument com.fskeyboard.ime.settings.ImeStartupTest
+if [ -n "${previous_ime}" ] && [ "${previous_ime}" != "null" ]; then
+  adb shell ime set "${previous_ime}" || true
+fi
+
 run_instrument com.fskeyboard.ime.ui.KeyStageHeightTest
 
 adb logcat -c

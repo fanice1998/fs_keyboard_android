@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Debug builds record crashes from process start. Release has no android:name. -->
+    <application android:name=".DebugApp">
+        <activity
+            android:name=".crash.CrashLogActivity"
+            android:exported="true"
+            android:label="@string/crash_log_launcher">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Instrumentation focuses this field to start the IME. Not a launcher. -->
+        <activity
+            android:name=".settings.ImeHostActivity"
+            android:exported="true"
+            android:windowSoftInputMode="stateAlwaysVisible|adjustResize" />
+    </application>
+</manifest>

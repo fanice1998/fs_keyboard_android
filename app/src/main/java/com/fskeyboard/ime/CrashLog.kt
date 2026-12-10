@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.pm.ApplicationInfo
 import java.io.File
 import java.io.PrintWriter
+import java.io.RandomAccessFile
 import java.io.StringWriter
 import java.time.Instant
 
@@ -13,6 +14,9 @@ import java.time.Instant
  */
 internal object CrashLog {
     const val FILE_NAME = "crash/last-crash.txt"
+
+    /** Settings and the debug launcher show this much of the file, from the end. */
+    const val MAX_READ_BYTES = 20 * 1024
 
     fun file(filesDir: File): File = File(filesDir, FILE_NAME)
 
@@ -38,7 +42,16 @@ internal object CrashLog {
         val dest = file(filesDir)
         if (!dest.isFile) return null
         return try {
-            dest.readText()
+            RandomAccessFile(dest, "r").use { input ->
+                val length = input.length()
+                if (length <= 0L) return ""
+                val start = (length - MAX_READ_BYTES).coerceAtLeast(0L)
+                val count = (length - start).toInt()
+                val bytes = ByteArray(count)
+                input.seek(start)
+                input.readFully(bytes)
+                String(bytes, Charsets.UTF_8)
+            }
         } catch (_: Exception) {
             null
         }
