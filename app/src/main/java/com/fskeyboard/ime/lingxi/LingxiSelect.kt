@@ -79,6 +79,7 @@ internal class LingxiEngine(
         useModel: Boolean = true,
         openTone: BooleanArray = BooleanArray(0),
     ): LingxiResult {
+        try {
         val committed = withoutOpenReading(context, syllables)
         val left = lingxiLeftWord(tables, committed)
         val statistical = viterbi(syllables, openTone, left)
@@ -107,12 +108,15 @@ internal class LingxiEngine(
             scoreWithin(deadlineNs) { reorder(syllables, committed, statistical, deadlineNs) }
         } catch (_: TimeoutException) {
             return finish(texts, "miss")
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return finish(texts, "miss")
         }
         val label = lingxiReorderLabel(reordered, deadlineNs, System.nanoTime())
         if (label != "ok" || reordered == null) return finish(texts, label)
         return finish(reordered, "ok")
+        } catch (_: Throwable) {
+            return LingxiResult(emptyList(), "miss")
+        }
     }
 
     /**

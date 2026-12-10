@@ -96,6 +96,8 @@
     <string name="lexicon_done">詞庫下載完成。關閉鍵盤再重新開啟即可使用注音。</string>
     <string name="lexicon_failed">詞庫下載失敗，稍後再試一次。</string>
     <string name="update_section">版本與更新</string>
+    <string name="crash_section">上次當機</string>
+    <string name="crash_share">分享當機紀錄</string>
     <string name="update_installed">目前版本 %1$s</string>
     <string name="update_check">檢查更新</string>
     <string name="update_checking">正在檢查…</string>

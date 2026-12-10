@@ -15,7 +15,7 @@ internal class ChiaKeyNative private constructor() {
                 System.loadLibrary("fs_chiakey")
                 loaded = true
                 true
-            } catch (_: UnsatisfiedLinkError) {
+            } catch (_: Throwable) {
                 false
             }
         }

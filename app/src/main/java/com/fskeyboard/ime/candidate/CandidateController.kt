@@ -1576,7 +1576,7 @@ internal class CandidateController(
                 val file = symbolFile
                 file.parentFile?.mkdirs()
                 file.writeText(lines.joinToString("\n", postfix = "\n"))
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runCatching { Log.e(TAG, "failed to save symbol frequency", e) }
             }
         }
@@ -1588,7 +1588,7 @@ internal class CandidateController(
                 preferenceFile.parentFile?.mkdirs()
                 val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
                 preferenceFile.writeText(text)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runCatching { Log.e(TAG, "failed to save candidate preference", e) }
             }
         }
@@ -1600,7 +1600,7 @@ internal class CandidateController(
                 userEnglishFile.parentFile?.mkdirs()
                 val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
                 userEnglishFile.writeText(text)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runCatching { Log.e(TAG, "failed to save english words", e) }
             }
         }
@@ -1611,7 +1611,7 @@ internal class CandidateController(
             try {
                 emailHistoryFile.parentFile?.mkdirs()
                 emailHistoryFile.writeText(lines.joinToString("") { "$it\n" })
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 runCatching { Log.e(TAG, "failed to save email history", e) }
             }
         }

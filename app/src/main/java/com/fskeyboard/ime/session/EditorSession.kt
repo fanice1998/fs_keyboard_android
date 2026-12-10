@@ -20,26 +20,27 @@ internal class EditorSession(
     fun hasField(): Boolean = connection() != null
 
     fun commitText(text: String) {
-        connection()?.commitText(text, 1)
+        safely(Unit) { it.commitText(text, 1) }
     }
 
     fun setComposing(text: String) {
-        connection()?.setComposingText(text, 1)
+        safely(Unit) { it.setComposingText(text, 1) }
     }
 
     fun finishComposing() {
-        connection()?.finishComposingText()
+        safely(Unit) { it.finishComposingText() }
     }
 
     /** Empty underline, both calls on one connection. */
     fun clearUnderline() {
-        val ic = connection() ?: return
-        ic.setComposingText("", 1)
-        ic.finishComposingText()
+        safely(Unit) {
+            it.setComposingText("", 1)
+            it.finishComposingText()
+        }
     }
 
     fun deleteBefore(n: Int) {
-        connection()?.deleteSurroundingText(n, 0)
+        safely(Unit) { it.deleteSurroundingText(n, 0) }
     }
 
     /**
@@ -119,7 +120,7 @@ internal class EditorSession(
     }
 
     private fun deleteAfter(n: Int) {
-        connection()?.deleteSurroundingText(0, n)
+        safely(Unit) { it.deleteSurroundingText(0, n) }
     }
 
     private fun sendDel() {
@@ -131,27 +132,27 @@ internal class EditorSession(
     }
 
     private fun sendPlain(keyCode: Int) {
-        val ic = connection() ?: return
         val time = System.currentTimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
-        ic.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, 0, flags))
-        ic.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_UP, keyCode, 0, flags))
+        safely(Unit) {
+            it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, 0, flags))
+            it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_UP, keyCode, 0, flags))
+        }
     }
 
-    fun selectedText(): CharSequence? = connection()?.getSelectedText(0)
+    fun selectedText(): CharSequence? = safely(null) { it.getSelectedText(0) }
 
-    fun textBefore(n: Int): CharSequence? = connection()?.getTextBeforeCursor(n, 0)
+    fun textBefore(n: Int): CharSequence? = safely(null) { it.getTextBeforeCursor(n, 0) }
 
-    fun textAfter(n: Int): CharSequence? = connection()?.getTextAfterCursor(n, 0)
+    fun textAfter(n: Int): CharSequence? = safely(null) { it.getTextAfterCursor(n, 0) }
 
     fun extractedText(maxChars: Int): ExtractedText? {
-        val ic = connection() ?: return null
         val request = ExtractedTextRequest().apply { hintMaxChars = maxChars }
-        return ic.getExtractedText(request, 0)
+        return safely(null) { it.getExtractedText(request, 0) }
     }
 
     fun setSelection(start: Int, end: Int): Boolean {
-        return connection()?.setSelection(start, end) == true
+        return safely(false) { it.setSelection(start, end) }
     }
 
     /**
@@ -159,23 +160,35 @@ internal class EditorSession(
      * The editor then paints a gray focus wash over the field.
      */
     fun sendDownUp(keyCode: Int, meta: Int) {
-        val ic = connection() ?: return
-        ic.finishComposingText()
         val time = System.currentTimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
-        ic.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, meta, flags))
-        ic.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_UP, keyCode, meta, flags))
+        safely(Unit) {
+            it.finishComposingText()
+            it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, meta, flags))
+            it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_UP, keyCode, meta, flags))
+        }
     }
 
     /** Null when the field is gone. False when the editor ignored the action. */
     fun performAction(actionId: Int): Boolean? {
-        val ic = connection() ?: return null
-        return ic.performEditorAction(actionId)
+        return safely(null) { it.performEditorAction(actionId) }
     }
 
     fun commitContent(info: InputContentInfo, flags: Int, opts: Bundle?): Boolean {
-        val ic = connection() ?: return false
-        return ic.commitContent(info, flags, opts)
+        return safely(false) { it.commitContent(info, flags, opts) }
+    }
+
+    /**
+     * A field that closed under the key throws [IllegalStateException].
+     * Null means there is no connection. Either way the key must not kill the process.
+     */
+    private fun <T> safely(fallback: T, block: (InputConnection) -> T): T {
+        val ic = connection() ?: return fallback
+        return try {
+            block(ic)
+        } catch (_: Throwable) {
+            fallback
+        }
     }
 
     inline fun batch(block: () -> Unit) {
@@ -183,14 +196,14 @@ internal class EditorSession(
         try {
             try {
                 ic?.beginBatchEdit()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // The field can close mid-edit. The caller still covers the commit.
             }
             block()
         } finally {
             try {
                 ic?.endBatchEdit()
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // The text is already in the field.
             }
         }

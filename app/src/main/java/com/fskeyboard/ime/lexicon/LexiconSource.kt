@@ -148,7 +148,7 @@ internal class TsvLexiconSource(private val file: File) : LexiconSource {
                 val qstring = BopomofoOrder.qstring(syllables) ?: continue
                 yield(UnigramRow(qstring, row.text, row.weight))
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // A broken file contributes no rows. The other sources still merge.
         }
     }

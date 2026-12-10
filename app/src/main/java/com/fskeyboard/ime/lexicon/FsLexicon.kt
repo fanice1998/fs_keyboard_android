@@ -62,7 +62,7 @@ internal class FsLexicon(private val file: File) {
         if (!file.isFile) return emptyList()
         val lines = try {
             file.readLines(Charsets.UTF_8)
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             return emptyList()
         }
         if (lines.isEmpty() || lines[0] != VERSION) return emptyList()

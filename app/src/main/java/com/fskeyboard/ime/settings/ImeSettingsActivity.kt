@@ -134,6 +134,7 @@ class ImeSettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        com.fskeyboard.ime.CrashLog.install(this)
         setContentView(R.layout.activity_ime_settings)
         val root = findViewById<View>(R.id.settings_root)
         settingsRoot = root
@@ -736,7 +737,7 @@ class ImeSettingsActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { input ->
                     copyAppearanceStream(input, incoming, ok, copyCancelled)
                 } ?: CopyResult.CANCELLED
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 CopyResult.CANCELLED
             }
             if (result != CopyResult.COPIED) {
@@ -903,6 +904,7 @@ class ImeSettingsActivity : Activity() {
         val updater = com.fskeyboard.ime.update.AppUpdater(this)
         pageSystem.findViewById<TextView>(R.id.update_version_value).text =
             getString(R.string.update_installed, updater.installedVersion())
+        bindCrashLog()
         val updateStatus = pageSystem.findViewById<TextView>(R.id.update_status)
         val updateInstall = pageSystem.findViewById<Button>(R.id.update_install)
         val updateCheck = pageSystem.findViewById<Button>(R.id.update_check)
@@ -1100,6 +1102,27 @@ class ImeSettingsActivity : Activity() {
             }
         }
         return SettingsPadding(left, top, right, bottom)
+    }
+
+    /** Debug builds only. The file is filesDir/crash/last-crash.txt. */
+    private fun bindCrashLog() {
+        val section = pageSystem.findViewById<View>(R.id.crash_section)
+        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        val text = com.fskeyboard.ime.CrashLog.read(filesDir)
+        if (!debuggable || text.isNullOrBlank()) {
+            section.visibility = View.GONE
+            return
+        }
+        section.visibility = View.VISIBLE
+        pageSystem.findViewById<TextView>(R.id.crash_body).text = text
+        pageSystem.findViewById<Button>(R.id.crash_share).setOnClickListener {
+            val send = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_section))
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(send, getString(R.string.crash_share)))
+        }
     }
 
     private companion object {

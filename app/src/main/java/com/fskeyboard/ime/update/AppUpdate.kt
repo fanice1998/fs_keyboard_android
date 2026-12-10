@@ -118,7 +118,7 @@ internal class AppUpdater(
                     // Up to date. The installer may have run since the last check.
                     prefs.edit().remove(KEY_VERSION).remove(KEY_URL).apply()
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 // Offline, or GitHub refused. The remembered offer stays as it is.
             }
         }, "fskeyboard-update").apply { isDaemon = true }.start()
@@ -139,7 +139,7 @@ internal class AppUpdater(
                     prefs.edit().remove(KEY_VERSION).remove(KEY_URL).apply()
                     CheckResult.Current
                 }
-            } catch (_: Exception) {
+            } catch (_: Throwable) {
                 CheckResult.Failed
             }
             main.post { onResult(result) }
@@ -210,7 +210,7 @@ internal class AppUpdater(
             }
             openInstaller(target)
             true
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             false
         }
     }
