@@ -46,14 +46,15 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
         if (!database.isFile) return 0L
         // A short or non-SQLite download must not reach the native runtime.
         if (!LexiconFiles.hasSqliteHeader(database)) return 0L
-        if (File(database.parentFile, LexiconFiles.CHIAKEY_BLOCKED).isFile) return 0L
         if (!ChiaKeyNative.ensureLoaded()) return 0L
         writable.mkdirs()
         File(writable, "Preferences").mkdirs()
         val marker = File(database.parentFile, LexiconFiles.CHIAKEY_MARKER)
         marker.writeText("1")
         return try {
-            ChiaKeyNative.nativeOpen(writable.absolutePath, database.absolutePath)
+            val opened = ChiaKeyNative.nativeOpen(writable.absolutePath, database.absolutePath)
+            LexiconFiles.noteChiaKeyOpenFinished(database)
+            opened
         } finally {
             // A native abort skips this. The marker is how the next start notices.
             marker.delete()

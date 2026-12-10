@@ -11,13 +11,15 @@ import java.io.InputStream
 internal object BundledChiaKeyLexicon {
     const val ASSET = "chiakey/ChiaKeySource.db"
 
-    fun install(openAsset: () -> InputStream?, destination: File) {
-        if (destination.isFile) return
+    /** True when this call wrote [destination]. An existing file is left in place. */
+    fun install(openAsset: () -> InputStream?, destination: File): Boolean {
+        if (destination.isFile) return false
         val input = try {
             openAsset()
         } catch (_: Exception) {
             null
-        } ?: return
+        } ?: return false
+        var wrote = false
         input.use { stream ->
             val root = destination.parentFile ?: return@use
             if (!root.exists() && !root.mkdirs() && !root.isDirectory) return@use
@@ -32,9 +34,11 @@ internal object BundledChiaKeyLexicon {
                     if (!destination.isFile) partial.copyTo(destination, overwrite = true)
                     partial.delete()
                 }
+                wrote = destination.isFile
             } catch (_: Exception) {
                 partial.delete()
             }
         }
+        return wrote
     }
 }

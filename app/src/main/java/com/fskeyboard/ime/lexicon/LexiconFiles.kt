@@ -18,9 +18,14 @@ internal object LexiconFiles {
     const val PACK_SHA256 = "7e7a91eebaf1b9dcaf3b046c70a09b4d7e87db9ea4e3fc642b8f10dd957ad6a1"
 
     const val CHIAKEY_MARKER = "chiakey-open.marker"
+    const val CHIAKEY_ATTEMPTS = "chiakey-open-attempts"
     const val CHIAKEY_BLOCKED = "chiakey-open-blocked"
     const val LINGXI_MARKER = "lingxi-open.marker"
+    const val LINGXI_ATTEMPTS = "lingxi-open-attempts"
     const val LINGXI_BLOCKED = "lingxi-open-blocked"
+
+    /** One killed open is kept. The second in a row is removed so a bundled copy can return. */
+    const val QUARANTINE_AFTER = 2
 
     /** WorkManager runs 0, 1, then 2. The third failure is terminal. */
     const val MAX_DOWNLOAD_ATTEMPTS = 3
@@ -46,9 +51,13 @@ internal object LexiconFiles {
         return file.isFile && file.length() == CHIAKEY_BYTES && hasSqliteHeader(file)
     }
 
-    /** True when the release digest matches. A matching sidecar skips hashing again. */
+    /**
+     * Release-sized files must match the release digest. A smaller SQLite file is a
+     * bundled copy from another build and is not checked against that digest.
+     */
     fun chiaKeyTrusted(file: File): Boolean {
-        if (!chiaKeyLooksComplete(file)) return false
+        if (!hasSqliteHeader(file)) return false
+        if (file.length() != CHIAKEY_BYTES) return true
         val side = File(file.parentFile, "${file.name}.sha256")
         if (side.isFile && side.readText().trim() == CHIAKEY_SHA256) return true
         val ok = sha256(file) == CHIAKEY_SHA256
@@ -109,28 +118,35 @@ internal object LexiconFiles {
     }
 
     /**
-     * A previous native open that never returned means the file is not safe to open again.
-     * Returns false when ChiaKey must stay closed. A merely invalid file is deleted so the
-     * bundled copy can be installed.
+     * A process kill during open leaves [CHIAKEY_MARKER]. The first time, the file stays
+     * so a slow open can be tried again. The second time in a row, the file is removed
+     * and the caller copies the bundled database back. A block file from an older build
+     * is deleted here. There is no permanent lock.
      */
     fun recoverChiaKey(database: File, filesDir: File): Boolean {
         val dir = database.parentFile
+        File(dir, CHIAKEY_BLOCKED).delete()
         val marker = File(dir, CHIAKEY_MARKER)
-        val blocked = File(dir, CHIAKEY_BLOCKED)
         if (marker.isFile) {
             marker.delete()
+            val count = bumpAttempts(dir, CHIAKEY_ATTEMPTS)
+            if (count < QUARANTINE_AFTER) {
+                CrashLog.appendNote(filesDir, "chiakey open did not finish ($count); keeping the file")
+                return true
+            }
             if (database.isFile) database.delete()
-            blocked.parentFile?.mkdirs()
-            blocked.writeText("native-open")
-            CrashLog.appendNote(filesDir, "chiakey open did not finish; quarantined ChiaKeySource.db")
-            return false
+            CrashLog.appendNote(filesDir, "chiakey open did not finish twice; removed ChiaKeySource.db")
+            return true
         }
-        if (blocked.isFile) return false
-        if (database.isFile && !chiaKeyLooksComplete(database)) {
+        if (database.isFile && !hasSqliteHeader(database)) {
             database.delete()
             CrashLog.appendNote(filesDir, "chiakey file failed verification; deleted")
         }
         return true
+    }
+
+    fun noteChiaKeyOpenFinished(database: File) {
+        File(database.parentFile, CHIAKEY_ATTEMPTS).delete()
     }
 
     fun clearChiaKeyBlock(database: File) {
@@ -138,21 +154,22 @@ internal object LexiconFiles {
     }
 
     /**
-     * Same idea as [recoverChiaKey] for the unpacked pack. Empty files are removed so a
-     * bundled pack can replace them. An unfinished native open blocks the next load.
+     * Same counting rule as [recoverChiaKey]. The second unfinished open removes the pack
+     * so [install] can copy the bundled assets. Always returns true.
      */
     fun recoverLingxi(root: File, filesDir: File, names: Collection<String>): Boolean {
+        File(root, LINGXI_BLOCKED).delete()
         val marker = File(root, LINGXI_MARKER)
-        val blocked = File(root, LINGXI_BLOCKED)
         if (marker.isFile) {
             marker.delete()
+            val count = bumpAttempts(root, LINGXI_ATTEMPTS)
+            if (count < QUARANTINE_AFTER) {
+                CrashLog.appendNote(filesDir, "lingxi open did not finish ($count); keeping the pack")
+                return true
+            }
             deletePack(root, names)
-            root.mkdirs()
-            blocked.writeText("native-open")
-            CrashLog.appendNote(filesDir, "lingxi open did not finish; quarantined the pack")
-            return false
+            CrashLog.appendNote(filesDir, "lingxi open did not finish twice; removed the pack")
         }
-        if (blocked.isFile) return false
         val verified = File(root, "verified")
         val present = names.any { File(root, it).isFile }
         val broken = names.any { name ->
@@ -162,6 +179,10 @@ internal object LexiconFiles {
         // A pack written by an older build has no verified flag. Do not open it.
         if (broken || (present && !verified.isFile)) deletePack(root, names)
         return true
+    }
+
+    fun noteLingxiOpenFinished(root: File) {
+        File(root, LINGXI_ATTEMPTS).delete()
     }
 
     fun markLingxiVerified(root: File) {
@@ -252,6 +273,13 @@ internal object LexiconFiles {
         } finally {
             stage.deleteRecursively()
         }
+    }
+
+    private fun bumpAttempts(dir: File, name: String): Int {
+        val file = File(dir, name)
+        val count = (runCatching { file.readText().trim().toInt() }.getOrNull() ?: 0) + 1
+        if (count < QUARANTINE_AFTER) file.writeText(count.toString()) else file.delete()
+        return count
     }
 
     private fun deletePack(root: File, names: Collection<String>) {

@@ -86,13 +86,17 @@ class LexiconFilesTest {
     }
 
     @Test
-    fun aShortDatabaseIsDeletedSoABundledCopyCanReplaceIt() {
+    fun aBadHeaderIsDeletedAndASmallerSqliteFileIsKept() {
         val root = Files.createTempDirectory("lex-short").toFile()
-        val db = sqliteFile(root, "ChiaKeySource.db", 32)
-        assertTrue(LexiconFiles.recoverChiaKey(db, root))
-        assertFalse(db.exists())
-        val note = com.fskeyboard.ime.CrashLog.read(root)!!
-        assertTrue(note.contains("failed verification"))
+        val bad = File(root, "ChiaKeySource.db")
+        bad.writeBytes(ByteArray(32))
+        assertTrue(LexiconFiles.recoverChiaKey(bad, root))
+        assertFalse(bad.exists())
+
+        val bundled = sqliteFile(root, "ChiaKeySource.db", 32)
+        assertTrue(LexiconFiles.recoverChiaKey(bundled, root))
+        assertTrue(bundled.isFile)
+        assertTrue(LexiconFiles.chiaKeyTrusted(bundled))
     }
 
     @Test
@@ -104,16 +108,21 @@ class LexiconFilesTest {
     }
 
     @Test
-    fun anUnfinishedOpenQuarantinesTheDatabaseAndDoesNotRetryIt() {
+    fun oneUnfinishedOpenKeepsTheFileAndTheSecondRemovesIt() {
         val root = Files.createTempDirectory("lex-open").toFile()
         val db = sqliteFile(root, "ChiaKeySource.db", 64)
         File(root, LexiconFiles.CHIAKEY_MARKER).writeText("1")
-        assertFalse(LexiconFiles.recoverChiaKey(db, root))
+        assertTrue(LexiconFiles.recoverChiaKey(db, root))
+        assertTrue(db.isFile)
+        assertFalse(File(root, LexiconFiles.CHIAKEY_BLOCKED).exists())
+
+        File(root, LexiconFiles.CHIAKEY_MARKER).writeText("1")
+        assertTrue(LexiconFiles.recoverChiaKey(db, root))
         assertFalse(db.exists())
-        assertTrue(File(root, LexiconFiles.CHIAKEY_BLOCKED).isFile)
-        assertFalse(LexiconFiles.recoverChiaKey(db, root))
+        assertFalse(File(root, LexiconFiles.CHIAKEY_BLOCKED).exists())
         val note = com.fskeyboard.ime.CrashLog.read(root)!!
-        assertTrue(note.contains("chiakey open did not finish"))
+        assertTrue(note.contains("keeping the file"))
+        assertTrue(note.contains("removed ChiaKeySource.db"))
     }
 
     @Test

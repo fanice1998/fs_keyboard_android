@@ -280,17 +280,15 @@ class FsKeyboardService : InputMethodService() {
         if (!ChiaKeyRuntime.claimOpen()) return
         Thread({
             try {
-                if (!com.fskeyboard.ime.lexicon.LexiconFiles.recoverChiaKey(session.database, filesDir)) {
-                    return@Thread
-                }
+                com.fskeyboard.ime.lexicon.LexiconFiles.recoverChiaKey(session.database, filesDir)
                 val copyStart = System.nanoTime()
-                BundledChiaKeyLexicon.install(
+                val copiedFromAsset = BundledChiaKeyLexicon.install(
                     openAsset = { assets.open(BundledChiaKeyLexicon.ASSET) },
                     destination = session.database,
                 )
                 copyNanos = System.nanoTime() - copyStart
                 Log.i(TAG, "chiakey copy ${copyNanos / 1_000_000L}ms")
-                if (session.database.isFile &&
+                if (!copiedFromAsset && session.database.isFile &&
                     !com.fskeyboard.ime.lexicon.LexiconFiles.chiaKeyTrusted(session.database)
                 ) {
                     session.database.delete()
