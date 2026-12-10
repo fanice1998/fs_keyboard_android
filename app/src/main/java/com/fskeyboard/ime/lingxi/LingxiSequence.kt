@@ -23,6 +23,9 @@ internal interface LingxiScorer {
     val manifest: LingxiManifest
     fun score(context: String, reading: List<String>, candidates: List<String>, textOnly: Boolean): DoubleArray
     fun warm()
+
+    /** Releases the session. A second call does nothing. */
+    fun close() {}
 }
 
 /**
@@ -35,6 +38,18 @@ internal class LingxiSequence private constructor(
     private val charIds: Map<String, Int>,
     private val baseIds: Map<String, Int>,
 ) : LingxiScorer {
+    @Volatile private var closed = false
+
+    /** Closes the OrtSession. Safe to call twice, and after a failed warm-up. */
+    override fun close() {
+        if (closed) return
+        synchronized(this) {
+            if (closed) return
+            closed = true
+        }
+        runCatching { session.close() }
+    }
+
     override fun warm() {
         score(
             manifest.warmContext,

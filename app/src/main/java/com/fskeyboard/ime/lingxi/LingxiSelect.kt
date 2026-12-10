@@ -66,6 +66,11 @@ internal class LingxiEngine(
 ) {
     val census: LingxiCensus get() = tables.census
 
+    /** Closes the reorder session. The lexicon tables stay until this engine is dropped. */
+    fun close() {
+        scorer?.close()
+    }
+
     fun select(
         syllables: List<String>,
         context: String,
@@ -471,20 +476,26 @@ internal fun mergeUserUnigrams(
     if (file == null) return tables
     val rows = try {
         readUserUnigramRows(file)
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         log("lingxi user unigrams skipped ${error.javaClass.simpleName}")
         return tables
     }
     if (rows.isEmpty()) return tables
     return try {
-        val merged = mergeChiaUnigrams(tables.lexicon.encode(), rows, tables.lexicon.supplementMask)
-        val lexicon = decodeLexicon(merged.bytes, merged.supplementMask)
+        // Merge the rows already in memory. Encoding the lexicon first would
+        // keep that byte copy alive next to the merged one.
+        val lexicon = decodeMerged(mergeChiaUnigrams(tables.lexicon, rows))
         val (characters, words) = lexicon.census()
         LingxiTables(lexicon, tables.lm, tables.census.copy(characters = characters, words = words))
-    } catch (error: Exception) {
+    } catch (error: Throwable) {
         log("lingxi user unigrams skipped ${error.javaClass.simpleName}")
         tables
     }
+}
+
+/** The merged bytes can be collected when this returns, before the caller keeps the lexicon. */
+private fun decodeMerged(merged: MergedLexicon): LingxiLexicon {
+    return decodeLexicon(merged.bytes, merged.supplementMask)
 }
 
 internal fun loadLingxiEngine(
@@ -492,16 +503,24 @@ internal fun loadLingxiEngine(
     userUnigrams: File? = null,
     log: (String) -> Unit = {},
 ): LingxiEngine {
-    val loaded = loadLingxiTables(root)
-    // User phrases are merged after this, so a saved phrase is not treated as a stock name.
-    val demoted = loaded.lexicon.demotePersonalNames { loaded.lm.uni(it) }
-    if (demoted > 0) log("lingxi personal names demoted=$demoted")
-    val tables = mergeUserUnigrams(loaded, userUnigrams, log)
+    // The unpacked tables are eligible for collection before the session opens.
+    val tables = run {
+        val loaded = loadLingxiTables(root)
+        // User phrases are merged after this, so a saved phrase is not treated as a stock name.
+        val demoted = loaded.lexicon.demotePersonalNames { loaded.lm.uni(it) }
+        if (demoted > 0) log("lingxi personal names demoted=$demoted")
+        mergeUserUnigrams(loaded, userUnigrams, log)
+    }
     val model = lingxiFile(root, "select/model.onnx", "select/model.onnx")
     val vocab = lingxiFile(root, "select/vocab.json", "select/vocab.json")
     val manifest = lingxiFile(root, "select/manifest.json", "select/manifest.json")
     require(model.isFile && vocab.isFile && manifest.isFile) { "lingxi select weights missing" }
     val scorer = LingxiSequence.open(manifest, vocab, model)
-    scorer.warm()
+    try {
+        scorer.warm()
+    } catch (error: Throwable) {
+        scorer.close()
+        throw error
+    }
     return LingxiEngine(tables, scorer)
 }

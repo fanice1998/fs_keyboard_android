@@ -1,6 +1,7 @@
 package com.fskeyboard.ime
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,9 +14,11 @@ import android.graphics.drawable.Drawable
 import java.lang.ref.WeakReference
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Debug
 import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -83,6 +86,7 @@ class FsKeyboardService : InputMethodService() {
     private var chiakey: ChiaKeySession? = null
     /** 靈犀 pickup after a settings-page download. Null for a merged pack. */
     private var lingxiPickup: (() -> Unit)? = null
+    private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var pipeline: CandidatePipeline
@@ -142,6 +146,7 @@ class FsKeyboardService : InputMethodService() {
         coldStartNanos = System.nanoTime()
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
+        notePreviousExit()
         configureWindow()
         val preferences = RerankPreferences(this)
         // Window and budget are NeuralRerankConfig() (9 and 50ms). The encoder
@@ -170,6 +175,7 @@ class FsKeyboardService : InputMethodService() {
         val session = if (engines.openChiaKey) ChiaKeyRuntime.session(root) else null
         chiakey = session
         val lingxi = com.fskeyboard.ime.lingxi.LingxiSlot()
+        lingxiSlot = lingxi
         controller = CandidateController(
             context = this,
             pipeline = pipeline,
@@ -234,7 +240,22 @@ class FsKeyboardService : InputMethodService() {
         if (::pipeline.isInitialized) {
             pipeline.close()
         }
+        // The engine stays in the process. The next service attaches to it.
+        lingxiSlot?.let { com.fskeyboard.ime.lingxi.LingxiRuntime.detach(it) }
+        lingxiSlot = null
         super.onDestroy()
+    }
+
+    /**
+     * Gives back the Lingxi session when the process is under real pressure
+     * and the keyboard is not on screen. ChiaKey stays: closing it makes the
+     * next open scan the lexicon again. A later [onStartInputView] loads Lingxi again.
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (!shouldReleaseLingxi(level, isInputViewShown)) return
+        com.fskeyboard.ime.lingxi.LingxiRuntime.release()
+        Log.i(TAG, "lingxi released trim=$level")
     }
 
     private fun lingxiMergedPackaged(): Boolean {
@@ -298,6 +319,45 @@ class FsKeyboardService : InputMethodService() {
                 ChiaKeyRuntime.finishScan()
             }
         }, "fskeyboard-chiakey-index").start()
+    }
+
+    /**
+     * A trim dropped the resident engine. Load it again now that the keyboard
+     * is showing. An engine already published, or a load still running, is left alone.
+     */
+    private fun restoreLingxiAfterTrim() {
+        val slot = lingxiSlot ?: return
+        if (slot.engine != null) return
+        if (!com.fskeyboard.ime.lingxi.LingxiRuntime.releasedForTrim()) return
+        startLingxi(slot)
+    }
+
+    /** PSS and the Java heap, at most once a minute, off the main thread. */
+    private fun logMemory() {
+        val now = SystemClock.elapsedRealtime()
+        if (!claimMemoryLog(now)) return
+        Thread({
+            val runtime = Runtime.getRuntime()
+            val pss = runCatching { Debug.getPss() }.getOrDefault(-1L)
+            Log.i(TAG, "mem pss=$pss total=${runtime.totalMemory()} free=${runtime.freeMemory()}")
+        }, "fskeyboard-mem").apply { isDaemon = true }.start()
+    }
+
+    /** The last process exit, once, on API 30+. A missing record is not an error. */
+    private fun notePreviousExit() {
+        if (Build.VERSION.SDK_INT < 30) return
+        if (!claimExitLog()) return
+        Thread({
+            if (Build.VERSION.SDK_INT < 30) return@Thread
+            try {
+                val manager = getSystemService(ACTIVITY_SERVICE) as? ActivityManager ?: return@Thread
+                val last = manager.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
+                    ?: return@Thread
+                Log.i(TAG, "last process exit reason=${last.reason} status=${last.status}")
+            } catch (error: Throwable) {
+                Log.w(TAG, "last process exit unavailable ${error.javaClass.simpleName}")
+            }
+        }, "fskeyboard-exit").apply { isDaemon = true }.start()
     }
 
     /** Starts 靈犀: from the bundled pack, or from one the settings page downloaded. */
@@ -713,6 +773,8 @@ class FsKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        restoreLingxiAfterTrim()
+        logMemory()
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)
         val rowDp = preferences.rowHeightDp()
@@ -1005,6 +1067,18 @@ class FsKeyboardService : InputMethodService() {
         const val TAG = "FsKeyboard"
         const val IME_NAVIGATION_FRAME =
             "android.inputmethodservice.navigationbar.NavigationBarFrame"
+
+        private var lastMemoryLogMs = Long.MIN_VALUE
+        private val exitLogged = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        @Synchronized
+        fun claimMemoryLog(nowMs: Long): Boolean {
+            if (!memoryLogDue(lastMemoryLogMs, nowMs)) return false
+            lastMemoryLogMs = nowMs
+            return true
+        }
+
+        fun claimExitLog(): Boolean = exitLogged.compareAndSet(false, true)
     }
 }
 

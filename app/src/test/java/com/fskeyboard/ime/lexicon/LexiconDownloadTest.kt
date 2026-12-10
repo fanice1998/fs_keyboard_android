@@ -36,4 +36,17 @@ class LexiconDownloadTest {
         assertFalse(File(dir, "readme.txt").exists())
         assertFalse(File(dir, "lexicon.bin.partial").exists())
     }
+
+    @Test
+    fun givingUpDeletesTheLingxiPartial() {
+        val dir = Files.createTempDirectory("lex-cache").toFile()
+        val partial = File(dir, "lingxi-pack.zip.partial")
+        partial.writeBytes(byteArrayOf(1, 2, 3))
+        val kept = File(dir, "other.txt")
+        kept.writeText("keep")
+        assertTrue(discardLingxiPartial(dir))
+        assertFalse(partial.exists())
+        assertTrue(kept.isFile)
+        assertFalse(discardLingxiPartial(dir))
+    }
 }

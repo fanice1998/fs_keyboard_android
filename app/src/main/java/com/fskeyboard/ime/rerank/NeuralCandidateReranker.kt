@@ -68,6 +68,10 @@ internal class NeuralCandidateReranker(
                     block()
                 } catch (error: Throwable) {
                     logger.info("rerank load failed ${error.javaClass.simpleName}")
+                } finally {
+                    // close() may have returned already. A session opened by this
+                    // task still has to be released.
+                    if (closed.get()) runCatching { model.close() }
                 }
             }
         } catch (error: Exception) {
@@ -151,11 +155,27 @@ internal class NeuralCandidateReranker(
         }
     }
 
+    /**
+     * Stops accepting work and closes [model] on the rerank thread, after any
+     * load already running. Does not wait: the caller is the main thread.
+     * A model that finishes opening after this still gets closed.
+     */
     override fun close() {
         if (!closed.compareAndSet(false, true)) return
+        val closeModel = Runnable {
+            try {
+                model.close()
+            } catch (error: Throwable) {
+                logger.info("rerank close failed ${error.javaClass.simpleName}")
+            }
+        }
+        try {
+            // Queued behind an in-flight load, so that load finishes first.
+            executor.execute(closeModel)
+        } catch (error: Exception) {
+            closeModel.run()
+        }
         executor.shutdown()
-        val finished = executor.awaitTermination(config.budgetMillis + 50, TimeUnit.MILLISECONDS)
-        if (finished) model.close()
     }
 
     private fun ready(request: RerankRequest): RerankTrace? {

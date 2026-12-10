@@ -827,12 +827,13 @@ internal class LingxiTables(
 internal fun loadLingxiTables(root: File): LingxiTables {
     val english = lingxiFile(root, "data/english/words.bin", "english/words.bin")
     require(english.isFile && english.length() > 0L) { "lingxi english subpack missing" }
-    val englishWords = countEnglish(english.readBytes())
+    // Each helper drops its file bytes before the next file is read.
+    val englishWords = countEnglishFile(english)
     require(englishWords > 0) { "lingxi english subpack empty" }
     val lexiconFile = lingxiFile(root, "data/lexicon.bin", "lexicon.bin")
     val mask = supplementMaskOf(File(lexiconFile.parentFile, "lexicon.merged"))
-    val lexicon = decodeLexicon(lexiconFile.readBytes(), mask)
-    val lm = decodeLm(lingxiFile(root, "data/lm.bin", "lm.bin").readBytes())
+    val lexicon = lexiconFrom(lexiconFile, mask)
+    val lm = lmFrom(lingxiFile(root, "data/lm.bin", "lm.bin"))
     require(lm.bigrams > 0) { "lingxi bigrams empty" }
     val (characters, words) = lexicon.census()
     val (single, multi) = lm.bigramClasses()
@@ -840,6 +841,13 @@ internal fun loadLingxiTables(root: File): LingxiTables {
     census.requireFull()
     return LingxiTables(lexicon, lm, census)
 }
+
+/** The file bytes die with this call, before the next table is decoded. */
+private fun countEnglishFile(file: File): Int = countEnglish(file.readBytes())
+
+private fun lexiconFrom(file: File, mask: Int): LingxiLexicon = decodeLexicon(file.readBytes(), mask)
+
+private fun lmFrom(file: File): LingxiLm = decodeLm(file.readBytes())
 
 internal fun lingxiFile(root: File, nested: String, flat: String): File {
     val primary = File(root, nested)

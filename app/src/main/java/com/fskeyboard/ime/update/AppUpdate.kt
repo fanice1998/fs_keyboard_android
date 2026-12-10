@@ -187,8 +187,11 @@ internal class AppUpdater(
     private fun download(offer: UpdateOffer): Boolean {
         return try {
             val dir = File(context.cacheDir, "update").apply { mkdirs() }
-            val partial = File(dir, "fskeyboard-${offer.version}.apk.partial")
-            val target = File(dir, "fskeyboard-${offer.version}.apk")
+            // Other versions' apks and partials. This version's partial stays
+            // so a resume can continue it; the copy below still rewrites that file.
+            deleteStaleUpdateCache(dir, offer.version)
+            val partial = File(dir, updatePartialName(offer.version))
+            val target = File(dir, updateApkName(offer.version))
             val connection = URL(offer.apkUrl).openConnection() as HttpURLConnection
             connection.connectTimeout = 15_000
             connection.readTimeout = 30_000
@@ -239,5 +242,31 @@ internal class AppUpdater(
 
         /** One check per twelve hours. The keyboard opens many times a day. */
         const val CHECK_INTERVAL_MS = 12L * 60L * 60L * 1000L
+    }
+}
+
+internal fun updateApkName(version: String): String = "fskeyboard-$version.apk"
+
+internal fun updatePartialName(version: String): String = "${updateApkName(version)}.partial"
+
+/**
+ * Names to remove from `cacheDir/update` before downloading [version].
+ * Keeps that version's finished apk until the new file replaces it, and keeps
+ * its `.apk.partial` so a resume of the same version still has the bytes.
+ * Every other `.apk` and `.partial` goes. Unrelated names stay.
+ */
+internal fun updateCacheNamesToDelete(names: Collection<String>, version: String): List<String> {
+    val keepApk = updateApkName(version)
+    val keepPartial = updatePartialName(version)
+    return names.filter { name ->
+        if (name == keepApk || name == keepPartial) return@filter false
+        name.endsWith(".apk") || name.endsWith(".partial")
+    }
+}
+
+internal fun deleteStaleUpdateCache(dir: File, version: String) {
+    val names = dir.list()?.toList() ?: return
+    for (name in updateCacheNamesToDelete(names, version)) {
+        File(dir, name).delete()
     }
 }
