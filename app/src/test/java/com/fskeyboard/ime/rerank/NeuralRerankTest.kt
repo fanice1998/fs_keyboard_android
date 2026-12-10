@@ -4,6 +4,7 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.engine.EngineSnapshot
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -379,6 +380,45 @@ class NeuralRerankTest {
         )
         assertEquals("上文", seen)
         pipeline.close()
+    }
+
+    @Test
+    fun closeReturnsWhileALoadIsRunningAndStillClosesTheModel() {
+        val release = CountDownLatch(1)
+        val entered = CountDownLatch(1)
+        val model = object : RerankModel {
+            val closed = AtomicBoolean(false)
+            override val available = false
+            override fun load() {
+                entered.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+
+            override fun score(input: NeuralRerankInput): FloatArray = floatArrayOf()
+
+            override fun close() {
+                closed.set(true)
+            }
+        }
+        val executor = newRerankExecutor()
+        val reranker = NeuralCandidateReranker(
+            model = model,
+            config = NeuralRerankConfig(budgetMillis = 50),
+            executor = executor,
+        )
+        try {
+            reranker.load()
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            reranker.close()
+            assertFalse(model.closed.get())
+            release.countDown()
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (!model.closed.get() && System.nanoTime() < deadline) Thread.sleep(10)
+            assertTrue(model.closed.get())
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
     }
 
     private fun stringRanker(

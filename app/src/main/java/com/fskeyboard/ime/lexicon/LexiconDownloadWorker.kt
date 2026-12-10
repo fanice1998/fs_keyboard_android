@@ -84,7 +84,13 @@ internal class LexiconDownloadWorker(
             Result.success()
         } catch (e: Exception) {
             postDoneNotification(false)
-            if (runAttemptCount < 2) Result.retry() else Result.failure()
+            if (runAttemptCount < 2) {
+                Result.retry()
+            } else {
+                // WorkManager will not resume this download. The partial zip is leftover cache.
+                discardLingxiPartial(applicationContext.cacheDir)
+                Result.failure()
+            }
         }
     }
 
@@ -266,4 +272,9 @@ internal class LexiconDownloadWorker(
         const val NOTIF_ID = 1001
         const val DONE_NOTIF_ID = 1002
     }
+}
+
+/** Deletes `cacheDir/lingxi-pack.zip.partial`. False when there was nothing to delete. */
+internal fun discardLingxiPartial(cacheDir: File): Boolean {
+    return File(cacheDir, "lingxi-pack.zip.partial").delete()
 }

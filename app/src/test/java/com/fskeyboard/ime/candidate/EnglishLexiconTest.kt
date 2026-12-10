@@ -122,6 +122,16 @@ class EnglishLexiconTest {
     }
 
     @Test
+    fun loadUserAddsOntoAWordLearnedThisSession() {
+        val lexicon = EnglishLexicon()
+        assertTrue(lexicon.learn("gemini"))
+        lexicon.load(listOf("apple\t10"))
+        lexicon.loadUser(listOf("gemini\t4", "claude\t2"))
+        assertEquals(listOf("gemini" to 5, "claude" to 2), lexicon.userEntries())
+        assertEquals(listOf("apple"), lexicon.complete("ap", limit = 5).words)
+    }
+
+    @Test
     fun loadUserRestoresDynamicWords() {
         val lexicon = EnglishLexicon()
         lexicon.loadUser(listOf("gemini\t10", "claude\t5"))

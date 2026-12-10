@@ -17,6 +17,17 @@ internal class MergedLexicon(
 )
 
 /**
+ * Merges [unigrams] into the lexicon already decoded.
+ * Does not pack that lexicon again, so its bytes are not live beside the result.
+ */
+internal fun mergeChiaUnigrams(
+    lexicon: LingxiLexicon,
+    unigrams: List<ChiaUnigram>,
+): MergedLexicon {
+    return mergeRows(lexicon.copyRows(), unigrams, lexicon.supplementMask)
+}
+
+/**
  * Keeps a Lingxi row when the surface and reading already exist.
  * [supplementMask] null chooses a flag bit that no current row uses.
  */
@@ -27,6 +38,14 @@ internal fun mergeChiaUnigrams(
 ): MergedLexicon {
     val copied = decodeLexicon(lexiconBytes).copyRows()
     val mask = supplementMask ?: chooseSupplementMask(copied.rows)
+    return mergeRows(copied, unigrams, mask)
+}
+
+private fun mergeRows(
+    copied: LexiconRows,
+    unigrams: List<ChiaUnigram>,
+    mask: Int,
+): MergedLexicon {
     val syllables = copied.syllables
     val rows = copied.rows
     val syllableIndex = HashMap<String, Int>(syllables.size * 2)
