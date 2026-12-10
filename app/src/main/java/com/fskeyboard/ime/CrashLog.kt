@@ -57,6 +57,17 @@ internal object CrashLog {
         }
     }
 
+    /** Adds a line at the end. [read] keeps the tail, so a later note stays visible. */
+    fun appendNote(filesDir: File, line: String) {
+        try {
+            val dest = file(filesDir)
+            dest.parentFile?.mkdirs()
+            dest.appendText("${Instant.now()} $line\n")
+        } catch (_: Exception) {
+            // A note is diagnostic. Startup must continue when the disk is full.
+        }
+    }
+
     fun install(context: Context) {
         if (!isDebuggable(context)) return
         val previous = Thread.getDefaultUncaughtExceptionHandler()

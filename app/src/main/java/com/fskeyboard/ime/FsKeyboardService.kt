@@ -280,6 +280,9 @@ class FsKeyboardService : InputMethodService() {
         if (!ChiaKeyRuntime.claimOpen()) return
         Thread({
             try {
+                if (!com.fskeyboard.ime.lexicon.LexiconFiles.recoverChiaKey(session.database, filesDir)) {
+                    return@Thread
+                }
                 val copyStart = System.nanoTime()
                 BundledChiaKeyLexicon.install(
                     openAsset = { assets.open(BundledChiaKeyLexicon.ASSET) },
@@ -287,6 +290,15 @@ class FsKeyboardService : InputMethodService() {
                 )
                 copyNanos = System.nanoTime() - copyStart
                 Log.i(TAG, "chiakey copy ${copyNanos / 1_000_000L}ms")
+                if (session.database.isFile &&
+                    !com.fskeyboard.ime.lexicon.LexiconFiles.chiaKeyTrusted(session.database)
+                ) {
+                    session.database.delete()
+                    com.fskeyboard.ime.CrashLog.appendNote(
+                        filesDir,
+                        "chiakey file failed checksum; deleted",
+                    )
+                }
                 val openStart = System.nanoTime()
                 session.open()
                 Log.i(TAG, "chiakey open ${millisSince(openStart)}ms")

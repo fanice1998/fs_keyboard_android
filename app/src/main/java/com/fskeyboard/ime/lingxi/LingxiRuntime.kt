@@ -202,9 +202,31 @@ internal object LingxiRuntime {
 
     private val defaultLoader = LingxiLoader { context, log ->
         val app = context.applicationContext
-        val root = install(app)
-        val user = File(app.filesDir, "chiakey/writable/SmartMandarinUserData.db")
-        loadLingxiEngine(root, user, log)
+        val root = File(app.filesDir, "lingxi")
+        if (!com.fskeyboard.ime.lexicon.LexiconFiles.recoverLingxi(
+                root,
+                app.filesDir,
+                com.fskeyboard.ime.lexicon.LexiconDownload.PACK_FILES,
+            )
+        ) {
+            error("lingxi open blocked after an unfinished open")
+        }
+        val installed = install(app)
+        val names = com.fskeyboard.ime.lexicon.LexiconDownload.PACK_FILES
+        val complete = names.all { name ->
+            val file = File(root, name)
+            file.isFile && file.length() > 0L
+        }
+        if (complete) com.fskeyboard.ime.lexicon.LexiconFiles.markLingxiVerified(root)
+        val marker = File(root, com.fskeyboard.ime.lexicon.LexiconFiles.LINGXI_MARKER)
+        marker.parentFile?.mkdirs()
+        marker.writeText("1")
+        try {
+            val user = File(app.filesDir, "chiakey/writable/SmartMandarinUserData.db")
+            loadLingxiEngine(installed, user, log)
+        } finally {
+            marker.delete()
+        }
     }
 
     private fun install(context: Context): File {

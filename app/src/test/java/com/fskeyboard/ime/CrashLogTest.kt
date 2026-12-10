@@ -27,6 +27,14 @@ class CrashLogTest {
     }
 
     @Test
+    fun appendNoteKeepsTheLineAtTheEnd() {
+        val dir = Files.createTempDirectory("crash-note").toFile()
+        CrashLog.appendNote(dir, "chiakey open did not finish")
+        val text = CrashLog.read(dir)!!
+        assertTrue(text.contains("chiakey open did not finish"))
+    }
+
+    @Test
     fun aMissingCrashFileReadsAsNothing() {
         val dir = Files.createTempDirectory("crash-empty").toFile()
         assertNull(CrashLog.read(dir))

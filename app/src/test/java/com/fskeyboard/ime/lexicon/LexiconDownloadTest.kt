@@ -16,12 +16,11 @@ class LexiconDownloadTest {
         val dir = Files.createTempDirectory("lingxi").toFile()
         val bytes = ByteArrayOutputStream()
         ZipOutputStream(bytes).use { zip ->
-            zip.putNextEntry(ZipEntry("lingxi/lexicon.bin"))
-            zip.write(1)
-            zip.closeEntry()
-            zip.putNextEntry(ZipEntry("select/vocab.json"))
-            zip.write(2)
-            zip.closeEntry()
+            for (name in LexiconDownload.PACK_FILES) {
+                zip.putNextEntry(ZipEntry("lingxi/$name"))
+                zip.write(1)
+                zip.closeEntry()
+            }
             zip.putNextEntry(ZipEntry("../evil.txt"))
             zip.write(3)
             zip.closeEntry()
@@ -31,10 +30,30 @@ class LexiconDownloadTest {
         }
         LexiconDownload.extractPack(ByteArrayInputStream(bytes.toByteArray()), dir)
         assertTrue(File(dir, "lexicon.bin").isFile)
+        assertTrue(File(dir, "lm.bin").isFile)
+        assertTrue(File(dir, "english/words.bin").isFile)
+        assertTrue(File(dir, "select/model.onnx").isFile)
         assertTrue(File(dir, "select/vocab.json").isFile)
+        assertTrue(File(dir, "select/manifest.json").isFile)
         assertFalse(File(dir, "../evil.txt").exists())
         assertFalse(File(dir, "readme.txt").exists())
         assertFalse(File(dir, "lexicon.bin.partial").exists())
+    }
+
+    @Test
+    fun aShortZipDoesNotReplaceAnExistingPackFile() {
+        val dir = Files.createTempDirectory("lingxi-keep").toFile()
+        val kept = File(dir, "lexicon.bin")
+        kept.parentFile?.mkdirs()
+        kept.writeBytes(byteArrayOf(9))
+        var failed = false
+        try {
+            LexiconDownload.extractPack(ByteArrayInputStream(byteArrayOf(1, 2, 3, 4)), dir)
+        } catch (_: Exception) {
+            failed = true
+        }
+        assertTrue(failed)
+        assertTrue(kept.readBytes().contentEquals(byteArrayOf(9)))
     }
 
     @Test
