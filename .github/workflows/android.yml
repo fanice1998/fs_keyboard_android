@@ -130,6 +130,38 @@ jobs:
           unzip -l app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-list.txt
           grep -q 'assets/rerank/model.onnx' /tmp/apk-list.txt
 
+      - name: Check the APK launcher icon
+        run: |
+          set -euo pipefail
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          AAPT2=$(find ${SDK:+"$SDK"} "$HOME/.gradle/caches" -type f -name aapt2 -print -quit 2>/dev/null || true)
+          if [ -n "$AAPT2" ] && [ ! -x "$AAPT2" ]; then
+            chmod +x "$AAPT2"
+          fi
+          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
+            JAR=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.android.tools.build/aapt2" -type f -name '*linux*.jar' -print -quit 2>/dev/null || true)
+            if [ -z "$JAR" ]; then
+              echo "aapt2 not found after the build" >&2
+              exit 1
+            fi
+            mkdir -p "$RUNNER_TEMP/aapt2-bin"
+            ENTRY=$(unzip -Z1 "$JAR" | awk '/aapt2$/ {print; exit}')
+            if [ -z "$ENTRY" ]; then
+              echo "aapt2 binary missing from $JAR" >&2
+              unzip -l "$JAR" >&2
+              exit 1
+            fi
+            unzip -p "$JAR" "$ENTRY" > "$RUNNER_TEMP/aapt2-bin/aapt2"
+            chmod +x "$RUNNER_TEMP/aapt2-bin/aapt2"
+            AAPT2="$RUNNER_TEMP/aapt2-bin/aapt2"
+          fi
+          echo "Using $AAPT2"
+          "$AAPT2" dump badging "$APK" > /tmp/apk-badging.txt
+          echo "---- launcher icon lines ----"
+          grep -E 'ic_launcher|^application:' /tmp/apk-badging.txt || true
+          grep -E '^application:' /tmp/apk-badging.txt | grep -q "icon='res/mipmap[^']*/ic_launcher[.]"
+
       - uses: actions/upload-artifact@v7
         with:
           name: app-debug
