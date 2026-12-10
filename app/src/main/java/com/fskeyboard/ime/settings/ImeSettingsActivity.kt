@@ -846,24 +846,35 @@ class ImeSettingsActivity : Activity() {
         val lexiconStatus = pageSystem.findViewById<TextView>(R.id.lexicon_status)
         val lexiconButton = pageSystem.findViewById<Button>(R.id.lexicon_download)
         fun refreshLexiconUi() {
-            if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
-                if (com.fskeyboard.ime.lexicon.LexiconDownload.isRunning(this)) {
-                    lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
-                    lexiconButton.visibility = View.GONE
+            try {
+                if (com.fskeyboard.ime.lexicon.LexiconDownload.missing(this)) {
+                    if (com.fskeyboard.ime.lexicon.LexiconDownload.isRunning(this)) {
+                        lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
+                        lexiconButton.visibility = View.GONE
+                    } else {
+                        lexiconStatus.text = getString(R.string.lexicon_missing)
+                        lexiconButton.visibility = View.VISIBLE
+                        lexiconButton.isEnabled = true
+                    }
                 } else {
-                    lexiconStatus.text = getString(R.string.lexicon_missing)
-                    lexiconButton.visibility = View.VISIBLE
-                    lexiconButton.isEnabled = true
+                    lexiconStatus.text = getString(R.string.lexicon_installed)
+                    lexiconButton.visibility = View.GONE
                 }
-            } else {
-                lexiconStatus.text = getString(R.string.lexicon_installed)
-                lexiconButton.visibility = View.GONE
+            } catch (_: Throwable) {
+                lexiconStatus.text = getString(R.string.lexicon_failed)
+                lexiconButton.visibility = View.VISIBLE
+                lexiconButton.isEnabled = true
             }
         }
         lexiconButton.setOnClickListener {
             lexiconButton.isEnabled = false
-            com.fskeyboard.ime.lexicon.LexiconDownload.download(this)
-            lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
+            try {
+                com.fskeyboard.ime.lexicon.LexiconDownload.download(this)
+                lexiconStatus.text = getString(R.string.lexicon_downloading_plain)
+            } catch (_: Throwable) {
+                lexiconButton.isEnabled = true
+                lexiconStatus.text = getString(R.string.lexicon_failed)
+            }
         }
         refreshLexiconUi()
         // Observe the unique work: update the status text from progress/state.

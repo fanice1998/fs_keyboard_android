@@ -54,29 +54,51 @@ internal class LexiconDownloadWorker(
 
             if (!LexiconDownload.chiaKeyInstalled(app)) {
                 val dest = File(app.filesDir, LexiconDownload.CHIAKEY_DB)
-                fetchWithResume(
+                fetchVerified(
                     url = LexiconDownload.CHIAKEY_URL,
                     dest = dest,
                     label = "ChiaKeySource.db",
+                    expectedBytes = LexiconFiles.CHIAKEY_BYTES,
+                    accept = { file ->
+                        LexiconFiles.chiaKeyVerified(
+                            file,
+                            LexiconFiles.CHIAKEY_BYTES,
+                            LexiconFiles.CHIAKEY_SHA256,
+                        )
+                    },
                 ) { filePercent ->
                     val p = if (totalSteps == 2) (overall + filePercent / 2) else filePercent
                     reportProgress(p, "ChiaKeySource.db")
                 }
+                LexiconFiles.rememberChiaKey(dest)
+                LexiconFiles.clearChiaKeyBlock(dest)
                 overall = 50
             }
 
             if (!LexiconDownload.lingxiInstalled(app)) {
                 val zip = File(app.cacheDir, "lingxi-pack.zip")
-                fetchWithResume(
+                val packDir = File(app.filesDir, LexiconDownload.PACK_DIR)
+                fetchVerified(
                     url = LexiconDownload.PACK_URL,
                     dest = zip,
                     label = "lingxi-pack.zip",
+                    expectedBytes = LexiconFiles.PACK_BYTES,
+                    accept = { file ->
+                        LexiconFiles.zipVerified(
+                            file,
+                            LexiconFiles.PACK_BYTES,
+                            LexiconFiles.PACK_SHA256,
+                            LexiconDownload.PACK_FILES,
+                        )
+                    },
                 ) { filePercent ->
                     val p = if (totalSteps == 2) overall + filePercent / 2 else filePercent
                     reportProgress(p, "lingxi-pack.zip")
                 }
-                LexiconDownload.extractPack(zip.inputStream(), File(app.filesDir, LexiconDownload.PACK_DIR))
+                zip.inputStream().use { input -> LexiconDownload.extractPack(input, packDir) }
                 zip.delete()
+                LexiconFiles.markLingxiVerified(packDir)
+                LexiconFiles.clearLingxiBlock(packDir)
             }
 
             setProgressAsync(workDataOf(KEY_PERCENT to 100, KEY_FILE to ""))
@@ -85,12 +107,12 @@ internal class LexiconDownloadWorker(
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Throwable) {
-            postDoneNotification(false)
-            if (runAttemptCount < 2) {
+            // A notification failure must not escape doWork and crash the process.
+            runCatching { postDoneNotification(false) }
+            if (LexiconFiles.retryDownload(runAttemptCount)) {
                 Result.retry()
             } else {
-                // WorkManager will not resume this download. The partial zip is leftover cache.
-                discardLingxiPartial(applicationContext.cacheDir)
+                runCatching { discardLingxiPartial(applicationContext.cacheDir) }
                 Result.failure()
             }
         }
@@ -105,10 +127,12 @@ internal class LexiconDownloadWorker(
      * already exists, sends a Range header to resume from its size. Falls
      * back to a full download when the server ignores Range (HTTP 200).
      */
-    private suspend fun fetchWithResume(
+    private suspend fun fetchVerified(
         url: String,
         dest: File,
         label: String,
+        expectedBytes: Long,
+        accept: (File) -> Boolean,
         report: suspend (Int) -> Unit,
     ) {
         dest.parentFile?.mkdirs()
@@ -143,9 +167,10 @@ internal class LexiconDownloadWorker(
                     }
                 }
             }
-            if (!partial.renameTo(dest)) {
-                partial.copyTo(dest, overwrite = true)
-                partial.delete()
+            when (LexiconFiles.publishDownload(partial, dest, expectedBytes, accept)) {
+                LexiconFiles.Publish.PUBLISHED -> Unit
+                LexiconFiles.Publish.INCOMPLETE -> error("lexicon incomplete $label")
+                LexiconFiles.Publish.REJECTED -> error("lexicon rejected $label")
             }
         } finally {
             connection.disconnect()

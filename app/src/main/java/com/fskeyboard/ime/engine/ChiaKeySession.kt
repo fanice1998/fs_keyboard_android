@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.engine
 
+import com.fskeyboard.ime.lexicon.LexiconFiles
 import java.io.File
 
 /**
@@ -43,10 +44,21 @@ internal class ChiaKeySession(private val root: File) : ZhuyinEngine {
 
     private fun openNative(): Long {
         if (!database.isFile) return 0L
+        // A short or non-SQLite download must not reach the native runtime.
+        if (!LexiconFiles.hasSqliteHeader(database)) return 0L
         if (!ChiaKeyNative.ensureLoaded()) return 0L
         writable.mkdirs()
         File(writable, "Preferences").mkdirs()
-        return ChiaKeyNative.nativeOpen(writable.absolutePath, database.absolutePath)
+        val marker = File(database.parentFile, LexiconFiles.CHIAKEY_MARKER)
+        marker.writeText("1")
+        return try {
+            val opened = ChiaKeyNative.nativeOpen(writable.absolutePath, database.absolutePath)
+            LexiconFiles.noteChiaKeyOpenFinished(database)
+            opened
+        } finally {
+            // A native abort skips this. The marker is how the next start notices.
+            marker.delete()
+        }
     }
 
     fun close() = synchronized(gate) {

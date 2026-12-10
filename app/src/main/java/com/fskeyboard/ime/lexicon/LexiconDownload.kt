@@ -2,6 +2,7 @@ package com.fskeyboard.ime.lexicon
 
 import android.content.Context
 import androidx.lifecycle.LiveData
+import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
@@ -9,7 +10,7 @@ import androidx.work.WorkManager
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
-import java.util.zip.ZipInputStream
+import java.util.concurrent.TimeUnit
 
 /**
  * The zhuyin lexicon a store build does not carry. ChiaKey opens its database
@@ -43,14 +44,22 @@ internal object LexiconDownload {
         "select/manifest.json",
     )
 
-    /** True when the ChiaKey database is in place, bundled in this build, or downloaded. */
+    /** True when a verified database is in place, or this build still has the asset. */
     fun chiaKeyInstalled(context: Context): Boolean {
-        return File(context.filesDir, CHIAKEY_DB).isFile || hasAsset(context, CHIAKEY_DB)
+        val file = File(context.filesDir, CHIAKEY_DB)
+        if (file.isFile && LexiconFiles.chiaKeyLooksComplete(file)) return true
+        return hasAsset(context, CHIAKEY_DB)
     }
 
-    /** True when every 靈犀 pack file is in place, bundled in this build, or downloaded. */
+    /** True when every pack file is non-empty, or this build still has the assets. */
     fun lingxiInstalled(context: Context): Boolean {
-        return PACK_FILES.all { File(context.filesDir, "$PACK_DIR/$it").isFile || hasAsset(context, "$PACK_DIR/$it") }
+        val root = File(context.filesDir, PACK_DIR)
+        val filesOk = PACK_FILES.all { name ->
+            val file = File(root, name)
+            file.isFile && file.length() > 0L
+        }
+        if (filesOk) return true
+        return PACK_FILES.all { hasAsset(context, "$PACK_DIR/$it") }
     }
 
     /** True when the settings page should offer the download. */
@@ -64,7 +73,9 @@ internal object LexiconDownload {
      * queued, the existing work is kept (no duplicate).
      */
     fun download(context: Context): UUID {
-        val request = OneTimeWorkRequestBuilder<LexiconDownloadWorker>().build()
+        val request = OneTimeWorkRequestBuilder<LexiconDownloadWorker>()
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             WORK_NAME,
             ExistingWorkPolicy.KEEP,
@@ -101,29 +112,11 @@ internal object LexiconDownload {
     }
 
     /**
-     * Unzips the 靈犀 pack into [dir]. Only the files the runtime loads are
-     * written, each through a .partial rename; anything else inside the zip
-     * is skipped, so a repackaged zip cannot drop a file outside the pack.
+     * Unzips the 靈犀 pack into [dir]. Entries are staged and published only after
+     * the zip finishes and every pack file is non-empty. A bad CRC or a short
+     * zip leaves [dir] unchanged.
      */
     internal fun extractPack(input: InputStream, dir: File) {
-        ZipInputStream(input.buffered()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                val name = entry.name.removePrefix("lingxi/")
-                if (entry.isDirectory || name !in PACK_FILES) {
-                    zip.closeEntry()
-                    continue
-                }
-                val dest = File(dir, name)
-                dest.parentFile?.mkdirs()
-                val partial = File(dest.parentFile, "${dest.name}.partial")
-                partial.outputStream().use { output -> zip.copyTo(output) }
-                if (!partial.renameTo(dest)) {
-                    partial.copyTo(dest, overwrite = true)
-                    partial.delete()
-                }
-                zip.closeEntry()
-            }
-        }
+        LexiconFiles.extractPack(input, dir, PACK_FILES)
     }
 }
