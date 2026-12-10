@@ -1104,24 +1104,28 @@ class ImeSettingsActivity : Activity() {
         return SettingsPadding(left, top, right, bottom)
     }
 
-    /** Debug builds only. The file is filesDir/crash/last-crash.txt. */
+    /** Debug builds only. The file is filesDir/crash/last-crash.txt. A bad log stays off screen. */
     private fun bindCrashLog() {
         val section = pageSystem.findViewById<View>(R.id.crash_section)
-        val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        val text = com.fskeyboard.ime.CrashLog.read(filesDir)
-        if (!debuggable || text.isNullOrBlank()) {
-            section.visibility = View.GONE
-            return
-        }
-        section.visibility = View.VISIBLE
-        pageSystem.findViewById<TextView>(R.id.crash_body).text = text
-        pageSystem.findViewById<Button>(R.id.crash_share).setOnClickListener {
-            val send = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_section))
-                putExtra(Intent.EXTRA_TEXT, text)
+        try {
+            val debuggable = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+            val text = com.fskeyboard.ime.CrashLog.read(filesDir)
+            if (!debuggable || text.isNullOrBlank()) {
+                section.visibility = View.GONE
+                return
             }
-            startActivity(Intent.createChooser(send, getString(R.string.crash_share)))
+            section.visibility = View.VISIBLE
+            pageSystem.findViewById<TextView>(R.id.crash_body).text = text
+            pageSystem.findViewById<Button>(R.id.crash_share).setOnClickListener {
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.crash_section))
+                    putExtra(Intent.EXTRA_TEXT, text)
+                }
+                startActivity(Intent.createChooser(send, getString(R.string.crash_share)))
+            }
+        } catch (_: Throwable) {
+            section.visibility = View.GONE
         }
     }
 

@@ -8,6 +8,9 @@ ROOT="${GITHUB_WORKSPACE:-.}"
 # am instrument exits 0 when the test process finishes, including when tests
 # fail. Decide from the output. AndroidJUnitRunner prints "OK (1 test)" for a
 # single test and "OK (N tests)" otherwise; N must be greater than 0.
+#
+# A failed launch dumps `adb logcat -b crash -d` into the job log and into
+# rerank-logcat.txt (uploaded on failure, before the ONNX step overwrites it).
 instrument_output_passed() {
   local text="$1"
   local line
@@ -50,25 +53,56 @@ adb install -r -t -d app/build/outputs/apk/androidTest/debug/app-debug-androidTe
 
 # Same emulator session as the ONNX timing below. KeyStage must not measure
 # to zero when the emoji surface is still gone (issue #23).
+dump_crash_logcat() {
+  local dest="$ROOT/rerank-logcat.txt"
+  # The crash buffer is flushed after am instrument returns.
+  sleep 2
+  {
+    echo "----- adb logcat -b crash -d -----"
+    adb logcat -b crash -d || true
+    echo "----- end adb logcat -b crash -d -----"
+    echo "----- adb logcat -d -s AndroidRuntime -----"
+    adb logcat -d -s AndroidRuntime:E || true
+    echo "----- end AndroidRuntime -----"
+  } | tee "$dest"
+}
+
 run_instrument() {
   local class_name="$1"
   local output status normalized
+  adb logcat -c || true
   set +e
   output=$(adb shell am instrument -w -r -e class "$class_name" \
     com.fskeyboard.ime.debug.test/androidx.test.runner.AndroidJUnitRunner 2>&1)
   status=$?
   set -e
   printf '%s\n' "$output"
-  if [ "$status" -ne 0 ]; then
-    echo "instrumentation exited $status for $class_name" >&2
-    exit "$status"
-  fi
   normalized=$(printf '%s\n' "$output" | tr -d '\r')
-  if ! instrument_output_passed "$normalized"; then
-    echo "instrumentation report failed for $class_name" >&2
+  if [ "$status" -ne 0 ] || ! instrument_output_passed "$normalized"; then
+    echo "instrumentation failed for $class_name (exit $status)" >&2
+    dump_crash_logcat
+    if [ "$status" -ne 0 ]; then
+      exit "$status"
+    fi
     exit 1
   fi
 }
+
+# Issue 43: system keyboard settings opens ImeSettingsActivity. Run this
+# before the other instrumentation so a crash log is not cleared away.
+run_instrument com.fskeyboard.ime.settings.ImeSettingsLaunchTest#noCrashFileReachesResumed
+run_instrument com.fskeyboard.ime.settings.ImeSettingsLaunchTest#largeCrashFileReachesResumed
+
+# The same process starts when a text field takes focus. Restore the previous
+# IME afterwards so the ONNX timing step is not measuring our keyboard.
+previous_ime=$(adb shell settings get secure default_input_method | tr -d '\r')
+adb shell settings put secure show_ime_with_hard_keyboard 1
+adb shell ime enable com.fskeyboard.ime.debug/com.fskeyboard.ime.FsKeyboardService
+adb shell ime set com.fskeyboard.ime.debug/com.fskeyboard.ime.FsKeyboardService
+run_instrument com.fskeyboard.ime.settings.ImeStartupTest
+if [ -n "${previous_ime}" ] && [ "${previous_ime}" != "null" ]; then
+  adb shell ime set "${previous_ime}" || true
+fi
 
 run_instrument com.fskeyboard.ime.ui.KeyStageHeightTest
 

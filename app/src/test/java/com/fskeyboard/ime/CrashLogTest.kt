@@ -31,4 +31,31 @@ class CrashLogTest {
         val dir = Files.createTempDirectory("crash-empty").toFile()
         assertNull(CrashLog.read(dir))
     }
+
+    @Test
+    fun readKeepsTheTailAndCapsTheSize() {
+        val dir = Files.createTempDirectory("crash-tail").toFile()
+        val file = CrashLog.file(dir)
+        file.parentFile?.mkdirs()
+        val marker = "TAIL-MARKER"
+        val prefix = "a".repeat(CrashLog.MAX_READ_BYTES)
+        file.writeBytes((prefix + marker).toByteArray(Charsets.US_ASCII))
+        val text = CrashLog.read(dir)!!
+        assertTrue(text.endsWith(marker))
+        assertEquals(CrashLog.MAX_READ_BYTES, text.toByteArray(Charsets.UTF_8).size)
+        assertFalse(text.startsWith(prefix))
+    }
+
+    @Test
+    fun theRecorderSurvivesAFailingWriteAndStillCallsThePreviousHandler() {
+        val notADirectory = Files.createTempFile("crash-not-dir", ".bin").toFile()
+        var chained: Throwable? = null
+        val recorder = CrashLog.Recorder(notADirectory, Thread.UncaughtExceptionHandler { _, error ->
+            chained = error
+        })
+        val boom = IllegalStateException("field closed")
+        recorder.uncaughtException(Thread.currentThread(), boom)
+        assertEquals(boom, chained)
+        assertNull(CrashLog.read(notADirectory))
+    }
 }
