@@ -85,6 +85,8 @@ internal class ZhuyinCompositionSession(
     /** Layer 1 mistyped-key repair. Null leaves the typed keys alone. */
     private val corrector: ZhuyinCorrector? = null,
     private val correctionEnabled: () -> Boolean = { true },
+    /** Layer 2: which key is likely next. Null gives no prior. */
+    private val keyPrior: com.fskeyboard.ime.keyboard.KeyPrior? = null,
 ) : Composer {
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
@@ -146,6 +148,12 @@ internal class ZhuyinCompositionSession(
     val hasComposition: Boolean
         get() = frame.active || holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty() ||
             chosenPrefix.isNotEmpty()
+
+    /**
+     * How likely each zhuyin key is next, from the syllable still open in the chain.
+     * Cached per open syllable, so it is a lookup per touch.
+     */
+    fun nextKeyPrior(): Map<String, Float>? = keyPrior?.weights(chain.openBody())
 
     fun pendingText(): String = composition.pending.text
 

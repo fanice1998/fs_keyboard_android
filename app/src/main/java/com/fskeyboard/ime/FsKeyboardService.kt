@@ -450,6 +450,7 @@ class FsKeyboardService : InputMethodService() {
             keyPreviewEnabled = preferences.keyPreviewEnabled()
             theme = preferences.keyboardTheme()
             onTyped = latencyProbe::keyHandled
+            keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
             trackpadAllowed = { controller.canMoveCursor() }
             onTrackpadStart = { controller.beginCursor() }
             onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }

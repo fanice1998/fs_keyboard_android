@@ -27,6 +27,8 @@
     <string name="rerank_model_missing">尚未放置 model.onnx。放進 assets/rerank/ 後重新安裝，或推到 files/rerank/。鍵盤啟動時載入一次。</string>
     <string name="otp_switch">自動偵測驗證碼</string>
     <string name="otp_summary">複製簡訊或信箱中的驗證碼後，候選欄會顯示「驗證碼」按鈕，點一下直接填入數字。複製後五分鐘內有效。</string>
+    <string name="zhuyin_sense_switch">依前文調整按鍵感應</string>
+    <string name="zhuyin_sense_summary">依目前正在打的音節，暗中放大接下來合法、常用的鍵的感應範圍。畫面上的鍵大小不變，只影響按在兩鍵交界時的判斷。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
     <string name="zhuyin_correction_summary">打出不存在的注音時，自動換成鄰近按鍵的合法音節。修正後馬上按一次退格，可還原成原本打的鍵。</string>
     <string name="otp_chip_label">驗證碼 %1$s</string>

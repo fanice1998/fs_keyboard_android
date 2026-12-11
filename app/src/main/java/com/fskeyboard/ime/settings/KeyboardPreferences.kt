@@ -199,6 +199,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_ZHUYIN_CORRECTION, enabled).apply()
     }
 
+    /** Layer 2: quietly widen the keys that can continue the open syllable. On by default. */
+    fun senseByContextEnabled(): Boolean = prefs.getBoolean(KEY_SENSE_BY_CONTEXT, true)
+
+    fun setSenseByContextEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SENSE_BY_CONTEXT, enabled).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -238,6 +245,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_THEME = "keyboard_theme"
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
         const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
+        const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"

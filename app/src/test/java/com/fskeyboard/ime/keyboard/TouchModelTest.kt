@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.keyboard
 
+import com.fskeyboard.ime.readProjectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -120,6 +121,87 @@ class TouchModelTest {
                 sensed,
             ),
         )
+    }
+}
+
+class TouchModelPriorTest {
+    private val table = SyllableTable.parse(readProjectFile("src/main/assets/zhuyin/syllables.tsv").lineSequence())
+    private val prior = KeyPrior(table)
+
+    /** ZhuyinLayout rows, every key 100x100. ㄧ sits directly above ㄨ. */
+    private val areas: List<KeyArea> = ZhuyinLayout.rows.flatMapIndexed { row, keys ->
+        keys.mapIndexed { col, key -> KeyArea(key.label, col * 100f + 50f, row * 100f + 50f, 100f, 100f) }
+    }
+
+    private fun yi() = areas.single { it.label == "ㄧ" }
+    private fun wu() = areas.single { it.label == "ㄨ" }
+
+    @Test
+    fun theBorderBetweenYiAndWuFollowsTheOpenSyllable() {
+        val x = yi().centerX
+        val y = (yi().centerY + wu().centerY) / 2f
+        assertEquals("ㄨ", TouchModel.sense(x, y, areas, prior = prior.weights("ㄍ")))
+        assertEquals("ㄧ", TouchModel.sense(x, y, areas, prior = prior.weights("ㄒ")))
+    }
+
+    @Test
+    fun withoutAPriorTheResultIsTheOldOne() {
+        val x = yi().centerX
+        val y = (yi().centerY + wu().centerY) / 2f
+        assertEquals(TouchModel.sense(x, y, areas), TouchModel.sense(x, y, areas, prior = null))
+    }
+
+    @Test
+    fun theMiddleOfAKeyIsNeverTakenByAnotherKey() {
+        val priors = listOf("", "ㄅ", "ㄍ", "ㄒ", "ㄏㄠ").map { prior.weights(it) } +
+            // The worst case: this key impossible, every other key at full weight.
+            listOf(areas.associate { it.label to 1f })
+        for (key in areas.filter { it.label.isNotEmpty() }) {
+            val worst = areas.associate { it.label to if (it.label == key.label) KeyPrior.IMPOSSIBLE else 1f }
+            for (weights in priors + worst) {
+                for (fx in listOf(-0.3f, 0f, 0.3f)) {
+                    for (fy in listOf(-0.3f, 0f, 0.3f)) {
+                        val found = TouchModel.sense(
+                            key.centerX + fx * key.width,
+                            key.centerY + fy * key.height,
+                            areas,
+                            owner = key.label,
+                            prior = weights,
+                        )
+                        assertEquals("${key.label} $fx $fy", key.label, found)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun nearbyFollowsThePriorToo() {
+        val x = yi().centerX
+        val y = (yi().centerY + wu().centerY) / 2f
+        val plain = TouchModel.nearby(x, y, areas)
+        assertEquals(plain[0].probability, plain[1].probability, 0.01f)
+        val afterG = TouchModel.nearby(x, y, areas, prior.weights("ㄍ"))
+        assertEquals("ㄨ", afterG.first().label)
+        assertTrue(afterG.first().probability > afterG.first { it.label == "ㄧ" }.probability)
+    }
+
+    @Test
+    fun aPriorCostsLessThanAFifthOfAMillisecondPerTouch() {
+        val weights = prior.weights("ㄍ")
+        val x = yi().centerX
+        val y = (yi().centerY + wu().centerY) / 2f
+        repeat(20_000) { TouchModel.sense(x, y, areas, prior = weights) }
+        val nanos = LongArray(2_000)
+        for (i in nanos.indices) {
+            val start = System.nanoTime()
+            TouchModel.sense(x, y + (i % 7), areas, prior = weights)
+            nanos[i] = System.nanoTime() - start
+        }
+        nanos.sort()
+        val p95 = nanos[(nanos.size * 95) / 100]
+        println("sense with prior p95 = ${p95 / 1000.0} us")
+        assertTrue("p95 $p95 ns", p95 < 200_000L)
     }
 }
 
