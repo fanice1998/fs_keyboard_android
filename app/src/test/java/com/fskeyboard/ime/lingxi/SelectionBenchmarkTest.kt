@@ -28,7 +28,8 @@ class SelectionBenchmarkTest {
         val rules = LingxiRules.parse(
             table("variant-order.tsv"), table("rerank-protect.tsv"), table("word-boost.tsv"),
         )
-        val engine = loadLingxiEngine(pack!!, null, {}, rules)
+        val loadLog = ArrayList<String>()
+        val engine = loadLingxiEngine(pack!!, null, { loadLog += it }, rules)
         try {
             val files = listOf(
                 "existing.txt", "homophones.txt", "oov.txt",
@@ -37,6 +38,7 @@ class SelectionBenchmarkTest {
             val tsv = StringBuilder("file\tmode\tsentences\texact\tchar_acc\tp50_ms\tp95_ms\n")
             val totals = LinkedHashMap<String, Score>()
             val sb = StringBuilder("\n選字評測基準（JVM，僅供前後比較）\n")
+            sb.append(ruleCoverage(rules, loadLog))
             sb.append("| 檔 | 模式 | 句數 | 整句首選率 | 字準確率 | select p50 ms | select p95 ms |\n")
             sb.append("|---|---|---|---|---|---|---|\n")
             for (name in files) {
@@ -112,6 +114,19 @@ class SelectionBenchmarkTest {
     }
 
     private class Gate(val ok: Boolean, val report: String)
+
+    /** 三張規則表在這份靈犀詞庫裡實際生效幾列（詞庫沒有的列在載入時略過）。 */
+    private fun ruleCoverage(rules: LingxiRules, loadLog: List<String>): String {
+        fun skipped(kind: String) = loadLog.count { it.startsWith("lingxi $kind skipped") }
+        val lowered = loadLog.firstNotNullOfOrNull {
+            it.removePrefix("lingxi variant order lowered=").takeIf { rest -> rest != it }?.toIntOrNull()
+        } ?: 0
+        return "\n規則表生效：異體排序 %d/%d 組（降了 %d 個寫法）、重排保護 %d/%d、指定詞加分 %d/%d\n\n".format(
+            rules.variants.size - skipped("variant-order"), rules.variants.size, lowered,
+            rules.protects.size - skipped("rerank-protect"), rules.protects.size,
+            rules.boostRules.size - skipped("word-boost"), rules.boostRules.size,
+        )
+    }
 
     /** 每個模式的整句首選總數不得少於 baseline.tsv 記下的數字。 */
     private fun gateAgainstBaseline(baseline: File, totals: Map<String, Score>): Gate {
