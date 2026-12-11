@@ -1,13 +1,16 @@
 package com.fskeyboard.ime.lingxi
 
 import java.io.File
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
  * 選字評測基準：逐句把讀音交給 [LingxiEngine.select]，量整句首選率、字準確率與每次 select 的耗時。
- * 沒有 data/lingxi 靈犀包或評測檔時跳過。結果只印出，不做斷言，不改選字行為。
- * JVM 耗時不等於手機實機延遲，只用來前後比較。
+ * 沒有 data/lingxi 靈犀包或評測檔時跳過。
+ * 結果印出，也寫到 build/reports/selection-benchmark/（表格 .md 與逐列 .tsv），CI 會貼到執行摘要。
+ * 在 CI 上（CI=true）且有 data/eval/bopomola/baseline.tsv 時，任一模式的整句首選總數比基準少就失敗；
+ * 耗時只回報不擋，因為 JVM 耗時不等於手機實機延遲，只用來前後比較。
  */
 class SelectionBenchmarkTest {
     private class Case(val context: String, val sentence: String, val syllables: List<String>)
@@ -26,6 +29,8 @@ class SelectionBenchmarkTest {
                 "existing.txt", "homophones.txt", "oov.txt",
                 "user-reported.txt", "user-typing.txt", "holdout-2026-10-03/holdout.txt",
             )
+            val tsv = StringBuilder("file\tmode\tsentences\texact\tchar_acc\tp50_ms\tp95_ms\n")
+            val totals = LinkedHashMap<String, Score>()
             val sb = StringBuilder("\n選字評測基準（JVM，僅供前後比較）\n")
             sb.append("| 檔 | 模式 | 句數 | 整句首選率 | 字準確率 | select p50 ms | select p95 ms |\n")
             sb.append("|---|---|---|---|---|---|---|\n")
@@ -50,6 +55,19 @@ class SelectionBenchmarkTest {
                     }
                     times.sort()
                     val acc = if (score.chars == 0) 0.0 else 1.0 - score.errors.toDouble() / score.chars
+                    val mode = if (useModel) "model" else "stat"
+                    totals.getOrPut(mode) { Score() }.let {
+                        it.sentences += score.sentences
+                        it.exact += score.exact
+                        it.chars += score.chars
+                        it.errors += score.errors
+                    }
+                    tsv.append(
+                        "%s\t%s\t%d\t%d\t%.4f\t%.2f\t%.2f\n".format(
+                            name.substringAfterLast('/'), mode, score.sentences, score.exact, acc,
+                            pct(times, 0.50) / 1e6, pct(times, 0.95) / 1e6,
+                        ),
+                    )
                     sb.append(
                         "| %s | %s | %d | %.1f%% | %.1f%% | %.2f | %.2f |\n".format(
                             name.substringAfterLast('/'),
@@ -63,10 +81,51 @@ class SelectionBenchmarkTest {
                     )
                 }
             }
+            for ((mode, t) in totals) {
+                sb.append(
+                    "| 合計 | %s | %d | %.1f%% | %.1f%% | | |\n".format(
+                        if (mode == "model") "模型重排" else "統計順序",
+                        t.sentences,
+                        100.0 * t.exact / maxOf(1, t.sentences),
+                        100.0 * (1.0 - t.errors.toDouble() / maxOf(1, t.chars)),
+                    ),
+                )
+            }
+            val gate = gateAgainstBaseline(File(evalRoot, "baseline.tsv"), totals)
+            sb.append(gate.report)
             println(sb)
+            val out = File(System.getProperty("user.dir") ?: ".", "build/reports/selection-benchmark")
+            out.mkdirs()
+            File(out, "selection-benchmark.md").writeText(sb.toString().trimStart())
+            File(out, "selection-benchmark.tsv").writeText(tsv.toString())
+            if (System.getenv("CI") == "true") {
+                assertTrue(gate.report, gate.ok)
+            }
         } finally {
             engine.close()
         }
+    }
+
+    private class Gate(val ok: Boolean, val report: String)
+
+    /** 每個模式的整句首選總數不得少於 baseline.tsv 記下的數字。 */
+    private fun gateAgainstBaseline(baseline: File, totals: Map<String, Score>): Gate {
+        if (!baseline.isFile) return Gate(true, "\n沒有 baseline.tsv，不比較。\n")
+        val expected = HashMap<String, Int>()
+        for (line in baseline.readLines().drop(1)) {
+            val cols = line.split('\t')
+            if (cols.size < 4) continue
+            expected[cols[1]] = (expected[cols[1]] ?: 0) + (cols[3].toIntOrNull() ?: 0)
+        }
+        val sb = StringBuilder("\n與基準比較（整句首選總數）：\n")
+        var ok = true
+        for ((mode, want) in expected) {
+            val got = totals[mode]?.exact ?: 0
+            val mark = if (got >= want) "OK" else "下降"
+            if (got < want) ok = false
+            sb.append("- %s：%d → %d（%+d）%s\n".format(if (mode == "model") "模型重排" else "統計順序", want, got, got - want, mark))
+        }
+        return Gate(ok, sb.toString())
     }
 
     private fun load(file: File): List<Case> = file.readLines()

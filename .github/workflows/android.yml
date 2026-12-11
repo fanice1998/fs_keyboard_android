@@ -125,6 +125,26 @@ jobs:
       # classes automatically when CI=true (GitHub Actions sets it).
       - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
 
+      # SelectionBenchmarkTest writes the 選字評測 table (首選率, 字準確率,
+      # select p50/p95). Show it on the run page and keep it as an artifact,
+      # also when the test failed because 首選 dropped below baseline.tsv.
+      - name: Selection benchmark report
+        if: always()
+        run: |
+          REPORT=app/build/reports/selection-benchmark/selection-benchmark.md
+          if [ -f "$REPORT" ]; then
+            cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "選字評測沒有跑（缺靈犀包或評測檔）。" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: selection-benchmark
+          path: app/build/reports/selection-benchmark/
+          if-no-files-found: ignore
+
       - name: Check the APK contains the rerank model
         run: |
           unzip -l app/build/outputs/apk/debug/app-debug.apk | tee /tmp/apk-list.txt
