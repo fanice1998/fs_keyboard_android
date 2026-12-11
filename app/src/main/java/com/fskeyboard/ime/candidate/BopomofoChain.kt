@@ -9,12 +9,23 @@ import com.fskeyboard.ime.keyboard.ZhuyinTone
  * One typed syllable. [tone] stays [ZhuyinTone.NONE] until the user marks it.
  * [nearby] holds, per glyph of [body], the keys the finger may have meant. Empty when
  * there is no touch information, which counts as only the key that was typed.
+ * [nearby] is not part of the primary constructor, so equality and hashing look only at
+ * [body] and [tone]: the same reading touched differently is still the same reading.
  */
 internal data class SyllableReading(
     val body: String,
     val tone: ZhuyinTone,
-    val nearby: List<List<NearbyKey>> = emptyList(),
-)
+) {
+    var nearby: List<List<NearbyKey>> = emptyList()
+        private set
+
+    constructor(body: String, tone: ZhuyinTone, nearby: List<List<NearbyKey>>) : this(body, tone) {
+        this.nearby = nearby
+    }
+
+    /** Like [copy], but [nearby] is kept. */
+    fun withBody(body: String): SyllableReading = SyllableReading(body, tone, nearby)
+}
 
 /**
  * Bopomofo for a sentence that has not been given to the engine syllable by syllable.

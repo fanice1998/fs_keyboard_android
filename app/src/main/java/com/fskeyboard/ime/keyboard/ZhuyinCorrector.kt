@@ -45,7 +45,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
                 val joined = join(unit, next)
                 val best = rank(joined).firstOrNull()
                 if (best != null) {
-                    out += joined.copy(body = best.body)
+                    out += joined.withBody(best.body)
                     changed = true
                     index += 2
                     continue
@@ -53,7 +53,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
             }
             val best = rank(unit).firstOrNull()
             if (best != null) {
-                out += unit.copy(body = best.body)
+                out += unit.withBody(best.body)
                 changed = true
             } else {
                 out += unit
