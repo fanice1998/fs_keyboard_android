@@ -27,6 +27,8 @@
     <string name="rerank_model_missing">尚未放置 model.onnx。放進 assets/rerank/ 後重新安裝，或推到 files/rerank/。鍵盤啟動時載入一次。</string>
     <string name="otp_switch">自動偵測驗證碼</string>
     <string name="otp_summary">複製簡訊或信箱中的驗證碼後，候選欄會顯示「驗證碼」按鈕，點一下直接填入數字。複製後五分鐘內有效。</string>
+    <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
+    <string name="zhuyin_correction_summary">打出不存在的注音時，自動換成鄰近按鍵的合法音節。修正後馬上按一次退格，可還原成原本打的鍵。</string>
     <string name="otp_chip_label">驗證碼 %1$s</string>
     <string name="full_width_switch">中文鍵盤使用全形符號</string>
     <string name="full_width_summary">開啟時，從注音鍵盤打開的符號頁是全形中文標點，例如「，。？！」。關閉後改成跟英文鍵盤一樣的半形符號。</string>

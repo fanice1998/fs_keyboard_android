@@ -1,11 +1,31 @@
 package com.fskeyboard.ime.candidate
 
+import com.fskeyboard.ime.keyboard.NearbyKey
 import com.fskeyboard.ime.keyboard.ZhuyinClass
 import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 
-/** One typed syllable. [tone] stays [ZhuyinTone.NONE] until the user marks it. */
-internal data class SyllableReading(val body: String, val tone: ZhuyinTone)
+/**
+ * One typed syllable. [tone] stays [ZhuyinTone.NONE] until the user marks it.
+ * [nearby] holds, per glyph of [body], the keys the finger may have meant. Empty when
+ * there is no touch information, which counts as only the key that was typed.
+ * [nearby] is not part of the primary constructor, so equality and hashing look only at
+ * [body] and [tone]: the same reading touched differently is still the same reading.
+ */
+internal data class SyllableReading(
+    val body: String,
+    val tone: ZhuyinTone,
+) {
+    var nearby: List<List<NearbyKey>> = emptyList()
+        private set
+
+    constructor(body: String, tone: ZhuyinTone, nearby: List<List<NearbyKey>>) : this(body, tone) {
+        this.nearby = nearby
+    }
+
+    /** Like [copy], but [nearby] is kept. */
+    fun withBody(body: String): SyllableReading = SyllableReading(body, tone, nearby)
+}
 
 /**
  * Bopomofo for a sentence that has not been given to the engine syllable by syllable.
@@ -15,6 +35,7 @@ internal data class SyllableReading(val body: String, val tone: ZhuyinTone)
 internal class BopomofoChain {
     private val syllables = ArrayList<StringBuilder>()
     private val tones = ArrayList<ZhuyinTone>()
+    private val touches = ArrayList<ArrayList<List<NearbyKey>>>()
 
     val isEmpty: Boolean
         get() = syllables.isEmpty()
@@ -33,12 +54,13 @@ internal class BopomofoChain {
     fun lastToneChosen(): Boolean = tones.lastOrNull()?.chosen == true
 
     fun readings(): List<SyllableReading> {
-        return syllables.indices.map { SyllableReading(syllables[it].toString(), tones[it]) }
+        return syllables.indices.map { SyllableReading(syllables[it].toString(), tones[it], touches[it].toList()) }
     }
 
     fun clear() {
         syllables.clear()
         tones.clear()
+        touches.clear()
     }
 
     /** Puts [earlier] ahead of the syllables already typed. */
@@ -46,16 +68,23 @@ internal class BopomofoChain {
         if (earlier.isEmpty()) return
         val bodies = ArrayList<StringBuilder>(earlier.size + syllables.size)
         val marked = ArrayList<ZhuyinTone>(earlier.size + tones.size)
+        val touched = ArrayList<ArrayList<List<NearbyKey>>>(earlier.size + touches.size)
         for (reading in earlier) {
             bodies += StringBuilder(reading.body)
             marked += reading.tone
+            touched += ArrayList(
+                List(reading.body.length) { reading.nearby.getOrNull(it) ?: emptyList() },
+            )
         }
         bodies.addAll(syllables)
         marked.addAll(tones)
+        touched.addAll(touches)
         syllables.clear()
         syllables.addAll(bodies)
         tones.clear()
         tones.addAll(marked)
+        touches.clear()
+        touches.addAll(touched)
     }
 
     /** Drops the first [count] syllables after the user accepts a candidate that covers them. */
@@ -63,10 +92,12 @@ internal class BopomofoChain {
         repeat(count.coerceAtMost(syllables.size)) {
             syllables.removeAt(0)
             tones.removeAt(0)
+            touches.removeAt(0)
         }
     }
 
-    fun append(ch: Char): Boolean {
+    /** [nearby] is the touch model for this key; empty when the key did not come from a touch. */
+    fun append(ch: Char, nearby: List<NearbyKey> = emptyList()): Boolean {
         val kind = ZhuyinPhonology.classify(ch) ?: return false
         if (kind == ZhuyinClass.TONE) {
             if (syllables.isEmpty() || syllables.last().isEmpty()) return false
@@ -75,10 +106,12 @@ internal class BopomofoChain {
         }
         if (syllables.isNotEmpty() && tones.last() == ZhuyinTone.NONE && canExtend(syllables.last(), ch)) {
             syllables.last().append(ch)
+            touches.last().add(nearby)
             return true
         }
         syllables += StringBuilder().append(ch)
         tones += ZhuyinTone.NONE
+        touches += arrayListOf(nearby)
         return true
     }
 
@@ -113,10 +146,15 @@ internal class BopomofoChain {
             return
         }
         val body = syllables.last()
-        if (body.isNotEmpty()) body.deleteCharAt(body.lastIndex)
+        if (body.isNotEmpty()) {
+            body.deleteCharAt(body.lastIndex)
+            val keys = touches.last()
+            if (keys.isNotEmpty()) keys.removeAt(keys.lastIndex)
+        }
         if (body.isEmpty()) {
             syllables.removeAt(syllables.lastIndex)
             tones.removeAt(tones.lastIndex)
+            touches.removeAt(touches.lastIndex)
         }
     }
 

@@ -193,6 +193,12 @@ internal class KeyboardPreferences(context: Context) {
      * Whether the candidate row offers an extracted one-time passcode chip
      * when the clipboard holds an SMS/email with a code. On by default.
      */
+    fun zhuyinCorrectionEnabled(): Boolean = prefs.getBoolean(KEY_ZHUYIN_CORRECTION, true)
+
+    fun setZhuyinCorrectionEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_ZHUYIN_CORRECTION, enabled).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -231,6 +237,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_PREVIEW = "key_preview_enabled"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
+        const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"

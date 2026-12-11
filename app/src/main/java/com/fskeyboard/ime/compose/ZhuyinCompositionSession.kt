@@ -15,6 +15,9 @@ import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.keyboard.ZhuyinClass
+import com.fskeyboard.ime.keyboard.ZhuyinCorrector
+import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.latency.Phase0Timing
@@ -79,6 +82,9 @@ internal class ZhuyinCompositionSession(
     private val lexicon: Lexicon,
     private val host: ZhuyinHost,
     private val lingxi: LingxiSlot? = null,
+    /** Layer 1 mistyped-key repair. Null leaves the typed keys alone. */
+    private val corrector: ZhuyinCorrector? = null,
+    private val correctionEnabled: () -> Boolean = { true },
 ) : Composer {
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
@@ -106,6 +112,16 @@ internal class ZhuyinCompositionSession(
     private var pendingToneText = ""
     private val chosenPrefix = StringBuilder()
     private val chosenSpans = ArrayList<ChosenSpan>()
+
+    /**
+     * The last repair: the keys as typed, and the chain the repair left. It only counts
+     * while the chain still equals [Correction.fixed]; any other edit drops it.
+     * The next key starts again from the typed keys, so a repair made before the
+     * syllable was finished can change its mind. [declined] is set when the user backspaced
+     * a repair away; no more repairs until the composition is empty.
+     */
+    private var correction: Correction? = null
+    private var declined = false
 
     private var keyStartedNs = 0L
     private var servedByLingxi = false
@@ -167,10 +183,12 @@ internal class ZhuyinCompositionSession(
         // The router gap stops here so compose is only the append.
         KeyStages.finishRouterGap()
         val composeStart = System.nanoTime()
-        val held = chain.append(glyph)
+        restoreTypedKeys()
+        val held = chain.append(glyph, action.nearby)
         if (held) {
             holdingSentence = true
             mergeChainSyllables()
+            correctChain(closeLast = ZhuyinPhonology.classify(glyph) == ZhuyinClass.TONE)
         }
         KeyStages.noteCompose(System.nanoTime() - composeStart)
         if (!held) {
@@ -197,6 +215,7 @@ internal class ZhuyinCompositionSession(
         }
         if (holdingSentence) {
             chain.markLevel()
+            correctChain(closeLast = true)
             showHeld()
         }
         return true
@@ -205,6 +224,10 @@ internal class ZhuyinCompositionSession(
     /** True when the key was consumed and the field text must stay. */
     fun onBackspace(): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN) return false
+        if (undoCorrection()) {
+            showHeld()
+            return true
+        }
         if (chosenSpans.isNotEmpty() && !chain.isEmpty) {
             restoreLatestChosen()
             return true
@@ -302,6 +325,7 @@ internal class ZhuyinCompositionSession(
      * [acceptPartial] edits on its own, so this does not wrap that call in [ZhuyinHost.edit].
      */
     private fun commitComposition() {
+        if (holdingSentence && correctChain(closeLast = true)) showHeld()
         val reading = if (!chain.isEmpty) chain.text else pendingToneText
         if (reading.isNotEmpty() && lingxi?.engine != null) {
             val target = shownCandidates.firstOrNull { it.coversOpenSyllables(openSyllableCount()) }
@@ -419,8 +443,50 @@ internal class ZhuyinCompositionSession(
             return
         }
         if (hits.none { it.extra == 0 }) return
+        val nearby = readings.flatMap { reading ->
+            List(reading.body.length) { reading.nearby.getOrNull(it) ?: emptyList() }
+        }
         chain.clear()
-        chain.insertFront(listOf(SyllableReading(body, tone)))
+        chain.insertFront(listOf(SyllableReading(body, tone, nearby)))
+    }
+
+    /** The chain still holds what the last repair left, so its typed keys can come back. */
+    private fun liveCorrection(): Correction? {
+        val current = correction ?: return null
+        if (chain.readings() == current.fixed) return current
+        correction = null
+        return null
+    }
+
+    /** Puts the typed keys back before the next key is added, so the repair is judged again. */
+    private fun restoreTypedKeys() {
+        if (chain.isEmpty) declined = false
+        val current = liveCorrection() ?: return
+        correction = null
+        chain.clear()
+        chain.insertFront(current.typed)
+    }
+
+    /** True when the open syllable(s) were rewritten. Illegal ones only, and only with a neighbour key. */
+    private fun correctChain(closeLast: Boolean): Boolean {
+        val fixer = corrector ?: return false
+        if (declined || !correctionEnabled()) return false
+        val typed = chain.readings()
+        val fixed = fixer.correct(typed, closeLast) ?: return false
+        chain.clear()
+        chain.insertFront(fixed)
+        correction = Correction(typed, chain.readings())
+        return true
+    }
+
+    /** The backspace right after a repair brings the typed keys back and deletes nothing. */
+    private fun undoCorrection(): Boolean {
+        val current = liveCorrection() ?: return false
+        correction = null
+        declined = true
+        chain.clear()
+        chain.insertFront(current.typed)
+        return true
     }
 
     /**
@@ -731,6 +797,8 @@ internal class ZhuyinCompositionSession(
     private fun clearChain() {
         host.invalidateSelection()
         chain.clear()
+        correction = null
+        declined = false
         holdingSentence = false
         mirrored = 0
         enginePrefix.clear()
@@ -746,6 +814,8 @@ internal class ZhuyinCompositionSession(
         shownCandidates = emptyList()
         openSyllables = 0
     }
+
+    private class Correction(val typed: List<SyllableReading>, val fixed: List<SyllableReading>)
 
     /** Hanzi the user picked, and the syllables they had typed for it. */
     private class ChosenSpan(val text: String, val reading: List<SyllableReading>)

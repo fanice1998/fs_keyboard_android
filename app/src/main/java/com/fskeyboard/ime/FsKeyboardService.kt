@@ -185,6 +185,7 @@ class FsKeyboardService : InputMethodService() {
             onUi = ::render,
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
+            correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
             // A not-ready engine swallows bopomofo before 靈犀 is published.
             zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
