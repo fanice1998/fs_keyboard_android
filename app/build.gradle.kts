@@ -174,15 +174,54 @@ val bundleLingxiFlag = (
 )?.toString()
 val bundleLingxi = !bundleLingxiFlag.orEmpty().equals("false", ignoreCase = true)
 
+// Personal build only: -PbundleBopomola=true mixes BopoMola's language model and supplement
+// words (CC BY-SA 4.0, fetched by tools/fetch-bopomola.sh into data/bopomola) into the 靈犀 pack.
+// Off by default, so CI and public releases never contain BopoMola data.
+val bundleBopomolaFlag = (
+    findProperty("bundleBopomola") ?: rootProject.findProperty("bundleBopomola")
+)?.toString()
+val bundleBopomola = bundleLingxi && bundleBopomolaFlag.orEmpty().equals("true", ignoreCase = true)
+
 val chiaKeyDatabase = rootProject.layout.projectDirectory.file("data/chiakey/ChiaKeySource.db")
 val lingxiLexiconFile = rootProject.layout.projectDirectory.file("data/lingxi/data/lexicon.bin")
 val mergeLingxiWithChiaKey = bundleLingxi && bundleChiaKeyLexicon &&
     chiaKeyDatabase.asFile.isFile && lingxiLexiconFile.asFile.isFile
 
+// Writes the mixed lm.bin and the lexicon with BopoMola's words into build/generated.
+val mergeLingxiBopomola = if (bundleBopomola) {
+    tasks.register<MergeLingxiBopomolaTask>("mergeLingxiBopomola") {
+        val bopomola = rootProject.layout.projectDirectory.dir("data/bopomola")
+        lexicon.set(lingxiLexiconFile)
+        lm.set(rootProject.layout.projectDirectory.file("data/lingxi/data/lm.bin"))
+        bopomolaFiles.from(
+            bopomola.file("bigram.sjlm"),
+            bopomola.file("overlay-add.tsv"),
+            bopomola.file("sandhi-add.tsv"),
+            bopomola.file("names-add.tsv"),
+        )
+        bopomolaDirectory.set(bopomola)
+        mergedLexicon.set(layout.buildDirectory.file("generated/lingxiBopomola/lexicon.bin"))
+        mixedLm.set(layout.buildDirectory.file("generated/lingxiBopomola/lm.bin"))
+        classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
+        classpath.from(configurations.named("debugCompileClasspath"))
+        algorithmFiles.from(
+            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiBopomola.kt"),
+            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiFormat.kt"),
+        )
+        dependsOn("compileDebugKotlin")
+    }
+} else {
+    null
+}
+
 // A merged lexicon replaces the packaged database. The source file on disk stays.
 val mergeLingxiChiaKey = if (mergeLingxiWithChiaKey) {
     tasks.register<MergeLingxiChiaKeyTask>("mergeLingxiChiaKey") {
-        lexicon.set(lingxiLexiconFile)
+        if (mergeLingxiBopomola != null) {
+            lexicon.set(mergeLingxiBopomola.flatMap { it.mergedLexicon })
+        } else {
+            lexicon.set(lingxiLexiconFile)
+        }
         database.set(chiaKeyDatabase)
         mergedLexicon.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.bin"))
         marker.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.merged"))
@@ -227,6 +266,11 @@ if (bundleLingxi) {
             dependsOn(mergeLingxiChiaKey)
             mergedLexicon.set(mergeLingxiChiaKey.flatMap { it.mergedLexicon })
             mergedMarker.set(mergeLingxiChiaKey.flatMap { it.marker })
+        } else if (mergeLingxiBopomola != null) {
+            mergedLexicon.set(mergeLingxiBopomola.flatMap { it.mergedLexicon })
+        }
+        if (mergeLingxiBopomola != null) {
+            mixedLm.set(mergeLingxiBopomola.flatMap { it.mixedLm })
         }
     }
     androidComponents.onVariants { variant ->
@@ -290,10 +334,16 @@ abstract class CopyLingxiPackTask : DefaultTask() {
     @get:InputFile
     abstract val mergedMarker: RegularFileProperty
 
+    /** The personal build's mixed language model, in place of data/lm.bin. */
+    @get:Optional
+    @get:InputFile
+    abstract val mixedLm: RegularFileProperty
+
     @TaskAction
     fun copyPack() {
         val root = sourceDirectory.get().asFile
         val merged = mergedLexicon.orNull?.asFile?.takeIf { it.isFile }
+        val mixed = mixedLm.orNull?.asFile?.takeIf { it.isFile }
         val files = listOf(
             "data/lexicon.bin" to "lingxi/lexicon.bin",
             "data/lm.bin" to "lingxi/lm.bin",
@@ -303,10 +353,10 @@ abstract class CopyLingxiPackTask : DefaultTask() {
             "select/manifest.json" to "lingxi/select/manifest.json",
         )
         for ((relative, destRelative) in files) {
-            val source = if (relative == "data/lexicon.bin" && merged != null) {
-                merged
-            } else {
-                File(root, relative)
+            val source = when {
+                relative == "data/lexicon.bin" && merged != null -> merged
+                relative == "data/lm.bin" && mixed != null -> mixed
+                else -> File(root, relative)
             }
             if (!source.isFile) error("Missing data/lingxi/$relative")
             val dest = outputDirectory.get().asFile.resolve(destRelative)
@@ -385,6 +435,60 @@ abstract class MergeLingxiChiaKeyTask : DefaultTask() {
                 marker.get().asFile.absolutePath,
             )
             jvmArgs("-Xmx2g")
+        }
+    }
+}
+
+/**
+ * Writes build/generated/lingxiBopomola/lexicon.bin and lm.bin from the 靈犀 pack and the
+ * BopoMola files in data/bopomola. Personal builds only; the inputs stay where they are.
+ */
+abstract class MergeLingxiBopomolaTask : DefaultTask() {
+    @get:InputFile
+    abstract val lexicon: RegularFileProperty
+
+    @get:InputFile
+    abstract val lm: RegularFileProperty
+
+    @get:InputFiles
+    abstract val bopomolaFiles: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val bopomolaDirectory: DirectoryProperty
+
+    @get:OutputFile
+    abstract val mergedLexicon: RegularFileProperty
+
+    @get:OutputFile
+    abstract val mixedLm: RegularFileProperty
+
+    @get:Internal
+    abstract val classpath: ConfigurableFileCollection
+
+    @get:InputFiles
+    abstract val algorithmFiles: ConfigurableFileCollection
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun merge() {
+        val missing = bopomolaFiles.files.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            error("Missing ${missing.joinToString { it.name }} in data/bopomola. Run tools/fetch-bopomola.sh first.")
+        }
+        execOperations.javaexec {
+            classpath = this@MergeLingxiBopomolaTask.classpath
+            mainClass.set("com.fskeyboard.ime.lingxi.LingxiBopomolaKt")
+            args(
+                lexicon.get().asFile.absolutePath,
+                lm.get().asFile.absolutePath,
+                bopomolaDirectory.get().file("bigram.sjlm").asFile.absolutePath,
+                bopomolaDirectory.get().asFile.absolutePath,
+                mergedLexicon.get().asFile.absolutePath,
+                mixedLm.get().asFile.absolutePath,
+            )
+            jvmArgs("-Xmx4g")
         }
     }
 }

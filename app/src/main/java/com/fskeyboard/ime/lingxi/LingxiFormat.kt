@@ -1043,6 +1043,77 @@ private fun decodeLm(bytes: ByteArray): LingxiLm {
     return LingxiLm(strs, off, uni, leftStart, right, q)
 }
 
+/** The columns of a `ZUINLM` v2 file, for build tools that rewrite the language model. */
+internal class LmColumns(
+    /** Sorted by UTF-8 bytes. */
+    val words: List<String>,
+    /** Probability of each word. */
+    val uni: FloatArray,
+    /** Bigram slots of left word i are leftStart[i] until leftStart[i + 1]. */
+    val leftStart: IntArray,
+    /** Right word id of each slot, ascending within a left word. */
+    val right: IntArray,
+    /** Quantized P(right | left): 10^(-q / 255 * 8). */
+    val q: ByteArray,
+)
+
+internal fun decodeLmColumns(bytes: ByteArray): LmColumns {
+    val reader = openPack(bytes, LM_MAGIC, 2)
+    val strs = reader.bytes8()
+    val off = reader.u32s()
+    val uni = reader.f32s()
+    val leftStart = reader.u32s()
+    val rightBytes = reader.bytes8()
+    val q = reader.bytes8()
+    reader.done()
+    require(off.size == uni.size + 1 && leftStart.size == uni.size + 1) { "lingxi lm columns" }
+    require(rightBytes.size == 3 * q.size) { "lingxi bigram width" }
+    val words = List(uni.size) { String(strs, off[it], off[it + 1] - off[it], Charsets.UTF_8) }
+    val right = IntArray(q.size) {
+        val at = it * 3
+        (rightBytes[at].toInt() and 0xFF) or
+            ((rightBytes[at + 1].toInt() and 0xFF) shl 8) or
+            ((rightBytes[at + 2].toInt() and 0xFF) shl 16)
+    }
+    return LmColumns(words, uni, leftStart, right, q)
+}
+
+internal fun encodeLm(columns: LmColumns): ByteArray {
+    val n = columns.words.size
+    require(columns.uni.size == n && columns.leftStart.size == n + 1) { "lingxi lm columns" }
+    require(columns.right.size == columns.q.size && columns.leftStart[n] == columns.q.size) { "lingxi bigram index" }
+    require(n <= 0xFFFFFF) { "lingxi lm vocabulary over 24 bits" }
+    val encoded = columns.words.map { it.toByteArray(Charsets.UTF_8) }
+    for (index in 1 until n) {
+        val previous = encoded[index - 1]
+        require(compareBytes(previous, 0, previous.size, encoded[index]) < 0) { "lingxi lm order" }
+    }
+    val off = IntArray(n + 1)
+    for (index in 0 until n) off[index + 1] = off[index] + encoded[index].size
+    val strs = ByteArray(off[n])
+    for (index in 0 until n) encoded[index].copyInto(strs, off[index])
+    val rightBytes = ByteArray(columns.right.size * 3)
+    for (slot in columns.right.indices) {
+        val id = columns.right[slot]
+        rightBytes[slot * 3] = id.toByte()
+        rightBytes[slot * 3 + 1] = (id ushr 8).toByte()
+        rightBytes[slot * 3 + 2] = (id ushr 16).toByte()
+    }
+    val writer = BinWriter()
+    writer.raw(LM_MAGIC.toByteArray(Charsets.ISO_8859_1))
+    writer.u32(2)
+    writer.bytes8(strs)
+    writer.u32s(off)
+    writer.f32s(columns.uni)
+    writer.u32s(columns.leftStart)
+    writer.bytes8(rightBytes)
+    writer.bytes8(columns.q)
+    val crc = CRC32()
+    crc.update(writer.toByteArray())
+    writer.u32(crc.value.toInt())
+    return writer.toByteArray()
+}
+
 private fun countEnglish(bytes: ByteArray): Int {
     require(bytes.size in 1..(16 shl 20)) { "lingxi english size" }
     require(bytes.size >= ENGLISH_MAGIC.size + 4) { "lingxi english header" }
