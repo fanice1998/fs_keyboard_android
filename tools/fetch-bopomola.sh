@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Download the BopoMola v1.0.0 data that the personal build mixes into the 靈犀 pack.
+# Download the BopoMola v1.0.0 data that the personal build mixes into 飛雪 (fs_model).
 # Files land in data/bopomola, which git ignores. Never commit them or attach them to a release:
-# they are CC BY-SA 4.0 (see docs/bopomola-personal-pack.md), and the APK that bundles them
+# they are CC BY-SA 4.0 (see docs/fs-model.md), and the APK that bundles them
 # stays on your own phone.
 #
 #   bigram.sjlm     通語二元模型, release asset sj-lm-7-9.7m
@@ -46,4 +46,4 @@ for entry in "${FILES[@]}"; do
 done
 
 echo "BopoMola $TAG data in $OUT"
-echo "Build the personal APK with: ./gradlew assembleDebug -PbundleBopomola=true"
+echo "Build the personal APK with: ./gradlew assembleDebug -PbundleFsModel=true"

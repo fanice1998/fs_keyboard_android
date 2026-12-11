@@ -8,9 +8,10 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 /*
- * 個人版組包用：把 BopoMola v1.0.0 的通語二元模型（bigram.sjlm）和補詞併進靈犀包。
+ * 飛雪（fs_model）：我們自己的選字模型，個人版組包用。
+ * 由靈犀包加上 BopoMola v1.0.0 的通語二元模型（bigram.sjlm）和補詞合成。
  * BopoMola 的資料是 CC BY-SA 4.0，只在個人組包時從 BopoMola 原處下載後在建置輸出合成，
- * 不進 git、不上傳 release（tools/fetch-bopomola.sh，docs/bopomola-personal-pack.md）。
+ * 不進 git、不上傳 release（tools/fetch-bopomola.sh，docs/fs-model.md）。
  * 標籤「萌典補詞」的列是 CC BY-ND 3.0 TW，不能改作，一律排除。
  */
 
@@ -210,6 +211,8 @@ internal fun mixLanguageModels(ours: LmColumns, bopo: SjlmModel, weight: Double 
 
 internal class BopomolaMerge(
     val bytes: ByteArray,
+    /** Flag bit of the added supplement rows. A later ChiaKey merge must reuse it. */
+    val supplementMask: Int,
     val added: Int,
     val primary: Int,
     val excluded: Int,
@@ -229,6 +232,7 @@ internal fun mergeBopomolaRows(
     val copied = decodeLexicon(lexiconBytes).copyRows()
     val syllables = copied.syllables
     val rows = copied.rows
+    val mask = chooseSupplementMask(rows)
     val syllableIndex = HashMap<String, Int>(syllables.size * 2)
     syllables.forEachIndexed { index, syllable -> syllableIndex[syllable] = index }
     val keys = HashSet<String>(rows.size * 2)
@@ -270,12 +274,12 @@ internal fun mergeBopomolaRows(
             primary++
         } else {
             val prior = 10.0.pow(score).toFloat().coerceIn(1e-6f, 1f)
-            rows += LexiconRow(reading, surface, prior, LINGXI_SUPPLEMENT_FLAG or 2)
+            rows += LexiconRow(reading, surface, prior, mask or 2)
         }
         surfaces += surface
         added++
     }
-    return BopomolaMerge(encodeLexicon(syllables, rows), added, primary, excluded)
+    return BopomolaMerge(encodeLexicon(syllables, rows), mask, added, primary, excluded)
 }
 
 private fun rowKey(surface: String, reading: IntArray): String {
@@ -286,14 +290,15 @@ private fun rowKey(surface: String, reading: IntArray): String {
 }
 
 /**
- * Build step: `lexicon.bin lm.bin bigram.sjlm bopomolaLexiconDir lexiconOut lmOut`.
- * Writes both outputs through a partial file, so a failed run leaves no half file.
+ * Build step for 飛雪: `lexicon.bin lm.bin bigram.sjlm bopomolaLexiconDir lexiconOut lmOut markerOut`.
+ * markerOut gets the supplement flag bit, as `lexicon.merged` does for the ChiaKey merge.
+ * Writes every output through a partial file, so a failed run leaves no half file.
  */
-fun main(args: Array<String>) = buildBopomolaPack(args.toList())
+fun main(args: Array<String>) = buildFsModel(args.toList())
 
-internal fun buildBopomolaPack(args: List<String>) {
-    require(args.size == 6) {
-        "usage: LingxiBopomola lexicon.bin lm.bin bigram.sjlm lexiconDir lexiconOut lmOut"
+internal fun buildFsModel(args: List<String>) {
+    require(args.size == 7) {
+        "usage: FsModel lexicon.bin lm.bin bigram.sjlm lexiconDir lexiconOut lmOut markerOut"
     }
     val mixed = mixLanguageModels(
         decodeLmColumns(File(args[1]).readBytes()),
@@ -309,9 +314,11 @@ internal fun buildBopomolaPack(args: List<String>) {
     val merged = mergeBopomolaRows(File(args[0]).readBytes(), mixed.words.toHashSet(), lines)
     writeAtomically(File(args[4]), merged.bytes)
     writeAtomically(File(args[5]), lmBytes)
+    writeAtomically(File(args[6]), "${merged.supplementMask}\n".toByteArray(Charsets.UTF_8))
     println(
-        "lingxi bopomola words=${mixed.words.size} bigrams=${mixed.q.size} lm=${lmBytes.size} " +
-            "added=${merged.added} primary=${merged.primary} excluded=${merged.excluded} lexicon=${merged.bytes.size}",
+        "fs_model words=${mixed.words.size} bigrams=${mixed.q.size} lm=${lmBytes.size} " +
+            "added=${merged.added} primary=${merged.primary} excluded=${merged.excluded} " +
+            "mask=${merged.supplementMask} lexicon=${merged.bytes.size}",
     )
 }
 

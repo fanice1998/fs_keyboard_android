@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.candidate.BopomofoOrder
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -10,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Synthetic fixtures only. No BopoMola data is stored in this repository. */
-class LingxiBopomolaTest {
+class FsModelTest {
     @Test
     fun sjlmReadsHeaderAndRows() {
         val model = readSjlm(sjlm())
@@ -97,6 +98,25 @@ class LingxiBopomolaTest {
         assertEquals(LINGXI_SUPPLEMENT_FLAG or 2, row("麼", "ㄇㄜ˙").flags)
         assertTrue(copied.rows.none { it.surface == "妳" || it.surface == "您" })
         assertEquals(1, copied.rows.count { it.surface == "你" && it.reading.map { id -> copied.syllables[id] } == listOf("ㄋㄧˇ") })
+    }
+
+    @Test
+    fun chiaKeyMergeKeepsFsModelSupplementBit() {
+        val base = encodeLexicon(
+            listOf("ㄋㄧˇ", "ㄏㄠˇ"),
+            listOf(LexiconRow(intArrayOf(0), "你", 1f, 0)),
+        )
+        val fs = mergeBopomolaRows(base, emptySet(), sequenceOf("ㄏㄠˇ\t好\t-2.0\tbrand"))
+        assertEquals(LINGXI_SUPPLEMENT_FLAG, fs.supplementMask)
+        val chia = mergeChiaUnigrams(
+            fs.bytes,
+            listOf(ChiaUnigram(BopomofoOrder.qstring(listOf("ㄋㄧˇ")) ?: error("qstring"), "妳", -1.0)),
+            fs.supplementMask,
+        )
+        assertEquals(fs.supplementMask, chia.supplementMask)
+        val lexicon = decodeLexicon(chia.bytes, chia.supplementMask)
+        assertTrue(lexicon.exact(listOf("ㄏㄠˇ")).single { it.surface == "好" }.supplement)
+        assertTrue(lexicon.exact(listOf("ㄋㄧˇ")).single { it.surface == "妳" }.supplement)
     }
 
     private fun assertClose(expected: Double, actual: Double) {

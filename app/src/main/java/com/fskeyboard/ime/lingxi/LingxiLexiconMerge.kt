@@ -145,11 +145,15 @@ internal fun chiaRowsFromAscii(bytes: ByteArray): List<ChiaUnigram> {
     return out
 }
 
+/** An optional fifth argument is a marker file whose supplement bit the merge keeps (飛雪's). */
 fun main(args: Array<String>) {
-    require(args.size == 4) { "usage: LingxiLexiconMerge lexicon rows lexiconOut markerOut" }
+    require(args.size == 4 || args.size == 5) {
+        "usage: LingxiLexiconMerge lexicon rows lexiconOut markerOut [inputMarker]"
+    }
     val lexicon = File(args[0]).readBytes()
     val rows = chiaRowsFromAscii(File(args[1]).readBytes())
-    val merged = mergeChiaUnigrams(lexicon, rows)
+    val keep = if (args.size == 5) supplementMaskOf(File(args[4])) else null
+    val merged = mergeChiaUnigrams(lexicon, rows, keep)
     val lexiconOut = File(args[2])
     val markerOut = File(args[3])
     lexiconOut.parentFile?.mkdirs()

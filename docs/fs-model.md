@@ -1,15 +1,15 @@
-# BopoMola 個人版組包
+# 飛雪（fs_model）
 
-只給自己手機用的 APK 才會包進 BopoMola 的資料。公開的建置（CI、release）完全不碰。
+飛雪是我們自己的選字模型：靈犀包加上 BopoMola v1.0.0 的通語模型和補詞合成。因為含 BopoMola 的資料，只給自己手機用的 APK 才會包進去，公開的建置（CI、release）完全不碰。
 
 ## 怎麼建
 
 ```bash
 tools/fetch-bopomola.sh                       # 下載到 data/bopomola（git 不追蹤）
-./gradlew assembleDebug -PbundleBopomola=true # 需要 data/lingxi 的靈犀包
+./gradlew assembleDebug -PbundleFsModel=true  # 需要 data/lingxi 的靈犀包
 ```
 
-`mergeLingxiBopomola` 在 `app/build/generated/lingxiBopomola/` 寫出兩個檔，`copyLingxiPack` 用它們取代靈犀包的 `lexicon.bin` 與 `lm.bin`。有 ChiaKey 詞庫時，ChiaKey 合併改從這份新詞庫開始。原本的 `data/lingxi` 不會被改。
+`buildFsModel` 在 `app/build/generated/fs_model/` 寫出 `lexicon.bin`、`lm.bin` 和 `lexicon.merged`（補詞用的旗標位元），`copyLingxiPack` 用它們取代靈犀包的檔案。有 ChiaKey 詞庫時，ChiaKey 合併改從飛雪的詞庫開始，並沿用同一個補詞旗標位元。原本的 `data/lingxi` 不會被改。APK 裡的路徑仍是 `lingxi/`，執行時的載入程式沒有改。
 
 ## 合了什麼
 
@@ -22,7 +22,7 @@ tools/fetch-bopomola.sh                       # 下載到 data/bopomola（git �
 | 設定 | 統計順序首選 | 模型重排首選 |
 |---|---|---|
 | 靈犀原包 | 599 | 642 |
-| 個人版組包 | 618 | 647 |
+| 飛雪 | 618 | 647 |
 
 統計順序每鍵 p50 約 5 ms 變 6 ms（同一台機器）。
 
