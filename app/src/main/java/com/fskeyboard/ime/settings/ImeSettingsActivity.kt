@@ -828,6 +828,11 @@ class ImeSettingsActivity : Activity() {
         correctionSwitch.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setZhuyinCorrectionEnabled(checked)
         }
+        val senseSwitch = pageInput.findViewById<Switch>(R.id.zhuyin_sense_switch)
+        senseSwitch.isChecked = keyboardPreferences.senseByContextEnabled()
+        senseSwitch.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setSenseByContextEnabled(checked)
+        }
         val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
         otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
         otpSwitch.setOnCheckedChangeListener { _, checked ->

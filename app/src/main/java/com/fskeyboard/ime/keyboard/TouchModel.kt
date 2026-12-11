@@ -40,11 +40,37 @@ internal object TouchModel {
     /** A cell keeps its touch until another centre is closer than this fraction of its width. */
     const val SENSE_BIAS = 0.08f
 
-    fun nearby(x: Float, y: Float, keys: List<KeyArea>): List<NearbyKey> {
+    /**
+     * Layer 2 exponent: a key's touch score is multiplied by `prior^PRIOR_ALPHA`.
+     * [KeyPrior] values run from [KeyPrior.IMPOSSIBLE] (0.01) to 1, so the most a prior can
+     * do is a (1 / 0.01)^0.3 = 4x swing between a key that cannot continue the syllable and
+     * the most likely one. That is enough to settle a touch on a border, where both
+     * Gaussian scores are close, and too little to beat a touch clearly nearer one key:
+     * 0.3 key-widths from a centre the Gaussian already leads the neighbour by about 6x.
+     * It was picked by that arithmetic, not tuned on recorded touches. [CORE] enforces the
+     * guarantee in [sense] regardless of this value.
+     */
+    const val PRIOR_ALPHA = 0.3
+
+    /** A touch this close to a centre, in a fraction of the key's width and height, is never overruled. */
+    const val CORE = 0.3f
+
+    /** The pressed key's score counts this much more, so a touch has to lean clearly away from it. */
+    const val OWNER_EDGE = 1.1
+
+    /** A key's share of the weight [prior] gives it; a key the prior does not list is neutral. */
+    private fun weight(prior: Map<String, Float>, label: String): Double {
+        val value = prior[label] ?: return 1.0
+        return Math.pow(value.toDouble(), PRIOR_ALPHA)
+    }
+
+    /** With [prior], each key's score is also multiplied by its prior weight before the shares are normalised. */
+    fun nearby(x: Float, y: Float, keys: List<KeyArea>, prior: Map<String, Float>? = null): List<NearbyKey> {
         val scored = keys.map { key ->
             val dx = (x - key.centerX) / (key.width * SPREAD)
             val dy = (y - key.centerY) / (key.height * SPREAD)
-            key.label to exp(-(dx * dx + dy * dy) / 2.0)
+            val touch = exp(-(dx * dx + dy * dy) / 2.0)
+            key.label to if (prior == null) touch else touch * weight(prior, key.label)
         }
         val total = scored.sumOf { it.second }
         if (total <= 0.0) return emptyList()
@@ -97,7 +123,52 @@ internal object TouchModel {
      * [owner] is the rectangular hit, kept when nothing else is clearly closer,
      * including a staggered blank that the rectangle already claimed.
      */
-    fun sense(x: Float, y: Float, keys: List<KeyArea>, owner: String? = null): String? {
+    fun sense(
+        x: Float,
+        y: Float,
+        keys: List<KeyArea>,
+        owner: String? = null,
+        prior: Map<String, Float>? = null,
+    ): String? {
+        val geometric = senseByDistance(x, y, keys, owner)
+        if (prior == null || geometric == null) return geometric
+        return senseByPrior(x, y, keys, owner, prior) ?: geometric
+    }
+
+    /**
+     * Among the keys whose grown target holds the touch, the one with the best
+     * Gaussian score times prior weight. A touch inside a key's central [CORE] always
+     * returns that key, so a key stays reachable whatever the prior says.
+     * Null when no grown target holds the touch.
+     */
+    private fun senseByPrior(
+        x: Float,
+        y: Float,
+        keys: List<KeyArea>,
+        owner: String?,
+        prior: Map<String, Float>,
+    ): String? {
+        var best: String? = null
+        var bestScore = -1.0
+        for (key in keys) {
+            if (key.label.isEmpty() || key.width <= 0f || key.height <= 0f) continue
+            val dx = abs(x - key.centerX)
+            val dy = abs(y - key.centerY)
+            if (dx <= key.width * CORE && dy <= key.height * CORE) return key.label
+            if (dx > key.width * (0.5f + SENSE_GROW) || dy > key.height * (0.5f + SENSE_GROW)) continue
+            val gx = dx / (key.width * SPREAD)
+            val gy = dy / (key.height * SPREAD)
+            var score = exp(-(gx * gx + gy * gy) / 2.0) * weight(prior, key.label)
+            if (key.label == owner) score *= OWNER_EDGE
+            if (score > bestScore) {
+                bestScore = score
+                best = key.label
+            }
+        }
+        return best
+    }
+
+    private fun senseByDistance(x: Float, y: Float, keys: List<KeyArea>, owner: String?): String? {
         var best: KeyArea? = null
         var bestDist = Float.MAX_VALUE
         var ownerArea: KeyArea? = null

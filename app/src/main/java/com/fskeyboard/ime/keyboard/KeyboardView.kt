@@ -63,6 +63,9 @@ internal class KeyboardView(context: Context) : View(context) {
     /** After a touch-fired key is handled, with that touch's event time. Not for repeat or long press. */
     var onTyped: (eventUptimeMillis: Long) -> Unit = {}
 
+    /** Layer 2: how likely each zhuyin key is next, by label. Null leaves touch sensing as it is. */
+    var keyPrior: () -> Map<String, Float>? = { null }
+
     /** A space tap, then a still hold, asks for the voice screen. */
     var onVoice: () -> Unit = {}
 
@@ -1118,7 +1121,7 @@ internal class KeyboardView(context: Context) : View(context) {
         if (stage) KeyStages.begin(System.nanoTime())
         val typed = if (stage) {
             val areas = zhuyinAreas
-            val likely = TouchModel.nearby(downX, downY, areas)
+            val likely = TouchModel.nearby(downX, downY, areas, keyPrior())
             action.copy(nearby = TouchModel.withAdjacent(likely, action.label, areas))
         } else {
             action
@@ -1533,7 +1536,7 @@ internal class KeyboardView(context: Context) : View(context) {
         if (mode != KeyboardMode.ZHUYIN) return inside
         if (inside != null && inside.spec.action !is KeyAction.Bopomofo) return inside
         val owner = (inside?.spec?.action as? KeyAction.Bopomofo)?.label
-        val label = TouchModel.sense(x, y, zhuyinAreas, owner) ?: return inside
+        val label = TouchModel.sense(x, y, zhuyinAreas, owner, keyPrior()) ?: return inside
         return boxes.firstOrNull { (it.spec.action as? KeyAction.Bopomofo)?.label == label } ?: inside
     }
 

@@ -157,6 +157,7 @@ internal class CandidateController(
         lingxi = lingxi,
         corrector = syllableTable?.let { ZhuyinCorrector(it) },
         correctionEnabled = correctionEnabled,
+        keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -493,6 +494,9 @@ internal class CandidateController(
 
     /** Space can glide the editor caret, or the caret inside zhuyin or an English word. */
     fun canMoveCursor(): Boolean = !closed
+
+    /** Which zhuyin key is likely next, for the keyboard's touch sensing. Null when not zhuyin. */
+    fun nextKeyPrior(): Map<String, Float>? = if (mode == KeyboardMode.ZHUYIN) zhuyin.nextKeyPrior() else null
 
     /**
      * Takes the editor text once. Later samples reuse it, so a drag does not re-read the field.

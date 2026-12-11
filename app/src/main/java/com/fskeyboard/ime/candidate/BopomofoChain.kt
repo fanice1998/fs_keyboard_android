@@ -53,6 +53,12 @@ internal class BopomofoChain {
 
     fun lastToneChosen(): Boolean = tones.lastOrNull()?.chosen == true
 
+    /** The last syllable while it has no tone yet; empty when there is none to extend. */
+    fun openBody(): String {
+        if (syllables.isEmpty() || tones.last() != ZhuyinTone.NONE) return ""
+        return syllables.last().toString()
+    }
+
     fun readings(): List<SyllableReading> {
         return syllables.indices.map { SyllableReading(syllables[it].toString(), tones[it], touches[it].toList()) }
     }
