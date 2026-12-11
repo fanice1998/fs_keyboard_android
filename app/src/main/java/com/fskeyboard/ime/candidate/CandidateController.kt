@@ -12,6 +12,8 @@ import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.compose.EnglishCompositionSession
 import com.fskeyboard.ime.compose.EnglishHost
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
+import com.fskeyboard.ime.keyboard.SyllableTable
+import com.fskeyboard.ime.keyboard.ZhuyinCorrector
 import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
@@ -70,6 +72,8 @@ internal class CandidateController(
     private val clipboard: () -> ClipOffer? = { readClipboard(context) },
     /** Whether the OTP chip is offered. Read from KeyboardPreferences by the service. */
     private val otpEnabled: () -> Boolean = { true },
+    /** Whether a mistyped bopomofo key is repaired. Read from KeyboardPreferences by the service. */
+    private val correctionEnabled: () -> Boolean = { true },
     continuations: WordContinuations? = null,
     zhuyinEngine: ZhuyinEngine = UnavailableZhuyinEngine(),
     partialLexicon: PartialLexicon = PartialLexicon.EMPTY,
@@ -142,10 +146,17 @@ internal class CandidateController(
         savePreference = { savePreference() },
         onPresented = { onUi(ui(it)) },
     )
+    private val syllableTable: SyllableTable? = try {
+        context.assets.open(SyllableTable.ASSET).use { SyllableTable.read(it) }
+    } catch (_: Exception) {
+        null
+    }
     private val zhuyin = ZhuyinCompositionSession(
         engine = zhuyinEngine,
         lexicon = lexiconStore,
         lingxi = lingxi,
+        corrector = syllableTable?.let { ZhuyinCorrector(it) },
+        correctionEnabled = correctionEnabled,
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)

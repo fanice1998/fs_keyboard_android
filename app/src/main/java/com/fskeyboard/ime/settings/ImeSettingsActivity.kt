@@ -823,6 +823,11 @@ class ImeSettingsActivity : Activity() {
         } else {
             getString(R.string.rerank_model_missing)
         }
+        val correctionSwitch = pageInput.findViewById<Switch>(R.id.zhuyin_correction_switch)
+        correctionSwitch.isChecked = keyboardPreferences.zhuyinCorrectionEnabled()
+        correctionSwitch.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setZhuyinCorrectionEnabled(checked)
+        }
         val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
         otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
         otpSwitch.setOnCheckedChangeListener { _, checked ->
