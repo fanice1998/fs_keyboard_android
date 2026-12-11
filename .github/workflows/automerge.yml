@@ -1,6 +1,13 @@
-# Auto-merge pull requests from dev into main once the android CI finishes.
+# Auto-merge pull requests into main once their checks are green.
 # main is protected: direct pushes are rejected, so all code lands via
 # a PR that this workflow merges automatically after the checks complete.
+#
+# Two kinds of PR are merged:
+#   - dev -> main: needs the android `apk` check green.
+#   - claude/... -> main (opened by claude-implement.yml): needs the `apk`
+#     check and the `claude-review` check (claude-review.yml) both green.
+#     Draft PRs and PRs labelled `do-not-merge` are skipped.
+# Every other PR is left for a person to merge.
 #
 # Triggered only on pull_request events so context.payload.pull_request is
 # always present; the script polls until the android check run completes.
@@ -12,16 +19,22 @@ on:
       - opened
       - synchronize
       - reopened
+      - ready_for_review
 
 permissions:
   contents: write
   pull-requests: write
 
+concurrency:
+  group: automerge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   automerge:
     name: Automerge dev → main
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The android workflow can take over an hour (train, then apk).
+    timeout-minutes: 130
     steps:
       - name: Wait for CI and squash-merge
         uses: actions/github-script@v7
@@ -33,35 +46,59 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
 
-            if (pr.base.ref !== 'main' || pr.head.ref !== 'dev') {
-              core.info('PR #' + prNumber + ' is not dev→main, skipping.');
+            const isDev = pr.head.ref === 'dev';
+            const isClaude = pr.head.ref.startsWith('claude/') &&
+              pr.head.repo && pr.head.repo.full_name === owner + '/' + repo;
+            if (pr.base.ref !== 'main' || !(isDev || isClaude)) {
+              core.info('PR #' + prNumber + ' is not dev→main or claude/*→main, skipping.');
               return;
             }
+            const requiredChecks = isClaude ? ['apk', 'claude-review'] : ['apk'];
 
-            async function androidCheckDone(sha) {
+            // Returns 'green', 'waiting' or 'failed' for the required checks.
+            // The android workflow's job is named 'apk'; claude-review.yml's is
+            // 'claude-review'. The newest run of each name counts.
+            async function checksState(sha) {
               const { data: checks } = await github.rest.checks.listForRef({
                 owner, repo, ref: sha, per_page: 100,
               });
-              const android = checks.check_runs.find(c =>
-                c.name === 'apk' || c.name === 'android' || c.name === 'Automerge dev → main'
-              );
-              // The android workflow's job is named 'apk'. Consider it done when
-              // completed (any conclusion — lexicon test failures are pre-existing).
-              const job = checks.check_runs.find(c => c.name === 'apk');
-              // Require green: CI must pass before we merge.
-              return job && job.status === 'completed' && job.conclusion === 'success';
+              let waiting = false;
+              for (const name of requiredChecks) {
+                const runs = checks.check_runs
+                  .filter(c => c.name === name)
+                  .sort((a, b) => new Date(b.started_at) - new Date(a.started_at));
+                const job = runs[0];
+                if (!job || job.status !== 'completed') { waiting = true; continue; }
+                if (job.conclusion !== 'success') {
+                  core.info(name + ' concluded ' + job.conclusion + '.');
+                  return 'failed';
+                }
+              }
+              return waiting ? 'waiting' : 'green';
             }
 
             async function tryMerge() {
               const { data: pull } = await github.rest.pulls.get({ owner, repo, pull_number: prNumber });
               if (pull.state !== 'open') return 'closed';
               if (pull.merged) return 'merged';
+              if (isClaude) {
+                if (pull.draft) { core.info('PR is a draft, not merging.'); return 'closed'; }
+                if (pull.labels.some(l => l.name === 'do-not-merge')) {
+                  core.info('PR has the do-not-merge label, not merging.');
+                  return 'closed';
+                }
+              }
               if (pull.mergeable === false || pull.mergeable_state === 'dirty') {
                 core.info('PR not mergeable (conflict?).');
                 return 'blocked';
               }
-              if (!(await androidCheckDone(pull.head.sha))) {
-                core.info('android check not green yet for ' + pull.head.sha.slice(0, 7));
+              const state = await checksState(pull.head.sha);
+              if (state === 'failed') {
+                core.info('A required check failed for ' + pull.head.sha.slice(0, 7) + ', not merging.');
+                return 'blocked';
+              }
+              if (state !== 'green') {
+                core.info(requiredChecks.join(' + ') + ' not green yet for ' + pull.head.sha.slice(0, 7));
                 return 'waiting';
               }
               try {
@@ -79,11 +116,11 @@ jobs:
               }
             }
 
-            const deadline = Date.now() + 25 * 60 * 1000;
+            const deadline = Date.now() + 120 * 60 * 1000;
             while (Date.now() < deadline) {
               const result = await tryMerge();
               if (result === 'merged' || result === 'closed') return;
               if (result === 'blocked') { core.setFailed('PR #' + prNumber + ' blocked.'); return; }
               await new Promise(r => setTimeout(r, 30 * 1000));
             }
-            core.setFailed('Timed out waiting for android check on PR #' + prNumber);
+            core.setFailed('Timed out waiting for ' + requiredChecks.join(' + ') + ' on PR #' + prNumber);
