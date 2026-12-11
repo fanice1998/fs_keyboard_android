@@ -43,7 +43,10 @@ jobs:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           # The PR is opened by the Claude GitHub App, so its bot must be allowed.
-          allowed_bots: "claude[bot]"
+          # Fixes that claude-implement pushes after an `@claude` comment arrive
+          # as github-actions[bot]; without it the review refuses to run on them.
+          # Fork PRs are already skipped by the `if` above.
+          allowed_bots: "claude[bot],github-actions[bot]"
           use_sticky_comment: true
           prompt: |
             REPO: ${{ github.repository }}
