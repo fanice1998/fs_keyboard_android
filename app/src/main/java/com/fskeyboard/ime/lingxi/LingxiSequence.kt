@@ -17,7 +17,14 @@ internal class LingxiManifest(
     val warmContext: String,
     val warmBase: String,
     val warmCandidates: List<String>,
+    /** 統計第一、二名的自然對數分差達此值就不跑模型。預設不啟用，待 #49 量測後再定。 */
+    val sureGap: Double = LINGXI_DEFAULT_SURE_GAP,
+    /** 融合分數要比統計第一名高出此值（含等於）才換第一位。0 等於舊行為。 */
+    val winMargin: Double = LINGXI_DEFAULT_WIN_MARGIN,
 )
+
+internal const val LINGXI_DEFAULT_SURE_GAP = Double.POSITIVE_INFINITY
+internal const val LINGXI_DEFAULT_WIN_MARGIN = 0.0
 
 internal interface LingxiScorer {
     val manifest: LingxiManifest
@@ -280,6 +287,8 @@ internal class LingxiSequence private constructor(
                 warmContext = characters.subList(8, 12).joinToString(""),
                 warmBase = bases[0],
                 warmCandidates = listOf(characters[8] + characters[9], characters[10] + characters[11]),
+                sureGap = optionalJsonNumber(manifestText, "sure_gap", LINGXI_DEFAULT_SURE_GAP),
+                winMargin = optionalJsonNumber(manifestText, "win_margin", LINGXI_DEFAULT_WIN_MARGIN),
             )
             val options = OrtSession.SessionOptions()
             try {
@@ -401,6 +410,15 @@ private fun fieldAt(json: String, key: String): Int {
 }
 
 private fun jsonString(json: String, key: String): String = JsonScan(json, fieldAt(json, key)).string()
+
+private fun optionalJsonNumber(json: String, key: String, fallback: Double): Double {
+    if (!json.contains("\"$key\"")) return fallback
+    return try {
+        jsonNumber(json, key)
+    } catch (_: NumberFormatException) {
+        fallback
+    }
+}
 
 private fun jsonNumber(json: String, key: String): Double {
     var index = fieldAt(json, key)

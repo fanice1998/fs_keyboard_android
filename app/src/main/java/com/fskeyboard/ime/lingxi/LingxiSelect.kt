@@ -50,7 +50,8 @@ internal data class LingxiCompletion(
 
 internal data class LingxiResult(
     val candidates: List<String>,
-    /** `ok` when the model reordered, `miss` when it ran past the budget or failed, `skip` when it was not asked. */
+    /** `ok` when the model reordered, `miss` when it ran past the budget or failed, `skip` when it was not asked
+     * (including a remembered reading), `sure` when the statistical gap made the model unnecessary. */
     val reorder: String,
     /** A longer lexicon word continuing [candidates]'s first row. Never one of those rows. */
     val completion: LingxiCompletion? = null,
@@ -100,6 +101,14 @@ internal class LingxiEngine(
         }
         if (!useModel || scorer == null || statistical.size < 2) {
             return finish(texts, "skip")
+        }
+        // 使用者教過的讀音：不讓模型打亂，統計順序再由 pin 放記住的詞。
+        if (!remembered.isNullOrEmpty()) {
+            return finish(texts, "skip")
+        }
+        // 統計夠確定：不跑模型。
+        if (statistical[0].log - statistical[1].log >= scorer.manifest.sureGap) {
+            return finish(texts, "sure")
         }
         if (System.nanoTime() > deadlineNs) {
             return finish(texts, "miss")
@@ -229,9 +238,14 @@ internal class LingxiEngine(
         // A score that lands after the budget is not a skip. select() labels it miss.
         if (System.nanoTime() > deadlineNs) return null
         val weight = if (textOnly) model.manifest.textWeight else model.manifest.weight
-        return statistical.indices.sortedWith(
-            compareByDescending<Int> { statistical[it].log + weight * scores[it] }.thenBy { it },
-        ).map { texts[it] }
+        fun fused(i: Int) = statistical[i].log + weight * scores[i]
+        val order = statistical.indices.sortedWith(compareByDescending<Int> { fused(it) }.thenBy { it })
+        val top = order.first()
+        // 贏分不到 δ 就保留統計第一名在第一位，其餘照融合順序。
+        if (top != 0 && fused(top) - fused(0) < model.manifest.winMargin) {
+            return (listOf(0) + order.filter { it != 0 }).map { texts[it] }
+        }
+        return order.map { texts[it] }
     }
 
     private fun viterbi(syllables: List<String>, openTone: BooleanArray, left: String): List<Row> {
