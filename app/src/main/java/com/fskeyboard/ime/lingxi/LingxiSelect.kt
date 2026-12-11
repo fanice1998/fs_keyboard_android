@@ -64,6 +64,7 @@ internal data class LingxiResult(
 internal class LingxiEngine(
     private val tables: LingxiTables,
     private val scorer: LingxiScorer?,
+    private val rules: LingxiRules = LingxiRules.EMPTY,
 ) {
     val census: LingxiCensus get() = tables.census
 
@@ -122,6 +123,8 @@ internal class LingxiEngine(
         }
         val label = lingxiReorderLabel(reordered, deadlineNs, System.nanoTime())
         if (label != "ok" || reordered == null) return finish(texts, label)
+        // BopoMola 重排保護：統計第一名的保護詞不能被模型換掉。
+        if (!rules.keepsProtected(syllables, texts[0], reordered[0])) return finish(texts, "skip")
         return finish(reordered, "ok")
         } catch (_: Throwable) {
             return LingxiResult(emptyList(), "miss")
@@ -276,13 +279,19 @@ internal class LingxiEngine(
                 )
                 if (entries.isEmpty()) continue
                 val rightIds = IntArray(entries.size) { wordId(entries[it].surface) }
+                val bonus = if (rules.hasBoost) {
+                    DoubleArray(entries.size) { rules.boostFor(syllables, at, len, openTone, entries[it].surface) }
+                } else {
+                    null
+                }
                 for (hypIndex in hyps.indices) {
                     val hyp = hyps[hypIndex]
                     val leftId = leftIds[hypIndex]
                     for (entryIndex in entries.indices) {
                         val entry = entries[entryIndex]
                         if (entry.surface.isEmpty() || entry.prw <= 0f) continue
-                        val score = hyp.log + arcLog(leftId, rightIds[entryIndex], entry.prw, entry.extra)
+                        val score = hyp.log + arcLog(leftId, rightIds[entryIndex], entry.prw, entry.extra) +
+                            (bonus?.get(entryIndex) ?: 0.0)
                         offer(
                             states[at + len],
                             Hyp(hyp, entry.surface, score, entry.surface, hyp.rare || entry.rare),
@@ -520,13 +529,18 @@ internal fun loadLingxiEngine(
     root: File,
     userUnigrams: File? = null,
     log: (String) -> Unit = {},
+    rawRules: LingxiRules = LingxiRules.EMPTY,
 ): LingxiEngine {
+    var rules = rawRules
     // The unpacked tables are eligible for collection before the session opens.
     val tables = run {
         val loaded = loadLingxiTables(root)
         // User phrases are merged after this, so a saved phrase is not treated as a stock name.
         val demoted = loaded.lexicon.demotePersonalNames { loaded.lm.uni(it) }
         if (demoted > 0) log("lingxi personal names demoted=$demoted")
+        val reordered = loaded.lexicon.applyVariantOrder(rawRules.variants, log)
+        if (reordered > 0) log("lingxi variant order lowered=$reordered")
+        rules = rawRules.presentIn(loaded.lexicon, log)
         mergeUserUnigrams(loaded, userUnigrams, log)
     }
     val model = lingxiFile(root, "select/model.onnx", "select/model.onnx")
@@ -540,5 +554,5 @@ internal fun loadLingxiEngine(
         scorer.close()
         throw error
     }
-    return LingxiEngine(tables, scorer)
+    return LingxiEngine(tables, scorer, rules)
 }
