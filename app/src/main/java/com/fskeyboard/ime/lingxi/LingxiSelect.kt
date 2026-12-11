@@ -19,11 +19,19 @@ private const val BEAM = 32
 internal const val LINGXI_CONTEXT_RUNES = 64
 internal const val LINGXI_KEY_BUDGET_NS = 25_000_000L
 
-/** Weight λ of the log confusion score against the language model score. Raise it to trust the typed keys more. */
-internal const val ALT_LAMBDA = 1.0
+/**
+ * Weight λ of the log confusion score against the language model score. Raise it to trust the typed keys more.
+ * A var only so the opt-in sweep in SelectionBenchmarkTest can try values; nothing else writes it.
+ */
+@Volatile
+internal var altLambda = 1.0
 
-/** A replacement reading leads only when its path beats the typed reading's best row by this much. */
-internal const val ALT_WIN = 0.5
+/**
+ * A replacement reading leads only when its path beats the typed reading's best row by this much.
+ * Conservative start (3.0) until the sweep in SelectionBenchmarkTest picks a value.
+ */
+@Volatile
+internal var altWin = 3.0
 
 /** Most replacement rows added to the list, and most replacements kept per syllable. */
 internal const val ALT_MAX_ROWS = 2
@@ -367,8 +375,10 @@ internal class LingxiEngine(
             reading != null && reading != typedReading && !row.rare && have.add(row.text)
         }
         if (fresh.isEmpty()) return rows to emptyMap()
-        val bar = statistical[0].log + ALT_WIN
-        val winners = fresh.filter { it.log > bar }.take(ALT_MAX_ROWS)
+        val bar = statistical[0].log + altWin
+        // When the model already moved another row to the top, a statistical margin says nothing about it.
+        val mayLead = rows.first() == statistical[0].text
+        val winners = if (mayLead) fresh.filter { it.log > bar }.take(ALT_MAX_ROWS) else emptyList()
         val extra = if (winners.size < ALT_MAX_ROWS && winners.size < fresh.size) {
             fresh.filter { it !in winners }.take(1)
         } else {
@@ -379,7 +389,9 @@ internal class LingxiEngine(
         out += rows.first()
         for (row in extra) out += row.text
         for (index in 1 until rows.size) out += rows[index]
-        val keep = rows.size
+        // Cap at the shown size, but never below what the typed reading already had. The old cap was
+        // rows.size, which threw away every extra when the typed reading had few rows.
+        val keep = maxOf(rows.size, LINGXI_N_BEST)
         while (out.size > keep && out.lastIndex > 0 && out.last() != rows.first()) {
             out.removeAt(out.lastIndex)
         }
@@ -424,7 +436,7 @@ internal class LingxiEngine(
                 for (variantIndex in 0 until count) {
                     val variant = variants?.get(variantIndex)
                     val span = variant?.syllables ?: syllables.subList(at, at + len)
-                    val penalty = (variant?.log ?: 0.0) * ALT_LAMBDA
+                    val penalty = (variant?.log ?: 0.0) * altLambda
                     // Supplements stay out of the beam. A common syllable has thousands of them.
                     val entries = tables.lexicon.exact(span, tones, includeSupplements = false)
                     if (entries.isEmpty()) continue

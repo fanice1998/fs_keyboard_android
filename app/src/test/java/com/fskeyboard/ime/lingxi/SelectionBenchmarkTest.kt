@@ -140,6 +140,67 @@ class SelectionBenchmarkTest {
         }
     }
 
+    /**
+     * 掃 altWin × altLambda：每組印 bopomola 兩種模式的首選總數與 typo 首選數。
+     * 很慢（18 組 × 四千多次 select），預設不跑；`ALT_SWEEP=1` 才執行，結果寫到 build/reports/selection-benchmark/alt-sweep.md。
+     */
+    @Test
+    fun sweepAlternativeThresholds() {
+        assumeTrue("set ALT_SWEEP=1 to run", System.getenv("ALT_SWEEP") == "1")
+        val pack = findDir("data/lingxi")?.takeIf { File(it, "data/lexicon.bin").isFile }
+        assumeTrue("data/lingxi pack missing", pack != null)
+        val evalRoot = findDir("data/eval/bopomola")
+        assumeTrue("data/eval/bopomola missing", evalRoot != null)
+        val typoRoot = findDir("data/eval/typo")
+        val alternativesFor = alternativesBuilder()
+        assumeTrue("syllables.tsv missing", alternativesFor != null)
+        val rulesDir = findDir("app/src/main/assets/lingxi-rules") ?: findDir("src/main/assets/lingxi-rules")
+        fun table(name: String): List<String>? = rulesDir?.let { File(it, name) }?.takeIf { it.isFile }?.readLines()
+        val rules = LingxiRules.parse(table("variant-order.tsv"), table("rerank-protect.tsv"), table("word-boost.tsv"))
+        val engine = loadLingxiEngine(pack!!, null, {}, rules)
+        val savedWin = altWin
+        val savedLambda = altLambda
+        try {
+            val names = listOf(
+                "existing.txt", "homophones.txt", "oov.txt",
+                "user-reported.txt", "user-typing.txt", "holdout-2026-10-03/holdout.txt",
+            )
+            val bopomola = names.map { File(evalRoot, it) }.filter { it.isFile }.flatMap { load(it) }
+            val typo = typoRoot?.let { File(it, "typo.txt") }?.takeIf { it.isFile }?.let { load(it) }.orEmpty()
+            fun exact(cases: List<Case>, model: Boolean, alt: Boolean) = cases.count { c ->
+                val top = engine.select(
+                    c.syllables, c.context, null, useModel = model,
+                    alternatives = if (alt) alternativesFor!!.invoke(c.syllables) else null,
+                ).candidates.firstOrNull().orEmpty()
+                top == c.sentence
+            }
+            val baseStat = exact(bopomola, model = false, alt = false)
+            val baseModel = exact(bopomola, model = true, alt = false)
+            val sb = StringBuilder("基準（不傳替代）：統計 $baseStat、模型 $baseModel\n\n")
+            sb.append("| altWin | λ | bopomola 統計 | bopomola 模型 | typo 統計 | typo 模型 | 不少於基準 |\n|---|---|---|---|---|---|---|\n")
+            for (win in listOf(0.5, 1.0, 1.5, 2.0, 3.0, 4.0)) {
+                for (lambda in listOf(0.5, 1.0, 1.5)) {
+                    altWin = win
+                    altLambda = lambda
+                    val s = exact(bopomola, model = false, alt = true)
+                    val m = exact(bopomola, model = true, alt = true)
+                    val ts = exact(typo, model = false, alt = true)
+                    val tm = exact(typo, model = true, alt = true)
+                    val ok = if (s >= baseStat && m >= baseModel) "是" else "否"
+                    sb.append("| %.1f | %.1f | %d | %d | %d | %d | %s |\n".format(win, lambda, s, m, ts, tm, ok))
+                }
+            }
+            println(sb)
+            val out = File(System.getProperty("user.dir") ?: ".", "build/reports/selection-benchmark")
+            out.mkdirs()
+            File(out, "alt-sweep.md").writeText(sb.toString())
+        } finally {
+            altWin = savedWin
+            altLambda = savedLambda
+            engine.close()
+        }
+    }
+
     private class Gate(val ok: Boolean, val report: String)
 
     /** 三張規則表在這份靈犀詞庫裡實際生效幾列（詞庫沒有的列在載入時略過）。 */
