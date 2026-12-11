@@ -7,6 +7,7 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
 import com.fskeyboard.ime.lingxi.LINGXI_KEY_BUDGET_NS
+import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.lingxi.LingxiSlot
 
 private const val ZHUYIN_CHAR_LIMIT = 48
@@ -26,9 +27,11 @@ private const val ZHUYIN_PREFIX_LIMIT = 8
 internal class ChiaKeySelectionEngine(
     private val partial: () -> PartialLexicon,
     private val lingxi: LingxiSlot? = null,
+    val pickMemory: LingxiPickMemory = LingxiPickMemory(),
+    private val onLearned: () -> Unit = {},
 ) : SelectionEngine {
     private var offeredHint = ""
-    private val remembered = HashMap<String, String>()
+    private var lastBefore = ""
     private var keyStartedNs = 0L
     private var served = false
     private var reorder: String? = null
@@ -38,10 +41,27 @@ internal class ChiaKeySelectionEngine(
         keyStartedNs = nanos
     }
 
-    /** A 靈犀 row the user picked. The next select for that reading prefers it. */
+    /**
+     * A 靈犀 row the user picked, learned under the text that stood before it when the row
+     * was offered. The next select for that reading and context prefers it.
+     */
     fun remember(candidate: Candidate) {
         if (candidate.reading.isEmpty()) return
-        remembered[candidate.reading] = candidate.text
+        pickMemory.pick(candidate.reading, candidate.text, lastBefore)
+        onLearned()
+    }
+
+    /** Whether the learned table holds this row, so the long-press menu can offer forget. */
+    fun remembers(candidate: Candidate): Boolean {
+        return candidate.reading.isNotEmpty() && pickMemory.knows(candidate.reading, candidate.text)
+    }
+
+    /** Clears this row from every context. True when something was removed. */
+    fun forget(candidate: Candidate): Boolean {
+        if (candidate.reading.isEmpty()) return false
+        val removed = pickMemory.forget(candidate.reading, candidate.text)
+        if (removed) onLearned()
+        return removed
     }
 
     /** Drops the bubble tail when the composition is cleared. Remembered picks stay. */
@@ -98,6 +118,7 @@ internal class ChiaKeySelectionEngine(
         val syllables = readings.map { it.body + it.tone.mark }
         val openTone = BooleanArray(readings.size) { !readings[it].tone.chosen }
         val readingKey = buildString { for (syllable in syllables) append(syllable) }
+        lastBefore = context.recentText
         val started = keyStartedNs
         val deadline = if (started == 0L) System.nanoTime() + LINGXI_KEY_BUDGET_NS else started + LINGXI_KEY_BUDGET_NS
         // Candidates come only from the syllables actually typed, so this is the one
@@ -106,7 +127,7 @@ internal class ChiaKeySelectionEngine(
             engine.select(
                 syllables,
                 context.recentText,
-                remembered[readingKey],
+                pickMemory.recall(readingKey, context.recentText),
                 deadline,
                 openTone = openTone,
             )

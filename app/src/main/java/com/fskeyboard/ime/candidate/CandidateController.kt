@@ -38,6 +38,7 @@ import com.fskeyboard.ime.lexicon.FsLexicon
 import com.fskeyboard.ime.otp.OtpExtractor
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.RerankLimits
+import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
 import com.fskeyboard.ime.selection.SelectionContext
 import com.fskeyboard.ime.selection.SelectionEngine
@@ -125,7 +126,10 @@ internal class CandidateController(
     private val selection: SelectionEngine = selectionEngine ?: ChiaKeySelectionEngine(
         partial = { lexiconStore.currentPartial() },
         lingxi = lingxi,
+        onLearned = { savePickMemory() },
     )
+    private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
+    private val pickMemory: LingxiPickMemory? get() = (selection as? ChiaKeySelectionEngine)?.pickMemory
     private val presenter = CandidatePresenter(
         pipeline = pipeline,
         preference = preference,
@@ -353,6 +357,8 @@ internal class CandidateController(
         startupFilesQueued = true
         try {
             englishWorker.execute {
+                // Merges into the table, so a pick made before this ran is kept.
+                readNamedFile { pickMemoryFile }?.let { lines -> pickMemory?.load(lines) }
                 val snapshot = try {
                     readStartupSnapshot()
                 } catch (error: Throwable) {
@@ -1433,6 +1439,7 @@ internal class CandidateController(
      */
     fun canForgetCandidate(candidate: Candidate): Boolean {
         if (adjustsEnglish(candidate)) return true
+        if ((selection as? ChiaKeySelectionEngine)?.remembers(candidate) == true) return true
         return preference.isCreated(candidate)
     }
 
@@ -1450,6 +1457,8 @@ internal class CandidateController(
                 preference.demote(candidate)
             }
             CandidateWeight.HIDE -> {
+                // Also drops what was learned from picks, under every context.
+                (selection as? ChiaKeySelectionEngine)?.forget(candidate)
                 if (englishWord) {
                     englishLexicon.forget(candidate.text)
                     preference.hide(candidate)
@@ -1582,6 +1591,28 @@ internal class CandidateController(
         }
     }
 
+    /**
+     * Lines are taken on the worker, after the startup load queued ahead of this task,
+     * so an early save cannot overwrite the file with a table that is not loaded yet.
+     */
+    private fun savePickMemory() {
+        try {
+            englishWorker.execute {
+                try {
+                    val memory = pickMemory ?: return@execute
+                    val lines = memory.serialize()
+                    pickMemoryFile.parentFile?.mkdirs()
+                    val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
+                    pickMemoryFile.writeText(text)
+                } catch (e: Throwable) {
+                    runCatching { Log.e(TAG, "failed to save picked words", e) }
+                }
+            }
+        } catch (_: Exception) {
+            // The executor is shut down; the pick stays in memory only.
+        }
+    }
+
     private fun writePreferenceFile(lines: List<String>) {
         englishWorker.execute {
             try {
@@ -1625,7 +1656,8 @@ internal class CandidateController(
         const val ENGLISH_ASSET = "lexicon/english.tsv"
         const val USER_ENGLISH_FILE = "lexicon/user_english.tsv"
         const val CANDIDATE_PREF_FILE = "lexicon/candidate_pref.tsv"
-        const val SYMBOL_FILE = "lexicon/symbol_freq.tsv"
+        const val PICK_MEMORY_FILE = "lexicon/pick_memory.tsv"
+        const val SYMBOL_FILE ="lexicon/symbol_freq.tsv"
         const val EMAIL_DOMAINS_FILE = "lexicon/email_domains.tsv"
         const val FS_LEXICON_FILE = FsLexicon.FILE_NAME
 
