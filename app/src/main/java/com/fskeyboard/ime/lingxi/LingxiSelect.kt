@@ -55,6 +55,22 @@ internal data class LingxiResult(
     val reorder: String,
     /** A longer lexicon word continuing [candidates]'s first row. Never one of those rows. */
     val completion: LingxiCompletion? = null,
+    /** Set with `miss` when the model ran past the key budget. The model has not been given up on:
+     * [LingxiDeferredRerank] can still run it in the background. */
+    val deferred: LingxiDeferred? = null,
+)
+
+/**
+ * What a background reorder needs, captured on the key path so the background thread only
+ * touches the scorer. The lexicon and language model stay on the caller's thread.
+ */
+internal class LingxiDeferred internal constructor(
+    internal val syllables: List<String>,
+    internal val committed: String,
+    internal val statistical: List<Row>,
+    internal val fillers: List<String>,
+    internal val scanned: List<LongHit>,
+    internal val remembered: String?,
 )
 
 /**
@@ -70,7 +86,43 @@ internal class LingxiEngine(
 
     /** Closes the reorder session. The lexicon tables stay until this engine is dropped. */
     fun close() {
-        scorer?.close()
+        closed = true
+        if (scorerGate.close()) scorer?.close()
+    }
+
+    @Volatile
+    private var closed = false
+
+    /** True after [close]. A background reorder must not publish or score once this is set. */
+    val isClosed: Boolean get() = closed
+
+    /** Keeps [close] from releasing the model while a background score is inside it. */
+    private val scorerGate = SessionGate()
+
+    /**
+     * Runs the model for a reorder that missed the key budget. Meant for a background thread:
+     * it only reads [LingxiDeferred] and the scorer. Null when the engine is closed, the model
+     * declines, or the 重排保護 keeps the statistical first row. The scorer is never entered
+     * after [close], and [close] waits (by deferring the release) for a score already running.
+     */
+    fun rerankDeferred(job: LingxiDeferred): List<String>? {
+        val model = scorer ?: return null
+        if (closed || !scorerGate.enter()) return null
+        try {
+            val reordered = reorder(job.syllables, job.committed, job.statistical, Long.MAX_VALUE) ?: return null
+            if (reordered.isEmpty()) return null
+            if (!rules.keepsProtected(job.syllables, job.statistical[0].text, reordered[0])) return null
+            return reordered
+        } finally {
+            if (scorerGate.exit()) model.close()
+        }
+    }
+
+    /** The row [rerankDeferred] produced, pinned and completed. Call it on the thread that owns the tables. */
+    fun finishDeferred(job: LingxiDeferred, reordered: List<String>): LingxiResult {
+        val shown = pin(if (job.fillers.isEmpty()) reordered else reordered + job.fillers, job.remembered)
+        val hint = chooseCompletion(job.scanned, shown.firstOrNull().orEmpty(), job.committed)
+        return LingxiResult(shown, "ok", hint)
     }
 
     fun select(
@@ -111,17 +163,23 @@ internal class LingxiEngine(
         if (statistical[0].log - statistical[1].log >= scorer.manifest.sureGap) {
             return finish(texts, "sure")
         }
+        // Past the key budget, not failed: hand the statistical rows to a background reorder.
+        fun late(): LingxiResult {
+            val job = LingxiDeferred(syllables, committed, statistical, fillers, scanned, remembered)
+            return finish(texts, "miss").copy(deferred = job)
+        }
         if (System.nanoTime() > deadlineNs) {
-            return finish(texts, "miss")
+            return late()
         }
         val reordered = try {
             scoreWithin(deadlineNs) { reorder(syllables, committed, statistical, deadlineNs) }
         } catch (_: TimeoutException) {
-            return finish(texts, "miss")
+            return late()
         } catch (_: Throwable) {
             return finish(texts, "miss")
         }
         val label = lingxiReorderLabel(reordered, deadlineNs, System.nanoTime())
+        if (label == "miss") return late()
         if (label != "ok" || reordered == null) return finish(texts, label)
         // BopoMola 重排保護：統計第一名的保護詞不能被模型換掉。
         if (!rules.keepsProtected(syllables, texts[0], reordered[0])) return finish(texts, "skip")
@@ -378,7 +436,7 @@ internal class LingxiEngine(
     }
 }
 
-private class Row(val text: String, val log: Double, val rare: Boolean)
+internal class Row(val text: String, val log: Double, val rare: Boolean)
 
 /**
  * One lexicon arc. [prev] is the path before [piece]. The start node has no [prev].

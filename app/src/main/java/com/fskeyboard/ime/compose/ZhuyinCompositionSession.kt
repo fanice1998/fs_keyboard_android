@@ -64,6 +64,9 @@ internal interface ZhuyinHost {
 
     /** Clears the bubble tail. Remembered 靈犀 picks stay for this field. */
     fun resetSelection() {}
+
+    /** A pick or a clear changed the reading, so a background reorder for the old one is stale. */
+    fun invalidateSelection() {}
 }
 
 /**
@@ -266,6 +269,7 @@ internal class ZhuyinCompositionSession(
      * False when this candidate belongs to English or an idle suggestion.
      */
     fun acceptCandidate(candidate: Candidate): Boolean {
+        host.invalidateSelection()
         if (candidate.source == CandidateSource.SYNTHETIC &&
             (holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty())
         ) {
@@ -502,6 +506,19 @@ internal class ZhuyinCompositionSession(
     }
 
     /**
+     * A background reorder finished for the reading still on screen. The selection engine only
+     * calls this while no key, pick or clear came after the row it replaces, and the check here
+     * keeps a composition that is gone from being redrawn.
+     */
+    fun applyDeferred(result: SelectionResult) {
+        if (chain.isEmpty || host.mode() != KeyboardMode.ZHUYIN) return
+        result.reorder?.let { lastReorder = it }
+        offeredHint = result.hint
+        servedByLingxi = result.rankLocked
+        presentComposition(chain.text, result.candidates)
+    }
+
+    /**
      * 靈犀 rows when the pack is resident. Otherwise the partial lexicon.
      * An unfinished next syllable keeps the previous row, so the bar does not blank mid-word.
      * The controller's [ZhuyinHost.propose] owns that lookup.
@@ -712,6 +729,7 @@ internal class ZhuyinCompositionSession(
     }
 
     private fun clearChain() {
+        host.invalidateSelection()
         chain.clear()
         holdingSentence = false
         mirrored = 0

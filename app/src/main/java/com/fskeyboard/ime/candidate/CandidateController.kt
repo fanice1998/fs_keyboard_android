@@ -127,6 +127,8 @@ internal class CandidateController(
         partial = { lexiconStore.currentPartial() },
         lingxi = lingxi,
         onLearned = { savePickMemory() },
+        post = post,
+        onDeferred = { result -> if (!closed) zhuyin.applyDeferred(result) },
     )
     private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
     private val pickMemory: LingxiPickMemory? get() = (selection as? ChiaKeySelectionEngine)?.pickMemory
@@ -186,6 +188,10 @@ internal class CandidateController(
 
             override fun resetSelection() {
                 (selection as? ChiaKeySelectionEngine)?.resetHint()
+            }
+
+            override fun invalidateSelection() {
+                (selection as? ChiaKeySelectionEngine)?.invalidate()
             }
         },
     )
@@ -387,6 +393,7 @@ internal class CandidateController(
 
     fun close() {
         closed = true
+        (selection as? ChiaKeySelectionEngine)?.close()
         presenter.invalidate()
         endCursor()
         englishWorker.shutdown()
