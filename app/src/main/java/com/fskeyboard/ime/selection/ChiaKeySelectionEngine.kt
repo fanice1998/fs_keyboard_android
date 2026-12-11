@@ -7,7 +7,10 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
 import com.fskeyboard.ime.lingxi.LINGXI_KEY_BUDGET_NS
+import com.fskeyboard.ime.lingxi.LingxiDeferredRerank
+import com.fskeyboard.ime.lingxi.LingxiEngine
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
+import com.fskeyboard.ime.lingxi.LingxiResult
 import com.fskeyboard.ime.lingxi.LingxiSlot
 
 private const val ZHUYIN_CHAR_LIMIT = 48
@@ -29,7 +32,13 @@ internal class ChiaKeySelectionEngine(
     private val lingxi: LingxiSlot? = null,
     val pickMemory: LingxiPickMemory = LingxiPickMemory(),
     private val onLearned: () -> Unit = {},
+    /** Runs a block on the thread that owns the editor and the View. Null keeps the model on the key path only. */
+    post: ((Runnable) -> Unit)? = null,
+    /** A reorder that finished in the background and is still current. Called on the [post] thread. */
+    private val onDeferred: (SelectionResult) -> Unit = {},
 ) : SelectionEngine {
+    private val rerank: LingxiDeferredRerank? = post?.let { LingxiDeferredRerank(it) }
+
     private var offeredHint = ""
     private var lastBefore = ""
     private var keyStartedNs = 0L
@@ -67,6 +76,17 @@ internal class ChiaKeySelectionEngine(
     /** Drops the bubble tail when the composition is cleared. Remembered picks stay. */
     fun resetHint() {
         offeredHint = ""
+        rerank?.bump()
+    }
+
+    /** A pick or a clear: a background reorder for the old reading must not be published. */
+    fun invalidate() {
+        rerank?.bump()
+    }
+
+    /** The keyboard is stopping. Cancels the queued reorder; a running one is dropped when it ends. */
+    fun close() {
+        rerank?.close()
     }
 
     override fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult {
@@ -76,6 +96,7 @@ internal class ChiaKeySelectionEngine(
                 rankLocked = context.rankLocked,
             )
         }
+        rerank?.bump()
         val previousHint = offeredHint
         val rows = lookup(context)
         if (rows.isEmpty() && previousHint.isNotEmpty() && context.reading.size > 1) {
@@ -137,6 +158,49 @@ internal class ChiaKeySelectionEngine(
         served = true
         reorder = chosen.reorder
         if (chosen.candidates.isEmpty()) return emptyList()
+        val job = chosen.deferred
+        if (job != null && rerank != null) {
+            // The model ran past the key budget. Show the statistical row now; the reorder
+            // is published if the user stops here and nothing was picked meanwhile.
+            val before = chosen
+            rerank.submit(engine, job) { late ->
+                if (late.candidates == before.candidates && late.completion == before.completion) return@submit
+                publishDeferred(engine, late, readings, syllables, openTone, readingKey)
+            }
+        }
+        return rowsFor(engine, chosen, readings, syllables, openTone, readingKey)
+    }
+
+    /** The reorder arrived after the key path returned. Runs on the main thread, still the same reading. */
+    private fun publishDeferred(
+        engine: LingxiEngine,
+        late: LingxiResult,
+        readings: List<SyllableReading>,
+        syllables: List<String>,
+        openTone: BooleanArray,
+        readingKey: String,
+    ) {
+        offeredHint = ""
+        reorder = late.reorder
+        val rows = rowsFor(engine, late, readings, syllables, openTone, readingKey)
+        onDeferred(
+            SelectionResult(
+                candidates = withLiteral(readings, rows),
+                rankLocked = true,
+                hint = offeredHint,
+                reorder = late.reorder,
+            ),
+        )
+    }
+
+    private fun rowsFor(
+        engine: LingxiEngine,
+        chosen: LingxiResult,
+        readings: List<SyllableReading>,
+        syllables: List<String>,
+        openTone: BooleanArray,
+        readingKey: String,
+    ): List<Candidate> {
         // A row the typed reading only partially spells (extra > 0) does not cover every
         // open syllable, so Enter must not commit it as the covering Hanzi. A complete
         // syllable (extra == 0) keeps span = readings.size.
