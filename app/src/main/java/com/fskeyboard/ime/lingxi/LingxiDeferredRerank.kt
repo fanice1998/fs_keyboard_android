@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.lingxi
 
-import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
 
@@ -27,9 +26,9 @@ internal class LingxiDeferredRerank(
     private var generation = 0L
     private var closed = false
     private var pending: Future<*>? = null
-    private val worker = Executors.newSingleThreadScheduledExecutor { runnable ->
+    private val worker: ScheduledThreadPoolExecutor = ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "fskeyboard-lingxi-rerank").apply { isDaemon = true }
-    }.also { (it as ScheduledThreadPoolExecutor).removeOnCancelPolicy = true }
+    }.apply { removeOnCancelPolicy = true }
 
     /** A key, a pick or a clear. Makes every earlier job stale and drops one still queued. */
     fun bump() {
