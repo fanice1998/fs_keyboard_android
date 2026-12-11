@@ -28,6 +28,17 @@ class ImeSettingsContractTest {
     }
 
     @Test
+    fun releaseSettingsActivityIsTheHomeScreenLauncher() {
+        val manifest = readProjectFile("src/main/AndroidManifest.xml")
+        val activity = manifest.substringAfter("android:name=\".settings.ImeSettingsActivity\"")
+            .substringBefore("</activity>")
+        assertTrue(activity.contains("android.intent.action.MAIN"))
+        assertTrue(activity.contains("android.intent.category.LAUNCHER"))
+        assertTrue(activity.contains("android:label=\"@string/app_name\""))
+        assertFalse(manifest.contains("CrashLogActivity"))
+    }
+
+    @Test
     fun settingsHasAMenuAndFourSubPages() {
         val container = containerLayout()
         val menu = menuLayout()
