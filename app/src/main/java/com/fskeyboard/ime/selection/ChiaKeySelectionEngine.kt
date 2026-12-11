@@ -36,6 +36,8 @@ internal class ChiaKeySelectionEngine(
     post: ((Runnable) -> Unit)? = null,
     /** A reorder that finished in the background and is still current. Called on the [post] thread. */
     private val onDeferred: (SelectionResult) -> Unit = {},
+    /** Layer 3: per typed syllable, the readings a neighbouring key would give. Null keeps only the typed reading. */
+    private val alternatives: ((List<SyllableReading>) -> List<List<com.fskeyboard.ime.lingxi.SyllableAlt>>?)? = null,
 ) : SelectionEngine {
     private val rerank: LingxiDeferredRerank? = post?.let { LingxiDeferredRerank(it) }
 
@@ -151,6 +153,11 @@ internal class ChiaKeySelectionEngine(
                 pickMemory.recall(readingKey, context.recentText),
                 deadline,
                 openTone = openTone,
+                alternatives = try {
+                    alternatives?.invoke(readings)
+                } catch (_: Throwable) {
+                    null
+                },
             )
         } catch (_: Throwable) {
             com.fskeyboard.ime.lingxi.LingxiResult(emptyList(), "miss")
@@ -220,7 +227,7 @@ internal class ChiaKeySelectionEngine(
                 engineIndex = LINGXI_CANDIDATE,
                 source = CandidateSource.SYNTHETIC,
                 span = readings.size, // full typed syllables; extra only affects ranking, not consumption
-                reading = readingKey,
+                reading = chosen.altReadings[text] ?: readingKey,
             )
         }
         val phrases = chosen.completion?.let { hint ->

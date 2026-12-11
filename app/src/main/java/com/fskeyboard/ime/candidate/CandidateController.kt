@@ -80,6 +80,8 @@ internal class CandidateController(
     private val userLexicon: FsLexicon? = null,
     private val lingxi: com.fskeyboard.ime.lingxi.LingxiSlot? = null,
     selectionEngine: SelectionEngine? = null,
+    /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
+    private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -133,6 +135,7 @@ internal class CandidateController(
         onLearned = { savePickMemory() },
         post = post,
         onDeferred = { result -> if (!closed) zhuyin.applyDeferred(result) },
+        alternatives = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
     )
     private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
     private val pickMemory: LingxiPickMemory? get() = (selection as? ChiaKeySelectionEngine)?.pickMemory
@@ -158,6 +161,7 @@ internal class CandidateController(
         corrector = syllableTable?.let { ZhuyinCorrector(it) },
         correctionEnabled = correctionEnabled,
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
+        touchLog = touchLearning?.log,
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)

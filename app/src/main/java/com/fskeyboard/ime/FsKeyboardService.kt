@@ -87,6 +87,8 @@ class FsKeyboardService : InputMethodService() {
     /** 靈犀 pickup after a settings-page download. Null for a merged pack. */
     private var lingxiPickup: (() -> Unit)? = null
     private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
+    private var touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null
+    private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var pipeline: CandidatePipeline
@@ -177,6 +179,24 @@ class FsKeyboardService : InputMethodService() {
         chiakey = session
         val lingxi = com.fskeyboard.ime.lingxi.LingxiSlot()
         lingxiSlot = lingxi
+        // Layer 3: the touch record stays in this app's private files and is never sent anywhere.
+        val touchLog = com.fskeyboard.ime.keyboard.TouchLog(
+            java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME),
+        )
+        this.touchLog = touchLog
+        val syllableTable = try {
+            assets.open(com.fskeyboard.ime.keyboard.SyllableTable.ASSET).use {
+                com.fskeyboard.ime.keyboard.SyllableTable.read(it)
+            }
+        } catch (_: Exception) {
+            null
+        }
+        val learning = com.fskeyboard.ime.keyboard.TouchLearning(
+            log = touchLog,
+            table = syllableTable,
+            areas = { keyboard?.currentZhuyinAreas.orEmpty() },
+            enabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
+        )
         controller = CandidateController(
             context = this,
             pipeline = pipeline,
@@ -189,6 +209,7 @@ class FsKeyboardService : InputMethodService() {
             // A not-ready engine swallows bopomofo before 靈犀 is published.
             zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
+            touchLearning = learning,
         )
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
@@ -451,6 +472,7 @@ class FsKeyboardService : InputMethodService() {
             theme = preferences.keyboardTheme()
             onTyped = latencyProbe::keyHandled
             keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
+            onTouchSample = { label, dx, dy -> touchLog?.record(label, dx, dy) }
             trackpadAllowed = { controller.canMoveCursor() }
             onTrackpadStart = { controller.beginCursor() }
             onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }
@@ -786,12 +808,33 @@ class FsKeyboardService : InputMethodService() {
         }
     }
 
+    override fun onFinishInputView(finishingInput: Boolean) {
+        touchLog?.let { log ->
+            log.recording = false
+            log.endRun()
+            Thread { log.save() }.start()
+        }
+        super.onFinishInputView(finishingInput)
+    }
+
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
         restoreLingxiAfterTrim()
         logMemory()
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)
+        touchLog?.let { log ->
+            // Settings clears the record by bumping this counter and deleting the file.
+            val cleared = preferences.touchLogClearCount()
+            if (seenTouchClear != cleared) {
+                if (seenTouchClear >= 0) log.clear()
+                seenTouchClear = cleared
+            }
+            log.recording = com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
+                preferences.touchLogEnabled(),
+                info?.inputType ?: 0,
+            )
+        }
         val rowDp = preferences.rowHeightDp()
         keyboard?.rowHeightDp = rowDp
         emojiView?.rowHeightDp = rowDp

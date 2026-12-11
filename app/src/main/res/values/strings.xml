@@ -27,6 +27,10 @@
     <string name="rerank_model_missing">尚未放置 model.onnx。放進 assets/rerank/ 後重新安裝，或推到 files/rerank/。鍵盤啟動時載入一次。</string>
     <string name="otp_switch">自動偵測驗證碼</string>
     <string name="otp_summary">複製簡訊或信箱中的驗證碼後，候選欄會顯示「驗證碼」按鈕，點一下直接填入數字。複製後五分鐘內有效。</string>
+    <string name="touch_log_switch">記錄觸控以改善修正</string>
+    <string name="touch_log_summary">只存在這支手機的 app 私有資料夾，最多保留最近 20,000 筆，不會上傳。密碼欄位不記錄。</string>
+    <string name="touch_log_count">目前已記錄 %1$d 筆</string>
+    <string name="touch_log_clear">清除觸控記錄</string>
     <string name="zhuyin_sense_switch">依前文調整按鍵感應</string>
     <string name="zhuyin_sense_summary">依目前正在打的音節，暗中放大接下來合法、常用的鍵的感應範圍。畫面上的鍵大小不變，只影響按在兩鍵交界時的判斷。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
