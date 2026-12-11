@@ -23,7 +23,12 @@ class SelectionBenchmarkTest {
         assumeTrue("data/lingxi pack missing", pack != null)
         val evalRoot = findDir("data/eval/bopomola")
         assumeTrue("data/eval/bopomola missing", evalRoot != null)
-        val engine = loadLingxiEngine(pack!!)
+        val rulesDir = findDir("app/src/main/assets/lingxi-rules") ?: findDir("src/main/assets/lingxi-rules")
+        fun table(name: String): List<String>? = rulesDir?.let { File(it, name) }?.takeIf { it.isFile }?.readLines()
+        val rules = LingxiRules.parse(
+            table("variant-order.tsv"), table("rerank-protect.tsv"), table("word-boost.tsv"),
+        )
+        val engine = loadLingxiEngine(pack!!, null, {}, rules)
         try {
             val files = listOf(
                 "existing.txt", "homophones.txt", "oov.txt",

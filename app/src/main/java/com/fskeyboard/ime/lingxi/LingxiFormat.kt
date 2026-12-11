@@ -726,6 +726,46 @@ internal class LingxiLexicon(
         return changed
     }
 
+    /** Entry rows with exactly this reading and surface. Empty when the reading or word is absent. */
+    internal fun entriesFor(syllables: List<String>, surface: String): List<Int> {
+        val query = queryIds(syllables) ?: return emptyList()
+        var lo = 0
+        var hi = entryCount
+        while (lo < hi) {
+            val mid = (lo + hi) ushr 1
+            if (compareReading(mid, query) < 0) lo = mid + 1 else hi = mid
+        }
+        val out = ArrayList<Int>(1)
+        while (lo < entryCount && compareReading(lo, query) == 0) {
+            if (surfaceOf(lo) == surface) out += lo
+            lo++
+        }
+        return out
+    }
+
+    /**
+     * Keeps [LingxiRules.variants] rare spellings at or under the common one. Rows missing from the
+     * lexicon are skipped and logged. Returns how many rows changed.
+     */
+    internal fun applyVariantOrder(rules: List<VariantRule>, log: (String) -> Unit = {}): Int {
+        var changed = 0
+        for (rule in rules) {
+            val rare = entriesFor(rule.syllables, rule.rare)
+            val common = entriesFor(rule.syllables, rule.common)
+            if (rare.isEmpty() || common.isEmpty()) {
+                log("lingxi variant-order skipped ${rule.syllables.joinToString("-")} ${rule.rare}/${rule.common}")
+                continue
+            }
+            val ceiling = common.maxOf { prw[it] } * LINGXI_VARIANT_FACTOR
+            for (index in rare) {
+                if (prw[index] <= ceiling) continue
+                prw[index] = ceiling
+                changed++
+            }
+        }
+        return changed
+    }
+
     private fun commonSlice(surface: String, unigram: (String) -> Double): Boolean {
         for (index in 0 until surface.length - 1) {
             if (unigram(surface.substring(index, index + 2)) >= PERSONAL_NAME_SLICE_UNI) return true

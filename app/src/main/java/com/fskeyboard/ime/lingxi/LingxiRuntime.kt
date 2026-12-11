@@ -220,11 +220,25 @@ internal object LingxiRuntime {
         marker.writeText("1")
         try {
             val user = File(app.filesDir, "chiakey/writable/SmartMandarinUserData.db")
-            val engine = loadLingxiEngine(installed, user, log)
+            val engine = loadLingxiEngine(installed, user, log, bundledRules(app, log))
             com.fskeyboard.ime.lexicon.LexiconFiles.noteLingxiOpenFinished(root)
             engine
         } finally {
             marker.delete()
+        }
+    }
+
+    private fun bundledRules(context: Context, log: (String) -> Unit): LingxiRules {
+        fun read(name: String): List<String>? = try {
+            context.assets.open("lingxi-rules/$name").bufferedReader(Charsets.UTF_8).use { it.readLines() }
+        } catch (_: Exception) {
+            null
+        }
+        return try {
+            LingxiRules.parse(read("variant-order.tsv"), read("rerank-protect.tsv"), read("word-boost.tsv"), log)
+        } catch (error: Throwable) {
+            log("lingxi rules skipped ${error.javaClass.simpleName}")
+            LingxiRules.EMPTY
         }
     }
 
