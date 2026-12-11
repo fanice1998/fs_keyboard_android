@@ -174,15 +174,61 @@ val bundleLingxiFlag = (
 )?.toString()
 val bundleLingxi = !bundleLingxiFlag.orEmpty().equals("false", ignoreCase = true)
 
+// Personal build only: -PbundleFsModel=true packages 飛雪 (fs_model), the 靈犀 pack mixed with
+// BopoMola's language model and supplement words (CC BY-SA 4.0, fetched by
+// tools/fetch-bopomola.sh into data/bopomola). Off by default, so CI and public releases
+// never contain BopoMola data. See docs/fs-model.md.
+val bundleFsModelFlag = (
+    findProperty("bundleFsModel") ?: rootProject.findProperty("bundleFsModel")
+)?.toString()
+val bundleFsModel = bundleLingxi && bundleFsModelFlag.orEmpty().equals("true", ignoreCase = true)
+
 val chiaKeyDatabase = rootProject.layout.projectDirectory.file("data/chiakey/ChiaKeySource.db")
 val lingxiLexiconFile = rootProject.layout.projectDirectory.file("data/lingxi/data/lexicon.bin")
 val mergeLingxiWithChiaKey = bundleLingxi && bundleChiaKeyLexicon &&
     chiaKeyDatabase.asFile.isFile && lingxiLexiconFile.asFile.isFile
 
+// Writes 飛雪's lm.bin, lexicon.bin and supplement marker into build/generated/fs_model.
+// The classpath is the debug Kotlin output of this AGP version; an AGP upgrade may move it,
+// as it may for mergeLingxiChiaKey. FsModel.kt and LingxiFormat.kt use no Android API.
+val buildFsModel = if (bundleFsModel) {
+    tasks.register<BuildFsModelTask>("buildFsModel") {
+        val bopomola = rootProject.layout.projectDirectory.dir("data/bopomola")
+        lexicon.set(lingxiLexiconFile)
+        lm.set(rootProject.layout.projectDirectory.file("data/lingxi/data/lm.bin"))
+        bopomolaFiles.from(
+            bopomola.file("bigram.sjlm"),
+            bopomola.file("overlay-add.tsv"),
+            bopomola.file("sandhi-add.tsv"),
+            bopomola.file("names-add.tsv"),
+        )
+        bopomolaDirectory.set(bopomola)
+        mergedLexicon.set(layout.buildDirectory.file("generated/fs_model/lexicon.bin"))
+        mixedLm.set(layout.buildDirectory.file("generated/fs_model/lm.bin"))
+        marker.set(layout.buildDirectory.file("generated/fs_model/lexicon.merged"))
+        classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
+        classpath.from(configurations.named("debugCompileClasspath"))
+        algorithmFiles.from(
+            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/FsModel.kt"),
+            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiLexiconMerge.kt"),
+            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiFormat.kt"),
+        )
+        dependsOn("compileDebugKotlin")
+    }
+} else {
+    null
+}
+
 // A merged lexicon replaces the packaged database. The source file on disk stays.
 val mergeLingxiChiaKey = if (mergeLingxiWithChiaKey) {
     tasks.register<MergeLingxiChiaKeyTask>("mergeLingxiChiaKey") {
-        lexicon.set(lingxiLexiconFile)
+        if (buildFsModel != null) {
+            // Keep 飛雪's supplement bit, so its supplement rows stay supplements.
+            lexicon.set(buildFsModel.flatMap { it.mergedLexicon })
+            inputMarker.set(buildFsModel.flatMap { it.marker })
+        } else {
+            lexicon.set(lingxiLexiconFile)
+        }
         database.set(chiaKeyDatabase)
         mergedLexicon.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.bin"))
         marker.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.merged"))
@@ -227,6 +273,12 @@ if (bundleLingxi) {
             dependsOn(mergeLingxiChiaKey)
             mergedLexicon.set(mergeLingxiChiaKey.flatMap { it.mergedLexicon })
             mergedMarker.set(mergeLingxiChiaKey.flatMap { it.marker })
+        } else if (buildFsModel != null) {
+            mergedLexicon.set(buildFsModel.flatMap { it.mergedLexicon })
+            mergedMarker.set(buildFsModel.flatMap { it.marker })
+        }
+        if (buildFsModel != null) {
+            mixedLm.set(buildFsModel.flatMap { it.mixedLm })
         }
     }
     androidComponents.onVariants { variant ->
@@ -290,10 +342,16 @@ abstract class CopyLingxiPackTask : DefaultTask() {
     @get:InputFile
     abstract val mergedMarker: RegularFileProperty
 
+    /** The personal build's mixed language model, in place of data/lm.bin. */
+    @get:Optional
+    @get:InputFile
+    abstract val mixedLm: RegularFileProperty
+
     @TaskAction
     fun copyPack() {
         val root = sourceDirectory.get().asFile
         val merged = mergedLexicon.orNull?.asFile?.takeIf { it.isFile }
+        val mixed = mixedLm.orNull?.asFile?.takeIf { it.isFile }
         val files = listOf(
             "data/lexicon.bin" to "lingxi/lexicon.bin",
             "data/lm.bin" to "lingxi/lm.bin",
@@ -303,10 +361,10 @@ abstract class CopyLingxiPackTask : DefaultTask() {
             "select/manifest.json" to "lingxi/select/manifest.json",
         )
         for ((relative, destRelative) in files) {
-            val source = if (relative == "data/lexicon.bin" && merged != null) {
-                merged
-            } else {
-                File(root, relative)
+            val source = when {
+                relative == "data/lexicon.bin" && merged != null -> merged
+                relative == "data/lm.bin" && mixed != null -> mixed
+                else -> File(root, relative)
             }
             if (!source.isFile) error("Missing data/lingxi/$relative")
             val dest = outputDirectory.get().asFile.resolve(destRelative)
@@ -349,6 +407,11 @@ abstract class MergeLingxiChiaKeyTask : DefaultTask() {
     @get:OutputFile
     abstract val marker: RegularFileProperty
 
+    /** 飛雪's marker: the merge keeps its supplement bit instead of choosing a new one. */
+    @get:Optional
+    @get:InputFile
+    abstract val inputMarker: RegularFileProperty
+
     @get:Internal
     abstract val classpath: ConfigurableFileCollection
 
@@ -384,7 +447,67 @@ abstract class MergeLingxiChiaKeyTask : DefaultTask() {
                 mergedLexicon.get().asFile.absolutePath,
                 marker.get().asFile.absolutePath,
             )
+            inputMarker.orNull?.asFile?.let { args(it.absolutePath) }
             jvmArgs("-Xmx2g")
+        }
+    }
+}
+
+/**
+ * Writes 飛雪 (fs_model) to build/generated/fs_model: lexicon.bin, lm.bin and lexicon.merged,
+ * from the 靈犀 pack and the BopoMola files in data/bopomola. Personal builds only; the inputs
+ * stay where they are.
+ */
+abstract class BuildFsModelTask : DefaultTask() {
+    @get:InputFile
+    abstract val lexicon: RegularFileProperty
+
+    @get:InputFile
+    abstract val lm: RegularFileProperty
+
+    @get:InputFiles
+    abstract val bopomolaFiles: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val bopomolaDirectory: DirectoryProperty
+
+    @get:OutputFile
+    abstract val mergedLexicon: RegularFileProperty
+
+    @get:OutputFile
+    abstract val mixedLm: RegularFileProperty
+
+    @get:OutputFile
+    abstract val marker: RegularFileProperty
+
+    @get:Internal
+    abstract val classpath: ConfigurableFileCollection
+
+    @get:InputFiles
+    abstract val algorithmFiles: ConfigurableFileCollection
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun merge() {
+        val missing = bopomolaFiles.files.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            error("Missing ${missing.joinToString { it.name }} in data/bopomola. Run tools/fetch-bopomola.sh first.")
+        }
+        execOperations.javaexec {
+            classpath = this@BuildFsModelTask.classpath
+            mainClass.set("com.fskeyboard.ime.lingxi.FsModelKt")
+            args(
+                lexicon.get().asFile.absolutePath,
+                lm.get().asFile.absolutePath,
+                bopomolaDirectory.get().file("bigram.sjlm").asFile.absolutePath,
+                bopomolaDirectory.get().asFile.absolutePath,
+                mergedLexicon.get().asFile.absolutePath,
+                mixedLm.get().asFile.absolutePath,
+                marker.get().asFile.absolutePath,
+            )
+            jvmArgs("-Xmx4g")
         }
     }
 }

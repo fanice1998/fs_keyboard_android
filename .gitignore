@@ -29,6 +29,10 @@ third_party/librime/jniLibs/**
 # Public 靈犀 dictionary and select weights. Packaged into the APK from here. Do not commit.
 /data/lingxi/
 
+# BopoMola data for the personal build (CC BY-SA 4.0); tools/fetch-bopomola.sh downloads it.
+# Do not commit or upload it.
+/data/bopomola/
+
 # Local Telegram inbox. The file contains a bot token.
 /tools/telegram_inbox.py
 # After an edit, builds the debug APK, copies it to Drive, and sends a text summary.
