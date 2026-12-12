@@ -359,7 +359,13 @@ internal class CandidateController(
     fun refreshOtp() {
         val extracted = if (otpEnabled()) {
             try {
-                OtpExtractor.extractOtp(clipboard()?.text)
+                val offer = clipboard()
+                val text = offer?.text
+                if (text == null || (text == usedOtpText && offer.copiedAt == usedOtpCopiedAt)) {
+                    null
+                } else {
+                    OtpExtractor.extractOtp(text, copiedTime(offer, text))
+                }
             } catch (_: Exception) {
                 null
             }
@@ -368,6 +374,24 @@ internal class CandidateController(
         }
         otpOffer = extracted?.takeIf { it.isFresh() }
         presenter.publish(null, mode, base)
+    }
+
+    /** Text of the clip whose code was already filled in; it is not offered again. */
+    private var usedOtpText: String? = null
+    private var usedOtpCopiedAt: Long? = null
+
+    /** Fallback clock: when this process first saw the current clip text. */
+    private var seenText: String? = null
+    private var seenAt = 0L
+
+    /** The system copy time, or when this process first saw [text]. */
+    private fun copiedTime(offer: ClipOffer, text: String): Long {
+        offer.copiedAt?.let { return it }
+        if (text != seenText) {
+            seenText = text
+            seenAt = System.currentTimeMillis()
+        }
+        return seenAt
     }
 
     fun start() {
@@ -762,9 +786,16 @@ internal class CandidateController(
             return
         }
         if (candidate.source == CandidateSource.OTP) {
-            val code = otpOffer?.code ?: return
-            commit(code)
-            otpOffer = null  // Used once; the chip must not offer it again.
+            val used = otpOffer ?: return
+            commit(used.code)
+            // Used once; the same clip text must not be offered again in this process.
+            usedOtpText = used.source
+            usedOtpCopiedAt = try {
+                clipboard()?.copiedAt
+            } catch (_: Exception) {
+                null
+            }
+            otpOffer = null
             presenter.publish(null, mode, base)
             return
         }
@@ -1154,9 +1185,9 @@ internal class CandidateController(
      * Drops the clipboard chip once the user types. Deleting back to an empty field
      * does not bring it back; the next time the keyboard opens reads the clip again.
      * A tap on the chip does not come through here, so the chip stays for another paste.
+     * The OTP chip stays: it ends when used, expired, replaced or the field ends.
      */
     private fun hideClipboard() {
-        otpOffer = null
         if (!clipVisible) return
         clipVisible = false
         presenter.publish(null, mode, base)
@@ -1277,34 +1308,40 @@ internal class CandidateController(
     }
 
     /**
-     * The OTP chip first, then the clipboard chip. Only on a letter keyboard
-     * before the user has typed.
+     * The OTP chip first, then the clipboard chip. The OTP chip shows on a letter
+     * keyboard and the number pad while it is fresh, typed or not. The clipboard
+     * chip is only on a letter keyboard before the user has typed.
      */
     private fun clipboardCandidates(): List<Candidate> {
-        val offer = clipOffer ?: return emptyList()
-        if (!clipVisible || !mode.isLetters) return emptyList()
         val chips = ArrayList<Candidate>(2)
         val otp = otpOffer
-        if (otp != null) {
+        if (otp != null && (mode.isLetters || mode == KeyboardMode.NUMBER)) {
+            if (otp.isFresh()) {
+                chips.add(
+                    Candidate(
+                        // Hardcoded label: the string resource lands with the settings agent.
+                        text = "驗證碼 ${otp.code}",
+                        engineIndex = -1,
+                        source = CandidateSource.OTP,
+                        span = 0,
+                    ),
+                )
+            } else {
+                otpOffer = null
+            }
+        }
+        val offer = clipOffer
+        if (offer != null && clipVisible && mode.isLetters) {
             chips.add(
                 Candidate(
-                    // Hardcoded label: the string resource lands with the settings agent.
-                    text = "驗證碼 ${otp.code}",
+                    text = offer.label,
                     engineIndex = -1,
-                    source = CandidateSource.OTP,
+                    source = CandidateSource.CLIPBOARD,
                     span = 0,
+                    clipboardImageUri = offer.imageUri,
                 ),
             )
         }
-        chips.add(
-            Candidate(
-                text = offer.label,
-                engineIndex = -1,
-                source = CandidateSource.CLIPBOARD,
-                span = 0,
-                clipboardImageUri = offer.imageUri,
-            ),
-        )
         return chips
     }
 

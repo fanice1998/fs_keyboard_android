@@ -80,8 +80,11 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         expand.setTextColor(chrome.text)
         (expand.background as? GradientDrawable)?.setColor(chrome.selected)
         val clipboard = state.candidates.singleOrNull()?.source == CandidateSource.CLIPBOARD
+        val chipsOnly = state.candidates.isNotEmpty() && state.candidates.all {
+            it.source == CandidateSource.CLIPBOARD || it.source == CandidateSource.OTP
+        }
         expand.visibility = when {
-            clipboard -> GONE
+            clipboard || chipsOnly -> GONE
             state.candidates.isEmpty() -> INVISIBLE
             else -> VISIBLE
         }

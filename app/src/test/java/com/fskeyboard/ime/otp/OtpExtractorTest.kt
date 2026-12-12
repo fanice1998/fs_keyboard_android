@@ -72,11 +72,32 @@ class OtpExtractorTest {
     }
 
     @Test
-    fun `six digits win among multiple standalone runs`() {
-        val otp = OtpExtractor.extractOtp("訂單編號 12345678，請輸入 123456，日期 2024")
+    fun `without keyword numbers inside a sentence are not OTPs`() {
+        assertNull(OtpExtractor.extractOtp("訂單編號 12345678，請輸入 123456，日期 2024"))
+        assertNull(OtpExtractor.extractOtp("總共 5000 元"))
+        assertNull(OtpExtractor.extractOtp("訂單 20240101"))
+        assertNull(OtpExtractor.extractOtp("今年是 2024 年"))
+    }
+
+    @Test
+    fun `whole text of only digits is an OTP`() {
+        val otp = OtpExtractor.extractOtp("  482913\n")
         assertNotNull(otp)
-        assertEquals("123456", otp!!.code)
+        assertEquals("482913", otp!!.code)
         assertEquals("", otp.matchedKeyword)
+        assertEquals("482913", OtpExtractor.extractOtp("482 913")!!.code)
+        assertNull(OtpExtractor.extractOtp("123"))
+        assertNull(OtpExtractor.extractOtp("123456789"))
+        assertNull(OtpExtractor.extractOtp("48 29 13"))
+    }
+
+    @Test
+    fun `keyword with an amount before it is skipped`() {
+        assertNull(OtpExtractor.extractOtp("code NT\$1234"))
+        assertNull(OtpExtractor.extractOtp("驗證碼 ＄123456"))
+        assertNull(OtpExtractor.extractOtp("驗證碼 1234元"))
+        assertNull(OtpExtractor.extractOtp("密碼 5000塊"))
+        assertEquals("654321", OtpExtractor.extractOtp("code NT\$1234 or 654321")!!.code)
     }
 
     // ---- Keyword coverage ----
@@ -141,34 +162,17 @@ class OtpExtractorTest {
 
     @Test
     fun `latin keyword inside a longer word does not anchor`() {
-        // "pin" inside "shopping" must not count as a keyword; the standalone
-        // run rule still applies, so the code is found without a keyword.
-        val otp = OtpExtractor.extractOtp("shopping 1234")
-        assertNotNull(otp)
-        assertEquals("1234", otp!!.code)
-        assertEquals("", otp.matchedKeyword)
+        // "pin" inside "shopping" must not count as a keyword, and a number in a
+        // sentence without a keyword is not an OTP.
+        assertNull(OtpExtractor.extractOtp("shopping 1234"))
     }
 
-    // ---- Standalone run rules ----
+    // ---- Digits-only rules ----
 
     @Test
-    fun `four digits preferred over eight`() {
-        val otp = OtpExtractor.extractOtp("門牌 12345678 與房號 1234")
-        assertNotNull(otp)
-        assertEquals("1234", otp!!.code)
-        assertEquals("", otp.matchedKeyword)
-    }
-
-    @Test
-    fun `earliest run wins on equal length`() {
-        val otp = OtpExtractor.extractOtp("1111 然後 2222")
-        assertNotNull(otp)
-        assertEquals("1111", otp!!.code)
-    }
-
-    @Test
-    fun `space separated digit groups are rejected`() {
-        assertNull(OtpExtractor.extractOtp("1234 5678"))
+    fun `space separated digit groups merge only once`() {
+        assertEquals("12345678", OtpExtractor.extractOtp("1234 5678")!!.code)
+        assertNull(OtpExtractor.extractOtp("1234 5678 9012"))
     }
 
     @Test
@@ -177,9 +181,9 @@ class OtpExtractorTest {
     }
 
     @Test
-    fun `five and seven digit standalone runs are valid`() {
-        assertEquals("12345", OtpExtractor.extractOtp("流水號 12345")!!.code)
-        assertEquals("1234567", OtpExtractor.extractOtp("流水號 1234567")!!.code)
+    fun `five and seven digit codes after a keyword are valid`() {
+        assertEquals("12345", OtpExtractor.extractOtp("code 12345")!!.code)
+        assertEquals("1234567", OtpExtractor.extractOtp("驗證碼 1234567")!!.code)
     }
 
     @Test
@@ -190,13 +194,11 @@ class OtpExtractorTest {
     // ---- OtpCode metadata ----
 
     @Test
-    fun `foundAt is now and source is the original text`() {
+    fun `foundAt is the given time and source is the original text`() {
         val text = "驗證碼 123456"
-        val before = System.currentTimeMillis()
-        val otp = OtpExtractor.extractOtp(text)!!
-        val after = System.currentTimeMillis()
+        val otp = OtpExtractor.extractOtp(text, foundAt = 1_000L)!!
         assertEquals(text, otp.source)
-        assertTrue(otp.foundAt in before..after)
+        assertEquals(1_000L, otp.foundAt)
         assertTrue(otp.isFresh(otp.foundAt))
         assertFalse(otp.isFresh(otp.foundAt + OTP_TTL_MILLIS + 1))
     }
