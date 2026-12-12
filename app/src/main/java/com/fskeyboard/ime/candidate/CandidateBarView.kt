@@ -45,6 +45,8 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     private val strip = CandidateStrip(context)
     private val scroll = HorizontalScrollView(context)
     private val expand = TextView(context)
+    /** System inline autofill suggestions, in front of the candidates. */
+    private val inline = LinearLayout(context)
     private var shown: List<Candidate> = emptyList()
     private var clipboardPrompt: AlertDialog? = null
 
@@ -58,6 +60,10 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         status.maxLines = 1
         status.visibility = GONE
+        inline.orientation = HORIZONTAL
+        inline.gravity = Gravity.CENTER_VERTICAL
+        inline.visibility = GONE
+        addView(inline, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
         strip.onCandidate = { onCandidate(it) }
@@ -94,6 +100,20 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         shown = state.candidates
         strip.show(state.candidates, chrome, state.openSyllables)
         if (changed) scroll.scrollTo(0, 0)
+    }
+
+    /** Replaces the inline autofill suggestion views. An empty list removes them. */
+    fun setInlineSuggestions(views: List<View>) {
+        inline.removeAllViews()
+        for (view in views) {
+            inline.addView(
+                view,
+                LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(4)
+                },
+            )
+        }
+        inline.visibility = if (views.isEmpty()) GONE else VISIBLE
     }
 
     override fun onDetachedFromWindow() {
