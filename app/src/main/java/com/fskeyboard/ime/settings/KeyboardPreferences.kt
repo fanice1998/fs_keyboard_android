@@ -206,6 +206,20 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_SENSE_BY_CONTEXT, enabled).apply()
     }
 
+    /** Layer 3: keep a local record of where the finger lands on zhuyin keys. On by default; never uploaded. */
+    fun touchLogEnabled(): Boolean = prefs.getBoolean(KEY_TOUCH_LOG, true)
+
+    fun setTouchLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_TOUCH_LOG, enabled).apply()
+    }
+
+    /** Counts how often settings cleared the touch record, so the keyboard drops its copy too. */
+    fun touchLogClearCount(): Int = prefs.getInt(KEY_TOUCH_LOG_CLEARS, 0)
+
+    fun noteTouchLogCleared() {
+        prefs.edit().putInt(KEY_TOUCH_LOG_CLEARS, touchLogClearCount() + 1).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -246,6 +260,8 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
         const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
         const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"
+        const val KEY_TOUCH_LOG = "zhuyin_touch_log"
+        const val KEY_TOUCH_LOG_CLEARS = "zhuyin_touch_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"

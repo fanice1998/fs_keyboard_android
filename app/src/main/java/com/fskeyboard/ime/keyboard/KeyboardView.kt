@@ -66,6 +66,15 @@ internal class KeyboardView(context: Context) : View(context) {
     /** Layer 2: how likely each zhuyin key is next, by label. Null leaves touch sensing as it is. */
     var keyPrior: () -> Map<String, Float>? = { null }
 
+    /**
+     * Layer 3: a zhuyin touch, as the key it was judged to be and its offset from that key's centre
+     * in key widths and heights. The listener decides whether anything is kept.
+     */
+    var onTouchSample: (label: String, dx: Float, dy: Float) -> Unit = { _, _, _ -> }
+
+    /** The zhuyin key cells as last laid out. */
+    internal val currentZhuyinAreas: List<KeyArea> get() = zhuyinAreas
+
     /** A space tap, then a still hold, asks for the voice screen. */
     var onVoice: () -> Unit = {}
 
@@ -1122,6 +1131,17 @@ internal class KeyboardView(context: Context) : View(context) {
         val typed = if (stage) {
             val areas = zhuyinAreas
             val likely = TouchModel.nearby(downX, downY, areas, keyPrior())
+            if (action is KeyAction.Bopomofo) {
+                areas.firstOrNull { it.label == action.label }?.let { area ->
+                    if (area.width > 0f && area.height > 0f) {
+                        onTouchSample(
+                            action.label,
+                            (downX - area.centerX) / area.width,
+                            (downY - area.centerY) / area.height,
+                        )
+                    }
+                }
+            }
             action.copy(nearby = TouchModel.withAdjacent(likely, action.label, areas))
         } else {
             action

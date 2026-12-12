@@ -20,6 +20,29 @@ internal const val LINGXI_CONTEXT_RUNES = 64
 internal const val LINGXI_KEY_BUDGET_NS = 25_000_000L
 
 /**
+ * Weight λ of the log confusion score against the language model score. Raise it to trust the typed keys more.
+ * A var only so the opt-in sweep in SelectionBenchmarkTest can try values; nothing else writes it.
+ */
+@Volatile
+internal var altLambda = 1.5
+
+/**
+ * A replacement reading leads only when its path beats the typed reading's best row by this much.
+ * 6.0 with λ 1.5 is the lowest margin where neither bopomola total drops below its baseline
+ * (sweep in SelectionBenchmarkTest, Dec 12 2026). Lower margins rescue more typos but turn
+ * correct input such as 超燒 or 咳了 into a nearby reading.
+ */
+@Volatile
+internal var altWin = 6.0
+
+/** Most replacement rows added to the list, and most replacements kept per syllable. */
+internal const val ALT_MAX_ROWS = 2
+internal const val ALT_PER_SYLLABLE = 3
+
+/** A replacement whose log confusion score is at or below this is not tried. */
+internal const val ALT_MIN_LOG = -2.0
+
+/**
  * Drops the open bopomofo from the end of the editor text. The cursor sits inside
  * that underline, so the text before it includes the reading. Chosen Hanzi in front
  * of the reading stays. The editor can still be one key behind the syllable just typed.
@@ -58,7 +81,12 @@ internal data class LingxiResult(
     /** Set with `miss` when the model ran past the key budget. The model has not been given up on:
      * [LingxiDeferredRerank] can still run it in the background. */
     val deferred: LingxiDeferred? = null,
+    /** Rows that came from a replacement reading, by surface. A row not listed here used the typed reading. */
+    val altReadings: Map<String, String> = emptyMap(),
 )
+
+/** A replacement for one typed syllable (tone mark included) and its log confusion score; the typed one scores 0. */
+internal class SyllableAlt(val syllable: String, val log: Double)
 
 /**
  * What a background reorder needs, captured on the key path so the background thread only
@@ -132,11 +160,30 @@ internal class LingxiEngine(
         deadlineNs: Long = Long.MAX_VALUE,
         useModel: Boolean = true,
         openTone: BooleanArray = BooleanArray(0),
+        /**
+         * Per syllable, the readings a neighbouring key would give. Null (or empty) keeps the
+         * behaviour exactly as it was. The reading typed is always kept in the row.
+         */
+        alternatives: List<List<SyllableAlt>>? = null,
     ): LingxiResult {
         try {
         val committed = withoutOpenReading(context, syllables)
         val left = lingxiLeftWord(tables, committed)
         val statistical = viterbi(syllables, openTone, left)
+        val useAlternatives = !alternatives.isNullOrEmpty() && remembered.isNullOrEmpty() &&
+            alternatives.size == syllables.size && alternatives.any { it.isNotEmpty() } &&
+            (deadlineNs == Long.MAX_VALUE || System.nanoTime() < deadlineNs)
+        // The key budget covers this pass too; past it the typed reading alone is used.
+        val altRows = if (useAlternatives) {
+            try {
+                viterbi(syllables, openTone, left, alternatives, deadlineNs)
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+        val typedReading = syllables.joinToString("")
         val texts = statistical.map { it.text }
         val nonRare = statistical.count { !it.rare }
         // A character outside the vocab must not make the model skip the Lingxi rows.
@@ -148,9 +195,11 @@ internal class LingxiEngine(
         // The lexicon walk happens before the model, and stops once the key budget is gone.
         val scanned = scanContinuations(syllables, openTone, deadlineNs)
         fun finish(rows: List<String>, label: String): LingxiResult {
-            val shown = pin(if (fillers.isEmpty()) rows else rows + fillers, remembered)
+            val merged = mergeAlternatives(rows, altRows, statistical, typedReading)
+            val base = merged.first
+            val shown = pin(if (fillers.isEmpty()) base else base + fillers, remembered)
             val hint = chooseCompletion(scanned, shown.firstOrNull().orEmpty(), committed)
-            return LingxiResult(shown, label, hint)
+            return LingxiResult(shown, label, hint, altReadings = merged.second)
         }
         if (!useModel || scorer == null || statistical.size < 2) {
             return finish(texts, "skip")
@@ -309,7 +358,59 @@ internal class LingxiEngine(
         return order.map { texts[it] }
     }
 
-    private fun viterbi(syllables: List<String>, openTone: BooleanArray, left: String): List<Row> {
+    /**
+     * Puts rows that used a replacement reading next to the rows of the typed reading.
+     * A replacement goes first only when it beats the typed reading's best statistical row by
+     * [ALT_WIN]; otherwise the best one sits right behind the first row. The first row of
+     * [rows] stays in the list, so the typed reading's choice can always be picked.
+     */
+    private fun mergeAlternatives(
+        rows: List<String>,
+        altRows: List<Row>?,
+        statistical: List<Row>,
+        typedReading: String,
+    ): Pair<List<String>, Map<String, String>> {
+        if (altRows == null || rows.isEmpty() || statistical.isEmpty()) return rows to emptyMap()
+        val have = HashSet<String>(rows)
+        val fresh = altRows.filter { row ->
+            val reading = row.reading
+            reading != null && reading != typedReading && !row.rare && have.add(row.text)
+        }
+        if (fresh.isEmpty()) return rows to emptyMap()
+        val bar = statistical[0].log + altWin
+        // When the model already moved another row to the top, a statistical margin says nothing about it.
+        val mayLead = rows.first() == statistical[0].text
+        val winners = if (mayLead) fresh.filter { it.log > bar }.take(ALT_MAX_ROWS) else emptyList()
+        val extra = if (winners.size < ALT_MAX_ROWS && winners.size < fresh.size) {
+            fresh.filter { it !in winners }.take(1)
+        } else {
+            emptyList()
+        }
+        val out = ArrayList<String>(rows.size + winners.size + extra.size)
+        for (row in winners) out += row.text
+        out += rows.first()
+        for (row in extra) out += row.text
+        for (index in 1 until rows.size) out += rows[index]
+        // Cap at the shown size, but never below what the typed reading already had. The old cap was
+        // rows.size, which threw away every extra when the typed reading had few rows.
+        val keep = maxOf(rows.size, LINGXI_N_BEST)
+        while (out.size > keep && out.lastIndex > 0 && out.last() != rows.first()) {
+            out.removeAt(out.lastIndex)
+        }
+        val readings = HashMap<String, String>()
+        for (row in winners + extra) {
+            if (row.text in out) readings[row.text] = row.reading.orEmpty()
+        }
+        return out to readings
+    }
+
+    private fun viterbi(
+        syllables: List<String>,
+        openTone: BooleanArray,
+        left: String,
+        alts: List<List<SyllableAlt>>? = null,
+        deadlineNs: Long = Long.MAX_VALUE,
+    ): List<Row> {
         if (syllables.isEmpty()) return emptyList()
         val unspecified = openTone.size == syllables.size
         val n = syllables.size
@@ -323,37 +424,44 @@ internal class LingxiEngine(
         val states = Array(n + 1) { HashMap<String, ArrayList<Hyp>>() }
         states[0][left] = arrayListOf(Hyp(null, "", 0.0, left, false))
         for (at in 0 until n) {
+            if (alts != null && deadlineNs != Long.MAX_VALUE && System.nanoTime() > deadlineNs) {
+                throw AltBudgetExceeded()
+            }
             val hyps = prune(states[at])
             if (hyps.isEmpty()) break
             val room = minOf(MAX_WORD, n - at)
             val leftIds = IntArray(hyps.size) { wordId(hyps[it].last) }
             for (len in 1..room) {
                 val tones = if (unspecified) openTone.copyOfRange(at, at + len) else BooleanArray(0)
-                // Supplements stay out of the beam. A common syllable has thousands of them.
-                val entries = tables.lexicon.exact(
-                    syllables.subList(at, at + len),
-                    tones,
-                    includeSupplements = false,
-                )
-                if (entries.isEmpty()) continue
-                val rightIds = IntArray(entries.size) { wordId(entries[it].surface) }
-                val bonus = if (rules.hasBoost) {
-                    DoubleArray(entries.size) { rules.boostFor(syllables, at, len, openTone, entries[it].surface) }
-                } else {
-                    null
-                }
-                for (hypIndex in hyps.indices) {
-                    val hyp = hyps[hypIndex]
-                    val leftId = leftIds[hypIndex]
-                    for (entryIndex in entries.indices) {
-                        val entry = entries[entryIndex]
-                        if (entry.surface.isEmpty() || entry.prw <= 0f) continue
-                        val score = hyp.log + arcLog(leftId, rightIds[entryIndex], entry.prw, entry.extra) +
-                            (bonus?.get(entryIndex) ?: 0.0)
-                        offer(
-                            states[at + len],
-                            Hyp(hyp, entry.surface, score, entry.surface, hyp.rare || entry.rare),
-                        )
+                val variants = if (alts == null) null else variantsFor(syllables, alts, at, len)
+                val count = variants?.size ?: 1
+                for (variantIndex in 0 until count) {
+                    val variant = variants?.get(variantIndex)
+                    val span = variant?.syllables ?: syllables.subList(at, at + len)
+                    val penalty = (variant?.log ?: 0.0) * altLambda
+                    // Supplements stay out of the beam. A common syllable has thousands of them.
+                    val entries = tables.lexicon.exact(span, tones, includeSupplements = false)
+                    if (entries.isEmpty()) continue
+                    val rightIds = IntArray(entries.size) { wordId(entries[it].surface) }
+                    val bonus = if (rules.hasBoost) {
+                        DoubleArray(entries.size) { rules.boostFor(syllables, at, len, openTone, entries[it].surface) }
+                    } else {
+                        null
+                    }
+                    val reading = if (alts == null) "" else span.joinToString("")
+                    for (hypIndex in hyps.indices) {
+                        val hyp = hyps[hypIndex]
+                        val leftId = leftIds[hypIndex]
+                        for (entryIndex in entries.indices) {
+                            val entry = entries[entryIndex]
+                            if (entry.surface.isEmpty() || entry.prw <= 0f) continue
+                            val score = hyp.log + arcLog(leftId, rightIds[entryIndex], entry.prw, entry.extra) +
+                                (bonus?.get(entryIndex) ?: 0.0) + penalty
+                            offer(
+                                states[at + len],
+                                Hyp(hyp, entry.surface, score, entry.surface, hyp.rare || entry.rare, reading),
+                            )
+                        }
                     }
                 }
             }
@@ -374,7 +482,7 @@ internal class LingxiEngine(
                 .thenBy { it.text() },
         ).take(LINGXI_N_BEST)
         val out = ArrayList<Row>(ranked.size)
-        for (hyp in ranked) out += Row(hyp.text(), hyp.log, hyp.rare)
+        for (hyp in ranked) out += Row(hyp.text(), hyp.log, hyp.rare, if (alts == null) null else hyp.readingText())
         return out
     }
 
@@ -436,7 +544,26 @@ internal class LingxiEngine(
     }
 }
 
-internal class Row(val text: String, val log: Double, val rare: Boolean)
+internal class Row(val text: String, val log: Double, val rare: Boolean, val reading: String? = null)
+
+private class AltBudgetExceeded : RuntimeException()
+
+/** One way to read syllables [at, at+len): the typed one, or one syllable swapped. [log] is the confusion score. */
+private class Variant(val syllables: List<String>, val log: Double)
+
+/** The typed reading, then each one-syllable swap inside the span. A span never swaps two syllables. */
+private fun variantsFor(syllables: List<String>, alts: List<List<SyllableAlt>>, at: Int, len: Int): List<Variant> {
+    val out = ArrayList<Variant>(1 + len * ALT_PER_SYLLABLE)
+    out += Variant(syllables.subList(at, at + len), 0.0)
+    for (offset in 0 until len) {
+        for (alt in alts.getOrNull(at + offset).orEmpty()) {
+            val swapped = ArrayList<String>(syllables.subList(at, at + len))
+            swapped[offset] = alt.syllable
+            out += Variant(swapped, alt.log)
+        }
+    }
+    return out
+}
 
 /**
  * One lexicon arc. [prev] is the path before [piece]. The start node has no [prev].
@@ -448,8 +575,20 @@ private class Hyp(
     val log: Double,
     val last: String,
     val rare: Boolean,
+    /** Syllables this arc read, only filled when replacement readings are in play. */
+    val reading: String = "",
 ) {
     private var rendered: String? = null
+
+    fun readingText(): String {
+        val parts = ArrayList<String>()
+        var node: Hyp? = this
+        while (node?.prev != null) {
+            parts.add(node.reading)
+            node = node.prev
+        }
+        return buildString { for (index in parts.lastIndex downTo 0) append(parts[index]) }
+    }
 
     fun text(): String {
         rendered?.let { return it }

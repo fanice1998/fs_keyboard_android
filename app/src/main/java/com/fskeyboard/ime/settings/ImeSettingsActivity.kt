@@ -833,6 +833,25 @@ class ImeSettingsActivity : Activity() {
         senseSwitch.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setSenseByContextEnabled(checked)
         }
+        val touchSwitch = pageInput.findViewById<Switch>(R.id.touch_log_switch)
+        touchSwitch.isChecked = keyboardPreferences.touchLogEnabled()
+        touchSwitch.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setTouchLogEnabled(checked)
+        }
+        val touchFile = java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME)
+        val touchCount = pageInput.findViewById<TextView>(R.id.touch_log_count)
+        fun showTouchCount() {
+            touchCount.text = getString(
+                R.string.touch_log_count,
+                com.fskeyboard.ime.keyboard.TouchLog.count(touchFile),
+            )
+        }
+        showTouchCount()
+        pageInput.findViewById<android.widget.Button>(R.id.touch_log_clear).setOnClickListener {
+            touchFile.delete()
+            keyboardPreferences.noteTouchLogCleared()
+            showTouchCount()
+        }
         val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
         otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
         otpSwitch.setOnCheckedChangeListener { _, checked ->

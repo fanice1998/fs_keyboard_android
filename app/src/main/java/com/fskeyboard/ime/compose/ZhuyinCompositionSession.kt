@@ -87,6 +87,8 @@ internal class ZhuyinCompositionSession(
     private val correctionEnabled: () -> Boolean = { true },
     /** Layer 2: which key is likely next. Null gives no prior. */
     private val keyPrior: com.fskeyboard.ime.keyboard.KeyPrior? = null,
+    /** Layer 3: the local touch record learns which key a touch was meant for. Null records nothing. */
+    private val touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null,
 ) : Composer {
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
@@ -241,6 +243,7 @@ internal class ZhuyinCompositionSession(
             return true
         }
         if (holdingSentence) {
+            touchLog?.markDeleted()
             chain.backspace()
             if (chain.isEmpty) {
                 holdingSentence = false
@@ -257,6 +260,7 @@ internal class ZhuyinCompositionSession(
                 enginePrefix.clear()
                 enginePrefixKeys = 0
             } else {
+                touchLog?.markDeleted()
                 chain.backspace()
             }
             mirrored = chain.text.length
@@ -735,6 +739,10 @@ internal class ZhuyinCompositionSession(
         if (candidate.engineIndex == LINGXI_CANDIDATE && candidate.reading.isNotEmpty()) {
             host.rememberSelection(candidate)
         }
+        if (touchLog != null && covered.isNotEmpty() && candidate.engineIndex == LINGXI_CANDIDATE) {
+            val typed = covered.joinToString("") { it.body + it.tone.mark }
+            touchLog.resolve(typed, candidate.reading)
+        }
         if (covered.isNotEmpty()) chosenSpans.add(ChosenSpan(candidate.text, covered))
         chosenPrefix.append(candidate.text)
         if (candidate.source != CandidateSource.CLIPBOARD) {
@@ -804,6 +812,7 @@ internal class ZhuyinCompositionSession(
 
     private fun clearChain() {
         host.invalidateSelection()
+        touchLog?.endRun()
         chain.clear()
         correction = null
         declined = false
