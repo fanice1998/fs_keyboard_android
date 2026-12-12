@@ -193,12 +193,14 @@ internal class ZhuyinCompositionSession(
         // The router gap stops here so compose is only the append.
         KeyStages.finishRouterGap()
         val composeStart = System.nanoTime()
+        val priorSize = chain.size
         restoreTypedKeys()
         val held = chain.append(glyph, action.nearby)
         if (held) {
             holdingSentence = true
             mergeChainSyllables()
             correctChain(closeLast = ZhuyinPhonology.classify(glyph) == ZhuyinClass.TONE)
+            dropStaleCorrection(priorSize)
         }
         KeyStages.noteCompose(System.nanoTime() - composeStart)
         if (!held) {
@@ -491,6 +493,31 @@ internal class ZhuyinCompositionSession(
         return true
     }
 
+    /**
+     * Only the key that made a repair may be backspaced back to the typed keys.
+     * When every changed syllable lies before the one this key touched, the repair is
+     * older: keep the repaired reading and let backspace delete the last key.
+     */
+    private fun dropStaleCorrection(priorSize: Int) {
+        val current = correction ?: return
+        val from = (priorSize - 1).coerceAtLeast(0)
+        val fresh = current.typed.size != current.fixed.size ||
+            current.fixed.indices.any { it >= from && current.typed[it] != current.fixed[it] }
+        if (!fresh) correction = null
+    }
+
+    /**
+     * After a declined repair the preview keeps the typed keys, but closed illegal syllables
+     * are looked up with the corrector's best swap so the row can still convert the sentence.
+     * A result that changes the syllable count is ignored, so spans stay in step with the chain.
+     */
+    private fun readingForLookup(readings: List<SyllableReading>): List<SyllableReading> {
+        val fixer = corrector ?: return readings
+        if (!declined || !correctionEnabled()) return readings
+        val fixed = fixer.correct(readings, closeLast = false) ?: return readings
+        return if (fixed.size == readings.size) fixed else readings
+    }
+
     /** The backspace right after a repair brings the typed keys back and deletes nothing. */
     private fun undoCorrection(): Boolean {
         val current = liveCorrection() ?: return false
@@ -609,7 +636,7 @@ internal class ZhuyinCompositionSession(
             return emptyList()
         }
         host.noteKeyStarted(keyStartedNs)
-        val result = host.propose(frame, readings, rankLocked = false)
+        val result = host.propose(frame, readingForLookup(readings), rankLocked = false)
         result.reorder?.let { lastReorder = it }
         offeredHint = result.hint
         servedByLingxi = result.rankLocked
