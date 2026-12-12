@@ -130,7 +130,12 @@ class ZhuyinCorrectorTest {
             frame: ChiaKeyFrame,
             reading: List<SyllableReading>,
             rankLocked: Boolean,
-        ): SelectionResult = SelectionResult(candidates = emptyList(), rankLocked = rankLocked)
+        ): SelectionResult {
+            lastReading = reading
+            return SelectionResult(candidates = emptyList(), rankLocked = rankLocked)
+        }
+
+        var lastReading: List<SyllableReading> = emptyList()
     }
 
     private object NoLexicon : Lexicon {
@@ -138,8 +143,8 @@ class ZhuyinCorrectorTest {
         override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
     }
 
-    private fun session(enabled: () -> Boolean = { true }) = ZhuyinCompositionSession(
-        UnavailableZhuyinEngine(ready = true), NoLexicon, Host(),
+    private fun session(enabled: () -> Boolean = { true }, host: Host = Host()) = ZhuyinCompositionSession(
+        UnavailableZhuyinEngine(ready = true), NoLexicon, host,
         corrector = corrector, correctionEnabled = enabled,
     )
 
@@ -183,5 +188,33 @@ class ZhuyinCorrectorTest {
         session.type("ㄊㄧㄤ")
         session.onSpace()
         assertEquals("ㄊㄧㄢ", session.previewReading)
+    }
+
+    @Test
+    fun backspaceLaterDeletesLastKeyAndKeepsOldRepair() {
+        val session = session()
+        session.type("ㄒㄠㄌㄚ")
+        assertEquals("ㄏㄠㄌㄚ", session.previewReading)
+        assertTrue(session.onBackspace())
+        assertEquals("ㄏㄠㄌ", session.previewReading)
+    }
+
+    @Test
+    fun backspaceRightAfterTheRepairingKeyRestoresTypedKeys() {
+        val session = session()
+        session.type("ㄒㄠㄌ")
+        assertEquals("ㄏㄠㄌ", session.previewReading)
+        assertTrue(session.onBackspace())
+        assertEquals("ㄒㄠㄌ", session.previewReading)
+    }
+
+    @Test
+    fun declinedRepairStillLooksUpTheFixedReading() {
+        val host = Host()
+        val session = session(host = host)
+        session.type("ㄒㄠㄌ")
+        assertTrue(session.onBackspace())
+        assertEquals("ㄒㄠㄌ", session.previewReading)
+        assertEquals("ㄏㄠ", host.lastReading.first().body)
     }
 }
