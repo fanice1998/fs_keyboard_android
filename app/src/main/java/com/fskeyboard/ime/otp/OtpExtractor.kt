@@ -3,9 +3,9 @@ package com.fskeyboard.ime.otp
 /**
  * Extracts a one-time passcode from clipboard text.
  *
- * CONTRACT (implemented by sub-agent A, tested in OtpExtractorTest):
+ * CONTRACT (tested in OtpExtractorTest):
  *
- * `extractOtp(text)` returns an [OtpCode] when [text] contains something that
+ * `extractOtp(text, foundAt)` returns an [OtpCode] when [text] contains something that
  * looks like an OTP, or null otherwise. Rules:
  *
  * 1. Keyword-anchored match wins. Keywords (case-insensitive, zh + en):
@@ -13,20 +13,20 @@ package com.fskeyboard.ime.otp
  *    one-time, otp, code, passcode, pin.
  *    After a keyword (optionally followed by non-digit chars like 「是」「is」「：」),
  *    the first standalone run of [OTP_MIN_DIGITS]..[OTP_MAX_DIGITS] digits is the code.
+ *    A run that looks like an amount is skipped: directly preceded by `$`, `NT$` or `＄`,
+ *    or directly followed by `元` or `塊`.
  *
- * 2. Without a keyword, a standalone digit run of 4..8 digits whose boundaries are
- *    not digits (so phone numbers like 0912-345-678 → "0912" is only 4 digits but
- *    is followed by "-" which is not a digit, so it WOULD match — to avoid this,
- *    reject runs that are part of a longer hyphen/space-separated number group,
- *    i.e. if the char before or after the run (ignoring spaces/hyphens) is a digit,
- *    skip). Among multiple standalone runs, prefer: 6 digits > 4 digits > 8 digits,
- *    then the earliest.
+ * 2. Without a keyword, the text counts only when the whole text, trimmed, is the
+ *    digits: one run, or two runs split by a single space ("482 913" is 482913),
+ *    [OTP_MIN_DIGITS]..[OTP_MAX_DIGITS] digits in total. Any other text without a
+ *    keyword (amounts, order numbers, a number inside a sentence) is not an OTP.
  *
  * 3. Never return a run longer than [OTP_MAX_DIGITS] or shorter than [OTP_MIN_DIGITS].
  *    Runs of 9+ digits are not OTPs (likely IDs/amounts).
  *
- * 4. [OtpCode.source] is the full input [text]; [foundAt] is now; [matchedKeyword]
- *    is the keyword that anchored the match, or "" for a standalone run.
+ * 4. [OtpCode.source] is the full input [text]; [OtpCode.foundAt] is the given
+ *    [extractOtp] `foundAt` (when the text was copied); [OtpCode.matchedKeyword]
+ *    is the keyword that anchored the match, or "" for a digits-only text.
  */
 internal object OtpExtractor {
 
@@ -43,7 +43,7 @@ internal object OtpExtractor {
 
     private data class KeywordHit(val keyword: String, val index: Int)
 
-    fun extractOtp(text: String?): OtpCode? {
+    fun extractOtp(text: String?, foundAt: Long = System.currentTimeMillis()): OtpCode? {
         if (text.isNullOrBlank()) return null
         val lowered = text.lowercase()
 
@@ -52,13 +52,25 @@ internal object OtpExtractor {
         val hit = earliestKeyword(lowered)
         if (hit != null) {
             val run = firstValidRun(text, hit.index + hit.keyword.length)
-            return run?.let { OtpCode(it.digits, text, System.currentTimeMillis(), hit.keyword) }
+            return run?.let { OtpCode(it.digits, text, foundAt, hit.keyword) }
         }
 
-        // Rule 2: standalone runs only; 6 digits > 4 > 8, then earliest.
-        val best = allValidRuns(text, 0)
-            .minWithOrNull(compareBy({ run -> lengthRank(run.digits.length) }, { run -> run.start }))
-        return best?.let { OtpCode(it.digits, text, System.currentTimeMillis(), "") }
+        // Rule 2: the whole text is the digits.
+        val digits = wholeTextDigits(text.trim()) ?: return null
+        return OtpCode(digits, text, foundAt, "")
+    }
+
+    /** "482913" or "482 913" (one space) with 4..8 digits in total, else null. */
+    private fun wholeTextDigits(trimmed: String): String? {
+        if (trimmed.isEmpty()) return null
+        var spaces = 0
+        for (c in trimmed) {
+            if (c == ' ') spaces++ else if (!isDigit(c)) return null
+        }
+        if (spaces > 1) return null
+        if (spaces == 1 && (trimmed.first() == ' ' || trimmed.last() == ' ')) return null
+        val digits = trimmed.replace(" ", "")
+        return digits.takeIf { it.length in OTP_MIN_DIGITS..OTP_MAX_DIGITS }
     }
 
     /** Earliest keyword occurrence in [lowered]; ties broken by the longest keyword. */
@@ -101,7 +113,9 @@ internal object OtpExtractor {
             }
             var end = i
             while (end < text.length && isDigit(text[end])) end++
-            if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end)) {
+            if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end) &&
+                !looksLikeAmount(text, i, end)
+            ) {
                 return DigitRun(i, text.substring(i, end))
             }
             i = end
@@ -109,23 +123,11 @@ internal object OtpExtractor {
         return null
     }
 
-    /** All standalone 4..8 digit runs at or after [from]. */
-    private fun allValidRuns(text: String, from: Int): List<DigitRun> {
-        val runs = mutableListOf<DigitRun>()
-        var i = from.coerceAtLeast(0)
-        while (i < text.length) {
-            if (!isDigit(text[i])) {
-                i++
-                continue
-            }
-            var end = i
-            while (end < text.length && isDigit(text[end])) end++
-            if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end)) {
-                runs += DigitRun(i, text.substring(i, end))
-            }
-            i = end
-        }
-        return runs
+    /** Directly after `$` / `NT$` / `＄`, or directly before `元` / `塊`. */
+    private fun looksLikeAmount(text: String, start: Int, end: Int): Boolean {
+        if (start > 0 && (text[start - 1] == '$' || text[start - 1] == '＄')) return true
+        if (end < text.length && (text[end] == '元' || text[end] == '塊')) return true
+        return false
     }
 
     /**
@@ -141,14 +143,6 @@ internal object OtpExtractor {
         while (k < text.length && isSeparator(text[k])) k++
         if (k < text.length && isDigit(text[k])) return false
         return true
-    }
-
-    /** Preference among multiple standalone runs: 6 digits > 4 digits > 8 digits > rest. */
-    private fun lengthRank(length: Int): Int = when (length) {
-        6 -> 0
-        4 -> 1
-        8 -> 2
-        else -> 3
     }
 
     private fun isDigit(c: Char): Boolean = c in '0'..'9'

@@ -5,10 +5,10 @@ package com.fskeyboard.ime.otp
  *
  * [code] is the digits to type into the field — 4 to 8 digits, no separators.
  * [source] is the original clipboard text the code was found in.
- * [foundAt] is `System.currentTimeMillis()` when it was extracted, so the UI
+ * [foundAt] is when the text was copied (or first seen), so the UI
  * can expire the chip after [OTP_TTL_MILLIS].
  * [matchedKeyword] is the keyword that anchored the match ("驗證碼", "code", …),
- * or empty when the code was found as a standalone digit run.
+ * or empty when the whole text was just the digits.
  */
 internal data class OtpCode(
     val code: String,

@@ -123,6 +123,63 @@ class ClipboardCandidateTest {
     }
 
     @Test
+    fun aNumberFieldShowsOnlyTheOtpChip() {
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } },
+            clipboard = { clipOffer("驗證碼 123456", copiedAt = System.currentTimeMillis()) },
+        )
+
+        controller.onStartInput(restarting = false)
+
+        assertEquals(KeyboardMode.NUMBER, states.last().mode)
+        val chip = states.last().candidates.candidates.single()
+        assertEquals(CandidateSource.OTP, chip.source)
+        assertEquals("驗證碼 123456", chip.text)
+    }
+
+    @Test
+    fun anOldClipHasNoOtpChipEvenWhenTheFieldOpensAgain() {
+        val states = mutableListOf<ImeUiState>()
+        val sixMinutesAgo = System.currentTimeMillis() - 6 * 60 * 1000L
+        val controller = controller(
+            states = states,
+            clipboard = { clipOffer("驗證碼 123456", copiedAt = sixMinutesAgo) },
+        )
+
+        controller.onStartInput(restarting = false)
+        assertTrue(states.last().candidates.candidates.none { it.source == CandidateSource.OTP })
+
+        controller.onStartInput(restarting = false)
+        assertTrue(states.last().candidates.candidates.none { it.source == CandidateSource.OTP })
+    }
+
+    @Test
+    fun theOtpChipSurvivesTypingAndIsUsedOnce() {
+        val handler = RecordingConnection()
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            handler = handler,
+            states = states,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } },
+            clipboard = { clipOffer("驗證碼 123456", copiedAt = System.currentTimeMillis()) },
+        )
+
+        controller.onStartInput(restarting = false)
+        controller.onKey(KeyAction.Character('1'))
+        val chip = states.last().candidates.candidates.single()
+        assertEquals(CandidateSource.OTP, chip.source)
+
+        controller.onCandidate(chip)
+        assertEquals(listOf("1", "123456"), handler.committed)
+        assertTrue(states.last().candidates.candidates.isEmpty())
+
+        controller.onStartInput(restarting = false)
+        assertTrue(states.last().candidates.candidates.isEmpty())
+    }
+
+    @Test
     fun anImageClipShowsAPictureChipAndDoesNotInsertText() {
         val handler = RecordingConnection()
         val states = mutableListOf<ImeUiState>()

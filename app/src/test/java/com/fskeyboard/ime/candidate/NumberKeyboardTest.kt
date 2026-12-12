@@ -43,7 +43,11 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.NUMBER, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad(decimal = true), states.last().numberPad)
-        assertTrue(states.last().candidates.candidates.isEmpty())
+        // The pad shows only the OTP chip, never the plain clipboard chip.
+        assertEquals(
+            listOf(CandidateSource.OTP),
+            states.last().candidates.candidates.map { it.source },
+        )
         assertTrue(writes.isEmpty())
 
         controller.onKey(KeyAction.SetMode(KeyboardMode.LATIN))
@@ -57,7 +61,7 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.ZHUYIN, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad.NONE, states.last().numberPad)
-        // "9021" is a standalone 4-digit run, so the OTP chip appears alongside the clipboard chip.
+        // "9021" is the whole clip as digits, so the OTP chip appears alongside the clipboard chip.
         assertEquals(
             listOf(CandidateSource.OTP, CandidateSource.CLIPBOARD),
             states.last().candidates.candidates.map { it.source },

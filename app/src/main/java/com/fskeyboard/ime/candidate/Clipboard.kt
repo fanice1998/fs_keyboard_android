@@ -24,6 +24,8 @@ internal data class ClipOffer(
     val text: String? = null,
     val imageUri: String? = null,
     val imageMime: String? = null,
+    /** When the system says the clip was copied, or null when unknown. */
+    val copiedAt: Long? = null,
 )
 
 /** Code points kept on the chip before the ellipsis. The paste is never cut. */
@@ -43,15 +45,22 @@ internal fun clipOffer(
     imageUri: String? = null,
     imageMime: String? = null,
     coerced: String? = null,
+    copiedAt: Long? = null,
 ): ClipOffer? {
+    val stamp = copiedAt?.takeIf { it > 0L }
     if (!text.isNullOrBlank()) {
-        return ClipOffer(label = clipLabel(text), text = text)
+        return ClipOffer(label = clipLabel(text), text = text, copiedAt = stamp)
     }
     if (!imageUri.isNullOrBlank() && !imageMime.isNullOrBlank()) {
-        return ClipOffer(label = IMAGE_LABEL, imageUri = imageUri, imageMime = imageMime)
+        return ClipOffer(
+            label = IMAGE_LABEL,
+            imageUri = imageUri,
+            imageMime = imageMime,
+            copiedAt = stamp,
+        )
     }
     if (!coerced.isNullOrBlank()) {
-        return ClipOffer(label = clipLabel(coerced), text = coerced)
+        return ClipOffer(label = clipLabel(coerced), text = coerced, copiedAt = stamp)
     }
     return null
 }
@@ -145,6 +154,7 @@ internal fun readClipboard(context: Context): ClipOffer? {
             imageUri = uri,
             imageMime = image,
             coerced = coerced,
+            copiedAt = clip.description?.timestamp,
         )
     } catch (_: Exception) {
         null

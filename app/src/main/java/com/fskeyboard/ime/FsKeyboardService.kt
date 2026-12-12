@@ -941,7 +941,11 @@ class FsKeyboardService : InputMethodService() {
             keyboard?.enterChoice = enterChoice
             candidateBar?.render(state.candidates, candidateChrome)
             compositionPreview?.show(state.preview, state.previewHint)
-            val clipboardOnly = state.candidates.candidates.singleOrNull()?.source == CandidateSource.CLIPBOARD
+            val clipboardOnly = state.candidates.candidates.let { shown ->
+                shown.isNotEmpty() && shown.all {
+                    it.source == CandidateSource.CLIPBOARD || it.source == CandidateSource.OTP
+                }
+            }
             when {
                 state.candidates.candidates.isEmpty() || clipboardOnly -> showPanel(false)
                 panelOpen -> candidatePanel?.render(
