@@ -178,8 +178,8 @@ class SelectionBenchmarkTest {
             val baseModel = exact(bopomola, model = true, alt = false)
             val sb = StringBuilder("基準（不傳替代）：統計 $baseStat、模型 $baseModel\n\n")
             sb.append("| altWin | λ | bopomola 統計 | bopomola 模型 | typo 統計 | typo 模型 | 不少於基準 |\n|---|---|---|---|---|---|---|\n")
-            for (win in listOf(0.5, 1.0, 1.5, 2.0, 3.0, 4.0)) {
-                for (lambda in listOf(0.5, 1.0, 1.5)) {
+            for (win in listOf(3.0, 4.0, 5.0, 6.0, 7.0, 8.0)) {
+                for (lambda in listOf(1.0, 1.5, 2.0)) {
                     altWin = win
                     altLambda = lambda
                     val s = exact(bopomola, model = false, alt = true)

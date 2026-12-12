@@ -24,14 +24,16 @@ internal const val LINGXI_KEY_BUDGET_NS = 25_000_000L
  * A var only so the opt-in sweep in SelectionBenchmarkTest can try values; nothing else writes it.
  */
 @Volatile
-internal var altLambda = 1.0
+internal var altLambda = 1.5
 
 /**
  * A replacement reading leads only when its path beats the typed reading's best row by this much.
- * Conservative start (3.0) until the sweep in SelectionBenchmarkTest picks a value.
+ * 6.0 with λ 1.5 is the lowest margin where neither bopomola total drops below its baseline
+ * (sweep in SelectionBenchmarkTest, Dec 12 2026). Lower margins rescue more typos but turn
+ * correct input such as 超燒 or 咳了 into a nearby reading.
  */
 @Volatile
-internal var altWin = 3.0
+internal var altWin = 6.0
 
 /** Most replacement rows added to the list, and most replacements kept per syllable. */
 internal const val ALT_MAX_ROWS = 2
