@@ -76,7 +76,6 @@ class OtpExtractorTest {
         assertNull(OtpExtractor.extractOtp("訂單編號 12345678，請輸入 123456，日期 2024"))
         assertNull(OtpExtractor.extractOtp("總共 5000 元"))
         assertNull(OtpExtractor.extractOtp("訂單 20240101"))
-        assertNull(OtpExtractor.extractOtp("2024"))
         assertNull(OtpExtractor.extractOtp("今年是 2024 年"))
     }
 

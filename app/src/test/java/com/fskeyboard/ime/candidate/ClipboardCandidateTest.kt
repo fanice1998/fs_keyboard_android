@@ -159,11 +159,13 @@ class ClipboardCandidateTest {
     fun theOtpChipSurvivesTypingAndIsUsedOnce() {
         val handler = RecordingConnection()
         val states = mutableListOf<ImeUiState>()
+        // One clip, one copy time: the system reports the same timestamp on every read.
+        val copiedAt = System.currentTimeMillis()
         val controller = controller(
             handler = handler,
             states = states,
             editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } },
-            clipboard = { clipOffer("驗證碼 123456", copiedAt = System.currentTimeMillis()) },
+            clipboard = { clipOffer("驗證碼 123456", copiedAt = copiedAt) },
         )
 
         controller.onStartInput(restarting = false)
