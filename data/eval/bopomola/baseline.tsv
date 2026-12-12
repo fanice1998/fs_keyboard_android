@@ -11,3 +11,15 @@ user-typing.txt	stat	76	67
 user-typing.txt	model	76	68
 holdout.txt	stat	227	179
 holdout.txt	model	227	190
+existing.txt	stat-open	109	82
+existing.txt	model-open	109	84
+homophones.txt	stat-open	165	106
+homophones.txt	model-open	165	118
+oov.txt	stat-open	25	17
+oov.txt	model-open	25	12
+user-reported.txt	stat-open	202	63
+user-reported.txt	model-open	202	74
+user-typing.txt	stat-open	76	55
+user-typing.txt	model-open	76	55
+holdout.txt	stat-open	227	150
+holdout.txt	model-open	227	148
