@@ -121,6 +121,12 @@ internal class CandidateController(
         Thread(runnable, "fskeyboard-english").apply { isDaemon = true }
     }
     private var closed = false
+
+    /** close() came before the startup files were applied. The worker stops after the deferred saves. */
+    private var shutdownAfterStartup = false
+
+    /** Files that exist but could not be read. This process never writes them, so a later start can read them. */
+    private val unreadable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val editor = EditorSession(connection)
     private val lexiconStore = AssetLexicon(
         context = context,
@@ -388,12 +394,13 @@ internal class CandidateController(
                     null
                 }
                 post {
-                    if (closed) return@post
+                    // After close() the tables are still merged, so the deferred saves keep the old rows.
                     val merged = snapshot != null
                     if (snapshot != null) applyStartupSnapshot(snapshot)
                     startupApplied = true
                     // A failed read must not flush the session-only table over the files.
                     if (merged) flushDeferredSaves()
+                    if (closed && shutdownAfterStartup) englishWorker.shutdown()
                 }
             }
         } catch (_: Exception) {
@@ -412,7 +419,12 @@ internal class CandidateController(
         (selection as? ChiaKeySelectionEngine)?.close()
         presenter.invalidate()
         endCursor()
-        englishWorker.shutdown()
+        if (startupFilesQueued && !startupApplied) {
+            // The startup post still has to merge the files and write what was learned.
+            shutdownAfterStartup = true
+        } else {
+            englishWorker.shutdown()
+        }
     }
 
     fun onStartInput(restarting: Boolean) {
@@ -1341,13 +1353,8 @@ internal class CandidateController(
     private fun learnEnglish(word: String) {
         if (!EnglishInputPolicy.shouldCompose(editorInfo())) return
         if (!englishLexicon.learn(word)) return
-        englishWorker.execute {
-            try {
-                userEnglishFile.parentFile?.mkdirs()
-                userEnglishFile.appendText("${word.lowercase()}\t1\n")
-            } catch (e: Exception) {
-                Log.e(TAG, "failed to append english word", e)
-            }
+        saveOnWorker("english word", { userEnglishFile }) { file ->
+            file.appendText("${word.lowercase()}\t1\n")
         }
     }
 
@@ -1394,12 +1401,44 @@ internal class CandidateController(
         }
     }
 
+    /** Null for a missing file and for one that could not be read. Only the second is marked [unreadable]. */
     private fun readFileLines(file: File): List<String>? {
         return try {
-            if (!file.isFile) return null
+            if (!file.exists()) return null
+            if (!file.isFile) {
+                markUnreadable(file)
+                return null
+            }
             file.bufferedReader().use { it.readLines() }
         } catch (_: Exception) {
+            markUnreadable(file)
             null
+        }
+    }
+
+    private fun markUnreadable(file: File) {
+        unreadable.add(file.path)
+        runCatching { Log.w(TAG, "cannot read ${file.name}; it is left unchanged in this session") }
+    }
+
+    /** Runs [block] on the worker unless [file] was unreadable. A closed worker only costs a log line. */
+    private fun saveOnWorker(label: String, file: () -> File, block: (File) -> Unit) {
+        try {
+            englishWorker.execute {
+                try {
+                    val target = file()
+                    if (unreadable.contains(target.path)) {
+                        runCatching { Log.w(TAG, "skip saving $label: ${target.name} was unreadable") }
+                        return@execute
+                    }
+                    target.parentFile?.mkdirs()
+                    block(target)
+                } catch (e: Throwable) {
+                    runCatching { Log.e(TAG, "failed to save $label", e) }
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { Log.w(TAG, "worker is closed; $label stays in memory", e) }
         }
     }
 
@@ -1417,7 +1456,7 @@ internal class CandidateController(
             applySymbolLines(snapshot.symbols)
         }
         val loaded = snapshot.english != null || snapshot.preference != null || snapshot.symbols != null
-        if (loaded && !zhuyin.hasComposition && !english.active) {
+        if (!closed && loaded && !zhuyin.hasComposition && !english.active) {
             refreshIdleSuggestions()
         }
     }
@@ -1606,14 +1645,8 @@ internal class CandidateController(
     }
 
     private fun writeSymbolFile(lines: List<String>) {
-        englishWorker.execute {
-            try {
-                val file = symbolFile
-                file.parentFile?.mkdirs()
-                file.writeText(lines.joinToString("\n", postfix = "\n"))
-            } catch (e: Throwable) {
-                runCatching { Log.e(TAG, "failed to save symbol frequency", e) }
-            }
+        saveOnWorker("symbol frequency", { symbolFile }) { file ->
+            file.writeText(lines.joinToString("\n", postfix = "\n"))
         }
     }
 
@@ -1622,55 +1655,28 @@ internal class CandidateController(
      * so an early save cannot overwrite the file with a table that is not loaded yet.
      */
     private fun savePickMemory() {
-        try {
-            englishWorker.execute {
-                try {
-                    val memory = pickMemory ?: return@execute
-                    val lines = memory.serialize()
-                    pickMemoryFile.parentFile?.mkdirs()
-                    val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
-                    pickMemoryFile.writeText(text)
-                } catch (e: Throwable) {
-                    runCatching { Log.e(TAG, "failed to save picked words", e) }
-                }
-            }
-        } catch (_: Exception) {
-            // The executor is shut down; the pick stays in memory only.
+        saveOnWorker("picked words", { pickMemoryFile }) { file ->
+            val memory = pickMemory ?: return@saveOnWorker
+            val lines = memory.serialize()
+            file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
         }
     }
 
     private fun writePreferenceFile(lines: List<String>) {
-        englishWorker.execute {
-            try {
-                preferenceFile.parentFile?.mkdirs()
-                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
-                preferenceFile.writeText(text)
-            } catch (e: Throwable) {
-                runCatching { Log.e(TAG, "failed to save candidate preference", e) }
-            }
+        saveOnWorker("candidate preference", { preferenceFile }) { file ->
+            file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
         }
     }
 
     private fun writeEnglishFile(lines: List<Pair<String, Int>>) {
-        englishWorker.execute {
-            try {
-                userEnglishFile.parentFile?.mkdirs()
-                val text = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
-                userEnglishFile.writeText(text)
-            } catch (e: Throwable) {
-                runCatching { Log.e(TAG, "failed to save english words", e) }
-            }
+        saveOnWorker("english words", { userEnglishFile }) { file ->
+            file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
         }
     }
 
     private fun writeEmailFile(lines: List<String>) {
-        englishWorker.execute {
-            try {
-                emailHistoryFile.parentFile?.mkdirs()
-                emailHistoryFile.writeText(lines.joinToString("") { "$it\n" })
-            } catch (e: Throwable) {
-                runCatching { Log.e(TAG, "failed to save email history", e) }
-            }
+        saveOnWorker("email history", { emailHistoryFile }) { file ->
+            file.writeText(lines.joinToString("") { "$it\n" })
         }
     }
 
