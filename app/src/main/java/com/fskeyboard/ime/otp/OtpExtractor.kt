@@ -43,7 +43,15 @@ internal object OtpExtractor {
 
     private data class KeywordHit(val keyword: String, val index: Int)
 
-    fun extractOtp(text: String?, foundAt: Long = System.currentTimeMillis()): OtpCode? {
+    /**
+     * [lenient] is for a field known to be an OTP field: besides the strict rules, a text
+     * holding exactly one standalone 4..8 digit run counts too (matchedKeyword is "").
+     */
+    fun extractOtp(
+        text: String?,
+        foundAt: Long = System.currentTimeMillis(),
+        lenient: Boolean = false,
+    ): OtpCode? {
         if (text.isNullOrBlank()) return null
         val lowered = text.lowercase()
 
@@ -52,12 +60,36 @@ internal object OtpExtractor {
         val hit = earliestKeyword(lowered)
         if (hit != null) {
             val run = firstValidRun(text, hit.index + hit.keyword.length)
-            return run?.let { OtpCode(it.digits, text, foundAt, hit.keyword) }
+            if (run != null) return OtpCode(run.digits, text, foundAt, hit.keyword)
+            return if (lenient) soleRun(text, foundAt) else null
         }
 
         // Rule 2: the whole text is the digits.
-        val digits = wholeTextDigits(text.trim()) ?: return null
-        return OtpCode(digits, text, foundAt, "")
+        val digits = wholeTextDigits(text.trim())
+        if (digits != null) return OtpCode(digits, text, foundAt, "")
+        return if (lenient) soleRun(text, foundAt) else null
+    }
+
+    /** The only standalone 4..8 digit run in [text], else null (two or more is ambiguous). */
+    private fun soleRun(text: String, foundAt: Long): OtpCode? {
+        var found: DigitRun? = null
+        var i = 0
+        while (i < text.length) {
+            if (!isDigit(text[i])) {
+                i++
+                continue
+            }
+            var end = i
+            while (end < text.length && isDigit(text[end])) end++
+            if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end) &&
+                !looksLikeAmount(text, i, end)
+            ) {
+                if (found != null) return null
+                found = DigitRun(i, text.substring(i, end))
+            }
+            i = end
+        }
+        return found?.let { OtpCode(it.digits, text, foundAt, "") }
     }
 
     /** "482913" or "482 913" (one space) with 4..8 digits in total, else null. */

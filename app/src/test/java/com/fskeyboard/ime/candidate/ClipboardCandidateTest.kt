@@ -183,10 +183,6 @@ class ClipboardCandidateTest {
 
     @Test
     fun inlineSuggestionsHideTheOtpChipUntilTheyAreGone() {
-        assertTrue(otpChipAllowed(0))
-        assertFalse(otpChipAllowed(1))
-        assertFalse(otpChipAllowed(3))
-
         val states = mutableListOf<ImeUiState>()
         val controller = controller(
             states = states,
@@ -197,6 +193,75 @@ class ClipboardCandidateTest {
         assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
 
         controller.inlineSuggestionCount = 2
+        assertTrue(states.last().candidates.candidates.isEmpty())
+
+        controller.inlineSuggestionCount = 0
+        assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
+    }
+
+    @Test
+    fun aLabeledOtpTextFieldShowsOnlyTheOtpChipForALooseCode() {
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            editorInfo = {
+                EditorInfo().apply {
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    hintText = "請輸入驗證碼"
+                }
+            },
+            clipboard = { clipOffer("您的代碼 482913，請勿告訴他人", copiedAt = System.currentTimeMillis()) },
+        )
+
+        controller.onStartInput(restarting = false)
+
+        val chip = states.last().candidates.candidates.single()
+        assertEquals(CandidateSource.OTP, chip.source)
+        assertEquals("驗證碼 482913", chip.text)
+    }
+
+    @Test
+    fun anUnlabeledNumberFieldIgnoresABareYearButTakesAKeywordCode() {
+        val info = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } }
+        val now = System.currentTimeMillis()
+        val bare = mutableListOf<ImeUiState>()
+        controller(states = bare, editorInfo = info, clipboard = { clipOffer("2024", copiedAt = now) })
+            .onStartInput(restarting = false)
+        assertTrue(bare.last().candidates.candidates.none { it.source == CandidateSource.OTP })
+
+        val keyword = mutableListOf<ImeUiState>()
+        controller(states = keyword, editorInfo = info, clipboard = { clipOffer("驗證碼 482913", copiedAt = now) })
+            .onStartInput(restarting = false)
+        assertEquals(CandidateSource.OTP, keyword.last().candidates.candidates.single().source)
+    }
+
+    @Test
+    fun aPlainTextFieldNeverShowsTheOtpChip() {
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT } },
+            clipboard = { clipOffer("驗證碼 482913", copiedAt = System.currentTimeMillis()) },
+        )
+
+        controller.onStartInput(restarting = false)
+
+        val chip = states.last().candidates.candidates.single()
+        assertEquals(CandidateSource.CLIPBOARD, chip.source)
+    }
+
+    @Test
+    fun inlineSuggestionsReplaceTheOtpChipInAnOtpField() {
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { hintText = "OTP" } },
+            clipboard = { clipOffer("驗證碼 482913", copiedAt = System.currentTimeMillis()) },
+        )
+        controller.onStartInput(restarting = false)
+        assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
+
+        controller.inlineSuggestionCount = 1
         assertTrue(states.last().candidates.candidates.isEmpty())
 
         controller.inlineSuggestionCount = 0

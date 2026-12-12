@@ -38,6 +38,10 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.lexicon.AssetLexicon
 import com.fskeyboard.ime.lexicon.FsLexicon
 import com.fskeyboard.ime.otp.OtpExtractor
+import com.fskeyboard.ime.otp.OtpFieldKind
+import com.fskeyboard.ime.otp.OtpHint
+import com.fskeyboard.ime.otp.otpFieldKind
+import com.fskeyboard.ime.otp.otpHint
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.rerank.RerankLimits
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
@@ -350,6 +354,9 @@ internal class CandidateController(
      */
     internal var otpOffer: com.fskeyboard.ime.otp.OtpCode? = null
 
+    /** Kind of the focused field, computed once in [onStartInput]. */
+    internal var otpFieldKind: OtpFieldKind = OtpFieldKind.NONE
+
     /**
      * Re-reads the clipboard and extracts an OTP. Called by the service on
      * [onStartInput] (through [refreshClipboard]) and when the system clipboard
@@ -364,7 +371,11 @@ internal class CandidateController(
                 if (text == null || (text == usedOtpText && offer.copiedAt == usedOtpCopiedAt)) {
                     null
                 } else {
-                    OtpExtractor.extractOtp(text, copiedTime(offer, text))
+                    OtpExtractor.extractOtp(
+                        text,
+                        copiedTime(offer, text),
+                        lenient = otpFieldKind == OtpFieldKind.OTP,
+                    )
                 }
             } catch (_: Exception) {
                 null
@@ -466,6 +477,7 @@ internal class CandidateController(
     fun onStartInput(restarting: Boolean) {
         zhuyin.resetEngine()
         val info = editorInfo()
+        otpFieldKind = otpFieldKind(info)
         selStart = info?.initialSelStart ?: -1
         selEnd = info?.initialSelEnd ?: -1
         if (!restarting) {
@@ -1327,23 +1339,28 @@ internal class CandidateController(
     private fun clipboardCandidates(): List<Candidate> {
         val chips = ArrayList<Candidate>(2)
         val otp = otpOffer
-        if (otp != null && (mode.isLetters || mode == KeyboardMode.NUMBER) &&
-            otpChipAllowed(inlineSuggestionCount)
-        ) {
-            if (otp.isFresh()) {
-                chips.add(
-                    Candidate(
-                        // Hardcoded label: the string resource lands with the settings agent.
-                        text = "驗證碼 ${otp.code}",
-                        engineIndex = -1,
-                        source = CandidateSource.OTP,
-                        span = 0,
-                    ),
-                )
-            } else {
-                otpOffer = null
-            }
+        if (otp != null && !otp.isFresh()) otpOffer = null
+        val hint = otpHint(
+            otpFieldKind,
+            inlineSuggestionCount,
+            otp?.takeIf { it.isFresh() }?.code,
+            otp?.matchedKeyword?.isNotEmpty() == true,
+        )
+        // Only one hint: inline autofill, or the clipboard code, never both
+        // and never the plain clipboard chip next to a code chip.
+        if (hint == OtpHint.INLINE) return chips
+        if (otp != null && hint == OtpHint.CLIP_OTP && (mode.isLetters || mode == KeyboardMode.NUMBER)) {
+            chips.add(
+                Candidate(
+                    // Hardcoded label: the string resource lands with the settings agent.
+                    text = "驗證碼 ${otp.code}",
+                    engineIndex = -1,
+                    source = CandidateSource.OTP,
+                    span = 0,
+                ),
+            )
         }
+        if (hint == OtpHint.CLIP_OTP) return chips
         val offer = clipOffer
         if (offer != null && clipVisible && mode.isLetters) {
             chips.add(
@@ -1820,6 +1837,3 @@ internal class CandidateController(
 
     private fun statusMessage(): String = ""
 }
-
-/** The clipboard OTP chip is hidden while the system's inline autofill suggestions are showing. */
-internal fun otpChipAllowed(inlineSuggestionCount: Int): Boolean = inlineSuggestionCount <= 0

@@ -455,6 +455,8 @@ class FsKeyboardService : InputMethodService() {
             }
         }
         candidateBar = bar
+        // A rebuilt bar has no inline views; a stale count would hide the OTP chip.
+        clearInlineSuggestions()
         compositionPreview = CompositionPreviewPopup(bar)
         candidatePanel = CandidatePanelView(this).apply {
             visibility = View.GONE
