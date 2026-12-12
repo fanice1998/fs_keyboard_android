@@ -182,6 +182,28 @@ class ClipboardCandidateTest {
     }
 
     @Test
+    fun inlineSuggestionsHideTheOtpChipUntilTheyAreGone() {
+        assertTrue(otpChipAllowed(0))
+        assertFalse(otpChipAllowed(1))
+        assertFalse(otpChipAllowed(3))
+
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } },
+            clipboard = { clipOffer("驗證碼 123456", copiedAt = System.currentTimeMillis()) },
+        )
+        controller.onStartInput(restarting = false)
+        assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
+
+        controller.inlineSuggestionCount = 2
+        assertTrue(states.last().candidates.candidates.isEmpty())
+
+        controller.inlineSuggestionCount = 0
+        assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
+    }
+
+    @Test
     fun anImageClipShowsAPictureChipAndDoesNotInsertText() {
         val handler = RecordingConnection()
         val states = mutableListOf<ImeUiState>()

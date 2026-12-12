@@ -376,6 +376,18 @@ internal class CandidateController(
         presenter.publish(null, mode, base)
     }
 
+    /**
+     * How many system inline autofill suggestions the candidate bar shows. While
+     * there are any, the clipboard OTP chip is hidden so the same code is not offered twice.
+     */
+    var inlineSuggestionCount: Int = 0
+        set(value) {
+            val count = value.coerceAtLeast(0)
+            if (field == count) return
+            field = count
+            presenter.publish(null, mode, base)
+        }
+
     /** Text of the clip whose code was already filled in; it is not offered again. */
     private var usedOtpText: String? = null
     private var usedOtpCopiedAt: Long? = null
@@ -1315,7 +1327,9 @@ internal class CandidateController(
     private fun clipboardCandidates(): List<Candidate> {
         val chips = ArrayList<Candidate>(2)
         val otp = otpOffer
-        if (otp != null && (mode.isLetters || mode == KeyboardMode.NUMBER)) {
+        if (otp != null && (mode.isLetters || mode == KeyboardMode.NUMBER) &&
+            otpChipAllowed(inlineSuggestionCount)
+        ) {
             if (otp.isFresh()) {
                 chips.add(
                     Candidate(
@@ -1806,3 +1820,6 @@ internal class CandidateController(
 
     private fun statusMessage(): String = ""
 }
+
+/** The clipboard OTP chip is hidden while the system's inline autofill suggestions are showing. */
+internal fun otpChipAllowed(inlineSuggestionCount: Int): Boolean = inlineSuggestionCount <= 0

@@ -14,6 +14,11 @@ import android.graphics.drawable.Drawable
 import java.lang.ref.WeakReference
 import android.inputmethodservice.InputMethodService
 import android.os.Build
+import android.os.Bundle
+import android.util.Size
+import android.view.inputmethod.InlineSuggestionsRequest
+import android.view.inputmethod.InlineSuggestionsResponse
+import android.widget.inline.InlinePresentationSpec
 import android.os.Debug
 import android.os.FileObserver
 import android.os.Handler
@@ -126,6 +131,8 @@ class FsKeyboardService : InputMethodService() {
     private val navigationBarFramePx by lazy { navigationBarDimension("navigation_bar_frame_height") }
     private val navigationBarHeightPx by lazy { navigationBarDimension("navigation_bar_height") }
     private var pending = ImeUiState()
+    /** Bumped on every response and clear, so a late inflate callback is ignored. */
+    private var inlineGeneration = 0
     private var clipboardManager: ClipboardManager? = null
     /** Clipboard changes arrive on the main thread, where [CandidateController.refreshOtp] is safe. */
     private val clipChangedListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -808,7 +815,72 @@ class FsKeyboardService : InputMethodService() {
         }
     }
 
+    /**
+     * Inline autofill (API 30+): the autofill service's suggestions, such as an SMS
+     * code, show in the candidate bar. Null when the OTP setting is off or below API 30.
+     */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
+        if (!KeyboardPreferences(this).otpDetectionEnabled()) return null
+        val density = resources.displayMetrics.density
+        val height = (INLINE_HEIGHT_DP * density).toInt()
+        val spec = InlinePresentationSpec.Builder(
+            Size((INLINE_MIN_WIDTH_DP * density).toInt(), height),
+            Size((INLINE_MAX_WIDTH_DP * density).toInt(), height),
+        ).build()
+        return InlineSuggestionsRequest.Builder(listOf(spec))
+            .setMaxSuggestionCount(INLINE_MAX_COUNT)
+            .build()
+    }
+
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.R)
+    override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val suggestions = response.inlineSuggestions
+        val generation = ++inlineGeneration
+        val bar = candidateBar
+        if (suggestions.isEmpty() || bar == null) {
+            clearInlineSuggestions()
+            return false
+        }
+        val size = Size(
+            (INLINE_MAX_WIDTH_DP * resources.displayMetrics.density).toInt(),
+            (INLINE_HEIGHT_DP * resources.displayMetrics.density).toInt(),
+        )
+        val views = arrayOfNulls<View>(suggestions.size)
+        var pendingInflates = suggestions.size
+        val executor = androidx.core.content.ContextCompat.getMainExecutor(this)
+        suggestions.forEachIndexed { index, suggestion ->
+            suggestion.inflate(this, size, executor) { content ->
+                if (generation != inlineGeneration) return@inflate
+                views[index] = content
+                pendingInflates--
+                if (pendingInflates > 0) return@inflate
+                // Order is kept; a suggestion that failed to inflate is skipped.
+                val ready = views.filterNotNull()
+                candidateBar?.setInlineSuggestions(ready)
+                if (::controller.isInitialized) controller.inlineSuggestionCount = ready.size
+            }
+        }
+        return true
+    }
+
+    /** Drops the old suggestion views and lets the clipboard OTP chip back in. */
+    private fun clearInlineSuggestions() {
+        inlineGeneration++
+        candidateBar?.setInlineSuggestions(emptyList())
+        if (::controller.isInitialized) controller.inlineSuggestionCount = 0
+    }
+
+    override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
+        // A new field: suggestions from the old one must not stay.
+        if (!restarting) clearInlineSuggestions()
+        super.onStartInput(attribute, restarting)
+    }
+
     override fun onFinishInputView(finishingInput: Boolean) {
+        clearInlineSuggestions()
         touchLog?.let { log ->
             log.recording = false
             log.endRun()
@@ -1127,6 +1199,10 @@ class FsKeyboardService : InputMethodService() {
 
     private companion object {
         const val TAG = "FsKeyboard"
+        const val INLINE_MAX_COUNT = 3
+        const val INLINE_HEIGHT_DP = 36
+        const val INLINE_MIN_WIDTH_DP = 100
+        const val INLINE_MAX_WIDTH_DP = 200
         const val IME_NAVIGATION_FRAME =
             "android.inputmethodservice.navigationbar.NavigationBarFrame"
 
