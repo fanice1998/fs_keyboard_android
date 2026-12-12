@@ -15,12 +15,14 @@ import org.junit.Test
 class SelectionBenchmarkTest {
     private class Case(val context: String, val sentence: String, val syllables: List<String>)
 
-    private class Variant(val mode: String, val model: Boolean, val alt: Boolean)
+    private class Variant(val mode: String, val model: Boolean, val alt: Boolean, val open: Boolean = false)
 
     private fun label(mode: String) = when (mode) {
         "model" -> "模型重排"
         "stat-alt" -> "統計順序＋鄰鍵讀音"
         "model-alt" -> "模型重排＋鄰鍵讀音"
+        "stat-open" -> "統計順序（不打聲調）"
+        "model-open" -> "模型重排（不打聲調）"
         else -> "統計順序"
     }
 
@@ -57,16 +59,27 @@ class SelectionBenchmarkTest {
                 Variant("stat", false, false), Variant("model", true, false),
                 Variant("stat-alt", false, true), Variant("model-alt", true, true),
             )
+            // bopomola 另外跑兩種「不打聲調」：每個音節都拿掉聲調符號、標成沒打聲調，和手機上只打聲母韻母一樣。
+            val openVariants = listOf(Variant("stat-open", false, false, true), Variant("model-open", true, false, true))
             val typoTotals = LinkedHashMap<String, Score>()
-            fun runFile(name: String, root: File, into: MutableMap<String, Score>) {
+            fun runFile(name: String, root: File, into: MutableMap<String, Score>, withOpen: Boolean) {
                 val file = File(root, name)
                 if (!file.isFile) return
                 val cases = load(file)
-                for (variant in variants) {
-                    fun pick(c: Case) = engine.select(
-                        c.syllables, c.context, null, useModel = variant.model,
-                        alternatives = if (variant.alt) alternativesFor?.invoke(c.syllables) else null,
-                    )
+                for (variant in if (withOpen) variants + openVariants else variants) {
+                    fun pick(c: Case): LingxiResult {
+                        if (variant.open) {
+                            val bare = c.syllables.map { it.trimEnd('ˊ', 'ˇ', 'ˋ', '˙') }
+                            return engine.select(
+                                bare, c.context, null, useModel = variant.model,
+                                openTone = BooleanArray(bare.size) { true },
+                            )
+                        }
+                        return engine.select(
+                            c.syllables, c.context, null, useModel = variant.model,
+                            alternatives = if (variant.alt) alternativesFor?.invoke(c.syllables) else null,
+                        )
+                    }
                     // 先暖機，避免第一句把 JIT 計入。
                     cases.take(5).forEach { pick(it) }
                     val score = Score()
@@ -107,10 +120,10 @@ class SelectionBenchmarkTest {
                     )
                 }
             }
-            for (name in files) runFile(name, evalRoot!!, totals)
+            for (name in files) runFile(name, evalRoot!!, totals, withOpen = true)
             if (typoRoot != null) {
                 sb.append("| 打錯讀音評測 | | | | | | |\n")
-                runFile("typo.txt", typoRoot, typoTotals)
+                runFile("typo.txt", typoRoot, typoTotals, withOpen = false)
             }
             for ((mode, t) in totals) {
                 sb.append(
@@ -228,8 +241,8 @@ class SelectionBenchmarkTest {
         val sb = StringBuilder("\n與基準比較（整句首選總數）：\n")
         var ok = true
         for ((base, want) in expected) {
-            // 不傳與傳入鄰鍵替代讀音，兩種都不能比基準少。
-            for (mode in listOf(base, "$base-alt")) {
+            // 不傳與傳入鄰鍵替代讀音，兩種都不能比基準少。不打聲調的模式沒有鄰鍵版本，只比自己。
+            for (mode in if (base.endsWith("-open")) listOf(base) else listOf(base, "$base-alt")) {
                 val got = totals[mode]?.exact ?: 0
                 val mark = if (got >= want) "OK" else "下降"
                 if (got < want) ok = false

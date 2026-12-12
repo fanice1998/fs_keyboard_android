@@ -29,6 +29,16 @@ internal const val LINGXI_DEFAULT_WIN_MARGIN = 0.0
 internal interface LingxiScorer {
     val manifest: LingxiManifest
     fun score(context: String, reading: List<String>, candidates: List<String>, textOnly: Boolean): DoubleArray
+
+    /** Same as [score]; [openTone] marks syllables typed without a tone. A scorer that cannot use it ignores it. */
+    fun score(
+        context: String,
+        reading: List<String>,
+        candidates: List<String>,
+        textOnly: Boolean,
+        openTone: BooleanArray,
+    ): DoubleArray = score(context, reading, candidates, textOnly)
+
     fun warm()
 
     /** Releases the session. A second call does nothing. */
@@ -69,10 +79,18 @@ internal class LingxiSequence private constructor(
         reading: List<String>,
         candidates: List<String>,
         textOnly: Boolean,
+    ): DoubleArray = score(context, reading, candidates, textOnly, BooleanArray(0))
+
+    override fun score(
+        context: String,
+        reading: List<String>,
+        candidates: List<String>,
+        textOnly: Boolean,
+        openTone: BooleanArray,
     ): DoubleArray {
         if (!gate.enter()) error("lingxi closed")
         try {
-        val prepared = prepare(context, reading, candidates, textOnly)
+        val prepared = prepare(context, reading, candidates, textOnly, openTone)
         val env = OrtEnvironment.getEnvironment()
         val feeds = LinkedHashMap<String, OnnxTensor>(9)
         try {
@@ -124,10 +142,17 @@ internal class LingxiSequence private constructor(
         reading: List<String>,
         candidates: List<String>,
         textOnly: Boolean,
+        openTone: BooleanArray = BooleanArray(0),
     ): Prepared {
         val syllables = reading.size
         val encoded = candidates.map { text -> encodeChars(text, syllables) }
-        val sounds = if (textOnly) emptyList() else reading.map { syllable(it) }
+        val open = openTone.size == reading.size
+        val sounds = if (textOnly) emptyList() else reading.mapIndexed { index, text ->
+            val sound = syllable(text)
+            // A syllable typed without a tone is tone 0 (unknown). Sending 1 told the model every such
+            // syllable was 平聲, so ㄨㄛ ranked 窩 over 我 and ㄑㄧㄥ 清 over 請.
+            if (open && openTone[index]) sound.first to 0 else sound
+        }
         val branches = ArrayList<List<Pair<Int, Int>>>()
         if (textOnly) {
             branches += listOf(0 to 0)
