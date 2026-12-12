@@ -1,0 +1,168 @@
+{
+  "date": "2026-12-11",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 38,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 22
+    },
+    {
+      "word": "閒聊",
+      "freq": 18
+    },
+    {
+      "word": "問卦",
+      "freq": 16
+    },
+    {
+      "word": "新聞",
+      "freq": 15
+    },
+    {
+      "word": "情報",
+      "freq": 6
+    },
+    {
+      "word": "抱怨",
+      "freq": 6
+    },
+    {
+      "word": "所有",
+      "freq": 5
+    },
+    {
+      "word": "先生",
+      "freq": 5
+    },
+    {
+      "word": "太太",
+      "freq": 5
+    },
+    {
+      "word": "不敢",
+      "freq": 5
+    },
+    {
+      "word": "回答",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "嘟嘟",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "心情",
+      "freq": 3
+    },
+    {
+      "word": "請益",
+      "freq": 3
+    },
+    {
+      "word": "大家",
+      "freq": 2
+    },
+    {
+      "word": "股票",
+      "freq": 2
+    },
+    {
+      "word": "八卦",
+      "freq": 2
+    },
+    {
+      "word": "是不是",
+      "freq": 2
+    },
+    {
+      "word": "不算",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "不要",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "即將",
+      "freq": 2
+    },
+    {
+      "word": "遊戲",
+      "freq": 2
+    },
+    {
+      "word": "全新",
+      "freq": 2
+    },
+    {
+      "word": "更新",
+      "freq": 2
+    },
+    {
+      "word": "趣事",
+      "freq": 2
+    },
+    {
+      "word": "曾峻岳",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "年底",
+      "freq": 2
+    },
+    {
+      "word": "政府",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "討論",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

@@ -1,0 +1,188 @@
+{
+  "date": "2026-12-10",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 43,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 22
+    },
+    {
+      "word": "新聞",
+      "freq": 11
+    },
+    {
+      "word": "閒聊",
+      "freq": 11
+    },
+    {
+      "word": "問卦",
+      "freq": 10
+    },
+    {
+      "word": "鳴潮",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "情報",
+      "freq": 4
+    },
+    {
+      "word": "八卦",
+      "freq": 3
+    },
+    {
+      "word": "台灣",
+      "freq": 3
+    },
+    {
+      "word": "真的",
+      "freq": 3
+    },
+    {
+      "word": "不要",
+      "freq": 3
+    },
+    {
+      "word": "蔚藍",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "紐約",
+      "freq": 2
+    },
+    {
+      "word": "全美",
+      "freq": 2
+    },
+    {
+      "word": "混亂",
+      "freq": 2
+    },
+    {
+      "word": "城市",
+      "freq": 2
+    },
+    {
+      "word": "義務役",
+      "freq": 2
+    },
+    {
+      "word": "尉官",
+      "freq": 2
+    },
+    {
+      "word": "教召到",
+      "freq": 2
+    },
+    {
+      "word": "列車",
+      "freq": 2
+    },
+    {
+      "word": "張忠謀",
+      "freq": 2
+    },
+    {
+      "word": "稱台",
+      "freq": 2
+    },
+    {
+      "word": "積電",
+      "freq": 2
+    },
+    {
+      "word": "赴美",
+      "freq": 2
+    },
+    {
+      "word": "缺電",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "政問",
+      "freq": 2
+    },
+    {
+      "word": "影片",
+      "freq": 2
+    },
+    {
+      "word": "條漫",
+      "freq": 2
+    },
+    {
+      "word": "分享",
+      "freq": 2
+    },
+    {
+      "word": "所有",
+      "freq": 2
+    },
+    {
+      "word": "抱怨",
+      "freq": 2
+    },
+    {
+      "word": "先生",
+      "freq": 2
+    },
+    {
+      "word": "太太",
+      "freq": 2
+    },
+    {
+      "word": "不敢",
+      "freq": 2
+    },
+    {
+      "word": "回答",
+      "freq": 2
+    },
+    {
+      "word": "心情",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

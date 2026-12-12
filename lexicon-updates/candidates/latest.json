@@ -1,5 +1,5 @@
 {
-  "date": "2026-12-09",
+  "date": "2026-12-12",
   "source": "ptt-titles",
   "boards": [
     "Gossiping",
@@ -10,50 +10,62 @@
     "Stock",
     "Tech_Job"
   ],
-  "candidate_count": 26,
+  "candidate_count": 46,
   "candidates": [
     {
       "word": "公告",
-      "freq": 19
+      "freq": 23
     },
     {
       "word": "新聞",
-      "freq": 14
-    },
-    {
-      "word": "請益",
-      "freq": 9
+      "freq": 21
     },
     {
       "word": "閒聊",
-      "freq": 7
+      "freq": 18
     },
     {
       "word": "問卦",
+      "freq": 9
+    },
+    {
+      "word": "情報",
+      "freq": 6
+    },
+    {
+      "word": "抱怨",
       "freq": 6
     },
     {
       "word": "板板規",
+      "freq": 5
+    },
+    {
+      "word": "所有",
+      "freq": 5
+    },
+    {
+      "word": "先生",
+      "freq": 5
+    },
+    {
+      "word": "太太",
+      "freq": 5
+    },
+    {
+      "word": "不敢",
+      "freq": 5
+    },
+    {
+      "word": "回答",
+      "freq": 5
+    },
+    {
+      "word": "輝達",
       "freq": 4
     },
     {
-      "word": "電機學",
-      "freq": 4
-    },
-    {
-      "word": "一年",
-      "freq": 3
-    },
-    {
-      "word": "板規",
-      "freq": 3
-    },
-    {
-      "word": "情報",
-      "freq": 3
-    },
-    {
-      "word": "畢請益",
+      "word": "日本",
       "freq": 3
     },
     {
@@ -61,11 +73,27 @@
       "freq": 3
     },
     {
-      "word": "種族",
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "心情",
+      "freq": 3
+    },
+    {
+      "word": "主要",
+      "freq": 3
+    },
+    {
+      "word": "仁勳",
+      "freq": 3
+    },
+    {
+      "word": "台積電",
       "freq": 2
     },
     {
-      "word": "日本",
+      "word": "不爽",
       "freq": 2
     },
     {
@@ -81,6 +109,42 @@
       "freq": 2
     },
     {
+      "word": "小時",
+      "freq": 2
+    },
+    {
+      "word": "蔚藍",
+      "freq": 2
+    },
+    {
+      "word": "太貴",
+      "freq": 2
+    },
+    {
+      "word": "趣事",
+      "freq": 2
+    },
+    {
+      "word": "分享",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "不用",
+      "freq": 2
+    },
+    {
+      "word": "政府",
+      "freq": 2
+    },
+    {
+      "word": "公司",
+      "freq": 2
+    },
+    {
       "word": "說明",
       "freq": 2
     },
@@ -93,11 +157,23 @@
       "freq": 2
     },
     {
-      "word": "輝達",
+      "word": "客戶",
       "freq": 2
     },
     {
-      "word": "盤中",
+      "word": "銷售額",
+      "freq": 2
+    },
+    {
+      "word": "大幅",
+      "freq": 2
+    },
+    {
+      "word": "下降",
+      "freq": 2
+    },
+    {
+      "word": "年底",
       "freq": 2
     },
     {
@@ -105,11 +181,15 @@
       "freq": 2
     },
     {
-      "word": "面試",
+      "word": "股票",
       "freq": 2
     },
     {
-      "word": "流量",
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "執行長",
       "freq": 2
     },
     {
