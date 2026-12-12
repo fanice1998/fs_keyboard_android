@@ -43,9 +43,10 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.NUMBER, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad(decimal = true), states.last().numberPad)
-        // The pad shows only the OTP chip, never the plain clipboard chip.
+        // An unlabeled number field takes only a keyword code, so a bare "9021" gives no
+        // OTP chip, and the pad never shows the plain clipboard chip.
         assertEquals(
-            listOf(CandidateSource.OTP),
+            emptyList<CandidateSource>(),
             states.last().candidates.candidates.map { it.source },
         )
         assertTrue(writes.isEmpty())
@@ -61,9 +62,9 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.ZHUYIN, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad.NONE, states.last().numberPad)
-        // "9021" is the whole clip as digits, so the OTP chip appears alongside the clipboard chip.
+        // A plain text field never gets the OTP chip; the clipboard chip is there as before.
         assertEquals(
-            listOf(CandidateSource.OTP, CandidateSource.CLIPBOARD),
+            listOf(CandidateSource.CLIPBOARD),
             states.last().candidates.candidates.map { it.source },
         )
         assertTrue(writes.isEmpty())
