@@ -237,6 +237,7 @@ internal class CandidateController(
         override fun deleteBefore(n: Int) {
             if (n > 0) editor.deleteBefore(n)
         }
+        override fun batch(block: () -> Unit) = editor.batch(block)
         override fun commit(text: String) = this@CandidateController.commit(text)
         override fun acceptCommitted(text: String) = this@CandidateController.acceptCommitted(text)
         override fun apply(snapshot: EngineSnapshot) = this@CandidateController.apply(snapshot)
@@ -828,7 +829,8 @@ internal class CandidateController(
             return
         }
         if (zhuyin.acceptCandidate(candidate)) return
-        if (mode == KeyboardMode.LATIN && english.active) {
+        // The symbol pages keep the open English word, so a pick there replaces it too.
+        if ((mode == KeyboardMode.LATIN || mode.isSymbols) && english.active) {
             english.acceptCandidate(candidate)
             return
         }

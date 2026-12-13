@@ -329,6 +329,54 @@ class EnglishCompositionControllerTest {
         assertEquals(0, visualCaretOf(atStart, "abcd"))
     }
 
+    @Test
+    fun pickingASuggestionReplacesTheTypedLetters() {
+        val field = Field()
+        val controller = controller(field)
+        openLatinWord(controller, "fs")
+
+        controller.onCandidate(suggestion("fs-launcher"))
+
+        assertEquals("fs-launcher ", field.text.toString())
+        assertEquals("", field.composing)
+        assertEquals(null, englishWord(controller))
+    }
+
+    /** The app ended the composing region and the keyboard was not told yet. */
+    @Test
+    fun pickingASuggestionAfterTheAppEndedTheCompositionDoesNotRepeatTheLetters() {
+        val field = Field().apply { text.append("run ") }
+        val controller = controller(field)
+        openLatinWord(controller, "fs")
+        field.endComposition()
+
+        controller.onCandidate(suggestion("fs-launcher"))
+
+        assertEquals("run fs-launcher ", field.text.toString())
+        assertEquals("", field.composing)
+    }
+
+    @Test
+    fun pickingASuggestionOnASymbolPageReplacesTheTypedLetters() {
+        val field = Field()
+        val controller = controller(field)
+        openLatinWord(controller, "fs")
+        controller.onKey(KeyAction.SetMode(KeyboardMode.SYMBOLS))
+
+        controller.onCandidate(suggestion("fs-launcher"))
+
+        assertEquals("fs-launcher ", field.text.toString())
+        assertEquals("", field.composing)
+        assertEquals(null, englishWord(controller))
+    }
+
+    private fun suggestion(text: String) = Candidate(
+        text = text,
+        engineIndex = -1,
+        source = CandidateSource.SUGGESTION,
+        span = 0,
+    )
+
     private fun finishedByComputerKey(key: ComputerKey): Field {
         val field = Field()
         val controller = controller(field)
@@ -455,6 +503,12 @@ class EnglishCompositionControllerTest {
         var deleteCalls = 0
         var deletedBefore = 0
 
+        /** The composing letters stay in the field as plain text, as finishComposingText leaves them. */
+        fun endComposition() {
+            text.append(composing)
+            composing = ""
+        }
+
         override fun invoke(proxy: Any?, method: Method, args: Array<out Any>?): Any? {
             return when (method.name) {
                 "commitText" -> {
@@ -480,7 +534,11 @@ class EnglishCompositionControllerTest {
                     if (drop > 0) text.delete(text.length - drop, text.length)
                     true
                 }
-                "finishComposingText", "setSelection", "beginBatchEdit", "endBatchEdit", "sendKeyEvent" -> true
+                "finishComposingText" -> {
+                    endComposition()
+                    true
+                }
+                "setSelection", "beginBatchEdit", "endBatchEdit", "sendKeyEvent" -> true
                 "getSelectedText" -> null
                 "toString" -> "field"
                 "hashCode" -> 1
