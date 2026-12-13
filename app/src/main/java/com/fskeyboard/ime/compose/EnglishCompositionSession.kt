@@ -30,6 +30,8 @@ internal interface EnglishHost {
     /** Null when the field has no caret-aware after-read. An empty string means the caret sits at the end. */
     fun textAfter(n: Int): String?
     fun deleteBefore(n: Int)
+    /** Runs [block] as one batch edit, so the field shows one change. */
+    fun batch(block: () -> Unit)
     fun commit(text: String)
     fun acceptCommitted(text: String)
     fun apply(snapshot: EngineSnapshot)
@@ -191,9 +193,26 @@ internal class EnglishCompositionSession(
         } else {
             0
         }
+        val atEnd = caret >= currentTyped.length
         clear()
-        if (extra > 0 && !isEmail) host.deleteBefore(extra)
-        host.acceptCommitted(text + trailing)
+        // What the pick replaces: the composed letters, plus the committed letters
+        // in front of them that the lookup also read. An email keeps the letters before.
+        val replaced = if (isEmail) currentTyped else key
+        val before = if (atEnd && replaced.isNotEmpty()) host.textBefore(replaced.length) else null
+        if (before != null && before.endsWith(replaced)) {
+            // Do not trust the editor's composing region to still cover the word.
+            // An app can end it on its own, or the end can reach us late. commitText
+            // would then insert after the typed letters ("fs" + "fs-launcher").
+            // Ending the region first and deleting the letters works either way.
+            host.batch {
+                host.finishComposing()
+                host.deleteBefore(replaced.length)
+                host.acceptCommitted(text + trailing)
+            }
+        } else {
+            if (extra > 0 && !isEmail) host.deleteBefore(extra)
+            host.acceptCommitted(text + trailing)
+        }
         if (isEmail) {
             host.recordEmail(text, host.beforeUsername())
         } else {
