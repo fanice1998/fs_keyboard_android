@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.keyboard
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -9,13 +8,8 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
-import android.media.AudioAttributes
 import android.os.Build
 import android.os.SystemClock
-import android.os.VibrationAttributes
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
 import android.util.Log
 import android.util.TypedValue
 import android.view.HapticFeedbackConstants
@@ -564,11 +558,17 @@ internal class KeyboardView(context: Context) : View(context) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                val index = event.actionIndex
+                val x = event.getX(index)
+                val y = event.getY(index)
+                // The click leaves before anything else on this touch, including the held
+                // key's commit below, so the vibration lands with the finger.
+                val buzzed = onLetterPick == null && vibrationEnabled && boxes.any { it.rect.contains(x, y) }
+                if (buzzed) buzz()
                 // A finger landing before the held one lifts commits the held key first,
                 // so fast two-thumb rollover keeps both keys in order.
                 commitHeld(event.eventTime)
-                val index = event.actionIndex
-                press(event.getPointerId(index), event.getX(index), event.getY(index), event.eventTime)
+                press(event.getPointerId(index), x, y, event.eventTime, buzzed)
             }
             MotionEvent.ACTION_MOVE -> {
                 if (moveSpace(event)) return true
@@ -633,7 +633,7 @@ internal class KeyboardView(context: Context) : View(context) {
         return true
     }
 
-    private fun press(pointer: Int, x: Float, y: Float, eventTime: Long) {
+    private fun press(pointer: Int, x: Float, y: Float, eventTime: Long, buzzed: Boolean = false) {
         down = hit(x, y)
         downPointer = pointer
         downX = x
@@ -642,9 +642,8 @@ internal class KeyboardView(context: Context) : View(context) {
         invalidate()
         if (onLetterPick != null) return
         // Feedback on touch, not on release. The key itself still fires on release.
-        // The vibration and the floating label wait until this frame is submitted,
-        // so a window call does not hold the highlight back.
-        if (spec != null && vibrationEnabled) buzz()
+        // The floating label waits until this frame is submitted.
+        if (spec != null && vibrationEnabled && !buzzed) buzz()
         armPreview(down)
         val hasSwipes = spec != null && (spec.swipes.isNotEmpty() || spec.extraSwipes.isNotEmpty())
         swipe = if (hasSwipes) KeySwipe(slop = dp(22).toFloat()) else null
@@ -1003,20 +1002,24 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     /**
-     * Vibrates after the pressed-key frame is submitted.
-     * [performHapticFeedback] calls system_server and does not return until that call does,
-     * so running it inside the touch handler holds the highlight back.
+     * Vibrates for a key the finger just landed on.
+     * The click goes to [TapHaptics]' own thread at once, so it starts with the touch and
+     * the touch handler does not wait on system_server.
+     * A device without a scalable click keeps the system tap. [performHapticFeedback] is a
+     * window call on the main thread, so that one still waits until the pressed-key frame
+     * is submitted and does not hold the highlight back.
      */
     private fun buzz() {
         if (!vibrationEnabled) return
+        if (haptics.tap(vibrationScale)) return
         val observer = viewTreeObserver
         if (!observer.isAlive) {
-            playTap()
+            systemTap()
             return
         }
         if (Build.VERSION.SDK_INT >= 29) {
             observer.registerFrameCommitCallback {
-                playTap()
+                systemTap()
             }
             return
         }
@@ -1024,7 +1027,7 @@ internal class KeyboardView(context: Context) : View(context) {
             override fun onDraw() {
                 post {
                     if (observer.isAlive) observer.removeOnDrawListener(this)
-                    playTap()
+                    systemTap()
                 }
             }
         })
@@ -1036,18 +1039,12 @@ internal class KeyboardView(context: Context) : View(context) {
      */
     private fun playTap() {
         if (!vibrationEnabled) return
-        val scale = vibrationScale
-        if (scale <= 0f) return
-        val effect = createTapEffect(scale)
-        val vibrator = if (effect != null) deviceVibrator() else null
-        if (effect != null && vibrator != null) {
-            try {
-                vibrate(vibrator, effect)
-                return
-            } catch (_: RuntimeException) {
-                // The system tap still marks the key.
-            }
-        }
+        if (haptics.tap(vibrationScale)) return
+        systemTap()
+    }
+
+    private fun systemTap() {
+        if (!vibrationEnabled || vibrationScale <= 0f) return
         performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
     }
 
@@ -1060,68 +1057,6 @@ internal class KeyboardView(context: Context) : View(context) {
         } finally {
             vibrationEnabled = enabled
         }
-    }
-
-    private fun vibrate(vibrator: Vibrator, effect: VibrationEffect) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            vibrateTouch(vibrator, effect)
-        } else {
-            vibrateLegacy(vibrator, effect)
-        }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun vibrateTouch(vibrator: Vibrator, effect: VibrationEffect) {
-        vibrator.vibrate(
-            effect,
-            VibrationAttributes.Builder().setUsage(VibrationAttributes.USAGE_TOUCH).build(),
-        )
-    }
-
-    @SuppressLint("MissingPermission")
-    @Suppress("DEPRECATION")
-    private fun vibrateLegacy(vibrator: Vibrator, effect: VibrationEffect) {
-        vibrator.vibrate(
-            effect,
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .build(),
-        )
-    }
-
-    private fun deviceVibrator(): Vibrator? {
-        return if (Build.VERSION.SDK_INT >= 31) defaultVibrator() else legacyVibrator()
-    }
-
-    private fun defaultVibrator(): Vibrator? {
-        return context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-    }
-
-    private fun legacyVibrator(): Vibrator? {
-        return context.getSystemService(Vibrator::class.java)
-    }
-
-    private fun createTapEffect(scale: Float): VibrationEffect? {
-        if (tapKind == TAP_PRIMITIVE && Build.VERSION.SDK_INT >= 30) {
-            return VibrationEffect.startComposition()
-                .addPrimitive(VibrationEffect.Composition.PRIMITIVE_CLICK, scale)
-                .compose()
-        }
-        if (tapKind == TAP_ONESHOT) {
-            val amplitude = (scale * 255f).toInt().coerceIn(1, 255)
-            return VibrationEffect.createOneShot(TAP_FALLBACK_MS, amplitude)
-        }
-        return null
-    }
-
-    private fun detectTapKind(): Int {
-        val vibrator = deviceVibrator() ?: return TAP_NONE
-        if (Build.VERSION.SDK_INT >= 30) {
-            val click = VibrationEffect.Composition.PRIMITIVE_CLICK
-            if (vibrator.arePrimitivesSupported(click).firstOrNull() == true) return TAP_PRIMITIVE
-        }
-        if (vibrator.hasAmplitudeControl()) return TAP_ONESHOT
-        return TAP_NONE
     }
 
     /** A zhuyin key from a touch carries the keys that touch may have meant. */
@@ -1578,18 +1513,13 @@ internal class KeyboardView(context: Context) : View(context) {
     /** [rect] is the hit target. [face] is the drawn key, and matches [rect] until an edge grows. */
     private data class KeyBox(val spec: KeySpec, val rect: RectF, val face: RectF = rect)
 
-    private val tapKind: Int by lazy { detectTapKind() }
+    private val haptics by lazy { TapHaptics(context) }
 
     private companion object {
         const val TAG = "FsKeyboard"
         const val NO_POINTER = -1
-        const val TAP_NONE = 0
-        const val TAP_PRIMITIVE = 1
-        const val TAP_ONESHOT = 2
-
         /** Fraction of a full click. The slider's 60% mark. */
         const val DEFAULT_TAP_SCALE = 0.6f
-        const val TAP_FALLBACK_MS = 12L
     }
 }
 
