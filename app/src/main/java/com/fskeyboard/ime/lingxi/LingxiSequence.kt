@@ -8,6 +8,15 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.LongBuffer
 
+/**
+ * Scales the manifest's reading weight (2.0 in the released pack, so 0.5 fused). The model is weak on its
+ * own without tones (374 of 804 sentences top-1, 飛雪 pack Dec 16 2026), and a lighter weight lets the
+ * statistical score decide more often. 804 sentences top-1 with tones / without, margin 0:
+ * MU 0.9 fused weight 0.5 663/559, 0.75 663/546; MU 0.7 weight 0.25 656/551, 0.5 662/551, 1.0 657/519.
+ * Before (MU 0.7, weight 2.0, margin 5) 647/527.
+ */
+internal const val LINGXI_READING_WEIGHT_SCALE = 0.25
+
 internal class LingxiManifest(
     val weight: Double,
     val textWeight: Double,
@@ -304,7 +313,7 @@ internal class LingxiSequence private constructor(
             bases.forEachIndexed { index, token -> baseIds[token] = index + 2 }
             val tolerant = jsonStringArray(manifestText, "neutral_tolerant_last").toSet()
             val manifest = LingxiManifest(
-                weight = jsonNumber(manifestText, "weight"),
+                weight = jsonNumber(manifestText, "weight") * LINGXI_READING_WEIGHT_SCALE,
                 textWeight = jsonNumber(manifestText, "text_weight"),
                 neutralExpand = jsonNumber(manifestText, "neutral_expand_penalty") > 0.0,
                 neutralBases = tolerant.map { baseOf(it) }.toSet(),

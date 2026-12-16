@@ -13,7 +13,11 @@ internal const val LINGXI_N_BEST = 8
 /** Candidate index that is not a ChiaKey row. Accept stores the reading under this index. */
 internal const val LINGXI_CANDIDATE = -2
 
-private const val MU = 0.7
+/**
+ * Bigram share of the arc score; the rest is unigram. 804 bopomola sentences (飛雪 pack, Dec 16 2026),
+ * statistical top-1 with tones / without: 0.7 618/514, 0.8 622/519, 0.9 629/532, 0.95 631/532, 1.0 624/505.
+ */
+private const val MU = 0.9
 private const val MAX_WORD = 8
 private const val BEAM = 32
 internal const val LINGXI_CONTEXT_RUNES = 64
@@ -40,10 +44,12 @@ internal var altWin = 6.0
  * fused score wins by this much. The model was trained on toned readings and is unsure with tone 0.
  * 804 bopomola sentences with every tone removed (飛雪 pack, Dec 12 2026): statistical 514, model with
  * margin 0 473, 2 509, 5 527, 8 524. With every second tone removed: statistical 565, margin 5 592.
+ * Dec 16 2026, after MU 0.9 and the model weight scaled by [LINGXI_READING_WEIGHT_SCALE], margin 0 is
+ * best: without tones 559 (margin 5 537, 8 544), with tones 663.
  * A var only so a benchmark can try values; nothing else writes it.
  */
 @Volatile
-internal var openToneMargin = 5.0
+internal var openToneMargin = 0.0
 
 /** Most replacement rows added to the list, and most replacements kept per syllable. */
 internal const val ALT_MAX_ROWS = 2

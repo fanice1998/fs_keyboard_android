@@ -87,16 +87,31 @@ class LingxiOpenToneTest {
     }
 
     @Test
-    fun withoutTonesAModestModelWinKeepsTheStatisticalFirstRow() {
+    fun withoutTonesAModestModelWinKeepsTheStatisticalFirstRowWhenAMarginIsSet() {
         // 融合差約 3.0 - 0.81 = 2.19：有聲調時夠換首選，沒聲調時低於 openToneMargin。
-        val bonus = mapOf("妳好" to 3.0)
-        val withTones = engine(RecordingScorer(bonus)).select(toned, "前文", null)
-        assertEquals("妳好", withTones.candidates.first())
-        val withoutTones = engine(RecordingScorer(bonus)).select(
+        // 預設 margin 是 0（Dec 16 2026 量過最好），這裡設 5 測機制本身。
+        val saved = openToneMargin
+        openToneMargin = 5.0
+        try {
+            val bonus = mapOf("妳好" to 3.0)
+            val withTones = engine(RecordingScorer(bonus)).select(toned, "前文", null)
+            assertEquals("妳好", withTones.candidates.first())
+            val withoutTones = engine(RecordingScorer(bonus)).select(
+                toneless, "前文", null, openTone = booleanArrayOf(true, true),
+            )
+            assertEquals("你好", withoutTones.candidates.first())
+            assertEquals(setOf("你好", "妳好"), withoutTones.candidates.toSet())
+        } finally {
+            openToneMargin = saved
+        }
+    }
+
+    @Test
+    fun withoutTonesAndNoMarginTheModelCanLeadAsWithTones() {
+        val result = engine(RecordingScorer(mapOf("妳好" to 3.0))).select(
             toneless, "前文", null, openTone = booleanArrayOf(true, true),
         )
-        assertEquals("你好", withoutTones.candidates.first())
-        assertEquals(setOf("你好", "妳好"), withoutTones.candidates.toSet())
+        assertEquals("妳好", result.candidates.first())
     }
 
     @Test
