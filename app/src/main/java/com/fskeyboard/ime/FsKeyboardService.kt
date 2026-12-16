@@ -93,6 +93,8 @@ class FsKeyboardService : InputMethodService() {
     private var lingxiPickup: (() -> Unit)? = null
     private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
     private var touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null
+    private var selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null
+    private var seenSelectionClear = -1
     private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
@@ -191,6 +193,11 @@ class FsKeyboardService : InputMethodService() {
             java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME),
         )
         this.touchLog = touchLog
+        // The selection record is off by default, stays in the same private files and is never sent anywhere.
+        val selectionLog = com.fskeyboard.ime.keyboard.SelectionLog(
+            java.io.File(filesDir, com.fskeyboard.ime.keyboard.SelectionLog.FILE_NAME),
+        )
+        this.selectionLog = selectionLog
         val syllableTable = try {
             assets.open(com.fskeyboard.ime.keyboard.SyllableTable.ASSET).use {
                 com.fskeyboard.ime.keyboard.SyllableTable.read(it)
@@ -217,6 +224,7 @@ class FsKeyboardService : InputMethodService() {
             zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
             touchLearning = learning,
+            selectionLog = selectionLog,
         )
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
@@ -888,6 +896,10 @@ class FsKeyboardService : InputMethodService() {
             log.endRun()
             Thread { log.save() }.start()
         }
+        selectionLog?.let { log ->
+            log.recording = false
+            Thread { log.save() }.start()
+        }
         super.onFinishInputView(finishingInput)
     }
 
@@ -907,6 +919,19 @@ class FsKeyboardService : InputMethodService() {
             log.recording = com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
                 preferences.touchLogEnabled(),
                 info?.inputType ?: 0,
+            )
+        }
+        selectionLog?.let { log ->
+            val cleared = preferences.selectionLogClearCount()
+            if (seenSelectionClear != cleared) {
+                if (seenSelectionClear >= 0) log.clear()
+                seenSelectionClear = cleared
+            }
+            log.recording = com.fskeyboard.ime.keyboard.SelectionLog.shouldRecord(
+                preferences.selectionLogEnabled(),
+                info?.inputType ?: 0,
+                info?.imeOptions ?: 0,
+                com.fskeyboard.ime.otp.otpFieldKind(info) == com.fskeyboard.ime.otp.OtpFieldKind.OTP,
             )
         }
         val rowDp = preferences.rowHeightDp()

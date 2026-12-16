@@ -31,6 +31,13 @@
     <string name="touch_log_summary">只存在這支手機的 app 私有資料夾，最多保留最近 20,000 筆，不會上傳。密碼欄位不記錄。</string>
     <string name="touch_log_count">目前已記錄 %1$d 筆</string>
     <string name="touch_log_clear">清除觸控記錄</string>
+    <string name="selection_log_switch">記錄選字（訓練用）</string>
+    <string name="selection_log_summary">預設關閉。只存在這支手機的 app 私有資料夾，最多保留最近 5,000 筆，不會上傳；用途是改進選字。密碼、驗證碼、Email、網址與無痕欄位不記錄。</string>
+    <string name="selection_log_count">目前已記錄 %1$d 筆選字</string>
+    <string name="selection_log_clear">清除選字紀錄</string>
+    <string name="selection_log_export">匯出選字紀錄</string>
+    <string name="selection_log_exported">已匯出選字紀錄</string>
+    <string name="selection_log_export_failed">匯出失敗</string>
     <string name="zhuyin_sense_switch">依前文調整按鍵感應</string>
     <string name="zhuyin_sense_summary">依目前正在打的音節，暗中放大接下來合法、常用的鍵的感應範圍。畫面上的鍵大小不變，只影響按在兩鍵交界時的判斷。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>

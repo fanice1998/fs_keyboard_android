@@ -220,6 +220,20 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putInt(KEY_TOUCH_LOG_CLEARS, touchLogClearCount() + 1).apply()
     }
 
+    /** The selection record for training the select model. Off by default; never uploaded. */
+    fun selectionLogEnabled(): Boolean = prefs.getBoolean(KEY_SELECTION_LOG, false)
+
+    fun setSelectionLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SELECTION_LOG, enabled).apply()
+    }
+
+    /** Counts how often settings cleared the selection record, so the keyboard drops its copy too. */
+    fun selectionLogClearCount(): Int = prefs.getInt(KEY_SELECTION_LOG_CLEARS, 0)
+
+    fun noteSelectionLogCleared() {
+        prefs.edit().putInt(KEY_SELECTION_LOG_CLEARS, selectionLogClearCount() + 1).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -262,6 +276,8 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"
         const val KEY_TOUCH_LOG = "zhuyin_touch_log"
         const val KEY_TOUCH_LOG_CLEARS = "zhuyin_touch_log_clears"
+        const val KEY_SELECTION_LOG = "selection_log_enabled"
+        const val KEY_SELECTION_LOG_CLEARS = "selection_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"
