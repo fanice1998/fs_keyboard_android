@@ -46,6 +46,9 @@ internal interface ZhuyinHost {
     /** Committed text before the caret, for the select model. Empty in tests that do not type into a field. */
     fun committedContext(): String = ""
 
+    /** Text this keyboard just sent into the field, newest last, for the selection record. Not read from the field. */
+    fun recentCommitted(): String = ""
+
     /** Device log for the key-to-row clock. Tests leave this empty. */
     fun lingxiLine(message: String) {}
 
@@ -89,6 +92,8 @@ internal class ZhuyinCompositionSession(
     private val keyPrior: com.fskeyboard.ime.keyboard.KeyPrior? = null,
     /** Layer 3: the local touch record learns which key a touch was meant for. Null records nothing. */
     private val touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null,
+    /** The local selection record for training. Null records nothing. */
+    private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
 ) : Composer {
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
@@ -145,6 +150,11 @@ internal class ZhuyinCompositionSession(
         private set
 
     private var offeredHint = ""
+
+    /** For the selection record: text sent before this composition began, the row's first sentence, and the taps. */
+    private var recordContext: String? = null
+    private var recordFirst: String? = null
+    private var recordPicks = 0
     private var shownCandidates: List<Candidate> = emptyList()
 
     val hasComposition: Boolean
@@ -188,6 +198,7 @@ internal class ZhuyinCompositionSession(
         if (host.mode() != KeyboardMode.ZHUYIN) return false
         if (!engine.ready) return true
         keyStartedNs = System.nanoTime()
+        if (selectionLog?.recording == true && recordContext == null) recordContext = host.recentCommitted()
         val glyph = action.label.firstOrNull() ?: return true
         // The preview keeps the typed bopomofo and tone marks until a candidate is tapped.
         // The router gap stops here so compose is only the append.
@@ -344,7 +355,7 @@ internal class ZhuyinCompositionSession(
         if (reading.isNotEmpty() && lingxi?.engine != null) {
             val target = shownCandidates.firstOrNull { it.coversOpenSyllables(openSyllableCount()) }
             if (target != null) {
-                acceptPartial(target)
+                acceptPartial(target, manual = false)
                 return
             }
         }
@@ -744,7 +755,11 @@ internal class ZhuyinCompositionSession(
         host.savePreference()
     }
 
-    private fun acceptPartial(candidate: Candidate) {
+    private fun acceptPartial(candidate: Candidate, manual: Boolean = true) {
+        if (recordFirst == null) {
+            recordFirst = shownCandidates.firstOrNull { !it.completion }?.text.orEmpty()
+        }
+        if (manual) recordPicks++
         val span = candidate.span.coerceAtLeast(1)
         val covered = when {
             !chain.isEmpty -> chain.readings().take(span.coerceAtMost(chain.size))
@@ -788,6 +803,7 @@ internal class ZhuyinCompositionSession(
     private fun commitChosenPrefix(trailing: String = "") {
         val text = chosenPrefix.toString()
         if (text.isEmpty() && trailing.isEmpty()) return
+        recordSelection(text)
         rememberAssembledPhrase()
         host.edit {
             clearChain()
@@ -797,6 +813,18 @@ internal class ZhuyinCompositionSession(
             if (trailing.isNotEmpty()) host.commit(trailing)
             host.apply(EngineSnapshot())
         }
+    }
+
+    /** One line for the selection record: only a sentence made of picked Hanzi, with the zhuyin that gave it. */
+    private fun recordSelection(sentence: String) {
+        val log = selectionLog ?: return
+        if (!log.recording || sentence.isEmpty() || chosenSpans.isEmpty()) return
+        val zhuyin = chosenSpans.joinToString(" ") { span ->
+            span.reading.joinToString(" ") {
+                com.fskeyboard.ime.keyboard.SelectionLog.syllableText(it.body, it.tone)
+            }
+        }
+        log.record(recordContext.orEmpty(), sentence, zhuyin, recordFirst.orEmpty(), recordPicks)
     }
 
     private fun restoreLatestChosen() {
@@ -850,6 +878,9 @@ internal class ZhuyinCompositionSession(
         clearPendingTone()
         chosenPrefix.setLength(0)
         chosenSpans.clear()
+        recordContext = null
+        recordFirst = null
+        recordPicks = 0
         previewComposing = ""
         previewReading = ""
         previewHint = ""

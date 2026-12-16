@@ -86,6 +86,7 @@ internal class CandidateController(
     selectionEngine: SelectionEngine? = null,
     /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
     private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
+    private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -172,6 +173,7 @@ internal class CandidateController(
         correctionEnabled = correctionEnabled,
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         touchLog = touchLearning?.log,
+        selectionLog = selectionLog,
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -192,6 +194,7 @@ internal class CandidateController(
                     ""
                 }
             }
+            override fun recentCommitted(): String = recent.toString()
             override fun lingxiLine(message: String) {
                 if (message.startsWith("lingxi key-to-row ms=")) Log.i("FsKeyboard", message)
             }
