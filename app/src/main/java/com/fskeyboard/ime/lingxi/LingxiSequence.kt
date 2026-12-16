@@ -8,6 +8,15 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.LongBuffer
 
+/**
+ * Scales the manifest's reading weight (2.0 in the released pack, so 0.5 fused). The model is weak on its
+ * own without tones (374 of 804 sentences top-1, 飛雪 pack Dec 16 2026), and a lighter weight lets the
+ * statistical score decide more often. 804 sentences top-1 with tones / without, margin 0:
+ * MU 0.9 fused weight 0.5 663/559, 0.75 663/546; MU 0.7 weight 0.25 656/551, 0.5 662/551, 1.0 657/519.
+ * Before (MU 0.7, weight 2.0, margin 5) 647/527.
+ */
+internal const val LINGXI_READING_WEIGHT_SCALE = 0.25
+
 internal class LingxiManifest(
     val weight: Double,
     val textWeight: Double,
@@ -29,6 +38,16 @@ internal const val LINGXI_DEFAULT_WIN_MARGIN = 0.0
 internal interface LingxiScorer {
     val manifest: LingxiManifest
     fun score(context: String, reading: List<String>, candidates: List<String>, textOnly: Boolean): DoubleArray
+
+    /** Same as [score]; [openTone] marks syllables typed without a tone. A scorer that cannot use it ignores it. */
+    fun score(
+        context: String,
+        reading: List<String>,
+        candidates: List<String>,
+        textOnly: Boolean,
+        openTone: BooleanArray,
+    ): DoubleArray = score(context, reading, candidates, textOnly)
+
     fun warm()
 
     /** Releases the session. A second call does nothing. */
@@ -69,10 +88,18 @@ internal class LingxiSequence private constructor(
         reading: List<String>,
         candidates: List<String>,
         textOnly: Boolean,
+    ): DoubleArray = score(context, reading, candidates, textOnly, BooleanArray(0))
+
+    override fun score(
+        context: String,
+        reading: List<String>,
+        candidates: List<String>,
+        textOnly: Boolean,
+        openTone: BooleanArray,
     ): DoubleArray {
         if (!gate.enter()) error("lingxi closed")
         try {
-        val prepared = prepare(context, reading, candidates, textOnly)
+        val prepared = prepare(context, reading, candidates, textOnly, openTone)
         val env = OrtEnvironment.getEnvironment()
         val feeds = LinkedHashMap<String, OnnxTensor>(9)
         try {
@@ -124,10 +151,17 @@ internal class LingxiSequence private constructor(
         reading: List<String>,
         candidates: List<String>,
         textOnly: Boolean,
+        openTone: BooleanArray = BooleanArray(0),
     ): Prepared {
         val syllables = reading.size
         val encoded = candidates.map { text -> encodeChars(text, syllables) }
-        val sounds = if (textOnly) emptyList() else reading.map { syllable(it) }
+        val open = openTone.size == reading.size
+        val sounds = if (textOnly) emptyList() else reading.mapIndexed { index, text ->
+            val sound = syllable(text)
+            // A syllable typed without a tone is tone 0 (unknown). Sending 1 told the model every such
+            // syllable was 平聲, so ㄨㄛ ranked 窩 over 我 and ㄑㄧㄥ 清 over 請.
+            if (open && openTone[index]) sound.first to 0 else sound
+        }
         val branches = ArrayList<List<Pair<Int, Int>>>()
         if (textOnly) {
             branches += listOf(0 to 0)
@@ -279,7 +313,7 @@ internal class LingxiSequence private constructor(
             bases.forEachIndexed { index, token -> baseIds[token] = index + 2 }
             val tolerant = jsonStringArray(manifestText, "neutral_tolerant_last").toSet()
             val manifest = LingxiManifest(
-                weight = jsonNumber(manifestText, "weight"),
+                weight = jsonNumber(manifestText, "weight") * LINGXI_READING_WEIGHT_SCALE,
                 textWeight = jsonNumber(manifestText, "text_weight"),
                 neutralExpand = jsonNumber(manifestText, "neutral_expand_penalty") > 0.0,
                 neutralBases = tolerant.map { baseOf(it) }.toSet(),

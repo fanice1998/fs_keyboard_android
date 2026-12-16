@@ -12,6 +12,7 @@ import com.fskeyboard.ime.lingxi.LingxiEngine
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.lingxi.LingxiResult
 import com.fskeyboard.ime.lingxi.LingxiSlot
+import com.fskeyboard.ime.lingxi.withoutOpenReading
 
 private const val ZHUYIN_CHAR_LIMIT = 48
 private const val ZHUYIN_PREFIX_LIMIT = 8
@@ -245,20 +246,21 @@ internal class ChiaKeySelectionEngine(
                 ),
             )
         }.orEmpty()
-        val prefixes = prefixRows(syllables, openTone)
+        val prefixes = prefixRows(syllables, openTone, withoutOpenReading(lastBefore, syllables))
         return phrases + rows + prefixes
     }
 
-    private fun prefixRows(syllables: List<String>, openTone: BooleanArray): List<Candidate> {
+    /** Shorter readings from the front, most likely first (see [LingxiEngine.rankedHits]). */
+    private fun prefixRows(syllables: List<String>, openTone: BooleanArray, committed: String): List<Candidate> {
         val engine = lingxi?.engine ?: return emptyList()
         val rows = ArrayList<Candidate>()
         val seen = HashSet<String>()
         for (length in syllables.size - 1 downTo 1) {
             val hits = try {
-                engine.exactHits(
+                engine.rankedHits(
                     syllables.subList(0, length),
                     openTone.copyOfRange(0, length),
-                    includeSupplements = false,
+                    committed,
                 )
             } catch (_: Throwable) {
                 emptyList()
@@ -268,7 +270,7 @@ internal class ChiaKeySelectionEngine(
             }
             val limit = if (length == 1) ZHUYIN_CHAR_LIMIT else ZHUYIN_PREFIX_LIMIT
             var kept = 0
-            for (hit in hits.sortedByDescending { it.prw }) {
+            for (hit in hits) {
                 if (hit.surface.isEmpty()) continue
                 if (length == 1 && hit.surface.codePointCount(0, hit.surface.length) != 1) continue
                 if (!seen.add("$length\t${hit.surface}")) continue

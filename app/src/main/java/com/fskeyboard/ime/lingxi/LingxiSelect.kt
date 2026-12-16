@@ -13,7 +13,11 @@ internal const val LINGXI_N_BEST = 8
 /** Candidate index that is not a ChiaKey row. Accept stores the reading under this index. */
 internal const val LINGXI_CANDIDATE = -2
 
-private const val MU = 0.7
+/**
+ * Bigram share of the arc score; the rest is unigram. 804 bopomola sentences (飛雪 pack, Dec 16 2026),
+ * statistical top-1 with tones / without: 0.7 618/514, 0.8 622/519, 0.9 629/532, 0.95 631/532, 1.0 624/505.
+ */
+private const val MU = 0.9
 private const val MAX_WORD = 8
 private const val BEAM = 32
 internal const val LINGXI_CONTEXT_RUNES = 64
@@ -34,6 +38,18 @@ internal var altLambda = 1.5
  */
 @Volatile
 internal var altWin = 6.0
+
+/**
+ * When any syllable was typed without a tone, the model replaces the statistical first row only when its
+ * fused score wins by this much. The model was trained on toned readings and is unsure with tone 0.
+ * 804 bopomola sentences with every tone removed (飛雪 pack, Dec 12 2026): statistical 514, model with
+ * margin 0 473, 2 509, 5 527, 8 524. With every second tone removed: statistical 565, margin 5 592.
+ * Dec 16 2026, after MU 0.9 and the model weight scaled by [LINGXI_READING_WEIGHT_SCALE], margin 0 is
+ * best: without tones 559 (margin 5 537, 8 544), with tones 663.
+ * A var only so a benchmark can try values; nothing else writes it.
+ */
+@Volatile
+internal var openToneMargin = 0.0
 
 /** Most replacement rows added to the list, and most replacements kept per syllable. */
 internal const val ALT_MAX_ROWS = 2
@@ -99,6 +115,7 @@ internal class LingxiDeferred internal constructor(
     internal val fillers: List<String>,
     internal val scanned: List<LongHit>,
     internal val remembered: String?,
+    internal val openTone: BooleanArray = BooleanArray(0),
 )
 
 /**
@@ -137,7 +154,7 @@ internal class LingxiEngine(
         val model = scorer ?: return null
         if (closed || !scorerGate.enter()) return null
         try {
-            val reordered = reorder(job.syllables, job.committed, job.statistical, Long.MAX_VALUE) ?: return null
+            val reordered = reorder(job.syllables, job.committed, job.statistical, Long.MAX_VALUE, job.openTone) ?: return null
             if (reordered.isEmpty()) return null
             if (!rules.keepsProtected(job.syllables, job.statistical[0].text, reordered[0])) return null
             return reordered
@@ -214,14 +231,14 @@ internal class LingxiEngine(
         }
         // Past the key budget, not failed: hand the statistical rows to a background reorder.
         fun late(): LingxiResult {
-            val job = LingxiDeferred(syllables, committed, statistical, fillers, scanned, remembered)
+            val job = LingxiDeferred(syllables, committed, statistical, fillers, scanned, remembered, openTone)
             return finish(texts, "miss").copy(deferred = job)
         }
         if (System.nanoTime() > deadlineNs) {
             return late()
         }
         val reordered = try {
-            scoreWithin(deadlineNs) { reorder(syllables, committed, statistical, deadlineNs) }
+            scoreWithin(deadlineNs) { reorder(syllables, committed, statistical, deadlineNs, openTone) }
         } catch (_: TimeoutException) {
             return late()
         } catch (_: Throwable) {
@@ -249,6 +266,31 @@ internal class LingxiEngine(
         includeSupplements: Boolean = true,
     ): List<LexHit> {
         return tables.lexicon.exact(syllables, openTone, includeSupplements)
+    }
+
+    /**
+     * [exactHits] most likely first, for the single-character and prefix rows of the bar.
+     * The lexicon prior is P(reading | word), about 1 for nearly every single character, so it cannot
+     * rank them: sorted by it, rare CJK Extension A characters came first. Rows the lexicon marks rare
+     * go last, then the language model after [committed] (text before the open reading) decides.
+     */
+    fun rankedHits(
+        syllables: List<String>,
+        openTone: BooleanArray = BooleanArray(0),
+        committed: String = "",
+        includeSupplements: Boolean = false,
+    ): List<LexHit> {
+        val hits = tables.lexicon.exact(syllables, openTone, includeSupplements)
+        if (hits.size < 2) return hits
+        val leftId = tables.lm.idOf(lingxiLeftWord(tables, committed))
+        val scores = HashMap<LexHit, Double>(hits.size * 2)
+        for (hit in hits) scores[hit] = scored(leftId, tables.lm.idOf(hit.surface), hit.prw, hit.extra)
+        return hits.sortedWith(
+            compareBy<LexHit> { it.rare }
+                .thenByDescending { scores.getValue(it) }
+                .thenBy { block(it.surface) }
+                .thenBy { it.surface },
+        )
     }
 
     fun topSupplements(
@@ -336,6 +378,7 @@ internal class LingxiEngine(
         context: String,
         statistical: List<Row>,
         deadlineNs: Long,
+        openTone: BooleanArray = BooleanArray(0),
     ): List<String>? {
         val model = scorer ?: return null
         val textOnly = syllables.size == 1 && model.manifest.textWeight > 0.0
@@ -343,7 +386,7 @@ internal class LingxiEngine(
         if (!textOnly && syllables.size !in 2..32) return null
         val texts = statistical.map { it.text }
         if (texts.any { it.codePointCount(0, it.length) != syllables.size }) return null
-        val scores = model.score(context, syllables, texts, textOnly)
+        val scores = model.score(context, syllables, texts, textOnly, openTone)
         if (scores.size != statistical.size) return null
         // A score that lands after the budget is not a skip. select() labels it miss.
         if (System.nanoTime() > deadlineNs) return null
@@ -352,7 +395,12 @@ internal class LingxiEngine(
         val order = statistical.indices.sortedWith(compareByDescending<Int> { fused(it) }.thenBy { it })
         val top = order.first()
         // 贏分不到 δ 就保留統計第一名在第一位，其餘照融合順序。
-        if (top != 0 && fused(top) - fused(0) < model.manifest.winMargin) {
+        val margin = if (openTone.any { it }) {
+            maxOf(model.manifest.winMargin, openToneMargin)
+        } else {
+            model.manifest.winMargin
+        }
+        if (top != 0 && fused(top) - fused(0) < margin) {
             return (listOf(0) + order.filter { it != 0 }).map { texts[it] }
         }
         return order.map { texts[it] }

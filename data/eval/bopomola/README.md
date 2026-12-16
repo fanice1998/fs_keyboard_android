@@ -19,4 +19,4 @@
 
 不放 `eval/sets/moedict.txt`、`eval/variants.tsv`、`eval/forms*.tsv`、`eval/accept/`，這些是 CC BY-ND，只能用於評測、不得改作。
 
-`baseline.tsv` 不是 BopoMola 的檔案，是本 repo 記下的基準：每個檔、每種模式（`stat` 統計順序、`model` 模型重排）的整句首選句數。CI 上 `SelectionBenchmarkTest` 會比較每種模式的首選總數，比這裡少就失敗。改動刻意讓首選變好時，請在同一個 PR 更新這個檔。
+`baseline.tsv` 不是 BopoMola 的檔案，是本 repo 記下的基準：每個檔、每種模式（`stat` 統計順序、`model` 模型重排）的整句首選句數；`stat-open`、`model-open` 是同一批句子拿掉所有聲調符號、當成沒打聲調時的首選句數。CI 上 `SelectionBenchmarkTest` 會比較每種模式的首選總數，比這裡少就失敗。改動刻意讓首選變好時，請在同一個 PR 更新這個檔。
