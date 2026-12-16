@@ -418,7 +418,17 @@ internal class LingxiEngine(
         statistical: List<Row>,
         typedReading: String,
     ): Pair<List<String>, Map<String, String>> {
-        if (altRows == null || rows.isEmpty() || statistical.isEmpty()) return rows to emptyMap()
+        if (altRows == null) return rows to emptyMap()
+        if (rows.isEmpty()) {
+            // The typed reading has no word at all: the replacement readings are all there is.
+            val other = altRows.filter { it.reading != null && it.reading != typedReading }
+            val chosen = other.filter { !it.rare }.ifEmpty { other }
+                .distinctBy { it.text }.take(LINGXI_N_BEST)
+            val readings = HashMap<String, String>()
+            for (row in chosen) readings[row.text] = row.reading.orEmpty()
+            return chosen.map { it.text } to readings
+        }
+        if (statistical.isEmpty()) return rows to emptyMap()
         val have = HashSet<String>(rows)
         val fresh = altRows.filter { row ->
             val reading = row.reading
@@ -426,9 +436,7 @@ internal class LingxiEngine(
         }
         if (fresh.isEmpty()) return rows to emptyMap()
         val bar = statistical[0].log + altWin
-        // When the model already moved another row to the top, a statistical margin says nothing about it.
-        val mayLead = rows.first() == statistical[0].text
-        val winners = if (mayLead) fresh.filter { it.log > bar }.take(ALT_MAX_ROWS) else emptyList()
+        val winners = fresh.filter { it.log > bar }.take(ALT_MAX_ROWS)
         val extra = if (winners.size < ALT_MAX_ROWS && winners.size < fresh.size) {
             fresh.filter { it !in winners }.take(1)
         } else {
