@@ -165,6 +165,47 @@ class EnglishLexiconTest {
     }
 
     @Test
+    fun typedMixedCaseIsFirstCandidate() {
+        val lexicon = EnglishLexicon()
+        lexicon.loadUser(listOf("freeslide\t2"))
+        val hits = lexicon.complete("freeslide", limit = 5)
+        assertEquals("FreeSlide", EnglishSuggest.candidates("FreeSlide", hits, 5).first())
+    }
+
+    @Test
+    fun learnedCasingComesBack() {
+        val lexicon = EnglishLexicon()
+        lexicon.learn("FreeSlide")
+        lexicon.learn("FreeSlide")
+        for (typed in listOf("frees", "Frees")) {
+            val list = EnglishSuggest.candidates(typed, lexicon.complete("frees", 8), 8)
+            assertTrue(list.contains("FreeSlide"))
+            assertFalse(list.contains("Freeslide"))
+        }
+        val caps = EnglishSuggest.candidates("FREES", lexicon.complete("frees", 8), 8)
+        assertTrue(caps.contains("FREESLIDE"))
+    }
+
+    @Test
+    fun sentenceCapitalIsNotRemembered() {
+        val lexicon = EnglishLexicon()
+        lexicon.learn("Hello")
+        lexicon.learn("Hello")
+        assertEquals(listOf("hello"), lexicon.complete("hel", 5).words)
+    }
+
+    @Test
+    fun userEntriesKeepCasingAndRoundTrip() {
+        val lexicon = EnglishLexicon()
+        lexicon.loadUser(listOf("freeslide\t1", "FreeSlide\t2", "gemini\t3"))
+        val entries = lexicon.userEntries()
+        assertEquals(listOf("gemini" to 3, "FreeSlide" to 3).toSet(), entries.toSet())
+        val again = EnglishLexicon()
+        again.loadUser(entries.map { "${it.first}\t${it.second}" })
+        assertEquals(entries.toSet(), again.userEntries().toSet())
+    }
+
+    @Test
     fun loadUserRestoresDynamicWords() {
         val lexicon = EnglishLexicon()
         lexicon.loadUser(listOf("gemini\t10", "claude\t5"))

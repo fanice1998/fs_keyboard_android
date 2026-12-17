@@ -1443,7 +1443,7 @@ internal class CandidateController(
         if (!EnglishInputPolicy.shouldCompose(editorInfo())) return
         if (!englishLexicon.learn(word, weight)) return
         saveOnWorker("english word", { userEnglishFile }) { file ->
-            file.appendText("${word.lowercase()}\t$weight\n")
+            file.appendText("${word.trim()}\t$weight\n")
         }
     }
 
@@ -1759,7 +1759,7 @@ internal class CandidateController(
 
     private fun writeEnglishFile(lines: List<Pair<String, Int>>) {
         saveOnWorker("english words", { userEnglishFile }) { file ->
-            file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
+            file.writeText(lines.joinToString("") { "${it.first}\t${it.second}\n" })
         }
     }
 
