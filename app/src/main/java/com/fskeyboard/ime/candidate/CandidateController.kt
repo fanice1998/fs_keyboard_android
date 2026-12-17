@@ -174,6 +174,13 @@ internal class CandidateController(
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         touchLog = touchLearning?.log,
         selectionLog = selectionLog,
+        settle = touchLearning?.let {
+            val handler by lazy { Handler(Looper.getMainLooper()) }
+            com.fskeyboard.ime.compose.DeleteSettle(
+                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
+                removeCallbacks = { job -> handler.removeCallbacks(job) },
+            )
+        },
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -221,6 +228,10 @@ internal class CandidateController(
 
             override fun invalidateSelection() {
                 (selection as? ChiaKeySelectionEngine)?.invalidate()
+            }
+
+            override fun noteDeleting() {
+                (selection as? ChiaKeySelectionEngine)?.noteDeleting()
             }
         },
     )
@@ -470,6 +481,7 @@ internal class CandidateController(
 
     fun close() {
         closed = true
+        zhuyin.cancelSettle()
         (selection as? ChiaKeySelectionEngine)?.close()
         presenter.invalidate()
         endCursor()
@@ -556,6 +568,7 @@ internal class CandidateController(
     }
 
     fun onFinishInput() {
+        zhuyin.cancelSettle()
         endCursor()
         english.finish(trailing = "", takePrediction = false)
         cancelComposition()

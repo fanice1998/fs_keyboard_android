@@ -47,6 +47,7 @@ internal class ChiaKeySelectionEngine(
     private var keyStartedNs = 0L
     private var served = false
     private var reorder: String? = null
+    private var skipAlternatives = false
 
     /** Same clock [ZhuyinCompositionSession] starts at the beginning of a bopomofo key. */
     fun noteKeyStarted(nanos: Long) {
@@ -76,6 +77,11 @@ internal class ChiaKeySelectionEngine(
         return removed
     }
 
+    /** The next lookup is for a delete key: only the typed reading, no neighbour-key readings. */
+    fun noteDeleting() {
+        skipAlternatives = true
+    }
+
     /** Drops the bubble tail when the composition is cleared. Remembered picks stay. */
     fun resetHint() {
         offeredHint = ""
@@ -94,6 +100,7 @@ internal class ChiaKeySelectionEngine(
 
     override fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult {
         if (context.reading.isEmpty()) {
+            skipAlternatives = false
             return SelectionResult(
                 candidates = frameRows(frame),
                 rankLocked = context.rankLocked,
@@ -135,6 +142,8 @@ internal class ChiaKeySelectionEngine(
         served = false
         reorder = null
         val readings = context.reading
+        val deleting = skipAlternatives
+        skipAlternatives = false
         val engine = lingxi?.engine
         if (engine == null || readings.isEmpty()) {
             return partial().candidates(readings, context.continuations)
@@ -154,10 +163,14 @@ internal class ChiaKeySelectionEngine(
                 pickMemory.recall(readingKey, context.recentText),
                 deadline,
                 openTone = openTone,
-                alternatives = try {
-                    alternatives?.invoke(readings)
-                } catch (_: Throwable) {
+                alternatives = if (deleting) {
                     null
+                } else {
+                    try {
+                        alternatives?.invoke(readings)
+                    } catch (_: Throwable) {
+                        null
+                    }
                 },
             )
         } catch (_: Throwable) {
