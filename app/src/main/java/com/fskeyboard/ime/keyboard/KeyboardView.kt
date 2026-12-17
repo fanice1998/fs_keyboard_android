@@ -1173,7 +1173,18 @@ internal class KeyboardView(context: Context) : View(context) {
                     left += row.splitGap * unit
                 }
                 val cellWidth = key.weight * unit
-                boxes += KeyBox(key, RectF(left, top, left + cellWidth, top + rowHeight))
+                val face = RectF(left, top, left + cellWidth, top + rowHeight)
+                var hit = face
+                if (mode == KeyboardMode.LATIN) {
+                    val reach = LatinEdgeReach.hit(
+                        index, row.keys.size, face.left, face.right,
+                        row.leading * unit, row.trailing * unit,
+                    )
+                    if (reach.first != face.left || reach.second != face.right) {
+                        hit = RectF(reach.first.coerceAtLeast(0f), face.top, reach.second.coerceAtMost(width.toFloat()), face.bottom)
+                    }
+                }
+                boxes += KeyBox(key, hit, face)
                 left += cellWidth
             }
             top += rowHeight
@@ -1474,6 +1485,8 @@ internal class KeyboardView(context: Context) : View(context) {
         val rect = box.rect
         if (label == null) {
             if (rect.contains(x, y)) return box
+            // A slow thumb drifting off an English letter still types the letter it pressed.
+            if (keepsLatinLetter(box)) return box
             return hit(x, y)
         }
         if (heldLabel(rect.left, rect.top, rect.right, rect.bottom, label, x, y, null) == label) {
@@ -1484,6 +1497,12 @@ internal class KeyboardView(context: Context) : View(context) {
         if (held == null) return null
         if (held == label) return box
         return boxes.firstOrNull { (it.spec.action as? KeyAction.Bopomofo)?.label == held }
+    }
+
+    private fun keepsLatinLetter(box: KeyBox): Boolean {
+        return mode == KeyboardMode.LATIN && onLetterPick == null &&
+            box.spec.action is KeyAction.Character &&
+            box.spec.swipes.isEmpty() && box.spec.extraSwipes.isEmpty()
     }
 
     private fun hit(x: Float, y: Float): KeyBox? {
