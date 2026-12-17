@@ -130,7 +130,8 @@ class EnglishPrefixComposeTest {
         loadLexicon(controller, "hello\t10")
         typeLatin(controller, "helloworld")
         field.caret = 5
-        controller.onUpdateSelection(5, 5, 0, 10, -1, -1)
+        // The editor reports the caret inside the composing span, as Android does.
+        controller.onUpdateSelection(10, 10, 5, 5, 0, 10)
         controller.onKey(KeyAction.Space)
 
         assertEquals("hello world", field.text.toString())
@@ -144,7 +145,8 @@ class EnglishPrefixComposeTest {
         loadLexicon(controller, "hello\t10")
         typeLatin(controller, "helloworld")
         field.caret = 5
-        controller.onUpdateSelection(5, 5, 0, 10, -1, -1)
+        // The editor reports the caret inside the composing span, as Android does.
+        controller.onUpdateSelection(10, 10, 5, 5, 0, 10)
         controller.onKey(KeyAction.Punctuation("."))
 
         assertEquals("hello.world", field.text.toString())
