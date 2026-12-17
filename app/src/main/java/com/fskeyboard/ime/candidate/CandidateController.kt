@@ -263,7 +263,8 @@ internal class CandidateController(
         override fun showEmailDomainsAfterAt() = this@CandidateController.showEmailDomainsAfterAt()
         override fun isEmailContext(): Boolean = this@CandidateController.isEmailContext()
         override fun beforeUsername(): String = this@CandidateController.beforeUsername()
-        override fun learnEnglish(word: String) = this@CandidateController.learnEnglish(word)
+        override fun learnEnglish(word: String, weight: Int) =
+            this@CandidateController.learnEnglish(word, weight)
         override fun recordEmail(choice: String, username: String) {
             emailSuggest.recordChoice(choice, username)
             saveEmailHistory()
@@ -1423,11 +1424,11 @@ internal class CandidateController(
         return sub.substringAfterLast(' ', sub).substringAfterLast('\n', sub)
     }
 
-    private fun learnEnglish(word: String) {
+    private fun learnEnglish(word: String, weight: Int = 1) {
         if (!EnglishInputPolicy.shouldCompose(editorInfo())) return
-        if (!englishLexicon.learn(word)) return
+        if (!englishLexicon.learn(word, weight)) return
         saveOnWorker("english word", { userEnglishFile }) { file ->
-            file.appendText("${word.lowercase()}\t1\n")
+            file.appendText("${word.lowercase()}\t$weight\n")
         }
     }
 

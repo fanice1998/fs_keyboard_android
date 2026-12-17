@@ -76,6 +76,7 @@ class EnglishLexiconTest {
 
         // Learn "antigravity"
         assertTrue(lexicon.learn("antigravity"))
+        assertTrue(lexicon.learn("antigravity"))
         val afterHits = lexicon.complete("anti", limit = 5)
         assertEquals(listOf("antigravity"), afterHits.words)
 
@@ -85,10 +86,42 @@ class EnglishLexiconTest {
 
         // Alphanumeric words (e.g. "abc123") are allowed and learned
         assertTrue(lexicon.learn("abc123"))
+        assertTrue(lexicon.learn("abc123"))
         assertEquals(listOf("abc123"), lexicon.complete("abc1", limit = 5).words)
 
         // Pure numbers without letters are rejected
         assertFalse(lexicon.learn("12345"))
+    }
+
+    @Test
+    fun aWordSubmittedOnceStaysOutOfTheCandidates() {
+        val lexicon = EnglishLexicon()
+        lexicon.load(listOf("tea\t100", "teh\t1"))
+        assertTrue(lexicon.learn("tehx"))
+        val once = lexicon.complete("te", limit = 5)
+        assertEquals(listOf("tea", "teh"), once.words)
+        assertFalse(lexicon.complete("tehx", limit = 5).exact)
+
+        assertTrue(lexicon.learn("tehx"))
+        val twice = lexicon.complete("te", limit = 5)
+        assertEquals("tehx", twice.words.first())
+        assertTrue(lexicon.complete("tehx", limit = 5).exact)
+    }
+
+    @Test
+    fun aPickedWordAppearsAfterOneLearn() {
+        val lexicon = EnglishLexicon()
+        lexicon.load(listOf("tea\t100"))
+        assertTrue(lexicon.learn("teh", EnglishLexicon.USER_MIN_COUNT))
+        assertEquals(listOf("teh", "tea"), lexicon.complete("te", limit = 5).words)
+    }
+
+    @Test
+    fun loadedUserWordsBelowTheThresholdStayHidden() {
+        val lexicon = EnglishLexicon()
+        lexicon.loadUser(listOf("teh\t1", "gemini\t2"))
+        assertTrue(lexicon.complete("te", limit = 5).words.isEmpty())
+        assertEquals(listOf("gemini"), lexicon.complete("gem", limit = 5).words)
     }
 
     @Test
