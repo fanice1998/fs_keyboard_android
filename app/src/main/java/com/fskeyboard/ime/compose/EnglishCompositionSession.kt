@@ -46,7 +46,7 @@ internal interface EnglishHost {
     fun showEmailDomainsAfterAt()
     fun isEmailContext(): Boolean
     fun beforeUsername(): String
-    fun learnEnglish(word: String)
+    fun learnEnglish(word: String, weight: Int = 1)
     fun recordEmail(choice: String, username: String)
     fun emailCandidates(typed: String, before: String, limit: Int): List<String>
     fun learnSymbol(symbol: String)
@@ -216,7 +216,8 @@ internal class EnglishCompositionSession(
         if (isEmail) {
             host.recordEmail(text, host.beforeUsername())
         } else {
-            host.learnEnglish(text)
+            // A pick is a deliberate choice, so one pick reaches the display threshold.
+            host.learnEnglish(text, EnglishLexicon.USER_MIN_COUNT)
         }
         return true
     }

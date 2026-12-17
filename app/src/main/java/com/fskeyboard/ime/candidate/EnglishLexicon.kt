@@ -50,10 +50,10 @@ internal class EnglishLexicon {
      * Records [word] into the dynamic user dictionary.
      * Returns true if the word was valid and recorded.
      */
-    fun learn(word: String): Boolean {
+    fun learn(word: String, weight: Int = 1): Boolean {
         val key = word.trim().lowercase()
-        if (!isValidWord(key)) return false
-        val next = (userWords[key] ?: 0) + 1
+        if (!isValidWord(key) || weight <= 0) return false
+        val next = (userWords[key] ?: 0) + weight
         userWords[key] = next.coerceAtMost(MAX_COUNT)
         return true
     }
@@ -86,7 +86,7 @@ internal class EnglishLexicon {
         val seen = HashSet<String>()
 
         val userMatches = userWords.entries
-            .filter { it.key.startsWith(prefix) }
+            .filter { it.value >= USER_MIN_COUNT && it.key.startsWith(prefix) }
             .sortedByDescending { it.value }
 
         for ((word, _) in userMatches) {
@@ -109,6 +109,9 @@ internal class EnglishLexicon {
 
     companion object {
         const val MAX_COUNT = 100_000
+
+        /** A learned word shows in [complete] only from this count, so one typo does not rank first. */
+        const val USER_MIN_COUNT = 2
 
         fun isValidWord(word: String): Boolean {
             if (word.length < 2 || word.length > 40) return false
