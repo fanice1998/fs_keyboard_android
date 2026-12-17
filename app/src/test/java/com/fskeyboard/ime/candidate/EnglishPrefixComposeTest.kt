@@ -109,19 +109,74 @@ class EnglishPrefixComposeTest {
     }
 
     @Test
-    fun enterCommitsTheFirstPredictionOverTheWholePrefix() {
+    fun enterCommitsTheTypedLettersAndBreaksTheLineInOneTap() {
         val field = CaretField().apply { seed("hel") }
         val states = mutableListOf<ImeUiState>()
-        val controller = controller(field, states)
+        val controller = controller(field, states, EditorInfo.IME_FLAG_NO_ENTER_ACTION)
         loadLexicon(controller, "hello\t10")
         controller.onKey(KeyAction.SetMode(KeyboardMode.LATIN))
         controller.onKey(KeyAction.Character('l'))
         controller.onKey(KeyAction.Enter)
 
-        assertEquals("hello", field.text.toString())
+        assertEquals("hell\n", field.text.toString())
         assertEquals("", field.underlined())
-        assertFalse(field.text.toString().contains("helh"))
-        assertTrue(field.commits.contains("hello"))
+        assertTrue(field.commits.contains("\n"))
+    }
+
+    @Test
+    fun spaceWithTheCaretInsideTheWordInsertsASpaceThere() {
+        val field = CaretField()
+        val controller = controller(field)
+        loadLexicon(controller, "hello\t10")
+        typeLatin(controller, "helloworld")
+        field.caret = 5
+        controller.onUpdateSelection(5, 5, 0, 10, -1, -1)
+        controller.onKey(KeyAction.Space)
+
+        assertEquals("hello world", field.text.toString())
+        assertEquals("", field.underlined())
+    }
+
+    @Test
+    fun periodWithTheCaretInsideTheWordInsertsAPeriodThere() {
+        val field = CaretField()
+        val controller = controller(field)
+        loadLexicon(controller, "hello\t10")
+        typeLatin(controller, "helloworld")
+        field.caret = 5
+        controller.onUpdateSelection(5, 5, 0, 10, -1, -1)
+        controller.onKey(KeyAction.Punctuation("."))
+
+        assertEquals("hello.world", field.text.toString())
+        assertEquals("", field.underlined())
+    }
+
+    @Test
+    fun spaceStillTypesWhenTheFieldDoesNotMatchTheWord() {
+        val field = CaretField()
+        val controller = controller(field)
+        loadLexicon(controller, "hello\t10")
+        typeLatin(controller, "hello")
+        // The app rewrote the text behind our back.
+        field.text.setLength(0)
+        field.text.append("zzzzz")
+        field.caret = 5
+        controller.onKey(KeyAction.Space)
+
+        assertTrue(field.text.toString().endsWith(" "))
+    }
+
+    @Test
+    fun eachLetterReadsTheTextBeforeAtMostOnce() {
+        val field = CaretField()
+        val controller = controller(field)
+        loadLexicon(controller, "hello\t10")
+        controller.onKey(KeyAction.SetMode(KeyboardMode.LATIN))
+        for (ch in "hello") {
+            val before = field.textBeforeCalls
+            controller.onKey(KeyAction.Character(ch))
+            assertTrue("reads=${field.textBeforeCalls - before}", field.textBeforeCalls - before <= 1)
+        }
     }
 
     @Test
@@ -263,14 +318,23 @@ class EnglishPrefixComposeTest {
 
     private fun controller(
         field: CaretField,
+        imeOptions: Int,
+    ): CandidateController = controller(field, mutableListOf(), imeOptions)
+
+    private fun controller(
+        field: CaretField,
         states: MutableList<ImeUiState> = mutableListOf(),
+        imeOptions: Int = 0,
     ): CandidateController {
         val connection = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
             arrayOf(InputConnection::class.java),
             field,
         ) as InputConnection
-        val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+        val info = EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT
+            this.imeOptions = imeOptions
+        }
         return CandidateController(
             context = object : ContextWrapper(null) {},
             pipeline = CandidatePipeline(),
