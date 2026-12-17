@@ -45,6 +45,8 @@ internal interface EnglishHost {
     fun refreshIdleSuggestions()
     fun showEmailDomainsAfterAt()
     fun isEmailContext(): Boolean
+    /** Same answer as [isEmailContext] from text the caller already read, without another field read. */
+    fun isEmailContext(before: String): Boolean = isEmailContext()
     fun beforeUsername(): String
     fun learnEnglish(word: String, weight: Int = 1)
     fun recordEmail(choice: String, username: String)
@@ -107,13 +109,28 @@ internal class EnglishCompositionSession(
         } else {
             0
         }
-        // Drop the owned span before the field write. A mismatch still drops it, and does not write.
+        val atEnd = caret >= currentTyped.length
+        // Drop the owned span before the field write.
         clear()
+
+        // Caret inside the word: keep the typed letters and put [trailing] at the caret.
+        if (!atEnd) {
+            host.batch {
+                host.finishComposing()
+                if (trailing.isNotEmpty()) host.acceptCommitted(trailing)
+            }
+            if (trailing.isEmpty()) host.publish(EngineSnapshot())
+            if (isSymbol(trailing)) host.learnSymbol(trailing)
+            host.refreshIdleSuggestions()
+            return null
+        }
 
         val before = host.textBefore(currentTyped.length).orEmpty()
         if (before != currentTyped && !before.endsWith(currentTyped)) {
+            // The field does not match the word. Keep what is there, but never swallow the key.
             host.finishComposing()
-            host.publish(EngineSnapshot())
+            if (trailing.isNotEmpty()) host.acceptCommitted(trailing) else host.publish(EngineSnapshot())
+            if (isSymbol(trailing)) host.learnSymbol(trailing)
             return null
         }
 
@@ -250,8 +267,9 @@ internal class EnglishCompositionSession(
 
     private fun onEnter(): KeyFate {
         if (!active) return KeyFate.Continue
-        finish(trailing = "", takePrediction = true)
-        return KeyFate.Consumed
+        // Commit the typed letters, then let the controller run the Enter action.
+        finish(trailing = "", takePrediction = false)
+        return KeyFate.Continue
     }
 
     private fun onBackspace(): KeyFate {
@@ -317,14 +335,15 @@ internal class EnglishCompositionSession(
         } else {
             now
         }
-        show()
+        show(left)
     }
 
-    private fun show() {
+    /** [known] is text before the caret already read for this key, so it is not read again. */
+    private fun show(known: String? = null) {
         val typed = buffer.toString()
-        val before = host.textBefore(64).orEmpty()
+        val before = known ?: host.textBefore(64).orEmpty()
         val start = System.nanoTime()
-        val candidates: List<Candidate> = if (host.isEmailContext()) {
+        val candidates: List<Candidate> = if (host.isEmailContext(before)) {
             val suggestions = host.emailCandidates(typed, before, ENGLISH_CANDIDATES)
             suggestions.mapIndexed { index, text ->
                 Candidate(

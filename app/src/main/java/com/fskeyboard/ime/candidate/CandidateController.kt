@@ -262,6 +262,8 @@ internal class CandidateController(
         override fun refreshIdleSuggestions() = this@CandidateController.refreshIdleSuggestions()
         override fun showEmailDomainsAfterAt() = this@CandidateController.showEmailDomainsAfterAt()
         override fun isEmailContext(): Boolean = this@CandidateController.isEmailContext()
+        override fun isEmailContext(before: String): Boolean =
+            emailSuggest.hasEmailContext(before, editorInfo())
         override fun beforeUsername(): String = this@CandidateController.beforeUsername()
         override fun learnEnglish(word: String, weight: Int) =
             this@CandidateController.learnEnglish(word, weight)

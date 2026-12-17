@@ -168,7 +168,9 @@ class EnglishCompositionControllerTest {
         assertFalse(controller.backspaceProgress())
 
         controller.onKey(KeyAction.SetMode(KeyboardMode.ZHUYIN))
-        assertEquals(listOf("ab"), field.committed)
+        // The caret sits inside the word, so the letters stay where they are as plain text.
+        assertEquals("xyzab", field.text.toString())
+        assertEquals("", field.composing)
         controller.onKey(KeyAction.Bopomofo("ㄅ", '1'))
         val deletesBeforeZhuyin = field.deleteCalls
 
