@@ -73,6 +73,9 @@ internal interface ZhuyinHost {
 
     /** A pick or a clear changed the reading, so a background reorder for the old one is stale. */
     fun invalidateSelection() {}
+
+    /** The next [propose] comes from a delete key: look up the typed reading only, no neighbour-key readings. */
+    fun noteDeleting() {}
 }
 
 /**
@@ -94,7 +97,10 @@ internal class ZhuyinCompositionSession(
     private val touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null,
     /** The local selection record for training. Null records nothing. */
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
+    /** Redoes the full selection once deleting stops. Null never redoes it. */
+    private val settle: DeleteSettle? = null,
 ) : Composer {
+    private var deleting = false
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
 
@@ -188,6 +194,10 @@ internal class ZhuyinCompositionSession(
     }
 
     /** Drops the chain and the unused syllable buffer. The engine frame stays. */
+    fun cancelSettle() {
+        settle?.cancel()
+    }
+
     fun dropChain() {
         composition.clear()
         clearChain()
@@ -195,6 +205,7 @@ internal class ZhuyinCompositionSession(
 
     override fun onKey(action: KeyAction): Boolean {
         if (action !is KeyAction.Bopomofo) return false
+        settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN) return false
         if (!engine.ready) return true
         keyStartedNs = System.nanoTime()
@@ -227,6 +238,7 @@ internal class ZhuyinCompositionSession(
      * so the controller can commit an ASCII space.
      */
     fun onSpace(): Boolean {
+        settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return false
         if (chosenPrefix.isNotEmpty() && !openZhuyinSyllable()) {
             commitChosenPrefix(trailing = " ")
@@ -246,6 +258,38 @@ internal class ZhuyinCompositionSession(
 
     /** True when the key was consumed and the field text must stay. */
     fun onBackspace(): Boolean {
+        settle?.cancel()
+        deleting = true
+        val consumed = try {
+            backspaceKey()
+        } finally {
+            deleting = false
+        }
+        if (consumed && holdingSentence && !chain.isEmpty && settle != null) {
+            val typed = chain.readings()
+            settle.arm { redoAfterDelete(typed) }
+        }
+        return consumed
+    }
+
+    /**
+     * Deleting stopped. The row so far skipped the neighbour-key readings; redo it with them,
+     * and redraw only when it differs. Does nothing if anything else touched the reading since.
+     */
+    private fun redoAfterDelete(typed: List<SyllableReading>) {
+        if (host.mode() != KeyboardMode.ZHUYIN || !holdingSentence || chain.isEmpty) return
+        if (chain.readings() != typed) return
+        keyStartedNs = 0L
+        val found = offer(typed)
+        val rows = withCreated(chain.text, withNextWordChips(found))
+        if (rows == shownCandidates) {
+            servedByLingxi = false
+            return
+        }
+        presentComposition(chain.text, found)
+    }
+
+    private fun backspaceKey(): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN) return false
         if (undoCorrection()) {
             showHeld()
@@ -317,6 +361,7 @@ internal class ZhuyinCompositionSession(
      * False when this candidate belongs to English or an idle suggestion.
      */
     fun acceptCandidate(candidate: Candidate): Boolean {
+        settle?.cancel()
         host.invalidateSelection()
         if (candidate.source == CandidateSource.SYNTHETIC &&
             (holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty())
@@ -350,6 +395,7 @@ internal class ZhuyinCompositionSession(
      * [acceptPartial] edits on its own, so this does not wrap that call in [ZhuyinHost.edit].
      */
     private fun commitComposition() {
+        settle?.cancel()
         if (holdingSentence && correctChain(closeLast = true)) showHeld()
         val reading = if (!chain.isEmpty) chain.text else pendingToneText
         if (reading.isNotEmpty() && lingxi?.engine != null) {
@@ -647,6 +693,7 @@ internal class ZhuyinCompositionSession(
             return emptyList()
         }
         host.noteKeyStarted(keyStartedNs)
+        if (deleting) host.noteDeleting()
         val result = host.propose(frame, readingForLookup(readings), rankLocked = false)
         result.reorder?.let { lastReorder = it }
         offeredHint = result.hint
@@ -866,6 +913,7 @@ internal class ZhuyinCompositionSession(
     }
 
     private fun clearChain() {
+        settle?.cancel()
         host.invalidateSelection()
         touchLog?.endRun()
         chain.clear()
