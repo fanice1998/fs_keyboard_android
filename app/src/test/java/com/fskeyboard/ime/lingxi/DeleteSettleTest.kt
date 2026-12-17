@@ -93,8 +93,11 @@ class DeleteSettleTest {
         val before = f.calls
         val job = f.queued
         assertNotNull(job)
+        // A Handler drops a job once it runs; the fake keeps it until told.
+        f.queued = null
         job!!.run()
         assertEquals(before + 1, f.calls)
+        // The redo does not queue another one.
         assertNull(f.queued)
     }
 
