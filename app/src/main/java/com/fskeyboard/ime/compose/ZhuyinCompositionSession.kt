@@ -163,6 +163,10 @@ internal class ZhuyinCompositionSession(
     private var recordPicks = 0
     private var shownCandidates: List<Candidate> = emptyList()
 
+    /** The last recorded line, in memory only, and whether the commit now running is its own. */
+    private val fix = SelectionFix()
+    private var ownCommit = false
+
     val hasComposition: Boolean
         get() = frame.active || holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty() ||
             chosenPrefix.isNotEmpty()
@@ -264,6 +268,14 @@ internal class ZhuyinCompositionSession(
             backspaceKey()
         } finally {
             deleting = false
+        }
+        if (!consumed && !hasComposition && fix.line != null) {
+            // The controller deletes the character before the caret next.
+            if (selectionLog?.recording == true && host.mode() == KeyboardMode.ZHUYIN) {
+                fix.noteDelete(host.recentCommitted().lastOrNull())
+            } else {
+                fix.clear()
+            }
         }
         if (consumed && holdingSentence && !chain.isEmpty && settle != null) {
             val typed = chain.readings()
@@ -856,7 +868,14 @@ internal class ZhuyinCompositionSession(
             clearChain()
             frame = ChiaKeyFrame.parse("")
             engine.reset()
-            if (text.isNotEmpty()) host.commit(text)
+            if (text.isNotEmpty()) {
+                ownCommit = true
+                try {
+                    host.commit(text)
+                } finally {
+                    ownCommit = false
+                }
+            }
             if (trailing.isNotEmpty()) host.commit(trailing)
             host.apply(EngineSnapshot())
         }
@@ -865,13 +884,52 @@ internal class ZhuyinCompositionSession(
     /** One line for the selection record: only a sentence made of picked Hanzi, with the zhuyin that gave it. */
     private fun recordSelection(sentence: String) {
         val log = selectionLog ?: return
-        if (!log.recording || sentence.isEmpty() || chosenSpans.isEmpty()) return
-        val zhuyin = chosenSpans.joinToString(" ") { span ->
-            span.reading.joinToString(" ") {
-                com.fskeyboard.ime.keyboard.SelectionLog.syllableText(it.body, it.tone)
-            }
+        if (!log.recording || sentence.isEmpty() || chosenSpans.isEmpty()) {
+            fix.clear()
+            return
         }
-        log.record(recordContext.orEmpty(), sentence, zhuyin, recordFirst.orEmpty(), recordPicks)
+        val readings = chosenSpans.flatMap { it.reading }
+        val syllables = readings.map { com.fskeyboard.ime.keyboard.SelectionLog.syllableText(it.body, it.tone) }
+        val bodies = readings.map { it.body }
+        val zhuyin = syllables.joinToString(" ")
+        val context = recordContext.orEmpty()
+        val first = recordFirst.orEmpty()
+        // Syllables only line up with characters when each character has one.
+        val aligned = syllables.size == sentence.length
+        val old = fix.line
+        val fixed = if (aligned && old != null && log.lastLine() == old.raw) {
+            fix.merge(sentence, syllables, bodies, recordPicks)
+        } else {
+            null
+        }
+        val written = if (fixed != null) {
+            log.replaceLast(old!!.raw, fixed.context, fixed.sentence, fixed.zhuyin, fixed.first, fixed.picks)
+        } else {
+            log.record(context, sentence, zhuyin, first, recordPicks)
+        }
+        val raw = if (written) log.lastLine() else null
+        if (raw == null || !aligned) {
+            fix.clear()
+        } else if (fixed != null) {
+            fix.keep(FixableLine(fixed.context, fixed.sentence, fixed.syllables, fixed.bodies, fixed.first, fixed.picks, raw))
+        } else {
+            fix.keep(FixableLine(context, sentence, syllables, bodies, first, recordPicks, raw))
+        }
+    }
+
+    /** Anything but the delete key or new bopomofo happened: the last sent line can no longer be corrected. */
+    fun dropFixable() {
+        fix.clear()
+    }
+
+    /** Text was sent that is not this session's own sentence. */
+    fun noteForeignCommit() {
+        if (!ownCommit) fix.clear()
+    }
+
+    /** The editor reported its caret. A composing span is ours and says nothing. */
+    fun noteCaret(start: Int, end: Int, composing: Boolean) {
+        fix.noteCaret(start, end, composing)
     }
 
     private fun restoreLatestChosen() {

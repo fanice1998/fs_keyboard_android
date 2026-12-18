@@ -494,6 +494,7 @@ internal class CandidateController(
     }
 
     fun onStartInput(restarting: Boolean) {
+        zhuyin.dropFixable()
         zhuyin.resetEngine()
         val info = editorInfo()
         otpFieldKind = otpFieldKind(info)
@@ -533,6 +534,7 @@ internal class CandidateController(
         selStart = newSelStart
         selEnd = newSelEnd
         if (editDepth > 0) return
+        zhuyin.noteCaret(newSelStart, newSelEnd, candidatesStart >= 0)
         if (candidatesStart >= 0 && candidatesEnd >= candidatesStart && english.active) {
             compositionSpanStart = candidatesStart
             compositionSpanEnd = candidatesEnd
@@ -568,6 +570,7 @@ internal class CandidateController(
     }
 
     fun onFinishInput() {
+        zhuyin.dropFixable()
         zhuyin.cancelSettle()
         endCursor()
         english.finish(trailing = "", takePrediction = false)
@@ -655,6 +658,10 @@ internal class CandidateController(
 
     fun onKey(action: KeyAction) {
         spaceUndo = null
+        // Only the delete key and new bopomofo keep the last sent line correctable.
+        if ((action !is KeyAction.Backspace && action !is KeyAction.Bopomofo) || modifiers.isActive()) {
+            zhuyin.dropFixable()
+        }
         if (action is KeyAction.Computer) {
             onComputer(action)
             return
@@ -929,6 +936,7 @@ internal class CandidateController(
     private fun deliverBackspace() {
         backspaceMoved = true
         english.consumedBackspace = false
+        if (mode != KeyboardMode.ZHUYIN) zhuyin.dropFixable()
         if ((mode == KeyboardMode.LATIN || mode.isSymbols) && clearSelection()) {
             backspaceMoved = true
             return
@@ -1222,6 +1230,7 @@ internal class CandidateController(
 
     private fun commit(text: String) {
         hideClipboard()
+        zhuyin.noteForeignCommit()
         editor.commitText(text)
         remember(text)
     }
