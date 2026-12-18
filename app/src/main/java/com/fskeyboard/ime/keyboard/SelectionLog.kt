@@ -39,15 +39,53 @@ internal class SelectionLog(private val file: File?, val capacity: Int = CAPACIT
      */
     @Synchronized
     fun record(context: String, sentence: String, zhuyin: String, first: String, picks: Int): Boolean {
-        if (!recording || sentence.isEmpty() || zhuyin.isEmpty()) return false
-        if (sentence.any(::isSeparator) || zhuyin.any(::isSeparator) || first.any(::isSeparator)) return false
+        val line = format(context, sentence, zhuyin, first, picks) ?: return false
+        addLine(line)
+        return true
+    }
+
+    /** The newest line, or null when there is none. */
+    @Synchronized
+    fun lastLine(): String? = lines.lastOrNull()
+
+    /**
+     * Swaps the newest line for a corrected one, only when that line is still [expected].
+     * When it is not (or the log is empty), the corrected line is added and no other line is touched.
+     * False when nothing is recorded, as for [record].
+     */
+    @Synchronized
+    fun replaceLast(
+        expected: String,
+        context: String,
+        sentence: String,
+        zhuyin: String,
+        first: String,
+        picks: Int,
+    ): Boolean {
+        val line = format(context, sentence, zhuyin, first, picks) ?: return false
+        if (lines.isNotEmpty() && lines.last() == expected) {
+            lines.removeLast()
+            lines.addLast(line)
+            dirty = true
+        } else {
+            addLine(line)
+        }
+        return true
+    }
+
+    private fun format(context: String, sentence: String, zhuyin: String, first: String, picks: Int): String? {
+        if (!recording || sentence.isEmpty() || zhuyin.isEmpty()) return null
+        if (sentence.any(::isSeparator) || zhuyin.any(::isSeparator) || first.any(::isSeparator)) return null
         val near = context.takeLast(CONTEXT_CHARS)
         val cut = near.indexOfLast(::isSeparator)
         val kept = if (cut >= 0) near.substring(cut + 1) else near
-        lines.addLast("$kept|$sentence|$zhuyin|$first|${picks.coerceAtLeast(0)}")
+        return "$kept|$sentence|$zhuyin|$first|${picks.coerceAtLeast(0)}"
+    }
+
+    private fun addLine(line: String) {
+        lines.addLast(line)
         while (lines.size > capacity) lines.removeFirst()
         dirty = true
-        return true
     }
 
     /** Forgets every line, in memory and on disk. */

@@ -74,6 +74,62 @@ class SelectionLogTest {
     }
 
     @Test
+    fun replaceLastSwapsOnlyAMatchingLastLine() {
+        val log = logWith()
+        add(log, "你好")
+        add(log, "再見")
+        val last = log.lastLine()!!
+        assertTrue(log.replaceLast(last, "早安", "再健", "ㄗㄞˋ ㄐㄧㄢˋ", "再見", 2))
+        assertEquals(2, log.size())
+        assertEquals("早安|再健|ㄗㄞˋ ㄐㄧㄢˋ|再見|2", log.lastLine())
+        assertTrue(log.snapshot().first().contains("|你好|"))
+    }
+
+    @Test
+    fun replaceLastAddsALineWhenTheLastOneChanged() {
+        val log = logWith()
+        add(log, "你好")
+        add(log, "再見")
+        val stale = log.snapshot().first()
+        assertTrue(log.replaceLast(stale, "", "改", "ㄍㄞˇ", "改", 1))
+        assertEquals(3, log.size())
+        assertEquals(stale, log.snapshot().first())
+        assertEquals("|改|ㄍㄞˇ|改|1", log.lastLine())
+        val empty = logWith()
+        assertTrue(empty.replaceLast("x", "", "改", "ㄍㄞˇ", "改", 1))
+        assertEquals(1, empty.size())
+    }
+
+    @Test
+    fun replaceLastKeepsCapacityAndRefusesWhenNotRecording() {
+        val log = logWith(capacity = 2)
+        add(log, "一")
+        add(log, "二")
+        assertTrue(log.replaceLast("none", "", "三", "ㄙㄢ", "三", 0))
+        assertEquals(2, log.size())
+        assertTrue(log.snapshot().first().contains("|二|"))
+        log.recording = false
+        assertFalse(log.replaceLast(log.lastLine()!!, "", "四", "ㄙˋ", "四", 0))
+        assertTrue(log.lastLine()!!.contains("|三|"))
+    }
+
+    @Test
+    fun replaceLastWritesAndReadsBack() {
+        val file = File.createTempFile("selection", ".txt")
+        try {
+            val log = logWith(file = file)
+            add(log, "你好")
+            log.replaceLast(log.lastLine()!!, "早安", "你號", "ㄋㄧˇ ㄏㄠˋ", "你好", 1)
+            log.save()
+            val again = SelectionLog(file)
+            assertEquals(log.snapshot(), again.snapshot())
+            assertEquals(1, again.size())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun clearEmptiesMemoryAndFile() {
         val file = File.createTempFile("selection", ".txt")
         try {
