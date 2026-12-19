@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-14",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 53,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 42
+    },
+    {
+      "word": "公告",
+      "freq": 22
+    },
+    {
+      "word": "閒聊",
+      "freq": 16
+    },
+    {
+      "word": "棒球",
+      "freq": 5
+    },
+    {
+      "word": "科技",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "之城",
+      "freq": 4
+    },
+    {
+      "word": "白銀之城",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "美光",
+      "freq": 4
+    },
+    {
+      "word": "討論",
+      "freq": 4
+    },
+    {
+      "word": "真的",
+      "freq": 3
+    },
+    {
+      "word": "趣事",
+      "freq": 3
+    },
+    {
+      "word": "中職",
+      "freq": 3
+    },
+    {
+      "word": "上線",
+      "freq": 3
+    },
+    {
+      "word": "韓股",
+      "freq": 3
+    },
+    {
+      "word": "暴跌",
+      "freq": 3
+    },
+    {
+      "word": "成是",
+      "freq": 3
+    },
+    {
+      "word": "買點",
+      "freq": 3
+    },
+    {
+      "word": "李在",
+      "freq": 3
+    },
+    {
+      "word": "明罕見",
+      "freq": 3
+    },
+    {
+      "word": "示警",
+      "freq": 3
+    },
+    {
+      "word": "請益",
+      "freq": 3
+    },
+    {
+      "word": "問卦",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "出來",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "新人",
+      "freq": 2
+    },
+    {
+      "word": "新人王",
+      "freq": 2
+    },
+    {
+      "word": "分享",
+      "freq": 2
+    },
+    {
+      "word": "巨人",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "味全",
+      "freq": 2
+    },
+    {
+      "word": "龍前",
+      "freq": 2
+    },
+    {
+      "word": "日本",
+      "freq": 2
+    },
+    {
+      "word": "重返",
+      "freq": 2
+    },
+    {
+      "word": "減脂",
+      "freq": 2
+    },
+    {
+      "word": "不用",
+      "freq": 2
+    },
+    {
+      "word": "肚子",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "額度",
+      "freq": 2
+    },
+    {
+      "word": "台積",
+      "freq": 2
+    },
+    {
+      "word": "財報",
+      "freq": 2
+    },
+    {
+      "word": "美元",
+      "freq": 2
+    },
+    {
+      "word": "台積電",
+      "freq": 2
+    },
+    {
+      "word": "情報",
+      "freq": 2
+    },
+    {
+      "word": "點名",
+      "freq": 2
+    },
+    {
+      "word": "仁勳",
+      "freq": 2
+    },
+    {
+      "word": "執行長",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
