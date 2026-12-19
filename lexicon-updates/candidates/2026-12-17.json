@@ -1,0 +1,216 @@
+{
+  "date": "2026-12-17",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 50,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 30
+    },
+    {
+      "word": "公告",
+      "freq": 19
+    },
+    {
+      "word": "問卦",
+      "freq": 9
+    },
+    {
+      "word": "閒聊",
+      "freq": 6
+    },
+    {
+      "word": "情報",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "討論",
+      "freq": 4
+    },
+    {
+      "word": "數據",
+      "freq": 4
+    },
+    {
+      "word": "是不是",
+      "freq": 3
+    },
+    {
+      "word": "股票",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "出席",
+      "freq": 3
+    },
+    {
+      "word": "分享",
+      "freq": 3
+    },
+    {
+      "word": "心得",
+      "freq": 3
+    },
+    {
+      "word": "三年",
+      "freq": 2
+    },
+    {
+      "word": "蒜泥",
+      "freq": 2
+    },
+    {
+      "word": "白肉",
+      "freq": 2
+    },
+    {
+      "word": "便當",
+      "freq": 2
+    },
+    {
+      "word": "畫師",
+      "freq": 2
+    },
+    {
+      "word": "前天",
+      "freq": 2
+    },
+    {
+      "word": "全部",
+      "freq": 2
+    },
+    {
+      "word": "砍光",
+      "freq": 2
+    },
+    {
+      "word": "生無可",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "請益",
+      "freq": 2
+    },
+    {
+      "word": "規定",
+      "freq": 2
+    },
+    {
+      "word": "仁勳",
+      "freq": 2
+    },
+    {
+      "word": "中職",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "開店",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "好看",
+      "freq": 2
+    },
+    {
+      "word": "大陸",
+      "freq": 2
+    },
+    {
+      "word": "三大經濟",
+      "freq": 2
+    },
+    {
+      "word": "失色",
+      "freq": 2
+    },
+    {
+      "word": "持有",
+      "freq": 2
+    },
+    {
+      "word": "提早",
+      "freq": 2
+    },
+    {
+      "word": "年報",
+      "freq": 2
+    },
+    {
+      "word": "盧特",
+      "freq": 2
+    },
+    {
+      "word": "尼克",
+      "freq": 2
+    },
+    {
+      "word": "作證",
+      "freq": 2
+    },
+    {
+      "word": "輝達",
+      "freq": 2
+    },
+    {
+      "word": "要求",
+      "freq": 2
+    },
+    {
+      "word": "美光",
+      "freq": 2
+    },
+    {
+      "word": "桃園",
+      "freq": 2
+    },
+    {
+      "word": "薪資",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
