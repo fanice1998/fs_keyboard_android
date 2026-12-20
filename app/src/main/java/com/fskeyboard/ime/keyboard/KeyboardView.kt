@@ -42,6 +42,12 @@ internal class KeyboardView(context: Context) : View(context) {
     /** False when the last backspace changed nothing. A hold then stops. */
     var backspaceProgress: () -> Boolean = { true }
 
+    /** A new press that may delete. A stall in the editor only holds within one hold. */
+    var onDeletePress: () -> Unit = {}
+
+    /** Null unless the delete record is on. Holds no text from the field. */
+    var deleteLog: DeleteLog? = null
+
     /** Colors, corner, border, and preview linger. Does not change what a key types. */
     var theme: KeyboardTheme = KeyboardTheme.paper()
         set(value) {
@@ -314,6 +320,9 @@ internal class KeyboardView(context: Context) : View(context) {
                 action.copy(repeating = true)
             } else {
                 action
+            }
+            if (action == KeyAction.Backspace) {
+                traceDelete("repeat", 0f, 0f, swipeDirection, true, DeleteLog.SENT_DELETE)
             }
             dispatch(firing)
             if (action == KeyAction.Backspace && !backspaceProgress()) {
@@ -610,11 +619,25 @@ internal class KeyboardView(context: Context) : View(context) {
                 )
                 val tapped = box != null && !tracking && direction == null && box == released
                 val unlocked = tapped && unlockLockedModifiers(box.spec)
-                val action = when {
-                    box == null || tracking || unlocked -> null
-                    direction != null -> fresh(box.spec.swipeAction(direction))
-                    box != released -> null
-                    else -> fresh(box.spec.action)
+                val action = if (box == null || tracking || unlocked) {
+                    null
+                } else {
+                    fresh(ReleaseAction.resolve(box.spec, direction, box == released))
+                }
+                if (box != null && box.spec.action == KeyAction.Backspace) {
+                    val dx = event.getX(index) - downX
+                    val dy = event.getY(index) - downY
+                    val sent = when {
+                        action == KeyAction.Backspace -> DeleteLog.SENT_DELETE
+                        action is KeyAction.Computer && action.key == ComputerKey.FORWARD_DELETE ->
+                            DeleteLog.SENT_FORWARD
+                        action != null -> "other"
+                        tracking -> "none:cancel"
+                        direction != null && box.spec.swipeAction(direction) == null -> "none:unset-direction"
+                        box != released -> "none:left-key"
+                        else -> "none:already-sent"
+                    }
+                    traceDelete("up", dx, dy, direction, box == released, sent)
                 }
                 val linger = action != null && box != null &&
                     (direction != null || (box == released && KeyPreview.visible(box.spec)))
@@ -625,6 +648,9 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             MotionEvent.ACTION_CANCEL -> {
                 parent?.requestDisallowInterceptTouchEvent(false)
+                if (down?.spec?.action == KeyAction.Backspace) {
+                    traceDelete("up", 0f, 0f, swipeDirection, true, "none:cancel")
+                }
                 animFace = null
                 release()
                 releaseAllHolds()
@@ -650,6 +676,7 @@ internal class KeyboardView(context: Context) : View(context) {
         swipeDirection = null
         backspaceSent = false
         repeating = null
+        if (spec?.action == KeyAction.Backspace) onDeletePress()
         if (spec?.action != KeyAction.Space) lastSpaceTapAt = VoiceGesture.NONE
         when {
             spec?.action == KeyAction.Space -> {
@@ -666,11 +693,15 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             spec?.action == KeyAction.Backspace && !hasSwipes -> {
                 backspaceSent = true
+                traceDelete("down", 0f, 0f, null, true, DeleteLog.SENT_DELETE)
                 val face = animCopy()
                 fire(spec.action, eventTime, face)
                 postDelayed(repeat, KeyRepeat.DELAY_MS)
             }
-            spec?.action == KeyAction.Backspace -> postDelayed(repeat, KeyRepeat.DELAY_MS)
+            spec?.action == KeyAction.Backspace -> {
+                traceDelete("down", 0f, 0f, null, true, "none:wait-release")
+                postDelayed(repeat, KeyRepeat.DELAY_MS)
+            }
             else -> {
                 if (spec != null && KeyRepeat.schedules(mode, spec.action)) {
                     postDelayed(repeat, KeyRepeat.DELAY_MS)
@@ -1501,8 +1532,31 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun keepsLatinLetter(box: KeyBox): Boolean {
         return mode == KeyboardMode.LATIN && onLetterPick == null &&
-            box.spec.action is KeyAction.Character &&
-            box.spec.swipes.isEmpty() && box.spec.extraSwipes.isEmpty()
+            box.spec.action is KeyAction.Character
+    }
+
+    private fun traceDelete(
+        phase: String,
+        dx: Float,
+        dy: Float,
+        direction: SwipeDirection?,
+        onKey: Boolean,
+        sent: String,
+    ) {
+        val log = deleteLog ?: return
+        if (!log.recording) return
+        val density = resources.displayMetrics.density
+        log.key(
+            System.currentTimeMillis(),
+            mode.name,
+            computerKeys,
+            phase,
+            dx / density,
+            dy / density,
+            direction?.name ?: "none",
+            onKey,
+            sent,
+        )
     }
 
     private fun hit(x: Float, y: Float): KeyBox? {

@@ -94,6 +94,8 @@ class FsKeyboardService : InputMethodService() {
     private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
     private var touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null
     private var selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null
+    private var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
+    private var seenDeleteClear = -1
     private var seenSelectionClear = -1
     private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
@@ -198,6 +200,11 @@ class FsKeyboardService : InputMethodService() {
             java.io.File(filesDir, com.fskeyboard.ime.keyboard.SelectionLog.FILE_NAME),
         )
         this.selectionLog = selectionLog
+        // The delete record is off by default, holds no field text and stays in the same private files.
+        val deleteLog = com.fskeyboard.ime.keyboard.DeleteLog(
+            java.io.File(filesDir, com.fskeyboard.ime.keyboard.DeleteLog.FILE_NAME),
+        )
+        this.deleteLog = deleteLog
         val syllableTable = try {
             assets.open(com.fskeyboard.ime.keyboard.SyllableTable.ASSET).use {
                 com.fskeyboard.ime.keyboard.SyllableTable.read(it)
@@ -226,6 +233,7 @@ class FsKeyboardService : InputMethodService() {
             touchLearning = learning,
             selectionLog = selectionLog,
         )
+        controller.deleteLog = deleteLog
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
         if (engines.startLingxi) startLingxi(lingxi)
@@ -500,6 +508,8 @@ class FsKeyboardService : InputMethodService() {
                 if (!active) controller.endCursor()
             }
             backspaceProgress = { controller.backspaceProgress() }
+            onDeletePress = { controller.beginDeletePress() }
+            deleteLog = this@FsKeyboardService.deleteLog
             onKey = { action ->
                 if (action == KeyAction.NextInputMethod) {
                     switchToAnotherKeyboard()
@@ -900,6 +910,10 @@ class FsKeyboardService : InputMethodService() {
             log.recording = false
             Thread { log.save() }.start()
         }
+        deleteLog?.let { log ->
+            log.recording = false
+            Thread { log.save() }.start()
+        }
         super.onFinishInputView(finishingInput)
     }
 
@@ -931,6 +945,18 @@ class FsKeyboardService : InputMethodService() {
                 preferences.selectionLogEnabled(),
                 info?.inputType ?: 0,
                 info?.imeOptions ?: 0,
+                com.fskeyboard.ime.otp.otpFieldKind(info) == com.fskeyboard.ime.otp.OtpFieldKind.OTP,
+            )
+        }
+        deleteLog?.let { log ->
+            val cleared = preferences.deleteLogClearCount()
+            if (seenDeleteClear != cleared) {
+                if (seenDeleteClear >= 0) log.clear()
+                seenDeleteClear = cleared
+            }
+            log.recording = com.fskeyboard.ime.keyboard.DeleteLog.shouldRecord(
+                preferences.deleteLogEnabled(),
+                info?.inputType ?: 0,
                 com.fskeyboard.ime.otp.otpFieldKind(info) == com.fskeyboard.ime.otp.OtpFieldKind.OTP,
             )
         }

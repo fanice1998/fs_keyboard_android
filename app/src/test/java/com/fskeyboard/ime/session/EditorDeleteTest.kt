@@ -100,12 +100,57 @@ class EditorDeleteTest {
         assertEquals(2, field.deleteKeys)
     }
 
+    @Test
+    fun aNewPressTriesAgainAfterAStall() {
+        val field = LineField("前\n", acceptDeleteKey = false)
+        val session = EditorSession { field.connection() }
+
+        assertFalse(session.deleteOne())
+        assertFalse(session.deleteOne())
+        assertEquals(1, field.surroundingDeletes)
+
+        session.beginDeletePress()
+        assertFalse(session.deleteOne())
+
+        assertEquals(2, field.surroundingDeletes)
+    }
+
+    @Test
+    fun aCaretMoveClearsTheStall() {
+        val field = LineField("前\n", acceptDeleteKey = false)
+        val session = EditorSession { field.connection() }
+
+        assertFalse(session.deleteOne())
+        session.caretMoved()
+        assertFalse(session.deleteOne())
+
+        assertEquals(2, field.surroundingDeletes)
+    }
+
+    @Test
+    fun aLateReadAfterAWorkingDeleteDoesNotSendTheDeleteKeyToo() {
+        val field = LineField("字字字", surroundingRemoves = true)
+        val session = EditorSession { field.connection() }
+        assertTrue(session.deleteOne())
+
+        // The read right after the next delete still shows the old text.
+        field.staleReads = 1
+        assertTrue(session.deleteOne())
+
+        assertEquals(0, field.deleteKeys)
+        assertEquals("字", field.text)
+        assertEquals(EditorSession.DeleteOutcome.STALE_READ, session.lastDeleteOutcome)
+    }
+
     private class LineField(
         start: String,
         private val acceptDeleteKey: Boolean = true,
         private val readable: Boolean = true,
         private val surroundingRemoves: Boolean = false,
+        /** Reads that still return the text from before the last delete. */
+        var staleReads: Int = 0,
     ) : InvocationHandler {
+        private var shown: String = start
         var text: String = start
         var surroundingDeletes: Int = 0
         var deletedBefore: Int = 0
@@ -124,8 +169,15 @@ class EditorDeleteTest {
             return when (method.name) {
                 "getTextBeforeCursor" -> {
                     if (!readable) return null
-                    val limit = (args?.get(0) as? Number)?.toInt() ?: text.length
-                    if (limit >= text.length) text else text.substring(text.length - limit)
+                    val current = if (staleReads > 0 && shown != text) {
+                        staleReads -= 1
+                        shown
+                    } else {
+                        shown = text
+                        text
+                    }
+                    val limit = (args?.get(0) as? Number)?.toInt() ?: current.length
+                    if (limit >= current.length) current else current.substring(current.length - limit)
                 }
                 "getTextAfterCursor" -> {
                     if (!readable) return null

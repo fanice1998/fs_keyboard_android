@@ -125,18 +125,18 @@ class EnglishCompositionControllerTest {
     }
 
     @Test
-    fun backspaceAtTheStartOfAWordDoesNotDeleteFieldText() {
+    fun backspaceAtTheStartOfAWordDeletesTheCharacterBeforeIt() {
         val field = Field().apply { text.append("xyz") }
         val controller = controller(field)
         openLatinWord(controller, "ab")
         parkCaret(controller, 0)
+        field.cursor = 3
 
         controller.onKey(KeyAction.Backspace)
 
-        assertFalse(controller.backspaceProgress())
-        assertEquals(0, field.deleteCalls)
-        assertEquals("xyz", field.text.toString())
-        assertEquals("ab", field.composing)
+        assertTrue(controller.backspaceProgress())
+        assertEquals("xyab", field.text.toString())
+        assertEquals("", field.composing)
     }
 
     @Test
@@ -159,17 +159,18 @@ class EnglishCompositionControllerTest {
     }
 
     @Test
-    fun anEnglishCaretAtZeroDoesNotStopZhuyinBackspace() {
+    fun anEnglishCaretAtZeroDoesNotStopBackspace() {
         val field = Field().apply { text.append("xyz") }
         val controller = controller(field, engine = ReadyEngine())
         openLatinWord(controller, "ab")
         parkCaret(controller, 0)
+        field.cursor = 3
         controller.onKey(KeyAction.Backspace)
-        assertFalse(controller.backspaceProgress())
+        assertTrue(controller.backspaceProgress())
 
         controller.onKey(KeyAction.SetMode(KeyboardMode.ZHUYIN))
-        // The caret sits inside the word, so the letters stay where they are as plain text.
-        assertEquals("xyzab", field.text.toString())
+        // The word ended as plain text and the character before it is gone.
+        assertEquals("xyab", field.text.toString())
         assertEquals("", field.composing)
         controller.onKey(KeyAction.Bopomofo("ㄅ", '1'))
         val deletesBeforeZhuyin = field.deleteCalls
@@ -199,20 +200,20 @@ class EnglishCompositionControllerTest {
     }
 
     @Test
-    fun backspaceAtTheFieldStartOfAWordStillDoesNotDelete() {
+    fun backspaceAtTheFieldStartOfAWordDeletesTheCharacterBeforeIt() {
         val field = Field().apply { text.append("xyz") }
         val controller = controller(field)
         openLatinWord(controller, "ab")
         val start = field.text.length
         controller.onUpdateSelection(start, start, start, start, start, start + 2)
         parkCaret(controller, 0)
+        field.cursor = 3
 
         controller.onKey(KeyAction.Backspace)
 
-        assertEquals("ab", field.composing)
-        assertFalse(controller.backspaceProgress())
-        assertEquals(0, field.deleteCalls)
-        assertEquals("xyz", field.text.toString())
+        assertEquals("", field.composing)
+        assertTrue(controller.backspaceProgress())
+        assertEquals("xyab", field.text.toString())
     }
 
     @Test
@@ -505,6 +506,9 @@ class EnglishCompositionControllerTest {
         var deleteCalls = 0
         var deletedBefore = 0
 
+        /** When set, the caret sits here in [text] and deletes follow it. Otherwise it is at the end. */
+        var cursor: Int? = null
+
         /** The composing letters stay in the field as plain text, as finishComposingText leaves them. */
         fun endComposition() {
             text.append(composing)
@@ -532,8 +536,10 @@ class EnglishCompositionControllerTest {
                     deleteCalls += 1
                     val n = (args?.get(0) as? Number)?.toInt() ?: 0
                     deletedBefore = n
-                    val drop = n.coerceAtMost(text.length)
-                    if (drop > 0) text.delete(text.length - drop, text.length)
+                    val at = cursor ?: text.length
+                    val drop = n.coerceAtMost(at)
+                    if (drop > 0) text.delete(at - drop, at)
+                    if (cursor != null) cursor = at - drop
                     true
                 }
                 "finishComposingText" -> {
