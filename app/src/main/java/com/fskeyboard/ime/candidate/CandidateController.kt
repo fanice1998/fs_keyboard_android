@@ -494,6 +494,7 @@ internal class CandidateController(
     }
 
     fun onStartInput(restarting: Boolean) {
+        editor.startInput()
         zhuyin.dropFixable()
         zhuyin.resetEngine()
         val info = editorInfo()
@@ -531,6 +532,7 @@ internal class CandidateController(
         candidatesStart: Int,
         candidatesEnd: Int,
     ) {
+        if (newSelStart != oldSelStart || newSelEnd != oldSelEnd) editor.caretMoved()
         selStart = newSelStart
         selEnd = newSelEnd
         if (editDepth > 0) return
@@ -933,27 +935,48 @@ internal class CandidateController(
 
     private var backspaceMoved = true
 
+    /** A new press of the delete key, not a repeat of a hold. */
+    fun beginDeletePress() = editor.beginDeletePress()
+
+    /** Null unless the delete record is on. */
+    var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
+
+    private var deleteResult = "changed"
+
     private fun deliverBackspace() {
         backspaceMoved = true
         english.consumedBackspace = false
+        val composition = if (english.active) english.caretInfo() else "none"
+        deleteResult = "changed"
+        deliverBackspaceNow()
+        deleteLog?.finish(composition, deleteResult, editorInfo()?.packageName)
+    }
+
+    private fun deliverBackspaceNow() {
         if (mode != KeyboardMode.ZHUYIN) zhuyin.dropFixable()
         if ((mode == KeyboardMode.LATIN || mode.isSymbols) && clearSelection()) {
             backspaceMoved = true
+            deleteResult = "selection"
             return
         }
         if (english.active) {
             english.alignCaretToField(selStart, selEnd, compositionSpanStart, compositionSpanEnd)
         }
         when (stateFor(mode).handle(KeyAction.Backspace)) {
-            KeyFate.Consumed -> backspaceMoved =
-                if (english.consumedBackspace) english.backspaceMoved() else true
+            KeyFate.Consumed -> {
+                backspaceMoved = if (english.consumedBackspace) english.backspaceMoved() else true
+                deleteResult = "composition"
+            }
             KeyFate.Continue -> backspaceMoved = deleteFieldBeforeCaret()
         }
     }
 
     /** False when there is no field. A key event counts as progress. A selection clear does too. */
     private fun deleteFieldBeforeCaret(): Boolean {
-        if (!editor.hasField()) return false
+        if (!editor.hasField()) {
+            deleteResult = "no-field"
+            return false
+        }
         val signal = keySignal(
             SignalKey.BACKSPACE,
             editorInfo()?.inputType ?: 0,
@@ -962,6 +985,7 @@ internal class CandidateController(
         )
         return when (signal) {
             is KeySignal.Event -> {
+                deleteResult = "key-event"
                 editor.sendDownUp(signal.keyCode, signal.meta)
                 clearLatched()
                 true
@@ -969,6 +993,7 @@ internal class CandidateController(
             is KeySignal.Surrounding -> {
                 if (clearSelection()) return true
                 val progressed = editor.deleteOne()
+                deleteResult = editor.lastDeleteOutcome.label
                 if (progressed && recent.isNotEmpty()) recent.setLength(recent.length - 1)
                 progressed
             }

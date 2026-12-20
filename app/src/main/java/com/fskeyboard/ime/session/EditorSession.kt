@@ -52,23 +52,88 @@ internal class EditorSession(
      */
     fun deleteOne(): Boolean {
         val before = readBefore()
+        val firstOfPress = pressJustBegan
+        pressJustBegan = false
+        lastDeleteOutcome = DeleteOutcome.CHANGED
         if (before == null) {
             deleteBefore(1)
             stalledBefore = null
+            lastDeleteOutcome = DeleteOutcome.UNREADABLE
             return true
         }
-        if (before.isEmpty() || before == stalledBefore) return false
+        if (before.isEmpty()) {
+            lastDeleteOutcome = DeleteOutcome.EMPTY
+            return false
+        }
+        if (before == stalledBefore) {
+            lastDeleteOutcome = DeleteOutcome.STALLED
+            return false
+        }
         deleteBefore(1)
         val midway = readBefore()
         if (midway != null && midway != before) {
             stalledBefore = null
+            deletesTakeEffect = true
+            skippedAt = null
             return true
         }
+        // Some editors read the old text for a moment after a delete. When this field's deletes have
+        // been working, a read that did not change is that delay, not a delete that failed. This only
+        // holds inside one hold: the first delete of a new press always gets the key event.
+        // A newline is the one thing deleteSurroundingText is known to leave, so it also gets it.
+        val newline = before.endsWith('\n') || before.endsWith('\r')
+        if (midway != null && deletesTakeEffect && !firstOfPress && !newline && before != skippedAt) {
+            skippedAt = before
+            lastDeleteOutcome = DeleteOutcome.STALE_READ
+            return true
+        }
+        skippedAt = null
         sendDel()
         val after = readBefore()
         val changed = after != null && after != before
         stalledBefore = if (changed) null else before
+        // deleteSurroundingText did not change the text here, so it does not count as working.
+        deletesTakeEffect = false
+        if (!changed) lastDeleteOutcome = DeleteOutcome.STALLED
         return changed
+    }
+
+    /** What the last [deleteOne] did, for the delete record. Holds no text. */
+    enum class DeleteOutcome(val label: String) {
+        CHANGED("changed"),
+        STALE_READ("stale-read"),
+        STALLED("stalled"),
+        EMPTY("empty"),
+        UNREADABLE("unreadable"),
+    }
+
+    var lastDeleteOutcome: DeleteOutcome = DeleteOutcome.CHANGED
+        private set
+
+    /**
+     * A new press of a delete key. A stall only holds within one hold, so a fresh tap always tries.
+     */
+    fun beginDeletePress() {
+        stalledBefore = null
+        stalledAfter = null
+        skippedAt = null
+        pressJustBegan = true
+    }
+
+    /** A new field: nothing learned about the old one applies. */
+    fun startInput() {
+        stalledBefore = null
+        stalledAfter = null
+        skippedAt = null
+        deletesTakeEffect = false
+        pressJustBegan = false
+    }
+
+    /** The caret moved, so what an earlier delete saw no longer applies. */
+    fun caretMoved() {
+        stalledBefore = null
+        stalledAfter = null
+        skippedAt = null
     }
 
     /**
@@ -101,6 +166,9 @@ internal class EditorSession(
     }
 
     private var stalledBefore: String? = null
+    private var skippedAt: String? = null
+    private var deletesTakeEffect = false
+    private var pressJustBegan = false
     private var stalledAfter: String? = null
 
     private fun readBefore(): String? {

@@ -234,6 +234,19 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putInt(KEY_SELECTION_LOG_CLEARS, selectionLogClearCount() + 1).apply()
     }
 
+    /** The delete record for finding why a delete did nothing. Off by default; never uploaded. */
+    fun deleteLogEnabled(): Boolean = prefs.getBoolean(KEY_DELETE_LOG, false)
+
+    fun setDeleteLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DELETE_LOG, enabled).apply()
+    }
+
+    fun deleteLogClearCount(): Int = prefs.getInt(KEY_DELETE_LOG_CLEARS, 0)
+
+    fun noteDeleteLogCleared() {
+        prefs.edit().putInt(KEY_DELETE_LOG_CLEARS, deleteLogClearCount() + 1).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -278,6 +291,8 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_TOUCH_LOG_CLEARS = "zhuyin_touch_log_clears"
         const val KEY_SELECTION_LOG = "selection_log_enabled"
         const val KEY_SELECTION_LOG_CLEARS = "selection_log_clears"
+        const val KEY_DELETE_LOG = "delete_log_enabled"
+        const val KEY_DELETE_LOG_CLEARS = "delete_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"

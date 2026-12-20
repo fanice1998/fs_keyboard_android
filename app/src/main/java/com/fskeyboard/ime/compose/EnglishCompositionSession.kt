@@ -88,6 +88,9 @@ internal class EnglishCompositionSession(
 
     fun backspaceMoved(): Boolean = backspaceDidMove
 
+    /** `caret/length` of the word being composed, for the delete record. No letters. */
+    fun caretInfo(): String = "$caret/${buffer.length}"
+
     fun handle(action: KeyAction, allowCompose: Boolean): KeyFate {
         lastCharacterInserted = false
         return when (action) {
@@ -277,13 +280,18 @@ internal class EnglishCompositionSession(
         return backspaceOne()
     }
 
-    /** Set when this stroke's backspace is consumed, including a caret that was already at 0. */
+    /** Set when this stroke's backspace is consumed. A caret at 0 ends the word and leaves the delete to the field. */
     private fun backspaceOne(): KeyFate {
-        consumedBackspace = true
         if (caret <= 0) {
-            backspaceDidMove = false
-            return KeyFate.Consumed
+            // The caret is in front of the word. The letters stay in the field as plain text, and the
+            // controller deletes the character before them like any other backspace.
+            clear()
+            host.finishComposing()
+            host.publish(EngineSnapshot())
+            host.refreshIdleSuggestions()
+            return KeyFate.Continue
         }
+        consumedBackspace = true
         val previous = buffer.toString()
         buffer.deleteCharAt(caret - 1)
         caret -= 1
