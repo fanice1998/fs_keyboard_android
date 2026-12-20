@@ -142,11 +142,63 @@ class EditorDeleteTest {
         assertEquals(EditorSession.DeleteOutcome.STALE_READ, session.lastDeleteOutcome)
     }
 
+    @Test
+    fun aFieldWhereOnlyTheDeleteKeyWorksGetsItOnEverySingleTapAfterAWorkingField() {
+        val working = LineField("字字字", surroundingRemoves = true)
+        var current = working
+        val session = EditorSession { current.connection() }
+        session.beginDeletePress()
+        assertTrue(session.deleteOne())
+
+        // A different field: surrounding delete does nothing, the key event works.
+        val keyOnly = LineField("甲乙丙丁")
+        current = keyOnly
+        session.startInput()
+
+        repeat(3) {
+            session.beginDeletePress()
+            assertTrue(session.deleteOne())
+        }
+
+        assertEquals("甲", keyOnly.text)
+        assertEquals(3, keyOnly.deleteKeys / 2)
+    }
+
+    @Test
+    fun aTapAfterAWorkingDeleteStillSendsTheKeyWhenTheTextDidNotChange() {
+        val field = LineField("字字字", surroundingRemoves = true)
+        val session = EditorSession { field.connection() }
+        session.beginDeletePress()
+        assertTrue(session.deleteOne())
+
+        // New press, stale read: must not be treated as a read delay.
+        field.staleReads = 1
+        field.surroundingRemoves = false
+        session.beginDeletePress()
+        session.deleteOne()
+
+        assertEquals(2, field.deleteKeys)
+    }
+
+    @Test
+    fun aStaleReadInsideAHoldDoesNotDeleteTwoCharacters() {
+        val field = LineField("字字字字", surroundingRemoves = true)
+        val session = EditorSession { field.connection() }
+        session.beginDeletePress()
+        assertTrue(session.deleteOne())
+
+        field.staleReads = 1
+        assertTrue(session.deleteOne())
+        assertEquals(EditorSession.DeleteOutcome.STALE_READ, session.lastDeleteOutcome)
+        assertEquals("字字", field.text)
+        assertEquals(0, field.deleteKeys)
+    }
+
     private class LineField(
         start: String,
         private val acceptDeleteKey: Boolean = true,
         private val readable: Boolean = true,
-        private val surroundingRemoves: Boolean = false,
+        var surroundingRemoves: Boolean = false,
         /** Reads that still return the text from before the last delete. */
         var staleReads: Int = 0,
     ) : InvocationHandler {

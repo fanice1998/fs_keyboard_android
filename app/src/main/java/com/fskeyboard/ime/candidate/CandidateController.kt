@@ -494,6 +494,7 @@ internal class CandidateController(
     }
 
     fun onStartInput(restarting: Boolean) {
+        editor.startInput()
         zhuyin.dropFixable()
         zhuyin.resetEngine()
         val info = editorInfo()
