@@ -450,28 +450,43 @@ internal object KeyboardLayouts {
     ) = KeyRow(keys = keys, splitAt = splitAt, splitX = xs, splitW = ws)
 
     /**
-     * Digits only. Four columns keep the grid even: delete stays at the top right,
-     * minus and the decimal point take that column when the field asks for them,
-     * and zero sits under 2. Nothing on this pad changes keyboard.
+     * Four rows, four columns, and no empty cell. Delete stays at the top right and
+     * Enter at the bottom right. The right column and the bottom row follow the field:
+     * cursor keys for a number, plus and space for a phone, slash and colon for a date.
+     * Nothing on this pad changes keyboard.
      */
     private fun number(enter: EnterChoice, pad: NumberPad): List<KeyRow> {
-        fun digit(value: Char) = KeySpec(value.toString(), KeyAction.Character(value))
-        val delete = deleteKey().copy(weight = 1f)
-        return listOf(
-            KeyRow(listOf(digit('1'), digit('2'), digit('3'), delete)),
-            KeyRow(
-                keys = listOf(digit('4'), digit('5'), digit('6')) +
-                    if (pad.signed) listOf(digit('-')) else emptyList(),
-                trailing = if (pad.signed) 0f else 1f,
-            ),
-            KeyRow(
-                keys = listOf(digit('7'), digit('8'), digit('9')) +
-                    if (pad.decimal) listOf(digit('.')) else emptyList(),
-                trailing = if (pad.decimal) 0f else 1f,
-            ),
-            KeyRow(listOf(digit('0')), leading = 1f, trailing = 2f),
-            KeyRow(listOf(enterKey(enter, 4f))),
+        fun char(value: Char, label: String = value.toString(), weight: Float = 1f) =
+            KeySpec(label, KeyAction.Character(value), weight = weight)
+        fun digit(value: Char, weight: Float = 1f) = char(value, weight = weight)
+        fun cursor(key: ComputerKey) = KeySpec(
+            label = key.label,
+            action = KeyAction.Computer(key),
+            role = KeyRole.ACTION,
         )
+        val delete = deleteKey().copy(weight = 1f)
+        val enterKey = enterKey(enter, 1f)
+        val space = char(' ', label = "␣")
+        val top = KeyRow(listOf(digit('1'), digit('2'), digit('3'), delete))
+        fun body(right1: KeySpec, right2: KeySpec) = listOf(
+            KeyRow(listOf(digit('4'), digit('5'), digit('6'), right1)),
+            KeyRow(listOf(digit('7'), digit('8'), digit('9'), right2)),
+        )
+        return when (pad.kind) {
+            NumberPadKind.PHONE -> listOf(top) + body(char('+'), space) +
+                KeyRow(listOf(char('*'), digit('0'), char('#'), enterKey))
+            NumberPadKind.DATETIME -> listOf(top) + body(char('/'), char(':')) +
+                KeyRow(listOf(char('-'), digit('0'), space, enterKey))
+            NumberPadKind.NUMBER -> {
+                val bottom = buildList {
+                    if (pad.signed) add(char('-'))
+                    add(digit('0', weight = 3f - (if (pad.signed) 1 else 0) - (if (pad.decimal) 1 else 0)))
+                    if (pad.decimal) add(char('.'))
+                    add(enterKey)
+                }
+                listOf(top) + body(cursor(ComputerKey.LEFT), cursor(ComputerKey.RIGHT)) + KeyRow(bottom)
+            }
+        }
     }
 
     private fun split(value: String): List<String> = value.map { it.toString() }

@@ -7,6 +7,7 @@ import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.NumberPad
+import com.fskeyboard.ime.keyboard.NumberPadKind
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -97,7 +98,21 @@ class NumberKeyboardTest {
         controller.onStartInput(restarting = false)
         assertEquals(KeyboardMode.NUMBER, states.last().mode)
         assertEquals(KeyboardMode.LATIN, states.last().base)
-        assertEquals(NumberPad.NONE, states.last().numberPad)
+        assertEquals(NumberPad(kind = NumberPadKind.PHONE), states.last().numberPad)
+    }
+
+    @Test
+    fun padSymbolsAndSpaceCommitDirectly() {
+        val states = mutableListOf<ImeUiState>()
+        val committed = mutableListOf<String>()
+        val controller = controller(
+            states = states,
+            committed = committed,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_PHONE } },
+        )
+        controller.onStartInput(restarting = false)
+        for (c in listOf('+', ' ', ':')) controller.onKey(KeyAction.Character(c))
+        assertEquals(listOf("+", " ", ":"), committed)
     }
 }
 
