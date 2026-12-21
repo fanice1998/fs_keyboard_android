@@ -905,6 +905,74 @@ class ImeSettingsActivity : Activity() {
         otpSwitch.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setOtpDetectionEnabled(checked)
         }
+        initHandwritingSettings()
+    }
+
+    private fun initHandwritingSettings() {
+        val enabled = pageInput.findViewById<Switch>(R.id.handwriting_switch)
+        enabled.isChecked = keyboardPreferences.handwritingEnabled()
+        enabled.setOnCheckedChangeListener { _, checked -> keyboardPreferences.setHandwritingEnabled(checked) }
+        val debug = pageInput.findViewById<Switch>(R.id.handwriting_debug_switch)
+        debug.isChecked = keyboardPreferences.handwritingDebugEnabled()
+        debug.setOnCheckedChangeListener { _, checked -> keyboardPreferences.setHandwritingDebugEnabled(checked) }
+        bindInkModel(
+            com.fskeyboard.ime.ink.InkLanguage.CHINESE,
+            R.string.handwriting_zh_title,
+            R.id.handwriting_zh_status,
+            R.id.handwriting_zh_download,
+            R.id.handwriting_zh_delete,
+        )
+        bindInkModel(
+            com.fskeyboard.ime.ink.InkLanguage.ENGLISH,
+            R.string.handwriting_en_title,
+            R.id.handwriting_en_status,
+            R.id.handwriting_en_download,
+            R.id.handwriting_en_delete,
+        )
+    }
+
+    private fun bindInkModel(
+        language: com.fskeyboard.ime.ink.InkLanguage,
+        title: Int,
+        statusId: Int,
+        downloadId: Int,
+        deleteId: Int,
+    ) {
+        val status = pageInput.findViewById<TextView>(statusId)
+        val download = pageInput.findViewById<Button>(downloadId)
+        val delete = pageInput.findViewById<Button>(deleteId)
+        fun show(state: Int) {
+            status.text = getString(title) + "：" + getString(state)
+        }
+        fun refresh() {
+            com.fskeyboard.ime.ink.InkModels.isDownloaded(language) { have ->
+                show(if (have) R.string.handwriting_downloaded else R.string.handwriting_missing)
+                download.isEnabled = !have
+                delete.isEnabled = have
+            }
+        }
+        download.setOnClickListener {
+            show(R.string.handwriting_busy)
+            download.isEnabled = false
+            com.fskeyboard.ime.ink.InkModels.download(language) { result ->
+                if (result.isSuccess && language == com.fskeyboard.ime.ink.InkLanguage.ENGLISH) {
+                    keyboardPreferences.setHandwritingEnglishEnabled(true)
+                }
+                if (result.isFailure) show(R.string.handwriting_failed) else refresh()
+                if (result.isFailure) download.isEnabled = true
+            }
+        }
+        delete.setOnClickListener {
+            show(R.string.handwriting_busy)
+            delete.isEnabled = false
+            com.fskeyboard.ime.ink.InkModels.delete(language) { result ->
+                if (result.isSuccess && language == com.fskeyboard.ime.ink.InkLanguage.ENGLISH) {
+                    keyboardPreferences.setHandwritingEnglishEnabled(false)
+                }
+                refresh()
+            }
+        }
+        refresh()
     }
 
     // ---------------------------------------------------------------

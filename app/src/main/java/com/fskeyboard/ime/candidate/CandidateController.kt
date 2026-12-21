@@ -658,6 +658,29 @@ internal class CandidateController(
         glideBase = -1
     }
 
+    /** False when the user turned handwriting off. A password field never opens it either. */
+    var handwritingAllowed: () -> Boolean = { true }
+
+    /** Runs after a handwriting candidate was committed, so the panel can wipe its strokes. */
+    var onHandwritingPick: () -> Unit = {}
+
+    /** The handwriting panel's recognition result. Ignored once the keyboard has left that panel. */
+    fun showHandwritingCandidates(texts: List<String>) {
+        if (closed || mode != KeyboardMode.HANDWRITING) return
+        val list = texts.mapIndexed { index, text ->
+            Candidate(text = text, engineIndex = -(index + 1), source = CandidateSource.SUGGESTION, span = 0)
+        }
+        presenter.show(list)
+        presenter.publish(EngineSnapshot(candidates = list), mode, base)
+    }
+
+    /** Text before the caret for the recognizer's pre-context. */
+    fun handwritingContext(): String = try {
+        editor.textBefore(com.fskeyboard.ime.ink.InkRequest.PRE_CONTEXT_MAX)?.toString().orEmpty()
+    } catch (_: Exception) {
+        ""
+    }
+
     fun onKey(action: KeyAction) {
         spaceUndo = null
         // Only the delete key and new bopomofo keep the last sent line correctable.
@@ -699,6 +722,7 @@ internal class CandidateController(
         KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE -> symbolState
         KeyboardMode.NUMBER -> numberState
         KeyboardMode.EMOJI -> symbolState // emoji grid commits directly; no composing state needed
+        KeyboardMode.HANDWRITING -> symbolState // the panel only sends space, delete and enter
     }
 
     /**
@@ -834,6 +858,13 @@ internal class CandidateController(
      * A suggestion, offered with nothing typed, is committed as it is.
      */
     fun onCandidate(candidate: Candidate) {
+        if (mode == KeyboardMode.HANDWRITING) {
+            commit(candidate.text)
+            presenter.show(emptyList())
+            presenter.publish(EngineSnapshot(), mode, base)
+            onHandwritingPick()
+            return
+        }
         if (candidate.source == CandidateSource.CLIPBOARD) {
             pasteClipboard()
             return
@@ -883,6 +914,11 @@ internal class CandidateController(
     private fun setMode(next: KeyboardMode) {
         if (next == KeyboardMode.NUMBER || mode == KeyboardMode.NUMBER) return
         if (next == mode) return
+        if (next == KeyboardMode.HANDWRITING &&
+            (!handwritingAllowed() || EnglishInputPolicy.isPassword(editorInfo()))
+        ) {
+            return
+        }
         val leave = modeLeave(mode, next)
         if (leave.english == CompositionLeave.COMMIT_TYPED) {
             english.finish(trailing = "", takePrediction = false)

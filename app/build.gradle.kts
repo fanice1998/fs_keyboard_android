@@ -105,6 +105,10 @@ android {
         noCompress += listOf("bin", "onnx")
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     externalNativeBuild {
         cmake {
             path = file("src/main/cpp/CMakeLists.txt")
@@ -123,7 +127,10 @@ dependencies {
     implementation("androidx.core:core:1.17.0")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
+    // On-device handwriting. Models download on first use through RemoteModelManager.
+    implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
     androidTestImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

@@ -33,6 +33,7 @@ internal object KeyboardLayouts {
         KeyboardMode.SYMBOLS_MORE -> symbols(base, more = true, fullWidth, enter, split)
         KeyboardMode.NUMBER -> number(enter, numberPad)
         KeyboardMode.EMOJI -> emptyList() // emoji grid is rendered by EmojiKeyboardView, not rows
+        KeyboardMode.HANDWRITING -> emptyList() // drawn by HandwritingView
     }
 
     fun letterKeys(mode: KeyboardMode, shifted: Boolean = false): Set<Char> {
@@ -372,7 +373,8 @@ internal object KeyboardLayouts {
                 KeyRow(listOf(page) + symbolKeys(third).map { it.copy(weight = wide) } + deleteKey()),
                 KeyRow(
                     bottomLead +
-                        KeySpec("空格", KeyAction.Space, weight = 4.6f, role = KeyRole.SPACE) +
+                        modeKey("手寫", KeyboardMode.HANDWRITING, 1.15f) +
+                        KeySpec("空格", KeyAction.Space, weight = 3.45f, role = KeyRole.SPACE) +
                         enterKey(enter, 1.85f),
                 ),
             )

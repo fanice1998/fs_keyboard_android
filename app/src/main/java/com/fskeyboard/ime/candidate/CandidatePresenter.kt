@@ -51,6 +51,7 @@ internal class CandidatePresenter(
         if (snapshot != null) {
             val shown = when {
                 mode == KeyboardMode.ZHUYIN -> pipeline.preview(snapshot)
+                mode == KeyboardMode.HANDWRITING -> snapshot.candidates
                 mode == KeyboardMode.LATIN || (mode.isSymbols && base == KeyboardMode.LATIN) ->
                     snapshot.candidates
                 else -> emptyList()

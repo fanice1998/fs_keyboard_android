@@ -39,6 +39,22 @@ import kotlin.math.hypot
 internal class KeyboardView(context: Context) : View(context) {
     var onKey: (KeyAction) -> Unit = {}
 
+    /** A stylus hovers over the keys with its barrel button held. */
+    var onPenSideButton: () -> Unit = {}
+
+    override fun onGenericMotionEvent(event: android.view.MotionEvent): Boolean {
+        val hover = event.actionMasked == android.view.MotionEvent.ACTION_HOVER_ENTER ||
+            event.actionMasked == android.view.MotionEvent.ACTION_HOVER_MOVE
+        if (hover && event.pointerCount > 0 &&
+            event.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_STYLUS &&
+            event.buttonState and android.view.MotionEvent.BUTTON_STYLUS_PRIMARY != 0
+        ) {
+            onPenSideButton()
+            return true
+        }
+        return super.onGenericMotionEvent(event)
+    }
+
     /** False when the last backspace changed nothing. A hold then stops. */
     var backspaceProgress: () -> Boolean = { true }
 

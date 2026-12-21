@@ -1,0 +1,134 @@
+package com.fskeyboard.ime.handwriting
+
+import com.fskeyboard.ime.ink.InkLanguage
+import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.ink.InkRequest
+import com.fskeyboard.ime.ink.InkStroke
+import com.fskeyboard.ime.ink.MixedResult
+import com.fskeyboard.ime.ink.MixedScriptRecognizer
+import com.fskeyboard.ime.ink.MlKitInkRecognizer
+import com.fskeyboard.ime.settings.KeyboardPreferences
+
+/**
+ * Connects [HandwritingView] to the recognizers. The panel never blocks typing: while a model
+ * downloads, or when it cannot, the panel says so and the zhuyin key stays one tap away.
+ * Every call is on the main thread.
+ */
+internal class HandwritingSession(
+    private val view: HandwritingView,
+    private val preferences: () -> KeyboardPreferences,
+    private val preContext: () -> String,
+    private val showCandidates: (List<String>) -> Unit,
+) {
+    private var recognizer: MixedScriptRecognizer? = null
+    private var generation = 0
+    private var loading = false
+
+    init {
+        view.onIdle = ::recognize
+        view.onRetryDownload = { enter() }
+    }
+
+    /** The panel became visible. Loads the models, downloading what is missing. */
+    fun enter() {
+        val prefs = preferences()
+        view.showDebug(null)
+        if (recognizer != null || loading) return
+        loading = true
+        val ticket = ++generation
+        InkModels.isDownloaded(InkLanguage.CHINESE) { have ->
+            if (ticket != generation) return@isDownloaded
+            if (have) {
+                loadEnglish(prefs, ticket, chineseReady = true)
+                return@isDownloaded
+            }
+            view.showNotice("正在下載手寫模型（約 ${InkLanguage.CHINESE.approxMegabytes} MB）…", canRetry = false)
+            InkModels.download(InkLanguage.CHINESE) { result ->
+                if (ticket != generation) return@download
+                if (result.isSuccess) {
+                    loadEnglish(prefs, ticket, chineseReady = true)
+                } else {
+                    loading = false
+                    view.showNotice("手寫模型下載失敗，請檢查網路。", canRetry = true)
+                }
+            }
+        }
+    }
+
+    private fun loadEnglish(prefs: KeyboardPreferences, ticket: Int, chineseReady: Boolean) {
+        if (!prefs.handwritingEnglishEnabled()) {
+            finishLoading(ticket, chineseReady, englishReady = false)
+            return
+        }
+        InkModels.isDownloaded(InkLanguage.ENGLISH) { have ->
+            if (ticket != generation) return@isDownloaded
+            if (have) {
+                finishLoading(ticket, chineseReady, englishReady = true)
+                return@isDownloaded
+            }
+            InkModels.download(InkLanguage.ENGLISH) { result ->
+                if (ticket != generation) return@download
+                finishLoading(ticket, chineseReady, englishReady = result.isSuccess)
+            }
+        }
+    }
+
+    private fun finishLoading(ticket: Int, chineseReady: Boolean, englishReady: Boolean) {
+        if (ticket != generation) return
+        loading = false
+        view.showNotice(null)
+        recognizer?.close()
+        recognizer = MixedScriptRecognizer(
+            chinese = if (chineseReady) MlKitInkRecognizer(InkLanguage.CHINESE) else null,
+            english = if (englishReady) MlKitInkRecognizer(InkLanguage.ENGLISH) else null,
+        )
+    }
+
+    private fun recognize(strokes: List<InkStroke>, width: Float, height: Float) {
+        val mixed = recognizer
+        if (mixed == null) {
+            if (!loading) enter()
+            return
+        }
+        val ticket = ++generation
+        val request = InkRequest(strokes, InkRequest.trimContext(preContext()), width, height)
+        mixed.recognize(request) { result ->
+            if (ticket != generation) return@recognize
+            result.onSuccess(::show).onFailure {
+                view.showNotice("辨識失敗，請再寫一次。", canRetry = false)
+            }
+        }
+    }
+
+    private fun show(result: MixedResult) {
+        view.showNotice(null)
+        showCandidates(result.merged)
+        view.showDebug(
+            if (preferences().handwritingDebugEnabled()) {
+                "zh: ${result.chinese.joinToString(" ")}\nen: ${result.english.joinToString(" ")}"
+            } else {
+                null
+            },
+        )
+    }
+
+    /** A candidate was committed or the page was wiped: drop pending results. */
+    fun reset() {
+        generation += 1
+        view.clearInk()
+    }
+
+    /** The panel is hidden. The models stay loaded for the next visit. */
+    fun leave() {
+        generation += 1
+        loading = false
+        view.clearInk()
+        view.showNotice(null)
+    }
+
+    fun close() {
+        generation += 1
+        recognizer?.close()
+        recognizer = null
+    }
+}
