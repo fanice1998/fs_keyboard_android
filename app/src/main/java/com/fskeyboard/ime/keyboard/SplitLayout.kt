@@ -28,6 +28,10 @@ internal object SplitLayout {
     const val MIN_ROW_DP = 28f
     const val HEIGHT_SHARE = 0.5f
 
+    /** Candidates sit in the middle blank, so the bar above is gone and the rows grow. */
+    const val CENTERED_ROW_DP = 40f
+    const val CENTERED_HEIGHT_SHARE = 0.55f
+
     /** Height taken back from the bottom spacer, in dp. */
     const val GROWTH_DP = 28
 
@@ -42,16 +46,25 @@ internal object SplitLayout {
     }
 
     /** Pure sizing from the view width, the screen height, the row count and density. */
-    fun metrics(widthPx: Float, screenHeightPx: Float, rows: Int, density: Float): Metrics {
+    fun metrics(
+        widthPx: Float,
+        screenHeightPx: Float,
+        rows: Int,
+        density: Float,
+        centered: Boolean = false,
+    ): Metrics {
         val widthDp = widthPx / density
         val screenDp = screenHeightPx / density
         val cellDp = ((widthDp - 2f * EDGE_DP) * CELL_SHARE).coerceIn(MIN_CELL_DP, MAX_CELL_DP)
-        val rowDp = if (rows > 0) {
-            min(ROW_DP, screenDp * HEIGHT_SHARE / rows).coerceAtLeast(MIN_ROW_DP)
-        } else {
-            ROW_DP
-        }
+        val rowDp = rowDp(screenDp, rows, centered)
         return Metrics(widthPx, EDGE_DP * density, cellDp * density, rowDp * density)
+    }
+
+    /** Pitch of one row in dp. [centered] is the layout whose candidates sit in the middle. */
+    fun rowDp(screenDp: Float, rows: Int, centered: Boolean): Float {
+        val base = if (centered) CENTERED_ROW_DP else ROW_DP
+        val share = if (centered) CENTERED_HEIGHT_SHARE else HEIGHT_SHARE
+        return if (rows > 0) min(base, screenDp * share / rows).coerceAtLeast(MIN_ROW_DP) else base
     }
 
     private fun cell(row: KeyRow, m: Metrics): Float = m.zhuyinCell * row.splitScale

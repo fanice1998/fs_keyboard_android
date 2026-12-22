@@ -46,6 +46,9 @@ import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.CandidateController
 import com.fskeyboard.ime.candidate.CandidatePanelView
 import com.fskeyboard.ime.candidate.CandidateSource
+import com.fskeyboard.ime.candidate.CandidateUiState
+import com.fskeyboard.ime.candidate.CenterCandidateView
+import com.fskeyboard.ime.candidate.usesCenterCandidates
 import com.fskeyboard.ime.candidate.CandidateWeightMenu
 import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.candidate.clearSystemClipboard
@@ -127,6 +130,10 @@ class FsKeyboardService : InputMethodService() {
     private var candidateBar: CandidateBarView? = null
     private var compositionPreview: CompositionPreviewPopup? = null
     private var candidatePanel: CandidatePanelView? = null
+    private var centerCandidates: CenterCandidateView? = null
+
+    /** Landscape with two key groups: candidates are in the middle, the bar above is gone. */
+    private var centerActive = false
     private var voiceView: VoiceInputView? = null
     private var speech: SystemSpeech? = null
     private var voiceOpen = false
@@ -499,6 +506,14 @@ class FsKeyboardService : InputMethodService() {
             }
             onCandidateHold = { anchor, candidate -> showWeightMenu(anchor, candidate) }
         }
+        centerCandidates = CenterCandidateView(this).apply {
+            visibility = View.GONE
+            onCandidate = { controller.onCandidate(it) }
+            onCandidateHold = { anchor, candidate -> showWeightMenu(anchor, candidate) }
+            onClearClipboard = {
+                if (clearSystemClipboard(this@FsKeyboardService)) controller.dismissClipboard()
+            }
+        }
         keyboard = KeyboardView(this).apply {
             val preferences = KeyboardPreferences(this@FsKeyboardService)
             rowHeightDp = preferences.rowHeightDp()
@@ -522,6 +537,7 @@ class FsKeyboardService : InputMethodService() {
             onTrackpadActive = { active ->
                 val faded = if (active) 0.35f else 1f
                 candidateBar?.alpha = faded
+                centerCandidates?.alpha = faded
                 compositionPreview?.faded = active
                 if (!active) controller.endCursor()
             }
@@ -573,6 +589,13 @@ class FsKeyboardService : InputMethodService() {
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            addView(
+                centerCandidates,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
                 ),
             )
             addView(
@@ -925,6 +948,7 @@ class FsKeyboardService : InputMethodService() {
                 // Order is kept; a suggestion that failed to inflate is skipped.
                 val ready = views.filterNotNull()
                 candidateBar?.setInlineSuggestions(ready)
+                updateBarVisibility()
                 if (::controller.isInitialized) controller.inlineSuggestionCount = ready.size
             }
         }
@@ -935,6 +959,7 @@ class FsKeyboardService : InputMethodService() {
     private fun clearInlineSuggestions() {
         inlineGeneration++
         candidateBar?.setInlineSuggestions(emptyList())
+        updateBarVisibility()
         if (::controller.isInitialized) controller.inlineSuggestionCount = 0
     }
 
@@ -1164,6 +1189,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()
         keyboard?.split = isLandscape()
+        if (keyboard != null) render(pending)
         keyboard?.computerKeys = preferences.computerKeys()
         keyboard?.computerMap = preferences.computerKeyMap()
         keyboard?.vibrationEnabled = preferences.vibrationEnabled()
@@ -1234,6 +1260,7 @@ class FsKeyboardService : InputMethodService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         keyboard?.split = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
+        if (keyboard != null) render(pending)
         if (keyboard != null) applyResolvedAppearance(decodeImage = false)
         latestInsets?.let(::applyNavigationInset)
     }
@@ -1268,14 +1295,34 @@ class FsKeyboardService : InputMethodService() {
                 EnterActions.choose(currentInputEditorInfo)
             }
             keyboard?.enterChoice = enterChoice
-            candidateBar?.render(state.candidates, candidateChrome)
-            compositionPreview?.show(state.preview, state.previewHint)
+            centerActive = usesCenterCandidates(isLandscape(), state.mode)
+            if (centerActive) {
+                // The reading and the candidates live in the middle. The bar only
+                // stays for the autofill views, which are not ours to move.
+                candidateBar?.render(CandidateUiState(), candidateChrome)
+                compositionPreview?.hide()
+                showPanel(false)
+                centerCandidates?.visibility = View.VISIBLE
+                centerCandidates?.render(
+                    state.candidates,
+                    state.preview,
+                    state.previewHint,
+                    candidateChrome,
+                )
+            } else {
+                centerCandidates?.visibility = View.GONE
+                centerCandidates?.render(CandidateUiState(), "", "", candidateChrome)
+                candidateBar?.render(state.candidates, candidateChrome)
+                compositionPreview?.show(state.preview, state.previewHint)
+            }
+            updateBarVisibility()
             val clipboardOnly = state.candidates.candidates.let { shown ->
                 shown.isNotEmpty() && shown.all {
                     it.source == CandidateSource.CLIPBOARD || it.source == CandidateSource.OTP
                 }
             }
             when {
+                centerActive -> Unit
                 state.candidates.candidates.isEmpty() || clipboardOnly -> showPanel(false)
                 panelOpen -> candidatePanel?.render(
                     state.candidates.candidates,
@@ -1287,10 +1334,16 @@ class FsKeyboardService : InputMethodService() {
         KeyStages.noteRender(System.nanoTime() - renderStart)
     }
 
+    /** The bar above the keys shows only when it has something: candidates, or autofill in the middle mode. */
+    private fun updateBarVisibility() {
+        val bar = candidateBar ?: return
+        bar.visibility = if (centerActive && !bar.hasInlineSuggestions) View.GONE else View.VISIBLE
+    }
+
     /** Opens every candidate over the keys. It stays closed while there are no candidates. */
     private fun showPanel(open: Boolean) {
         val candidates = pending.candidates.candidates
-        panelOpen = open && candidates.isNotEmpty()
+        panelOpen = open && candidates.isNotEmpty() && !centerActive
         if (panelOpen) {
             candidatePanel?.render(candidates, pending.candidates.openSyllables, candidateChrome)
         }

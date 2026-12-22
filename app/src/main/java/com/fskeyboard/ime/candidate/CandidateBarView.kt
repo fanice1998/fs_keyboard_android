@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.candidate
 
-import android.app.AlertDialog
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -8,13 +7,11 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.CandidateChrome
 import com.fskeyboard.ime.ui.dp
 
@@ -57,7 +54,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     /** System inline autofill suggestions, in front of the candidates. */
     private val inline = LinearLayout(context)
     private var shown: List<Candidate> = emptyList()
-    private var clipboardPrompt: AlertDialog? = null
+    private val clipboardPrompt = ClipboardPrompt(this) { onClearClipboard() }
 
     init {
         orientation = HORIZONTAL
@@ -76,7 +73,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
 
         strip.onCandidate = { onCandidate(it) }
-        strip.onClipboardHold = { showClipboardPrompt() }
+        strip.onClipboardHold = { clipboardPrompt.show() }
         strip.onCandidateHold = { candidate -> onCandidateHold(strip, candidate) }
         scroll.isHorizontalScrollBarEnabled = false
         scroll.addView(strip, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
@@ -104,12 +101,14 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
             else -> VISIBLE
         }
         placeStrip(clipboard)
-        if (!clipboard) dismissClipboardPrompt()
+        if (!clipboard) clipboardPrompt.dismiss()
         val changed = shown != state.candidates
         shown = state.candidates
         strip.show(state.candidates, chrome, state.openSyllables)
         if (changed) scroll.scrollTo(0, 0)
     }
+
+    val hasInlineSuggestions: Boolean get() = inline.childCount > 0
 
     /** Replaces the inline autofill suggestion views. An empty list removes them. */
     fun setInlineSuggestions(views: List<View>) {
@@ -126,7 +125,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     }
 
     override fun onDetachedFromWindow() {
-        dismissClipboardPrompt()
+        clipboardPrompt.dismiss()
         super.onDetachedFromWindow()
     }
 
@@ -137,34 +136,6 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         if (params.gravity == gravity) return
         params.gravity = gravity
         strip.layoutParams = params
-    }
-
-    private fun showClipboardPrompt() {
-        if (windowToken == null || clipboardPrompt?.isShowing == true) return
-        val dialog = AlertDialog.Builder(context)
-            .setTitle(R.string.clipboard_prompt_title)
-            .setMessage(R.string.clipboard_prompt_message)
-            .setPositiveButton(R.string.clipboard_clear) { _, _ -> onClearClipboard() }
-            .setNegativeButton(R.string.clipboard_dismiss, null)
-            .create()
-        dialog.setOnDismissListener {
-            if (clipboardPrompt === dialog) clipboardPrompt = null
-        }
-        val window = dialog.window
-        if (window == null) return
-        window.setType(WindowManager.LayoutParams.TYPE_APPLICATION_ATTACHED_DIALOG)
-        window.attributes = window.attributes.apply { token = windowToken }
-        clipboardPrompt = dialog
-        try {
-            dialog.show()
-        } catch (_: Exception) {
-            clipboardPrompt = null
-        }
-    }
-
-    private fun dismissClipboardPrompt() {
-        clipboardPrompt?.dismiss()
-        clipboardPrompt = null
     }
 
     /**
