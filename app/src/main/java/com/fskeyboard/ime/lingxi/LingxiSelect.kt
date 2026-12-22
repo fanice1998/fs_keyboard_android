@@ -7,7 +7,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.math.ln
 
-/** Shown row size. The model only reorders this list. */
+/** How many sentences are handed to the model to reorder. Long readings show fewer on screen. */
 internal const val LINGXI_N_BEST = 8
 
 /** Candidate index that is not a ChiaKey row. Accept stores the reading under this index. */
