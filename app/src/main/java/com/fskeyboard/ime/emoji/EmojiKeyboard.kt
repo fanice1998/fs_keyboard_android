@@ -2,6 +2,7 @@ package com.fskeyboard.ime.emoji
 
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.keyboard.SplitLayout
 
 /**
  * Category shown when the emoji keyboard opens.
@@ -34,3 +35,19 @@ internal fun emojiKeyboardHeightPx(rowDp: Int, density: Float): Int =
         rowDp = rowDp,
         density = density,
     )
+
+/**
+ * Pixel height of the emoji and handwriting panels. Portrait keeps [emojiKeyboardHeightPx].
+ * Landscape follows the landscape zhuyin keys minus the candidate bar.
+ */
+internal fun panelHeightPx(
+    landscape: Boolean,
+    rowDp: Int,
+    landscapeRowDp: Int,
+    screenHeightPx: Int,
+    density: Float,
+): Int {
+    if (!landscape) return emojiKeyboardHeightPx(rowDp, density)
+    val dp = SplitLayout.panelDp(screenHeightPx / density, KeyboardHeight.clampLandscape(landscapeRowDp).toFloat())
+    return (dp * density).toInt().coerceAtLeast(1)
+}

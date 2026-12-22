@@ -61,6 +61,37 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingTop="16dp"
+            android:text="@string/keyboard_landscape_height_label"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/keyboard_landscape_height_value"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:textSize="15sp" />
+
+        <SeekBar
+            android:id="@+id/keyboard_landscape_height"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:min="32"
+            android:max="48"
+            android:progress="40"
+            android:contentDescription="@string/keyboard_landscape_height_label" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="8dp"
+            android:text="@string/keyboard_landscape_height_summary"
+            android:textSize="15sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:paddingTop="16dp"
             android:text="@string/keyboard_height_preview"
             android:textSize="15sp" />
 

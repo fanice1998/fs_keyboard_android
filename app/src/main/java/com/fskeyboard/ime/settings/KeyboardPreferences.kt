@@ -30,6 +30,15 @@ internal class KeyboardPreferences(context: Context) {
         if (flush) editor.commit() else editor.apply()
     }
 
+    fun landscapeRowHeightDp(): Int = KeyboardHeight.clampLandscape(
+        prefs.getInt(KEY_LANDSCAPE_ROW_DP, KeyboardHeight.DEFAULT_LANDSCAPE_ROW_DP),
+    )
+
+    fun setLandscapeRowHeightDp(rowDp: Int, flush: Boolean = false) {
+        val editor = prefs.edit().putInt(KEY_LANDSCAPE_ROW_DP, KeyboardHeight.clampLandscape(rowDp))
+        if (flush) editor.commit() else editor.apply()
+    }
+
     /** Whether the symbol pages opened from zhuyin use full-width Chinese punctuation. */
     fun fullWidthSymbols(): Boolean = prefs.getBoolean(KEY_FULL_WIDTH, true)
 
@@ -300,6 +309,7 @@ internal class KeyboardPreferences(context: Context) {
 
     companion object {
         const val KEY_ROW_DP = "keyboard_row_height_dp"
+        const val KEY_LANDSCAPE_ROW_DP = "keyboard_landscape_row_height_dp"
         const val KEY_FULL_WIDTH = "zhuyin_full_width_symbols"
         const val KEY_ZHUYIN_COMPUTER_LAYOUT = "zhuyin_computer_layout"
         const val KEY_LATIN_TOP_NUMBER_ROW = "latin_top_number_row"

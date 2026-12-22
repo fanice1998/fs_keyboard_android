@@ -11,6 +11,17 @@ internal object KeyboardHeight {
 
     fun clamp(rowDp: Int): Int = rowDp.coerceIn(MIN_ROW_DP, MAX_ROW_DP)
 
+    /** Landscape row height in dp. 40 dp is 100%. */
+    const val DEFAULT_LANDSCAPE_ROW_DP = 40
+    const val MIN_LANDSCAPE_ROW_DP = 32
+    const val MAX_LANDSCAPE_ROW_DP = 48
+
+    fun clampLandscape(rowDp: Int): Int =
+        rowDp.coerceIn(MIN_LANDSCAPE_ROW_DP, MAX_LANDSCAPE_ROW_DP)
+
+    fun landscapePercent(rowDp: Int): Int =
+        (clampLandscape(rowDp) * 100f / DEFAULT_LANDSCAPE_ROW_DP).roundToInt()
+
     /** Percentage relative to the standard 46 dp row height (42 dp is 91%). */
     fun percentOfDefault(rowDp: Int): Int =
         (clamp(rowDp) * 100f / STANDARD_ROW_DP).roundToInt()

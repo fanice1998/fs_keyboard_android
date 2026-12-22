@@ -117,6 +117,15 @@ internal class KeyboardView(context: Context) : View(context) {
             requestLayout()
         }
 
+    /** Row height in dp used when [split] is on. */
+    var landscapeRowDp: Int = KeyboardHeight.DEFAULT_LANDSCAPE_ROW_DP
+        set(value) {
+            val next = KeyboardHeight.clampLandscape(value)
+            if (field == next) return
+            field = next
+            requestLayout()
+        }
+
     /** Label of the enter key for the field that is open. A newline keeps the return arrow. */
     var enterChoice: EnterChoice = EnterChoice()
         set(value) {
@@ -404,6 +413,7 @@ internal class KeyboardView(context: Context) : View(context) {
             rowCount,
             metrics.density,
             centered = usesCenterCandidates(landscape = split, mode = mode),
+            settingDp = landscapeRowDp.toFloat(),
         )
     }
 

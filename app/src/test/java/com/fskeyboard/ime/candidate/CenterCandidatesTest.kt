@@ -34,8 +34,8 @@ class CenterCandidatesTest {
     }
 
     @Test
-    fun centeredRowsStopAt55PercentOfScreen() {
-        assertEquals(33f, SplitLayout.metrics(795f, 300f, 5, 1f, centered = true).rowHeight, 0.001f)
+    fun centeredRowsStopAt62PercentOfScreen() {
+        assertEquals(37.2f, SplitLayout.metrics(795f, 300f, 5, 1f, centered = true).rowHeight, 0.001f)
     }
 
     @Test
