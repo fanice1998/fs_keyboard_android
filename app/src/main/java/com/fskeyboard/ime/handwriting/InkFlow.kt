@@ -1,0 +1,112 @@
+package com.fskeyboard.ime.handwriting
+
+import com.fskeyboard.ime.ink.InkStroke
+
+/** Timer that can be replaced in tests. */
+internal interface InkScheduler {
+    fun postDelayed(task: Runnable, delayMillis: Long)
+    fun cancel(task: Runnable)
+}
+
+/**
+ * The timing of system handwriting, free of Android views so it can be unit tested.
+ *
+ * - The commit timer starts when a stroke ends (pen up) and is cancelled when the pen goes down
+ *   again. Hover events never touch it, so the pen can stay near the screen.
+ * - A preview recognition runs [PREVIEW_MILLIS] after each stroke ends.
+ * - After a commit, only the strokes that were sent are removed; strokes written meanwhile stay.
+ */
+internal class InkFlow(
+    private val scheduler: InkScheduler,
+    private val collector: StrokeCollector,
+    /** Recognizes [strokes]; calls back once with the first candidate (null when none). */
+    private val recognize: (strokes: List<InkStroke>, done: (String?) -> Unit) -> Unit,
+    private val listener: Listener,
+) {
+    interface Listener {
+        /** The ink changed and should be redrawn. */
+        fun onInkChanged()
+        /** [text] was recognized; [sent] are the strokes it replaces (already removed). */
+        fun onCommit(text: String?, sent: List<InkStroke>)
+        /** The preview text, or null to hide it. */
+        fun onPreview(text: String?)
+    }
+
+    private var wasDrawing = false
+    private var commitTicket = 0
+    private var previewTicket = 0
+    private var stopped = false
+
+    private val commitTask = Runnable { commitNow() }
+    private val previewTask = Runnable { previewNow() }
+
+    /** Call after every pen event has been given to the collector. */
+    fun onPenEvent() {
+        if (stopped) return
+        val drawing = collector.isDrawing
+        if (drawing && !wasDrawing) {
+            scheduler.cancel(commitTask)
+            scheduler.cancel(previewTask)
+        } else if (!drawing && wasDrawing) {
+            armTimers()
+        }
+        val touched = drawing || wasDrawing
+        wasDrawing = drawing
+        if (touched) listener.onInkChanged()
+    }
+
+    private fun armTimers() {
+        scheduler.cancel(commitTask)
+        scheduler.cancel(previewTask)
+        scheduler.postDelayed(commitTask, IDLE_MILLIS)
+        scheduler.postDelayed(previewTask, PREVIEW_MILLIS)
+    }
+
+    private fun previewNow() {
+        val strokes = collector.strokes
+        if (strokes.isEmpty()) {
+            listener.onPreview(null)
+            return
+        }
+        val mine = ++previewTicket
+        recognize(strokes) { text ->
+            if (mine == previewTicket && !stopped) listener.onPreview(text?.takeIf { it.isNotEmpty() })
+        }
+    }
+
+    private fun commitNow() {
+        val strokes = collector.strokes
+        if (strokes.isEmpty()) return
+        val mine = ++commitTicket
+        recognize(strokes) { text ->
+            if (mine != commitTicket || stopped) return@recognize
+            previewTicket++ // a preview still in flight is for the old strokes
+            collector.removeFirst(strokes.size)
+            listener.onCommit(text?.takeIf { it.isNotEmpty() }, strokes)
+            listener.onPreview(null)
+            listener.onInkChanged()
+            if (!collector.isEmpty && !collector.isDrawing) armTimers()
+        }
+    }
+
+    /** Drops pending timers and in-flight recognitions. */
+    fun stop() {
+        stopped = true
+        commitTicket++
+        previewTicket++
+        scheduler.cancel(commitTask)
+        scheduler.cancel(previewTask)
+    }
+
+    fun start() {
+        stopped = false
+        wasDrawing = false
+        commitTicket++
+        previewTicket++
+    }
+
+    companion object {
+        const val IDLE_MILLIS = 800L
+        const val PREVIEW_MILLIS = 120L
+    }
+}

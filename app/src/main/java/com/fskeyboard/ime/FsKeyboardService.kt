@@ -35,6 +35,7 @@ import androidx.annotation.RequiresApi
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -963,25 +964,19 @@ class FsKeyboardService : InputMethodService() {
                     }
                 }
 
-                override fun deleteBackward() {
-                    currentInputConnection?.deleteSurroundingText(1, 0)
-                }
-
-                override fun sendEnter() {
-                    val ic = currentInputConnection ?: return
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
-                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
-                }
-
                 override fun textBefore(): String =
                     currentInputConnection?.getTextBeforeCursor(
                         com.fskeyboard.ime.ink.InkRequest.PRE_CONTEXT_MAX,
                         0,
                     )?.toString().orEmpty()
 
-                override fun finish(toKeyboard: Boolean) {
-                    if (Build.VERSION.SDK_INT >= 33) finishStylusHandwriting()
-                    if (toKeyboard) requestShowSelf(0)
+                override fun monitorCursor(on: Boolean) {
+                    val mode = if (on) {
+                        InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+                    } else {
+                        0
+                    }
+                    currentInputConnection?.requestCursorUpdates(mode)
                 }
             },
             englishEnabled = { KeyboardPreferences(this).handwritingEnglishEnabled() },
@@ -1010,6 +1005,11 @@ class FsKeyboardService : InputMethodService() {
     override fun onStylusHandwritingMotionEvent(motionEvent: MotionEvent) {
         super.onStylusHandwritingMotionEvent(motionEvent)
         systemHandwriting?.onMotionEvent(motionEvent)
+    }
+
+    override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo) {
+        super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
+        systemHandwriting?.onCursorAnchorInfo(cursorAnchorInfo)
     }
 
     @SuppressLint("Override")
