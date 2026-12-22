@@ -17,10 +17,12 @@ class PreviewLayoutTest {
     }
 
     @Test
-    fun lineHeightLargerThanGlyphStillCentered() {
+    fun taller_line_box_moves_baseline_by_half_the_height_difference() {
+        // 行框變高時，字形仍置中，基線跟著中心移動行高差（60）的一半。
+        // 中心：100~220 -> 160，100~160 -> 130，差 30。
         val tall = layout(null, 100f, 220f, 40f)
         val short = layout(null, 100f, 160f, 40f)
-        assertEquals(60f, tall.baseline - short.baseline, 0.001f)
+        assertEquals(30f, tall.baseline - short.baseline, 0.001f)
     }
 
     @Test
