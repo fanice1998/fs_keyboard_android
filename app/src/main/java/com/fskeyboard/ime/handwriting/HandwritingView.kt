@@ -12,7 +12,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.fskeyboard.ime.emoji.emojiKeyboardHeightPx
+import com.fskeyboard.ime.emoji.panelHeightPx
 import com.fskeyboard.ime.ink.InkPoint
 import com.fskeyboard.ime.ink.InkStroke
 import com.fskeyboard.ime.keyboard.KeyboardHeight
