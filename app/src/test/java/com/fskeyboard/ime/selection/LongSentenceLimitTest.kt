@@ -118,7 +118,8 @@ class LongSentenceLimitTest {
             LexiconRow(intArrayOf(0, 1, 4, 3), "八爬哪發", 0.7f, 0),
             LexiconRow(intArrayOf(0, 1, 4, 3), "八爬娜發", 0.6f, 0),
         )
-        val engine = engine(rows() .map { LexiconRow(it.reading, it.surface, it.prw * 1e-3f, 0) } + neighbour)
+        // 1e-5 (about 11.5 in log) clears altWin (6.0) plus the swap cost (1.5 * altLambda).
+        val engine = engine(rows().map { LexiconRow(it.reading, it.surface, it.prw * 1e-5f, 0) } + neighbour)
         val alts = { r: List<SyllableReading> ->
             List(r.size) { i -> if (i == 2) listOf(SyllableAlt("ㄋㄚˇ", -1.5)) else emptyList() }
         }
