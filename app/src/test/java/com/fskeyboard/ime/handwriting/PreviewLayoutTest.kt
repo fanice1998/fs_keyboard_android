@@ -29,6 +29,33 @@ class PreviewLayoutTest {
         assertEquals(60f, layout(null, 0f, 100f, 2f * 30f).textSize, 0.001f)
     }
 
+    private fun withBaseline(reported: Float) =
+        PreviewLayout.compute(100f, 100f, 160f, null, 40f, -0.9f, 0.3f, 4f, reported)
+
+    @Test
+    fun sensibleReportedBaselineIsKept() {
+        // centered baseline is 142; 145 is within 15% of the 60 line height
+        assertEquals(145f, withBaseline(145f).baseline, 0.001f)
+    }
+
+    @Test
+    fun absurdReportedBaselineFallsBackToCentered() {
+        assertEquals(142f, withBaseline(160f).baseline, 0.001f) // at markerBottom
+        assertEquals(142f, withBaseline(300f).baseline, 0.001f) // outside
+        assertEquals(142f, withBaseline(120f).baseline, 0.001f) // inside but far from centered
+    }
+
+    @Test
+    fun missingReportedBaselineUsesCentered() {
+        assertEquals(142f, withBaseline(Float.NaN).baseline, 0.001f)
+    }
+
+    @Test
+    fun oversizedFallbackShrinksToLineHeight() {
+        val s = layout(null, 100f, 124f, 40f) // glyph 48 > line 24 -> size 20
+        assertEquals(20f, s.textSize, 0.001f)
+    }
+
     @Test
     fun previousCharBoxSetsSizeAndAlignment() {
         val s = layout(Box(60f, 200f, 100f, 240f), 100f, 300f, 18f)

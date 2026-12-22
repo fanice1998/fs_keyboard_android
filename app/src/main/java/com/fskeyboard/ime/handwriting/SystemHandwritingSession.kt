@@ -298,6 +298,7 @@ internal class SystemHandwritingSession(
         private var cursor: PointF? = null // in this view's coordinates: right of the cursor, baseline
         private var markerTop = 0f
         private var markerBottom = 0f
+        private var reportedBaseline = Float.NaN
         private var prevChar: Box? = null // the character before the cursor, this view's coordinates
         private var textSizePx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
@@ -372,6 +373,11 @@ internal class SystemHandwritingSession(
                 info.matrix.mapPoints(pts)
                 markerTop = pts[1] - loc[1]
                 markerBottom = pts[3] - loc[1]
+                reportedBaseline = if (info.insertionMarkerBaseline.isNaN()) Float.NaN else {
+                    val b = floatArrayOf(info.insertionMarkerHorizontal, info.insertionMarkerBaseline)
+                    info.matrix.mapPoints(b)
+                    b[1] - loc[1]
+                }
                 cursor = PointF(pts[0] - loc[0], pts[3] - loc[1])
             }
             val sel = info.selectionStart
@@ -403,6 +409,7 @@ internal class SystemHandwritingSession(
                 ascent = fm.ascent,
                 descent = fm.descent,
                 gap = 2f * density,
+                reportedBaseline = reportedBaseline,
             )
             previewPaint.textSize = spot.textSize
             return PointF(spot.x, spot.baseline)

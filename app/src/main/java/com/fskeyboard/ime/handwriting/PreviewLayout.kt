@@ -20,13 +20,23 @@ internal object PreviewLayout {
         ascent: Float,
         descent: Float,
         gap: Float,
+        reportedBaseline: Float = Float.NaN,
     ): PreviewSpot {
         val top = prevChar?.top ?: markerTop
         val bottom = prevChar?.bottom ?: markerBottom
-        val size = if (prevChar != null && prevChar.height > 0f) prevChar.height else fallbackSize
-        val glyphHeight = (descent - ascent) * size
+        val lineHeight = markerBottom - markerTop
+        val hasPrev = prevChar != null && prevChar.height > 0f
+        var size = if (hasPrev) prevChar!!.height else fallbackSize
+        val em = descent - ascent
+        // Without a char box the size is a guess: only shrink it when the glyph would overflow the line.
+        if (!hasPrev && lineHeight > 0f && em > 0f && em * size > lineHeight) size = lineHeight / em
+        val glyphHeight = em * size
         val center = (top + bottom) / 2f
-        val baseline = center - glyphHeight / 2f - ascent * size
-        return PreviewSpot(cursorX + gap, baseline, size)
+        val centered = center - glyphHeight / 2f - ascent * size
+        // Keep the editor's own baseline when it is sane, so apps that were already right don't move.
+        val useReported = !reportedBaseline.isNaN() && lineHeight > 0f &&
+            reportedBaseline >= markerTop && reportedBaseline < markerBottom &&
+            Math.abs(reportedBaseline - centered) < 0.15f * lineHeight
+        return PreviewSpot(cursorX + gap, if (useReported) reportedBaseline else centered, size)
     }
 }
