@@ -152,6 +152,43 @@ class InkFlowTest {
     }
 
     @Test
+    fun whenSettledRunsRightAwayWithoutInk() {
+        flow.start()
+        var ran = false
+        flow.whenSettled(1000) { ran = true }
+        assertTrue(ran)
+    }
+
+    @Test
+    fun whenSettledWaitsForLateRecognitionThenRuns() {
+        flow.start()
+        stroke()
+        holdResult = true
+        flow.flush() // tap on the keyboard: DOWN flushes
+        val order = ArrayList<String>()
+        flow.whenSettled(1000) { order.add("finish:${commits.size}") } // UP
+        scheduler.advance(300) // recognition is slower than the tap
+        assertTrue(order.isEmpty())
+        pendingResult?.invoke(null)
+        assertEquals(listOf<Pair<String?, Int>>("字1" to 1), commits)
+        assertEquals(listOf("finish:1"), order)
+    }
+
+    @Test
+    fun whenSettledGivesUpAfterTimeout() {
+        flow.start()
+        stroke()
+        holdResult = true
+        flow.flush()
+        var ran = false
+        flow.whenSettled(1000) { ran = true }
+        scheduler.advance(999)
+        assertTrue(!ran)
+        scheduler.advance(1)
+        assertTrue(ran)
+    }
+
+    @Test
     fun stopDropsPendingCommit() {
         flow.start()
         stroke()

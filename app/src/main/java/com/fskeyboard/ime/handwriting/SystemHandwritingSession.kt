@@ -161,7 +161,9 @@ internal class SystemHandwritingSession(
         if (decision.target == PenRouter.Target.KEYBOARD) {
             if (decision.flushInk) flow.flush()
             host.dispatchToKeyboard(event)
-            if (decision.finish) host.finishHandwriting()
+            // Finishing makes the system stop the session, which drops a recognition still running;
+            // so wait for the pending ink to be sent first (at most FINISH_WAIT_MILLIS).
+            if (decision.finish) flow.whenSettled(FINISH_WAIT_MILLIS) { host.finishHandwriting() }
             return
         }
         if (!source.onMotionEvent(event)) return
@@ -499,6 +501,7 @@ internal class SystemHandwritingSession(
 
     private companion object {
         const val MIN_AREA_DP = 48f
+        const val FINISH_WAIT_MILLIS = 1000L
         const val COMMIT_ANIM_MILLIS = 200L
         const val FADE_ANIM_MILLIS = 150L
         const val CHAR_WINDOW = 300 // characters on each side of the cursor whose boxes we read
