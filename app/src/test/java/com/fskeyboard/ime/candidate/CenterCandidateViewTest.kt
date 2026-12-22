@@ -58,9 +58,11 @@ class CenterCandidateViewTest {
 
     @Test
     fun wideWordTakesTheRow() {
-        val v = view(width = 300)
+        // Robolectric measures every glyph as one pixel, so the view is narrow enough
+        // for the long word to be wider than one cell.
+        val v = view(width = 60)
         v.render(state("一", "這是一個非常非常非常非常長的候選詞", "二"), "", "", chrome)
-        relayout(v, width = 300)
+        relayout(v, width = 60)
         val chips = v.visibleChips
         assertTrue(chips[1].width > chips[0].width)
         assertTrue(chips[1].top > chips[0].top)
