@@ -13,10 +13,8 @@ class SystemHandwritingSessionTest {
 
     private val host = object : SystemHandwritingHost {
         override fun commit(text: String) = Unit
-        override fun deleteBackward() = Unit
-        override fun sendEnter() = Unit
         override fun textBefore(): String = ""
-        override fun finish(toKeyboard: Boolean) = Unit
+        override fun monitorCursor(on: Boolean) = Unit
     }
 
     @Test

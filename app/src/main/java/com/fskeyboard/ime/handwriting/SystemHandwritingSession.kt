@@ -1,41 +1,45 @@
 package com.fskeyboard.ime.handwriting
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.PointF
+import android.graphics.RectF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import android.view.Gravity
+import android.provider.Settings
+import android.util.TypedValue
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.Window
-import android.widget.Button
+import android.view.inputmethod.CursorAnchorInfo
 import android.widget.FrameLayout
-import android.widget.LinearLayout
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.ink.InkPoint
 import com.fskeyboard.ime.ink.InkRequest
+import com.fskeyboard.ime.ink.InkStroke
 import com.fskeyboard.ime.ink.MixedScriptRecognizer
 import com.fskeyboard.ime.ink.MlKitInkRecognizer
 
 /** What the system handwriting session needs from the service. All calls are on the main thread. */
 internal interface SystemHandwritingHost {
     fun commit(text: String)
-    fun deleteBackward()
-    fun sendEnter()
     fun textBefore(): String
-    /** Ends the system session; [toKeyboard] also brings the zhuyin keyboard back. */
-    fun finish(toKeyboard: Boolean)
+    /** Starts or stops [CursorAnchorInfo] updates, which come back through [SystemHandwritingSession.onCursorAnchorInfo]. */
+    fun monitorCursor(on: Boolean)
 }
 
 /**
- * One system stylus handwriting session: draws ink in the system's ink window, runs the shared
- * recognizers once the pen pauses, and commits the first candidate. Models that are not yet
- * downloaded are not fetched here; [start] refuses so the system does not enter handwriting
- * (the panel downloads them).
+ * One system stylus handwriting session: draws ink in the system's ink window, previews the first
+ * candidate at the cursor after each stroke, and commits it once the pen pauses. The timing lives in
+ * [InkFlow]. Models that are not yet downloaded are not fetched here; [start] refuses so the system
+ * does not enter handwriting (the panel downloads them).
  */
 internal class SystemHandwritingSession(
     private val context: Context,
@@ -49,7 +53,33 @@ internal class SystemHandwritingSession(
     private var ticket = 0
     private var active = false
 
-    private val idle = Runnable { recognizeNow() }
+    private val scheduler = object : InkScheduler {
+        override fun postDelayed(task: Runnable, delayMillis: Long) {
+            handler.postDelayed(task, delayMillis)
+        }
+
+        override fun cancel(task: Runnable) = handler.removeCallbacks(task)
+    }
+
+    private val flow = InkFlow(
+        scheduler,
+        source.collector,
+        recognize = ::recognize,
+        listener = object : InkFlow.Listener {
+            override fun onInkChanged() {
+                inkView?.update(source.collector)
+            }
+
+            override fun onCommit(text: String?, sent: List<InkStroke>) {
+                if (text != null) host.commit(text)
+                inkView?.playCommit(sent)
+            }
+
+            override fun onPreview(text: String?) {
+                inkView?.setPreview(text)
+            }
+        },
+    )
 
     /**
      * Called from onStartStylusHandwriting, which must answer synchronously. Returns false when the
@@ -60,36 +90,17 @@ internal class SystemHandwritingSession(
         active = true
         source.reset()
         ticket++
+        flow.start()
         if (window != null) {
             val surface = InkSurface(context)
             val root = FrameLayout(context)
             root.addView(surface, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            root.addView(
-                toolbar(),
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.END or Gravity.TOP,
-                ),
-            )
             window.setContentView(root)
             inkView = surface
         }
+        host.monitorCursor(true)
         loadRecognizer()
         return true
-    }
-
-    private fun toolbar(): View = LinearLayout(context).apply {
-        orientation = LinearLayout.HORIZONTAL
-        setBackgroundColor(0xCC222222.toInt())
-        fun button(label: String, action: () -> Unit) = Button(context).apply {
-            text = label
-            setTextColor(Color.WHITE)
-            setOnClickListener { action() }
-        }
-        addView(button("刪除") { host.deleteBackward() })
-        addView(button("換行") { host.sendEnter() })
-        addView(button("鍵盤") { host.finish(toKeyboard = true) })
     }
 
     private fun loadRecognizer() {
@@ -114,44 +125,46 @@ internal class SystemHandwritingSession(
 
     fun onMotionEvent(event: MotionEvent) {
         if (!active || !source.onMotionEvent(event)) return
-        inkView?.setStrokes(source)
-        handler.removeCallbacks(idle)
-        if (!source.collector.isDrawing) handler.postDelayed(idle, IDLE_MILLIS)
+        flow.onPenEvent()
     }
 
-    private fun recognizeNow() {
+    fun onCursorAnchorInfo(info: CursorAnchorInfo) {
+        inkView?.setCursor(info)
+    }
+
+    private fun recognize(strokes: List<InkStroke>, done: (String?) -> Unit) {
         val mixed = recognizer ?: return
-        val strokes = source.collector.strokes
-        if (strokes.isEmpty()) return
-        val mine = ++ticket
-        val sent = strokes.size
-        val view = inkView
         val request = InkRequest(
             strokes,
             InkRequest.trimContext(host.textBefore()),
-            (view?.width ?: 0).toFloat().coerceAtLeast(1f),
-            (view?.height ?: 0).toFloat().coerceAtLeast(1f),
+            writingWidth(strokes),
+            writingHeight(strokes),
         )
         mixed.recognize(request) { result ->
-            if (mine != ticket || !active) return@recognize
-            val text = result.getOrNull()?.merged?.firstOrNull()
-            if (!text.isNullOrEmpty()) host.commit(text)
-            // Strokes written while recognizing stay; only the ones that were sent are removed.
-            source.collector.removeFirst(sent)
-            inkView?.setStrokes(source)
-            if (!source.collector.isEmpty && !source.collector.isDrawing) {
-                handler.removeCallbacks(idle)
-                handler.postDelayed(idle, IDLE_MILLIS)
-            }
+            if (active) done(result.getOrNull()?.merged?.firstOrNull())
         }
     }
+
+    // The writing area is the box around these strokes (at least one character tall), not the
+    // whole ink window, which ML Kit would read as one huge line.
+    private fun writingWidth(strokes: List<InkStroke>): Float = bounds(strokes).width().coerceAtLeast(minSide())
+
+    private fun writingHeight(strokes: List<InkStroke>): Float = bounds(strokes).height().coerceAtLeast(minSide())
+
+    private fun minSide(): Float = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_DIP,
+        MIN_AREA_DP,
+        context.resources.displayMetrics,
+    )
 
     /** Ends the session. Pending recognition is dropped. */
     fun stop() {
         active = false
         ticket++
-        handler.removeCallbacks(idle)
+        flow.stop()
         source.reset()
+        host.monitorCursor(false)
+        inkView?.release()
         inkView = null
     }
 
@@ -161,35 +174,213 @@ internal class SystemHandwritingSession(
         recognizer = null
     }
 
+    private class Ghost(val path: Path, val bounds: RectF, val target: PointF) {
+        var progress = 0f
+    }
+
     private class InkSurface(context: Context) : View(context) {
-        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.BLACK
+        private val density = context.resources.displayMetrics.density
+        private val inkPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = INK_COLOR
             style = Paint.Style.STROKE
-            strokeWidth = 6f
+            strokeWidth = 4f * density
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
-        private var path = Path()
+        private val previewPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.GRAY
+            alpha = 128
+        }
+        private var path = Path() // finished strokes
+        private var doneRevision = -1
+        private val livePath = Path() // the stroke being drawn, only new points are added
+        private var liveCount = 0
+        private val liveTail = PointF() // the last smoothed point, where livePath ends
+        private var liveLast: InkPoint? = null
+        private var lastBounds: RectF? = null
+        private var preview: String? = null
+        private var cursor: PointF? = null // in this view's coordinates
+        private var textSizePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_SP,
+            18f,
+            context.resources.displayMetrics,
+        )
+        private val ghosts = ArrayList<Ghost>()
+        private val animators = ArrayList<ValueAnimator>()
 
-        init {
-            setBackgroundColor(0x33FFFFFF)
+        // Ask for pen moves as they happen instead of batched to the frame (API 31+).
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (Build.VERSION.SDK_INT >= 31) requestUnbufferedDispatch(android.view.InputDevice.SOURCE_STYLUS)
         }
 
-        fun setStrokes(source: SystemHandwritingSource) {
-            val next = Path()
-            for (stroke in source.collector.strokes) {
-                stroke.points.forEachIndexed { i, p -> if (i == 0) next.moveTo(p.x, p.y) else next.lineTo(p.x, p.y) }
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (Build.VERSION.SDK_INT < 31 && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                requestUnbufferedDispatch(event)
             }
-            path = next
+            return super.dispatchTouchEvent(event)
+        }
+
+        /** Redraws now: finished strokes are rebuilt only when they change, the live stroke only adds new points. */
+        fun update(collector: StrokeCollector) {
+            if (collector.doneRevision != doneRevision) {
+                doneRevision = collector.doneRevision
+                val next = Path()
+                val strokes = collector.strokes
+                strokes.forEach { next.addPath(strokePath(it)) }
+                path = next
+                if (strokes.isNotEmpty()) lastBounds = bounds(strokes)
+            }
+            val live = collector.currentPoints
+            if (live.size < liveCount || live.isEmpty()) {
+                livePath.reset()
+                liveCount = 0
+                liveLast = null
+            }
+            if (live.isNotEmpty()) {
+                if (liveCount == 0) {
+                    livePath.moveTo(live[0].x, live[0].y)
+                    liveTail.set(live[0].x, live[0].y)
+                    liveCount = 1
+                }
+                for (i in liveCount until live.size) {
+                    val prev = live[i - 1]
+                    val cur = live[i]
+                    val mx = (prev.x + cur.x) / 2f
+                    val my = (prev.y + cur.y) / 2f
+                    livePath.quadTo(prev.x, prev.y, mx, my)
+                    liveTail.set(mx, my)
+                }
+                liveCount = live.size
+                liveLast = live.last()
+            }
             invalidate()
         }
 
+        fun setPreview(text: String?) {
+            preview = text
+            invalidate()
+        }
+
+        fun setCursor(info: CursorAnchorInfo) {
+            if (!info.insertionMarkerHorizontal.isNaN()) {
+                val pts = floatArrayOf(info.insertionMarkerHorizontal, info.insertionMarkerBaseline)
+                info.matrix.mapPoints(pts)
+                val loc = IntArray(2)
+                getLocationOnScreen(loc)
+                cursor = PointF(pts[0] - loc[0], pts[1] - loc[1])
+            }
+            if (Build.VERSION.SDK_INT >= 33) {
+                val size = info.textAppearanceInfo?.textSize ?: 0f
+                if (size > 0f) textSizePx = size
+            }
+            invalidate()
+        }
+
+        /** Where text is going to land: the cursor, or just below-left of the last stroke. */
+        private fun target(): PointF {
+            cursor?.let { return PointF(it.x, it.y) }
+            val b = lastBounds ?: return PointF(0f, textSizePx)
+            return PointF(b.left, b.bottom + textSizePx)
+        }
+
+        /** Shrinks the sent strokes into the cursor, or just drops them with reduced motion. */
+        fun playCommit(sent: List<InkStroke>) {
+            if (sent.isEmpty() || reducedMotion()) return
+            val all = Path()
+            sent.forEach { all.addPath(strokePath(it)) }
+            val ghost = Ghost(all, bounds(sent), target())
+            ghosts.add(ghost)
+            val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+                duration = COMMIT_ANIM_MILLIS
+                addUpdateListener {
+                    ghost.progress = it.animatedValue as Float
+                    invalidate()
+                }
+                addListener(object : android.animation.AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: android.animation.Animator) {
+                        ghosts.remove(ghost)
+                        animators.remove(animation)
+                        invalidate()
+                    }
+                })
+            }
+            animators.add(animator)
+            animator.start()
+        }
+
+        private fun reducedMotion(): Boolean =
+            Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+
+        fun release() {
+            animators.toList().forEach { it.cancel() }
+            ghosts.clear()
+        }
+
         override fun onDraw(canvas: Canvas) {
-            canvas.drawPath(path, paint)
+            canvas.drawPath(path, inkPaint)
+            liveLast?.let { last ->
+                canvas.drawPath(livePath, inkPaint)
+                canvas.drawLine(liveTail.x, liveTail.y, last.x, last.y, inkPaint)
+            }
+            val text = preview
+            if (!text.isNullOrEmpty()) {
+                previewPaint.textSize = textSizePx
+                val at = target()
+                canvas.drawText(text, at.x, at.y, previewPaint)
+            }
+            for (ghost in ghosts) {
+                val t = ghost.progress
+                val scale = 1f - 0.9f * t
+                val cx = ghost.bounds.centerX()
+                val cy = ghost.bounds.centerY()
+                val save = canvas.save()
+                canvas.translate((ghost.target.x - cx) * t, (ghost.target.y - cy) * t)
+                canvas.scale(scale, scale, cx, cy)
+                inkPaint.alpha = (255 * (1f - t)).toInt()
+                canvas.drawPath(ghost.path, inkPaint)
+                inkPaint.alpha = 255
+                canvas.restoreToCount(save)
+            }
         }
     }
 
     private companion object {
-        const val IDLE_MILLIS = 700L
+        const val MIN_AREA_DP = 48f
+        const val COMMIT_ANIM_MILLIS = 200L
+        const val INK_COLOR = 0xFF3D8BFD.toInt()
+
+        /** A smooth path through the stroke's points. */
+        fun strokePath(stroke: InkStroke): Path {
+            val out = Path()
+            val pts = stroke.points
+            if (pts.isEmpty()) return out
+            out.moveTo(pts[0].x, pts[0].y)
+            if (pts.size == 1) {
+                out.lineTo(pts[0].x, pts[0].y)
+                return out
+            }
+            for (i in 1 until pts.size) {
+                val prev = pts[i - 1]
+                val cur = pts[i]
+                out.quadTo(prev.x, prev.y, (prev.x + cur.x) / 2f, (prev.y + cur.y) / 2f)
+            }
+            out.lineTo(pts.last().x, pts.last().y)
+            return out
+        }
+
+        fun bounds(strokes: List<InkStroke>): RectF {
+            var l = Float.MAX_VALUE
+            var t = Float.MAX_VALUE
+            var r = -Float.MAX_VALUE
+            var b = -Float.MAX_VALUE
+            for (s in strokes) for (p in s.points) {
+                if (p.x < l) l = p.x
+                if (p.x > r) r = p.x
+                if (p.y < t) t = p.y
+                if (p.y > b) b = p.y
+            }
+            return if (l > r) RectF() else RectF(l, t, r, b)
+        }
     }
 }
