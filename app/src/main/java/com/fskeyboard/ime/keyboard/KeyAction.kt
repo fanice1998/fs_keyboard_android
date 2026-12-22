@@ -138,9 +138,12 @@ internal data class KeyRow(
     val splitGap: Float = 0f,
     val splitAt: Int = 0,
     /**
-     * Template left edge and width of each key, as fractions of the keyboard
-     * width. Empty rows still stretch across the screen.
+     * Landscape cells. Each key starts at [splitX] cells from the outer edge of
+     * its own half and is [splitW] cells wide. A half is [splitSpan] cells, and
+     * one cell is [splitScale] zhuyin cells. Empty rows stretch across the screen.
      */
     val splitX: List<Float> = emptyList(),
     val splitW: List<Float> = emptyList(),
+    val splitSpan: Float = 0f,
+    val splitScale: Float = 1f,
 )

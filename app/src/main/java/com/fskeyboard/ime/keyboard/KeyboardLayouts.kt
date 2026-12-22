@@ -122,62 +122,49 @@ internal object KeyboardLayouts {
     )
 
     /**
-     * Landscape zhuyin. Eleven-key rows keep six keys on the left. Ten-key rows
-     * keep five, and those rows step inward the way the portrait rows stagger.
-     * Positions are fractions of the keyboard width.
+     * Landscape zhuyin in cells of one zhuyin key. Eleven-key rows keep six keys
+     * on the left. Ten-key rows keep five and step inward the way the portrait
+     * rows stagger, by a quarter and a half cell. The right half ends at the edge.
      */
     private fun zhuyinSplit(enter: EnterChoice): List<KeyRow> {
         val phonetic = ZhuyinLayout.rows.mapIndexed { index, row ->
             val keys = row.map { bopomofoKey(it) }
-            val indent = when (index) {
-                1 -> 1
-                2 -> 2
-                else -> 0
+            val shift = when (index) {
+                1 -> 0.25f
+                2 -> 0.5f
+                else -> 0f
             }
-            if (index == 0) {
-                percentRow(keys.take(6), keys.drop(6), indent)
-            } else if (index == ZhuyinLayout.rows.lastIndex) {
-                percentRow(
+            when (index) {
+                0 -> splitRow(keys.take(6), keys.drop(6), wide = false)
+                ZhuyinLayout.rows.lastIndex -> splitRow(
                     keys.take(6),
                     keys.drop(6) + deleteKey(),
-                    indent,
-                    rightWidths = List(4) { SplitLayout.KEY } + SplitLayout.FUNCTION,
+                    wide = false,
                 )
-            } else {
-                percentRow(keys.take(5), keys.drop(5), indent)
+                else -> splitRow(keys.take(5), keys.drop(5), wide = false, inset = shift)
             }
         }
-        return phonetic + anchoredRow(
-            keys = listOf(
-                iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
-                iconKey(
-                    icon = KeyIcon.GLOBE,
-                    action = KeyAction.SetMode(KeyboardMode.LATIN),
-                    weight = 1f,
-                    secondary = KeyAction.NextInputMethod,
-                ),
-                KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-                KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-                iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
-                enterKey(enter, 1f),
+        val left = listOf(
+            iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
+            iconKey(
+                icon = KeyIcon.GLOBE,
+                action = KeyAction.SetMode(KeyboardMode.LATIN),
+                weight = 1f,
+                secondary = KeyAction.NextInputMethod,
             ),
-            xs = listOf(
-                SplitLayout.SIDE,
-                SplitLayout.GLOBE_X,
-                SplitLayout.LEFT_SPACE_X,
-                SplitLayout.RIGHT_SPACE_X,
-                SplitLayout.RIGHT_SYMBOL_X,
-                SplitLayout.ENTER_X,
-            ),
-            ws = listOf(
-                SplitLayout.FUNCTION,
-                SplitLayout.FUNCTION,
-                SplitLayout.SPACE,
-                SplitLayout.SPACE,
-                SplitLayout.FUNCTION,
-                SplitLayout.FUNCTION,
-            ),
-            splitAt = 3,
+            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+        )
+        val right = listOf(
+            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+            iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
+            enterKey(enter, 1f),
+        )
+        return phonetic + splitRow(
+            left,
+            right,
+            wide = false,
+            leftWidths = listOf(1f, 1f, 4f),
+            rightWidths = listOf(2.5f, 1f, 1.5f),
         )
     }
 
@@ -186,7 +173,7 @@ internal object KeyboardLayouts {
         val phonetic = ZhuyinLayout.rows.map { row ->
             val keys = if (row.last().label == "ㄦ") row.dropLast(1) else row
             val specs = keys.map { bopomofoKey(it) }
-            percentRow(specs.take(5), specs.drop(5))
+            splitRow(specs.take(5), specs.drop(5), wide = true)
         }
         val er = ZhuyinLayout.rows.first().last()
         val left = listOf(
@@ -206,19 +193,12 @@ internal object KeyboardLayouts {
             deleteKey(),
             enterKey(enter, 1f),
         )
-        val leftSlots = SplitLayout.packFrom(
-            SplitLayout.SIDE,
-            listOf(SplitLayout.FUNCTION, SplitLayout.KEY, SplitLayout.FUNCTION, SplitLayout.SPACE),
-        )
-        val rightSlots = SplitLayout.packRight(
-            listOf(SplitLayout.SPACE, SplitLayout.KEY, SplitLayout.FUNCTION, SplitLayout.FUNCTION),
-            SplitLayout.rightEdge(),
-        )
-        return phonetic + anchoredRow(
-            left + right,
-            (leftSlots + rightSlots).map { it.first },
-            (leftSlots + rightSlots).map { it.second },
-            splitAt = left.size,
+        return phonetic + splitRow(
+            left,
+            right,
+            wide = true,
+            leftWidths = listOf(1f, 1f, 1f, 2f),
+            rightWidths = listOf(2f, 1f, 1f, 1f),
         )
     }
 
@@ -234,18 +214,17 @@ internal object KeyboardLayouts {
         val rows = ArrayList<KeyRow>(5)
         if (topNumberRow) {
             val numbers = symbolKeys(split("1234567890"), computerKeys, computerMap)
-            rows += percentRow(numbers.take(5), numbers.drop(5))
+            rows += splitRow(numbers.take(5), numbers.drop(5), wide = true)
         }
         val top = letters("qwertyuiop", upper, computerKeys, computerMap)
-        rows += percentRow(top.take(5), top.drop(5))
+        rows += splitRow(top.take(5), top.drop(5), wide = true)
         val home = letters("asdfghjkl", upper, computerKeys, computerMap)
-        rows += percentRow(home.take(5), home.drop(5))
+        rows += splitRow(home.take(5), home.drop(5), wide = true)
         val bottom = letters("zxcvbnm", upper, computerKeys, computerMap)
-        rows += percentRow(
+        rows += splitRow(
             listOf(shift(upper, capsLock)) + bottom.take(4),
             bottom.drop(4) + deleteKey(computerKeys, computerMap),
-            leftWidths = listOf(SplitLayout.FUNCTION) + List(4) { SplitLayout.KEY },
-            rightWidths = List(3) { SplitLayout.KEY } + SplitLayout.FUNCTION,
+            wide = true,
         )
         val comma = emojiKey(computerKeys, computerMap)
         val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
@@ -262,25 +241,16 @@ internal object KeyboardLayouts {
                 ),
             )
         }
-        val leftKeys = lead + comma + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE)
-        val rightKeys = listOf(
-            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-            period,
-            enterKey(enter, 1f),
-        )
-        val leftSlots = SplitLayout.packFrom(
-            SplitLayout.SIDE,
-            listOf(SplitLayout.FUNCTION, SplitLayout.FUNCTION, SplitLayout.KEY, 0.145f),
-        )
-        val rightSlots = SplitLayout.packRight(
-            listOf(0.16f, SplitLayout.KEY, SplitLayout.FUNCTION),
-            SplitLayout.rightEdge(),
-        )
-        rows += anchoredRow(
-            leftKeys + rightKeys,
-            (leftSlots + rightSlots).map { it.first },
-            (leftSlots + rightSlots).map { it.second },
-            splitAt = leftKeys.size,
+        rows += splitRow(
+            lead + comma + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+            listOf(
+                KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                period,
+                enterKey(enter, 1f),
+            ),
+            wide = true,
+            leftWidths = listOf(1f, 1f, 1f, 2f),
+            rightWidths = listOf(2.5f, 1f, 1.5f),
         )
         return rows
     }
@@ -381,75 +351,66 @@ internal object KeyboardLayouts {
         }
         val thirds = symbolKeys(third)
         val mid = thirds.size / 2
-        val symbolBottomLeft = bottomLead + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE)
-        val symbolBottomRight = listOf(
-            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-            enterKey(enter, 1f),
-        )
-        val symbolLeftSlots = SplitLayout.packFrom(
-            SplitLayout.SIDE,
-            listOf(SplitLayout.FUNCTION, SplitLayout.FUNCTION, SplitLayout.SPACE),
-        )
-        val symbolRightSlots = listOf(
-            SplitLayout.RIGHT_SPACE_X to SplitLayout.SPACE,
-            SplitLayout.ENTER_X to SplitLayout.FUNCTION,
-        )
+        val leftThird = listOf(page) + thirds.take(mid)
+        val rightThird = thirds.drop(mid) + deleteKey()
+        // Page and delete take the cells the symbols leave in their half.
+        val leftWidths = List(leftThird.size) { 1f }.toMutableList()
+        leftWidths[0] = LATIN_CELLS - mid
+        val rightWidths = List(rightThird.size) { 1f }.toMutableList()
+        rightWidths[rightWidths.lastIndex] = LATIN_CELLS - (thirds.size - mid)
         return listOf(
-            percentRow(symbolKeys(first).take(5), symbolKeys(first).drop(5)),
-            percentRow(symbolKeys(second).take(5), symbolKeys(second).drop(5)),
-            percentRow(
-                listOf(page) + thirds.take(mid),
-                thirds.drop(mid) + deleteKey(),
-                leftWidths = listOf(SplitLayout.FUNCTION) + List(mid) { SplitLayout.KEY },
-                rightWidths = List(thirds.size - mid) { SplitLayout.KEY } + SplitLayout.FUNCTION,
-            ),
-            anchoredRow(
-                symbolBottomLeft + symbolBottomRight,
-                (symbolLeftSlots + symbolRightSlots).map { it.first },
-                (symbolLeftSlots + symbolRightSlots).map { it.second },
-                splitAt = symbolBottomLeft.size,
+            splitRow(symbolKeys(first).take(5), symbolKeys(first).drop(5), wide = true),
+            splitRow(symbolKeys(second).take(5), symbolKeys(second).drop(5), wide = true),
+            splitRow(leftThird, rightThird, wide = true, leftWidths = leftWidths, rightWidths = rightWidths),
+            splitRow(
+                bottomLead + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                listOf(
+                    KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                    enterKey(enter, 1f),
+                ),
+                wide = true,
+                leftWidths = listOf(1f, 1f, 3f),
+                rightWidths = listOf(3f, 2f),
             ),
         )
     }
+
+    private const val LATIN_CELLS = 5f
 
     /**
-     * Two clusters whose template edges are fractions of the keyboard width.
-     * Uniform keys step by [SplitLayout.PITCH]. A wider key is packed so it
-     * keeps the same gutter.
+     * Two halves in cells. Both halves step [inset] cells away from the screen
+     * edge, and a shorter right run sits against the outside. A key is one cell
+     * unless [leftWidths] or [rightWidths] say otherwise.
      */
-    private fun percentRow(
+    private fun splitRow(
         left: List<KeySpec>,
         right: List<KeySpec>,
-        indent: Int = 0,
-        leftWidths: List<Float> = List(left.size) { SplitLayout.KEY },
-        rightWidths: List<Float> = List(right.size) { SplitLayout.KEY },
+        wide: Boolean,
+        inset: Float = 0f,
+        leftWidths: List<Float> = List(left.size) { 1f },
+        rightWidths: List<Float> = List(right.size) { 1f },
     ): KeyRow {
-        val leftSlots = if (leftWidths.all { it == SplitLayout.KEY }) {
-            left.indices.map { index -> SplitLayout.keyX(SplitLayout.leftOrigin(indent), index) to SplitLayout.KEY }
-        } else {
-            SplitLayout.packFrom(SplitLayout.leftOrigin(indent), leftWidths)
+        val span = if (wide) SplitLayout.LATIN_SPAN else SplitLayout.ZHUYIN_SPAN
+        val xs = ArrayList<Float>()
+        var cursor = inset
+        for (width in leftWidths) {
+            xs += cursor
+            cursor += width
         }
-        val rightSlots = if (rightWidths.all { it == SplitLayout.KEY }) {
-            val origin = SplitLayout.rightOriginFor(right.size, indent)
-            right.indices.map { index -> SplitLayout.keyX(origin, index) to SplitLayout.KEY }
-        } else {
-            SplitLayout.packRight(rightWidths, SplitLayout.rightEdge(indent))
+        cursor = span - rightWidths.sum() - inset
+        for (width in rightWidths) {
+            xs += cursor
+            cursor += width
         }
-        val slots = leftSlots + rightSlots
-        return anchoredRow(
-            left + right,
-            slots.map { it.first },
-            slots.map { it.second },
+        return KeyRow(
+            keys = left + right,
             splitAt = left.size,
+            splitX = xs,
+            splitW = leftWidths + rightWidths,
+            splitSpan = span,
+            splitScale = if (wide) SplitLayout.LATIN_SCALE else 1f,
         )
     }
-
-    private fun anchoredRow(
-        keys: List<KeySpec>,
-        xs: List<Float>,
-        ws: List<Float>,
-        splitAt: Int,
-    ) = KeyRow(keys = keys, splitAt = splitAt, splitX = xs, splitW = ws)
 
     /**
      * Four rows, four columns, and no empty cell. Delete stays at the top right and
