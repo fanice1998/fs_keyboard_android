@@ -995,6 +995,35 @@ class FsKeyboardService : InputMethodService() {
                     currentInputConnection?.deleteSurroundingText(count, 0)
                 }
 
+                override fun keyboardBounds(): com.fskeyboard.ime.handwriting.Box? {
+                    // The visible keyboard (candidate bar + keys), not the decor view,
+                    // which may include a transparent area above it.
+                    val view = inputRoot ?: return null
+                    if (!view.isShown) return null
+                    val loc = IntArray(2)
+                    view.getLocationOnScreen(loc)
+                    return com.fskeyboard.ime.handwriting.Box(
+                        loc[0].toFloat(),
+                        loc[1].toFloat(),
+                        (loc[0] + view.width).toFloat(),
+                        (loc[1] + view.height).toFloat(),
+                    )
+                }
+
+                override fun dispatchToKeyboard(event: MotionEvent) {
+                    val decor = window?.window?.decorView ?: return
+                    val loc = IntArray(2)
+                    decor.getLocationOnScreen(loc)
+                    val copy = MotionEvent.obtain(event)
+                    copy.offsetLocation(event.rawX - event.x - loc[0], event.rawY - event.y - loc[1])
+                    decor.dispatchTouchEvent(copy)
+                    copy.recycle()
+                }
+
+                override fun finishHandwriting() {
+                    if (Build.VERSION.SDK_INT >= 33) finishStylusHandwriting()
+                }
+
                 override fun monitorCursor(on: Boolean) {
                     val mode = if (on) {
                         InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR

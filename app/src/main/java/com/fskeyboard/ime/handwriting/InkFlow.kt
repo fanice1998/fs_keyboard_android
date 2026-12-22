@@ -94,6 +94,7 @@ internal class InkFlow(
             listener.onPreview(null)
             listener.onInkChanged()
             if (!collector.isEmpty && !collector.isDrawing) armTimers()
+            runAfterCommit()
             return
         }
         val mine = ++commitTicket
@@ -105,7 +106,41 @@ internal class InkFlow(
             listener.onPreview(null)
             listener.onInkChanged()
             if (!collector.isEmpty && !collector.isDrawing) armTimers()
+            runAfterCommit()
         }
+    }
+
+    private var afterCommit: (() -> Unit)? = null
+    private val afterCommitTask = Runnable { runAfterCommit() }
+
+    private fun runAfterCommit() {
+        val action = afterCommit ?: return
+        afterCommit = null
+        scheduler.cancel(afterCommitTask)
+        action()
+    }
+
+    /**
+     * Runs [action] once the ink that is pending or being recognized has been sent (after
+     * [Listener.onCommit]); right away when there is none. Gives up waiting after [timeoutMillis]
+     * and runs it anyway. [stop] drops it.
+     */
+    fun whenSettled(timeoutMillis: Long, action: () -> Unit) {
+        if (stopped || collector.isEmpty) {
+            action()
+            return
+        }
+        afterCommit = action
+        scheduler.cancel(afterCommitTask)
+        scheduler.postDelayed(afterCommitTask, timeoutMillis)
+    }
+
+    /** Sends the pending strokes now instead of waiting for the idle time. */
+    fun flush() {
+        if (stopped || collector.isDrawing) return
+        scheduler.cancel(commitTask)
+        scheduler.cancel(previewTask)
+        commitNow()
     }
 
     /** Drops pending timers and in-flight recognitions. */
@@ -115,9 +150,12 @@ internal class InkFlow(
         previewTicket++
         scheduler.cancel(commitTask)
         scheduler.cancel(previewTask)
+        afterCommit = null
+        scheduler.cancel(afterCommitTask)
     }
 
     fun start() {
+        afterCommit = null
         stopped = false
         wasDrawing = false
         commitTicket++
