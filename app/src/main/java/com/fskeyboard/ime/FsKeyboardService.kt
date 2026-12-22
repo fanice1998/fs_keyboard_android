@@ -1185,6 +1185,10 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.rowHeightDp = rowDp
         emojiView?.rowHeightDp = rowDp
         handwritingView?.rowHeightDp = rowDp
+        val landscapeRowDp = preferences.landscapeRowHeightDp()
+        keyboard?.landscapeRowDp = landscapeRowDp
+        emojiView?.landscapeRowDp = landscapeRowDp
+        handwritingView?.landscapeRowDp = landscapeRowDp
         keyboard?.fullWidthSymbols = preferences.fullWidthSymbols()
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()

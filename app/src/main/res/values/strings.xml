@@ -19,6 +19,9 @@
     <string name="ime_settings_title">FsKeyboard 設定</string>
     <string name="keyboard_height_label">鍵盤高度</string>
     <string name="keyboard_height_value">目前 %1$d%%，預設是 91%%</string>
+    <string name="keyboard_landscape_height_label">橫向鍵盤高度</string>
+    <string name="keyboard_landscape_height_value">目前 %1$d%%，預設是 100%%</string>
+    <string name="keyboard_landscape_height_summary">手機轉橫向時使用。</string>
     <string name="keyboard_height_preview">預覽</string>
     <string name="keyboard_height_summary">拖動時預覽會跟著變高。放開後會記住，關閉鍵盤、重開應用或重新開機都不會還原。</string>
     <string name="rerank_switch">神經重排</string>

@@ -24,13 +24,19 @@ internal object SplitLayout {
     const val MIN_CELL_DP = 34f
     const val MAX_CELL_DP = 52f
 
-    const val ROW_DP = 36f
     const val MIN_ROW_DP = 28f
+
+    /** The number pad rows are this much lower than the landscape setting, in dp. */
+    const val NUMBER_TRIM_DP = 4f
     const val HEIGHT_SHARE = 0.5f
 
     /** Candidates sit in the middle blank, so the bar above is gone and the rows grow. */
     const val CENTERED_ROW_DP = 40f
-    const val CENTERED_HEIGHT_SHARE = 0.55f
+    const val CENTERED_HEIGHT_SHARE = 0.62f
+
+    /** The candidate bar above the key area, in dp. Panels give it back. */
+    const val CANDIDATE_BAR_DP = 40f
+    const val MIN_PANEL_DP = 140f
 
     /** Height taken back from the bottom spacer, in dp. */
     const val GROWTH_DP = 28
@@ -52,17 +58,21 @@ internal object SplitLayout {
         rows: Int,
         density: Float,
         centered: Boolean = false,
+        settingDp: Float = CENTERED_ROW_DP,
     ): Metrics {
         val widthDp = widthPx / density
         val screenDp = screenHeightPx / density
         val cellDp = ((widthDp - 2f * EDGE_DP) * CELL_SHARE).coerceIn(MIN_CELL_DP, MAX_CELL_DP)
-        val rowDp = rowDp(screenDp, rows, centered)
+        val rowDp = rowDp(screenDp, rows, centered, settingDp)
         return Metrics(widthPx, EDGE_DP * density, cellDp * density, rowDp * density)
     }
 
-    /** Pitch of one row in dp. [centered] is the layout whose candidates sit in the middle. */
-    fun rowDp(screenDp: Float, rows: Int, centered: Boolean): Float {
-        val base = if (centered) CENTERED_ROW_DP else ROW_DP
+    /**
+     * Pitch of one row in dp. [centered] is the layout whose candidates sit in the middle.
+     * [settingDp] is the landscape row height setting. The number pad uses it minus [NUMBER_TRIM_DP].
+     */
+    fun rowDp(screenDp: Float, rows: Int, centered: Boolean, settingDp: Float = CENTERED_ROW_DP): Float {
+        val base = if (centered) settingDp else settingDp - NUMBER_TRIM_DP
         val share = if (centered) CENTERED_HEIGHT_SHARE else HEIGHT_SHARE
         return if (rows > 0) min(base, screenDp * share / rows).coerceAtLeast(MIN_ROW_DP) else base
     }
@@ -98,5 +108,15 @@ internal object SplitLayout {
         }
         if (leftBound == Float.NEGATIVE_INFINITY || rightBound == Float.POSITIVE_INFINITY) return null
         return leftBound to rightBound
+    }
+
+    /**
+     * Height in dp of the emoji and handwriting panels in landscape. The panel plus the
+     * [CANDIDATE_BAR_DP] bar is as tall as the zhuyin key area, so switching does not jump.
+     */
+    fun panelDp(screenDp: Float, settingDp: Float): Float {
+        val keyArea = rowDp(screenDp, KeyboardHeight.FALLBACK_ROW_COUNT, true, settingDp) *
+            KeyboardHeight.FALLBACK_ROW_COUNT
+        return (keyArea - CANDIDATE_BAR_DP).coerceAtLeast(MIN_PANEL_DP)
     }
 }

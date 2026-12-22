@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.emoji
 
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.view.Gravity
@@ -29,6 +30,14 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
     var rowHeightDp: Int = KeyboardHeight.DEFAULT_ROW_DP
         set(value) {
             val next = KeyboardHeight.clamp(value)
+            if (field == next) return
+            field = next
+            requestLayout()
+        }
+
+    var landscapeRowDp: Int = KeyboardHeight.DEFAULT_LANDSCAPE_ROW_DP
+        set(value) {
+            val next = KeyboardHeight.clampLandscape(value)
             if (field == next) return
             field = next
             requestLayout()
@@ -146,7 +155,14 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
-        val height = emojiKeyboardHeightPx(rowHeightDp, resources.displayMetrics.density)
+        val metrics = resources.displayMetrics
+        val height = panelHeightPx(
+            landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            rowDp = rowHeightDp,
+            landscapeRowDp = landscapeRowDp,
+            screenHeightPx = metrics.heightPixels,
+            density = metrics.density,
+        )
         super.onMeasure(
             MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),

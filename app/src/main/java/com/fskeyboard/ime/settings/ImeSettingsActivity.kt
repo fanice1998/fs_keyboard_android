@@ -68,6 +68,8 @@ class ImeSettingsActivity : Activity() {
     // Keyboard page
     private lateinit var heightSeek: SeekBar
     private lateinit var heightValue: TextView
+    private lateinit var landscapeSeek: SeekBar
+    private lateinit var landscapeValue: TextView
     private lateinit var strengthSeek: SeekBar
     private lateinit var strengthValue: TextView
     private lateinit var previewKeyboard: KeyboardView
@@ -272,6 +274,28 @@ class ImeSettingsActivity : Activity() {
                 showHeight(seekBar.progress)
             }
         })
+        landscapeValue = pageKeyboard.findViewById(R.id.keyboard_landscape_height_value)
+        landscapeSeek = pageKeyboard.findViewById(R.id.keyboard_landscape_height)
+        landscapeSeek.min = KeyboardHeight.MIN_LANDSCAPE_ROW_DP
+        landscapeSeek.max = KeyboardHeight.MAX_LANDSCAPE_ROW_DP
+        val savedLandscape = keyboardPreferences.landscapeRowHeightDp()
+        previewKeyboard.landscapeRowDp = savedLandscape
+        landscapeSeek.progress = savedLandscape
+        showLandscapeHeight(savedLandscape)
+        landscapeSeek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
+                previewKeyboard.landscapeRowDp = progress
+                showLandscapeHeight(progress)
+                if (fromUser) keyboardPreferences.setLandscapeRowHeightDp(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                keyboardPreferences.setLandscapeRowHeightDp(seekBar.progress, flush = true)
+                showLandscapeHeight(seekBar.progress)
+            }
+        })
         strengthValue = pageKeyboard.findViewById(R.id.vibration_strength_value)
         strengthSeek = pageKeyboard.findViewById(R.id.vibration_strength)
         strengthSeek.min = 0
@@ -307,6 +331,13 @@ class ImeSettingsActivity : Activity() {
         strengthValue.text = getString(R.string.vibration_strength_value, percent)
     }
 
+    private fun showLandscapeHeight(rowDp: Int) {
+        landscapeValue.text = getString(
+            R.string.keyboard_landscape_height_value,
+            KeyboardHeight.landscapePercent(rowDp),
+        )
+    }
+
     private fun showHeight(rowDp: Int) {
         heightValue.text = getString(
             R.string.keyboard_height_value,
@@ -324,6 +355,7 @@ class ImeSettingsActivity : Activity() {
         previewBar = bar
         val keyboard = KeyboardView(this).apply {
             rowHeightDp = rowDp
+            landscapeRowDp = keyboardPreferences.landscapeRowHeightDp()
             latinTopNumberRow = keyboardPreferences.latinTopNumberRow()
             zhuyinComputerLayout = keyboardPreferences.zhuyinComputerLayout()
             split = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -336,7 +368,8 @@ class ImeSettingsActivity : Activity() {
         }
         val width = LinearLayout.LayoutParams.MATCH_PARENT
         val height = LinearLayout.LayoutParams.WRAP_CONTENT
-        stack.addView(bar, LinearLayout.LayoutParams(width, height))
+        // Landscape zhuyin puts the candidates in the middle, so the bar above is not drawn.
+        if (!keyboard.split) stack.addView(bar, LinearLayout.LayoutParams(width, height))
         stack.addView(keyboard, LinearLayout.LayoutParams(width, height))
         host.addView(stack, LinearLayout.LayoutParams(width, height))
         previewKeyboard = keyboard
@@ -1146,6 +1179,9 @@ class ImeSettingsActivity : Activity() {
     override fun onPause() {
         if (::keyboardPreferences.isInitialized && ::heightSeek.isInitialized) {
             keyboardPreferences.setRowHeightDp(heightSeek.progress, flush = true)
+        }
+        if (::keyboardPreferences.isInitialized && ::landscapeSeek.isInitialized) {
+            keyboardPreferences.setLandscapeRowHeightDp(landscapeSeek.progress, flush = true)
         }
         if (::keyboardPreferences.isInitialized && ::strengthSeek.isInitialized) {
             keyboardPreferences.setVibrationScale(strengthSeek.progress, flush = true)
