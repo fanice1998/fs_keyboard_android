@@ -21,6 +21,7 @@ import android.view.inputmethod.CursorAnchorInfo
 import android.widget.FrameLayout
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.ink.InkPoint
 import com.fskeyboard.ime.ink.InkRequest
 import com.fskeyboard.ime.ink.InkStroke
 import com.fskeyboard.ime.ink.MixedScriptRecognizer
@@ -66,7 +67,7 @@ internal class SystemHandwritingSession(
         recognize = ::recognize,
         listener = object : InkFlow.Listener {
             override fun onInkChanged() {
-                inkView?.setStrokes(source.collector.strokes)
+                inkView?.update(source.collector)
             }
 
             override fun onCommit(text: String?, sent: List<InkStroke>) {
@@ -190,7 +191,12 @@ internal class SystemHandwritingSession(
             color = Color.GRAY
             alpha = 128
         }
-        private var path = Path()
+        private var path = Path() // finished strokes
+        private var doneRevision = -1
+        private val livePath = Path() // the stroke being drawn, only new points are added
+        private var liveCount = 0
+        private val liveTail = PointF() // the last smoothed point, where livePath ends
+        private var liveLast: InkPoint? = null
         private var lastBounds: RectF? = null
         private var preview: String? = null
         private var cursor: PointF? = null // in this view's coordinates
@@ -202,11 +208,52 @@ internal class SystemHandwritingSession(
         private val ghosts = ArrayList<Ghost>()
         private val animators = ArrayList<ValueAnimator>()
 
-        fun setStrokes(strokes: List<InkStroke>) {
-            val next = Path()
-            strokes.forEach { next.addPath(strokePath(it)) }
-            path = next
-            lastBounds = if (strokes.isEmpty()) lastBounds else bounds(strokes)
+        // Ask for pen moves as they happen instead of batched to the frame (API 31+).
+        override fun onAttachedToWindow() {
+            super.onAttachedToWindow()
+            if (Build.VERSION.SDK_INT >= 31) requestUnbufferedDispatch(android.view.InputDevice.SOURCE_STYLUS)
+        }
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (Build.VERSION.SDK_INT < 31 && event.actionMasked == MotionEvent.ACTION_DOWN) {
+                requestUnbufferedDispatch(event)
+            }
+            return super.dispatchTouchEvent(event)
+        }
+
+        /** Redraws now: finished strokes are rebuilt only when they change, the live stroke only adds new points. */
+        fun update(collector: StrokeCollector) {
+            if (collector.doneRevision != doneRevision) {
+                doneRevision = collector.doneRevision
+                val next = Path()
+                val strokes = collector.strokes
+                strokes.forEach { next.addPath(strokePath(it)) }
+                path = next
+                if (strokes.isNotEmpty()) lastBounds = bounds(strokes)
+            }
+            val live = collector.currentPoints
+            if (live.size < liveCount || live.isEmpty()) {
+                livePath.reset()
+                liveCount = 0
+                liveLast = null
+            }
+            if (live.isNotEmpty()) {
+                if (liveCount == 0) {
+                    livePath.moveTo(live[0].x, live[0].y)
+                    liveTail.set(live[0].x, live[0].y)
+                    liveCount = 1
+                }
+                for (i in liveCount until live.size) {
+                    val prev = live[i - 1]
+                    val cur = live[i]
+                    val mx = (prev.x + cur.x) / 2f
+                    val my = (prev.y + cur.y) / 2f
+                    livePath.quadTo(prev.x, prev.y, mx, my)
+                    liveTail.set(mx, my)
+                }
+                liveCount = live.size
+                liveLast = live.last()
+            }
             invalidate()
         }
 
@@ -272,6 +319,10 @@ internal class SystemHandwritingSession(
 
         override fun onDraw(canvas: Canvas) {
             canvas.drawPath(path, inkPaint)
+            liveLast?.let { last ->
+                canvas.drawPath(livePath, inkPaint)
+                canvas.drawLine(liveTail.x, liveTail.y, last.x, last.y, inkPaint)
+            }
             val text = preview
             if (!text.isNullOrEmpty()) {
                 previewPaint.textSize = textSizePx

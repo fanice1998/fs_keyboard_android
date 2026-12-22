@@ -38,6 +38,7 @@ class InkFlowTest {
     private var pendingResult: ((String?) -> Unit)? = null
     private var holdResult = false
     private var counter = 0
+    private val liveSeen = ArrayList<Int>()
 
     private val flow = InkFlow(
         scheduler,
@@ -47,7 +48,9 @@ class InkFlowTest {
             if (holdResult) pendingResult = { done(text) } else done(text)
         },
         listener = object : InkFlow.Listener {
-            override fun onInkChanged() = Unit
+            override fun onInkChanged() {
+                liveSeen.add(collector.currentPoints.size)
+            }
             override fun onCommit(text: String?, sent: List<InkStroke>) {
                 commits.add(text to sent.size)
             }
@@ -60,6 +63,18 @@ class InkFlowTest {
     private fun pen(action: PenAction) {
         collector.accept(PenEvent(action, counter.toFloat(), 0f, counter++.toLong()))
         flow.onPenEvent()
+    }
+
+    @Test
+    fun liveStrokeIsAvailableToTheViewBeforePenUp() {
+        pen(PenAction.DOWN)
+        assertEquals(1, liveSeen.last())
+        pen(PenAction.MOVE)
+        pen(PenAction.MOVE)
+        assertEquals(3, liveSeen.last())
+        assertTrue(collector.isDrawing)
+        pen(PenAction.UP)
+        assertEquals(0, liveSeen.last())
     }
 
     private fun stroke() {

@@ -16,6 +16,13 @@ internal class StrokeCollector {
     val isEmpty: Boolean get() = done.isEmpty() && current == null
     val isDrawing: Boolean get() = current != null
 
+    /** The points of the stroke being drawn (live view, not a copy; read on the main thread only). */
+    val currentPoints: List<InkPoint> get() = current ?: emptyList()
+
+    /** Changes whenever the finished strokes change (a stroke ends, is removed or cleared). */
+    var doneRevision = 0
+        private set
+
     fun accept(event: PenEvent) {
         if (event.isHover) return
         val point = InkPoint(event.x, event.y, event.timeMillis)
@@ -26,6 +33,7 @@ internal class StrokeCollector {
                 val points = current ?: arrayListOf()
                 points.add(point)
                 done.add(InkStroke(points))
+                doneRevision++
                 current = null
             }
             PenAction.CANCEL -> current = null
@@ -36,10 +44,12 @@ internal class StrokeCollector {
     /** Drops the first [count] finished strokes (the ones already recognized); later ones stay. */
     fun removeFirst(count: Int) {
         repeat(minOf(count, done.size)) { done.removeAt(0) }
+        doneRevision++
     }
 
     fun clear() {
         done.clear()
+        doneRevision++
         current = null
     }
 }
