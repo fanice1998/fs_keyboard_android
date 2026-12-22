@@ -33,6 +33,15 @@ internal interface SystemHandwritingHost {
     fun textBefore(): String
     /** Starts or stops [CursorAnchorInfo] updates, which come back through [SystemHandwritingSession.onCursorAnchorInfo]. */
     fun monitorCursor(on: Boolean)
+
+    /**
+     * Deletes the text under [area] (screen coordinates) with a handwriting delete gesture, when the
+     * editor supports it. Calls [result] once with whether it worked; false means use the fallback.
+     */
+    fun deleteGesture(area: Box, result: (Boolean) -> Unit) = result(false)
+
+    /** Deletes [count] characters before the cursor. */
+    fun deleteBeforeCursor(count: Int) = Unit
 }
 
 /**
@@ -52,6 +61,8 @@ internal class SystemHandwritingSession(
     private var inkView: InkSurface? = null
     private var ticket = 0
     private var active = false
+    private var charBoxes: Map<Int, Box> = emptyMap() // text offset -> box in screen coordinates
+    private var cursorIndex = -1
 
     private val scheduler = object : InkScheduler {
         override fun postDelayed(task: Runnable, delayMillis: Long) {
@@ -65,7 +76,11 @@ internal class SystemHandwritingSession(
         scheduler,
         source.collector,
         recognize = ::recognize,
+        classify = ::classify,
         listener = object : InkFlow.Listener {
+            override fun onGesture(gesture: InkGesture, sent: List<InkStroke>) =
+                this@SystemHandwritingSession.onGesture(gesture, sent)
+
             override fun onInkChanged() {
                 inkView?.update(source.collector)
             }
@@ -130,6 +145,62 @@ internal class SystemHandwritingSession(
 
     fun onCursorAnchorInfo(info: CursorAnchorInfo) {
         inkView?.setCursor(info)
+        readCharacters(info)
+    }
+
+    /** Remembers the screen boxes of the characters around the cursor, for gesture checks. */
+    private fun readCharacters(info: CursorAnchorInfo) {
+        val sel = info.selectionStart
+        val next = HashMap<Int, Box>()
+        if (sel >= 0) {
+            val r = RectF()
+            for (i in maxOf(0, sel - CHAR_WINDOW) until sel + CHAR_WINDOW) {
+                val raw = info.getCharacterBounds(i) ?: continue
+                r.set(raw)
+                info.matrix.mapRect(r)
+                if (r.width() > 0f && r.height() > 0f) next[i] = Box(r.left, r.top, r.right, r.bottom)
+            }
+        }
+        charBoxes = next
+        cursorIndex = sel
+    }
+
+    /** Decides at commit time whether the pen strokes are a gesture; null means writing. */
+    private fun classify(strokes: List<InkStroke>): InkGesture? {
+        val boxes = charBoxes.values
+        if (boxes.isEmpty()) return null
+        val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+        val local = boxes.map { Box(it.left - o[0], it.top - o[1], it.right - o[0], it.bottom - o[1]) }
+        val charHeight = local.sumOf { it.height.toDouble() }.toFloat() / local.size
+        return InkGestures.classify(strokes, GestureContext(charHeight, local))
+    }
+
+    private fun onGesture(gesture: InkGesture, sent: List<InkStroke>) {
+        when (gesture) {
+            is InkGesture.Scribble -> {
+                inkView?.fadeOut(sent)
+                val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+                val b = gesture.bounds
+                val area = Box(b.left + o[0], b.top + o[1], b.right + o[0], b.bottom + o[1])
+                val mine = ticket
+                host.deleteGesture(area) { ok ->
+                    if (!ok && mine == ticket && active) deleteCoveredBeforeCursor(area)
+                }
+            }
+        }
+    }
+
+    /** Fallback: deletes the run of characters right before the cursor that [area] covers. */
+    private fun deleteCoveredBeforeCursor(area: Box) {
+        var i = cursorIndex - 1
+        var count = 0
+        while (i >= 0) {
+            val box = charBoxes[i] ?: break
+            if (!InkGestures.overlapsText(area, box)) break
+            count++
+            i--
+        }
+        if (count > 0) host.deleteBeforeCursor(count)
     }
 
     private fun recognize(strokes: List<InkStroke>, done: (String?) -> Unit) {
@@ -174,7 +245,7 @@ internal class SystemHandwritingSession(
         recognizer = null
     }
 
-    private class Ghost(val path: Path, val bounds: RectF, val target: PointF) {
+    private class Ghost(val path: Path, val bounds: RectF, val target: PointF, val fadeOnly: Boolean = false) {
         var progress = 0f
     }
 
@@ -285,14 +356,23 @@ internal class SystemHandwritingSession(
         }
 
         /** Shrinks the sent strokes into the cursor, or just drops them with reduced motion. */
-        fun playCommit(sent: List<InkStroke>) {
+        fun playCommit(sent: List<InkStroke>) = play(sent, fadeOnly = false)
+
+        /** Fades the strokes out where they are (a gesture, nothing is sent to the cursor). */
+        fun fadeOut(sent: List<InkStroke>) = play(sent, fadeOnly = true)
+
+        /** Where this view sits on the screen. */
+        fun screenOrigin(): IntArray = IntArray(2).also { getLocationOnScreen(it) }
+
+        private fun play(sent: List<InkStroke>, fadeOnly: Boolean) {
             if (sent.isEmpty() || reducedMotion()) return
             val all = Path()
             sent.forEach { all.addPath(strokePath(it)) }
-            val ghost = Ghost(all, bounds(sent), target())
+            val box = bounds(sent)
+            val ghost = Ghost(all, box, if (fadeOnly) PointF(box.centerX(), box.centerY()) else target(), fadeOnly)
             ghosts.add(ghost)
             val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = COMMIT_ANIM_MILLIS
+                duration = if (fadeOnly) FADE_ANIM_MILLIS else COMMIT_ANIM_MILLIS
                 addUpdateListener {
                     ghost.progress = it.animatedValue as Float
                     invalidate()
@@ -331,11 +411,11 @@ internal class SystemHandwritingSession(
             }
             for (ghost in ghosts) {
                 val t = ghost.progress
-                val scale = 1f - 0.9f * t
+                val scale = if (ghost.fadeOnly) 1f else 1f - 0.9f * t
                 val cx = ghost.bounds.centerX()
                 val cy = ghost.bounds.centerY()
                 val save = canvas.save()
-                canvas.translate((ghost.target.x - cx) * t, (ghost.target.y - cy) * t)
+                if (!ghost.fadeOnly) canvas.translate((ghost.target.x - cx) * t, (ghost.target.y - cy) * t)
                 canvas.scale(scale, scale, cx, cy)
                 inkPaint.alpha = (255 * (1f - t)).toInt()
                 canvas.drawPath(ghost.path, inkPaint)
@@ -348,6 +428,8 @@ internal class SystemHandwritingSession(
     private companion object {
         const val MIN_AREA_DP = 48f
         const val COMMIT_ANIM_MILLIS = 200L
+        const val FADE_ANIM_MILLIS = 150L
+        const val CHAR_WINDOW = 300 // characters on each side of the cursor whose boxes we read
         const val INK_COLOR = 0xFF3D8BFD.toInt()
 
         /** A smooth path through the stroke's points. */

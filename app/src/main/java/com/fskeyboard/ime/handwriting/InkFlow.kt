@@ -22,8 +22,12 @@ internal class InkFlow(
     /** Recognizes [strokes]; calls back once with the first candidate (null when none). */
     private val recognize: (strokes: List<InkStroke>, done: (String?) -> Unit) -> Unit,
     private val listener: Listener,
+    /** Tells whether these strokes are a pen gesture instead of writing; asked when the timers fire. */
+    private val classify: (strokes: List<InkStroke>) -> InkGesture? = { null },
 ) {
     interface Listener {
+        /** The strokes were a gesture, not writing; they are already removed and were not recognized. */
+        fun onGesture(gesture: InkGesture, sent: List<InkStroke>) = Unit
         /** The ink changed and should be redrawn. */
         fun onInkChanged()
         /** [text] was recognized; [sent] are the strokes it replaces (already removed). */
@@ -68,6 +72,10 @@ internal class InkFlow(
             listener.onPreview(null)
             return
         }
+        if (classify(strokes) != null) { // a gesture has no text to preview
+            listener.onPreview(null)
+            return
+        }
         val mine = ++previewTicket
         recognize(strokes) { text ->
             if (mine == previewTicket && !stopped) listener.onPreview(text?.takeIf { it.isNotEmpty() })
@@ -77,6 +85,17 @@ internal class InkFlow(
     private fun commitNow() {
         val strokes = collector.strokes
         if (strokes.isEmpty()) return
+        val gesture = classify(strokes)
+        if (gesture != null) {
+            commitTicket++
+            previewTicket++
+            collector.removeFirst(strokes.size)
+            listener.onGesture(gesture, strokes)
+            listener.onPreview(null)
+            listener.onInkChanged()
+            if (!collector.isEmpty && !collector.isDrawing) armTimers()
+            return
+        }
         val mine = ++commitTicket
         recognize(strokes) { text ->
             if (mine != commitTicket || stopped) return@recognize
