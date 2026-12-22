@@ -9,8 +9,8 @@ class SplitLayoutTest {
     @Test
     fun cellsAndRowsFollowTheWidthAndScreen() {
         val m = SplitLayout.metrics(795f, 384f, rows = 5, density = 1f)
-        assertEquals(46f, m.zhuyinCell, 0.1f)
-        assertEquals(55f, m.latinCell, 0.2f)
+        assertEquals(787f * 0.0585f, m.zhuyinCell, 0.001f)
+        assertEquals(787f * 0.0585f * 1.2f, m.latinCell, 0.001f)
         assertEquals(36f, m.rowHeight, 0.001f)
         assertEquals(6f * m.zhuyinCell, 5f * m.latinCell, 0.001f)
     }
