@@ -83,13 +83,94 @@ class InkGesturesTest {
 
     @Test
     fun oneStrokeSanZigzagIsWriting() {
-        // 三 as a square-ish cursive zigzag: as tall as it is wide.
+        // 三 as one cursive stroke: right, back down-left, right, back down-left, right. That is 4 turns
+        // and a long enough path; only the height-to-width ratio (33 / 36 = 0.92 > 0.8) keeps it writing.
         val s = stroke(
-            105f to 105f, 135f to 105f,
-            108f to 120f, 132f to 120f,
-            102f to 135f, 138f to 135f,
+            105f to 105f, 135f to 108f,
+            108f to 120f, 132f to 123f,
+            102f to 135f, 138f to 138f,
         )
         assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun wobblyScribbleOverOneCharacterIsWriting() {
+        // Over one 40 x 40 character, 8 passes drifting down 30: box 36 wide, 30 tall (ratio 0.83 > 0.8).
+        // Treated as writing on purpose, so a cursive 三 (ratio 0.92) is never mistaken for a scribble.
+        val s = zigzag(102f, 138f, 100f, legs = 8, drift = 30f)
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun steadyScribbleOverOneCharacterIsDetected() {
+        // Same, but drifting only 20: ratio 0.56 <= 0.8.
+        val s = zigzag(102f, 138f, 100f, legs = 8, drift = 20f)
+        assertTrue(InkGestures.classify(listOf(s), context) is InkGesture.Scribble)
+    }
+
+    @Test
+    fun shapeAloneNeedsNoText() {
+        val s = zigzag(400f, 480f, 110f, legs = 5, drift = 20f)
+        val shape = InkGestures.shape(listOf(s), unit)
+        assertTrue(shape.gesture is InkGesture.Scribble)
+        assertTrue(shape.turns >= 3)
+        assertTrue(!InkGestures.coversText(shape.gesture!!, text))
+    }
+
+    private val area = Box(100f, 100f, 200f, 130f)
+    private val coveredChar = Box(120f, 100f, 150f, 130f)
+    private val farChar = Box(400f, 100f, 430f, 130f)
+    private val line = Box(0f, 90f, 500f, 140f)
+
+    @Test
+    fun decideCharBoxCoveredIsScribble() {
+        val v = InkGestures.decide(area, listOf(coveredChar), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.SCRIBBLE, v)
+    }
+
+    @Test
+    fun decideCharBoxNotCoveredIsWritingEvenOnLine() {
+        // The character boxes already say there is no text there; the line box is not consulted.
+        val v = InkGestures.decide(area, listOf(farChar), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.WRITING_NO_TEXT, v)
+    }
+
+    @Test
+    fun decideEditorSaysEmptyIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.WRITING_EDITOR_EMPTY, v)
+    }
+
+    @Test
+    fun decideLineWithDeleteGestureGoesToEditor() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(line), true)
+        assertEquals(InkGestures.Verdict.SCRIBBLE_VIA_EDITOR, v)
+    }
+
+    @Test
+    fun decideLineWithoutDeleteGestureIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(line), false)
+        assertEquals(InkGestures.Verdict.WRITING_NO_DELETE_GESTURE, v)
+    }
+
+    @Test
+    fun decideNoBoxesAtAllIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, emptyList(), true)
+        assertEquals(InkGestures.Verdict.WRITING_NO_BOXES, v)
+    }
+
+    @Test
+    fun decideOffLineIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(Box(0f, 300f, 500f, 340f)), true)
+        assertEquals(InkGestures.Verdict.WRITING_OFF_LINE, v)
+    }
+
+    @Test
+    fun shapeSaysWhyNot() {
+        val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f)
+        val shape = InkGestures.shape(listOf(s), unit)
+        assertNull(shape.gesture)
+        assertTrue(shape.reason.contains("轉向"))
     }
 
     @Test

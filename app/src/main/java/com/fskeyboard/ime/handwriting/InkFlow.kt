@@ -22,8 +22,13 @@ internal class InkFlow(
     /** Recognizes [strokes]; calls back once with the first candidate (null when none). */
     private val recognize: (strokes: List<InkStroke>, done: (String?) -> Unit) -> Unit,
     private val listener: Listener,
-    /** Tells whether these strokes are a pen gesture instead of writing; asked when the timers fire. */
-    private val classify: (strokes: List<InkStroke>) -> InkGesture? = { null },
+    /**
+     * Tells whether these strokes are a pen gesture instead of writing; asked when the commit timer
+     * fires. It may answer later (it can have to ask the editor for text boxes) but must answer once.
+     */
+    private val judge: (strokes: List<InkStroke>, done: (InkGesture?) -> Unit) -> Unit = { _, done -> done(null) },
+    /** A quick shape-only guess used to hide the preview of strokes that probably are a gesture. */
+    private val looksLikeGesture: (strokes: List<InkStroke>) -> Boolean = { false },
 ) {
     interface Listener {
         /** The strokes were a gesture, not writing; they are already removed and were not recognized. */
@@ -72,7 +77,7 @@ internal class InkFlow(
             listener.onPreview(null)
             return
         }
-        if (classify(strokes) != null) { // a gesture has no text to preview
+        if (looksLikeGesture(strokes)) { // a gesture has no text to preview
             listener.onPreview(null)
             return
         }
@@ -85,28 +90,31 @@ internal class InkFlow(
     private fun commitNow() {
         val strokes = collector.strokes
         if (strokes.isEmpty()) return
-        val gesture = classify(strokes)
-        if (gesture != null) {
-            commitTicket++
-            previewTicket++
-            collector.removeFirst(strokes.size)
-            listener.onGesture(gesture, strokes)
-            listener.onPreview(null)
-            listener.onInkChanged()
-            if (!collector.isEmpty && !collector.isDrawing) armTimers()
-            runAfterCommit()
-            return
-        }
         val mine = ++commitTicket
-        recognize(strokes) { text ->
-            if (mine != commitTicket || stopped) return@recognize
-            previewTicket++ // a preview still in flight is for the old strokes
-            collector.removeFirst(strokes.size)
-            listener.onCommit(text?.takeIf { it.isNotEmpty() }, strokes)
-            listener.onPreview(null)
-            listener.onInkChanged()
-            if (!collector.isEmpty && !collector.isDrawing) armTimers()
-            runAfterCommit()
+        previewTicket++ // hold the preview while this is decided
+        judge(strokes) { gesture ->
+            if (mine != commitTicket || stopped) return@judge
+            // The pen came down again while the editor was asked: it is all writing.
+            val stillTheSame = !collector.isDrawing && collector.strokes.size == strokes.size
+            if (gesture != null && stillTheSame) {
+                collector.removeFirst(strokes.size)
+                listener.onGesture(gesture, strokes)
+                listener.onPreview(null)
+                listener.onInkChanged()
+                if (!collector.isEmpty && !collector.isDrawing) armTimers()
+                runAfterCommit()
+                return@judge
+            }
+            recognize(strokes) { text ->
+                if (mine != commitTicket || stopped) return@recognize
+                previewTicket++ // a preview still in flight is for the old strokes
+                collector.removeFirst(strokes.size)
+                listener.onCommit(text?.takeIf { it.isNotEmpty() }, strokes)
+                listener.onPreview(null)
+                listener.onInkChanged()
+                if (!collector.isEmpty && !collector.isDrawing) armTimers()
+                runAfterCommit()
+            }
         }
     }
 

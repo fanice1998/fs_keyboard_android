@@ -250,6 +250,18 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_DELETE_LOG, enabled).apply()
     }
 
+    fun gestureLogEnabled(): Boolean = prefs.getBoolean(KEY_GESTURE_LOG, false)
+
+    fun setGestureLogEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GESTURE_LOG, enabled).apply()
+    }
+
+    fun gestureLogClearCount(): Int = prefs.getInt(KEY_GESTURE_LOG_CLEARS, 0)
+
+    fun noteGestureLogCleared() {
+        prefs.edit().putInt(KEY_GESTURE_LOG_CLEARS, gestureLogClearCount() + 1).apply()
+    }
+
     fun deleteLogClearCount(): Int = prefs.getInt(KEY_DELETE_LOG_CLEARS, 0)
 
     fun noteDeleteLogCleared() {
@@ -330,6 +342,8 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_SELECTION_LOG_CLEARS = "selection_log_clears"
         const val KEY_DELETE_LOG = "delete_log_enabled"
         const val KEY_DELETE_LOG_CLEARS = "delete_log_clears"
+        const val KEY_GESTURE_LOG = "gesture_log_enabled"
+        const val KEY_GESTURE_LOG_CLEARS = "gesture_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_HANDWRITING_ENGLISH = "handwriting_english_enabled"

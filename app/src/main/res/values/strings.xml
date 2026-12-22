@@ -58,6 +58,11 @@
     <string name="delete_log_count">目前已記錄 %1$d 筆刪除</string>
     <string name="delete_log_clear">清除刪除紀錄</string>
     <string name="delete_log_export">匯出刪除紀錄</string>
+    <string name="gesture_log_switch">筆勢紀錄（除錯用）</string>
+    <string name="gesture_log_summary">預設關閉。直接寫在輸入框時，每次單筆畫送出就記一行判斷過程（外框、轉向、有沒有字元框、判成塗鴉或寫字的原因），不記任何文字內容；存在這支手機的 app 私有資料夾，最多保留最近 300 筆，不會上傳。密碼與驗證碼欄位不記錄。</string>
+    <string name="gesture_log_count">目前已記錄 %1$d 筆筆勢</string>
+    <string name="gesture_log_clear">清除筆勢紀錄</string>
+    <string name="gesture_log_export">匯出筆勢紀錄</string>
     <string name="zhuyin_sense_switch">依前文調整按鍵感應</string>
     <string name="zhuyin_sense_summary">依目前正在打的音節，暗中放大接下來合法、常用的鍵的感應範圍。畫面上的鍵大小不變，只影響按在兩鍵交界時的判斷。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
