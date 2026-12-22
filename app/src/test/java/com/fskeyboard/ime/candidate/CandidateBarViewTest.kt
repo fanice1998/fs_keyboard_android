@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.widget.HorizontalScrollView
-import androidx.test.core.app.ApplicationProvider
+import org.robolectric.RuntimeEnvironment
 import com.fskeyboard.ime.ui.CandidateChrome
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class CandidateBarViewTest {
 
-    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val context: Context = RuntimeEnvironment.getApplication()
     private val chrome = CandidateChrome(
         bar = 0xFFFFFFFF.toInt(),
         selected = 0xFF3366FF.toInt(),
