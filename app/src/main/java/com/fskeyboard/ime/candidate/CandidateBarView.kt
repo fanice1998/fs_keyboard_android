@@ -3,10 +3,13 @@ package com.fskeyboard.ime.candidate
 import android.app.AlertDialog
 import android.content.Context
 import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -36,14 +39,20 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     /** Whether the candidate panel is open; flips the arrow. */
     var expanded: Boolean = false
         set(value) {
+            val changed = field != value
             field = value
             expand.text = if (value) "▴" else "▾"
             expand.contentDescription = if (value) "收合候選字" else "展開候選字"
+            if (!changed) return
+            scroll.locked = value
+            // Reset first, then stop any fling, or the old fling drags the row away again.
+            scroll.scrollTo(0, 0)
+            scroll.fling(0)
         }
 
     private val status = TextView(context)
     private val strip = CandidateStrip(context)
-    private val scroll = HorizontalScrollView(context)
+    private val scroll = LockableScrollView(context)
     private val expand = TextView(context)
     /** System inline autofill suggestions, in front of the candidates. */
     private val inline = LinearLayout(context)
@@ -156,6 +165,45 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     private fun dismissClipboardPrompt() {
         clipboardPrompt?.dismiss()
         clipboardPrompt = null
+    }
+
+    /**
+     * A scroll view that can be frozen. While [locked] it neither drags nor flings,
+     * and accessibility scroll actions do nothing. Taps still reach the strip.
+     */
+    private class LockableScrollView(context: Context) : HorizontalScrollView(context) {
+        var locked = false
+
+        override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
+            return !locked && super.onInterceptTouchEvent(ev)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            return !locked && super.onTouchEvent(ev)
+        }
+
+        override fun performAccessibilityAction(action: Int, arguments: Bundle?): Boolean {
+            if (locked && action in SCROLL_ACTIONS) return false
+            return super.performAccessibilityAction(action, arguments)
+        }
+
+        override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(info)
+            if (!locked) return
+            info.isScrollable = false
+            for (action in SCROLL_ACTIONS) {
+                info.removeAction(AccessibilityNodeInfo.AccessibilityAction(action, null))
+            }
+        }
+
+        private companion object {
+            val SCROLL_ACTIONS = intArrayOf(
+                AccessibilityNodeInfo.ACTION_SCROLL_FORWARD,
+                AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD,
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_LEFT.id,
+                AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_RIGHT.id,
+            )
+        }
     }
 
     private fun sideKey(view: TextView, label: String, description: String, onClick: () -> Unit) {
