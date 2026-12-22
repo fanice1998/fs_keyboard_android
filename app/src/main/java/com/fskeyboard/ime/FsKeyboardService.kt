@@ -954,10 +954,12 @@ class FsKeyboardService : InputMethodService() {
             this,
             object : com.fskeyboard.ime.handwriting.SystemHandwritingHost {
                 override fun commit(text: String) {
-                    currentInputConnection?.commitText(text, 1)
+                    // Connectionless: the text goes only through the system; otherwise commit directly.
                     if (connectionlessActive && Build.VERSION.SDK_INT >= 35) {
                         connectionlessActive = false
                         finishConnectionlessStylusHandwriting(text)
+                    } else {
+                        currentInputConnection?.commitText(text, 1)
                     }
                 }
 
