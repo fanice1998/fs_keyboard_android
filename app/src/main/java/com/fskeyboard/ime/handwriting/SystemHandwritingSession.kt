@@ -42,6 +42,15 @@ internal interface SystemHandwritingHost {
 
     /** Deletes [count] characters before the cursor. */
     fun deleteBeforeCursor(count: Int) = Unit
+
+    /** The keyboard window's box in screen coordinates, or null when unknown. */
+    fun keyboardBounds(): Box? = null
+
+    /** Gives a pen event that started on the keyboard to the keyboard window (screen coordinates in rawX/rawY). */
+    fun dispatchToKeyboard(event: MotionEvent) = Unit
+
+    /** Ends the system handwriting session so the next pen touch goes straight to the keyboard. */
+    fun finishHandwriting() = Unit
 }
 
 /**
@@ -138,8 +147,24 @@ internal class SystemHandwritingSession(
         }
     }
 
+    private val penRouter = PenRouter()
+
     fun onMotionEvent(event: MotionEvent) {
-        if (!active || !source.onMotionEvent(event)) return
+        if (!active) return
+        val decision = penRouter.onEvent(
+            event.actionMasked,
+            event.rawX,
+            event.rawY,
+            host.keyboardBounds(),
+            !source.collector.isEmpty,
+        )
+        if (decision.target == PenRouter.Target.KEYBOARD) {
+            if (decision.flushInk) flow.flush()
+            host.dispatchToKeyboard(event)
+            if (decision.finish) host.finishHandwriting()
+            return
+        }
+        if (!source.onMotionEvent(event)) return
         flow.onPenEvent()
     }
 
@@ -270,7 +295,10 @@ internal class SystemHandwritingSession(
         private var liveLast: InkPoint? = null
         private var lastBounds: RectF? = null
         private var preview: String? = null
-        private var cursor: PointF? = null // in this view's coordinates
+        private var cursor: PointF? = null // in this view's coordinates: right of the cursor, baseline
+        private var markerTop = 0f
+        private var markerBottom = 0f
+        private var prevChar: Box? = null // the character before the cursor, this view's coordinates
         private var textSizePx = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
             18f,
@@ -334,18 +362,50 @@ internal class SystemHandwritingSession(
         }
 
         fun setCursor(info: CursorAnchorInfo) {
+            val loc = IntArray(2)
+            getLocationOnScreen(loc)
             if (!info.insertionMarkerHorizontal.isNaN()) {
-                val pts = floatArrayOf(info.insertionMarkerHorizontal, info.insertionMarkerBaseline)
+                val pts = floatArrayOf(
+                    info.insertionMarkerHorizontal, info.insertionMarkerTop,
+                    info.insertionMarkerHorizontal, info.insertionMarkerBottom,
+                )
                 info.matrix.mapPoints(pts)
-                val loc = IntArray(2)
-                getLocationOnScreen(loc)
-                cursor = PointF(pts[0] - loc[0], pts[1] - loc[1])
+                markerTop = pts[1] - loc[1]
+                markerBottom = pts[3] - loc[1]
+                cursor = PointF(pts[0] - loc[0], pts[3] - loc[1])
+            }
+            val sel = info.selectionStart
+            val raw = if (sel > 0) info.getCharacterBounds(sel - 1) else null
+            prevChar = raw?.let {
+                val r = RectF(it)
+                info.matrix.mapRect(r)
+                if (r.height() > 0f) Box(r.left - loc[0], r.top - loc[1], r.right - loc[0], r.bottom - loc[1]) else null
             }
             if (Build.VERSION.SDK_INT >= 33) {
                 val size = info.textAppearanceInfo?.textSize ?: 0f
-                if (size > 0f) textSizePx = size
+                // The editor's size is in its own coordinates; the matrix scales it to the screen.
+                if (size > 0f) textSizePx = size * info.matrix.mapRadius(1f)
             }
             invalidate()
+        }
+
+        /** Where the preview text goes: next to the cursor, on the line of the text before it. */
+        private fun previewSpot(): PointF? {
+            val c = cursor ?: return null
+            previewPaint.textSize = 1f
+            val fm = previewPaint.fontMetrics
+            val spot = PreviewLayout.compute(
+                cursorX = c.x,
+                markerTop = markerTop,
+                markerBottom = markerBottom,
+                prevChar = prevChar,
+                fallbackSize = textSizePx,
+                ascent = fm.ascent,
+                descent = fm.descent,
+                gap = 2f * density,
+            )
+            previewPaint.textSize = spot.textSize
+            return PointF(spot.x, spot.baseline)
         }
 
         /** Where text is going to land: the cursor, or just below-left of the last stroke. */
@@ -405,9 +465,14 @@ internal class SystemHandwritingSession(
             }
             val text = preview
             if (!text.isNullOrEmpty()) {
-                previewPaint.textSize = textSizePx
-                val at = target()
-                canvas.drawText(text, at.x, at.y, previewPaint)
+                val at = previewSpot()
+                if (at != null) {
+                    canvas.drawText(text, at.x, at.y, previewPaint)
+                } else {
+                    previewPaint.textSize = textSizePx
+                    val fallback = target()
+                    canvas.drawText(text, fallback.x, fallback.y, previewPaint)
+                }
             }
             for (ghost in ghosts) {
                 val t = ghost.progress

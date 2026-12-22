@@ -108,6 +108,14 @@ internal class InkFlow(
         }
     }
 
+    /** Sends the pending strokes now instead of waiting for the idle time. */
+    fun flush() {
+        if (stopped || collector.isDrawing) return
+        scheduler.cancel(commitTask)
+        scheduler.cancel(previewTask)
+        commitNow()
+    }
+
     /** Drops pending timers and in-flight recognitions. */
     fun stop() {
         stopped = true
