@@ -65,9 +65,16 @@ internal class CandidatePanelView(context: Context) : ScrollView(context) {
  * Equal cells, six across. A word wider than one cell takes the width
  * it needs and the row holds fewer of them. The glyph size stays put.
  */
-private class CandidateGrid(context: Context) : ViewGroup(context) {
-    private val gap = dp(8)
-    private val cellHeight = dp(44)
+internal class CandidateGrid(
+    context: Context,
+    private val columns: Int = candidateColumns(),
+    gapDp: Int = 8,
+    cellHeightDp: Int = 44,
+    /** A word wider than one cell takes the whole row instead of just the width it needs. */
+    private val wideTakesRow: Boolean = false,
+) : ViewGroup(context) {
+    private val gap = dp(gapDp)
+    private val cellHeight = dp(cellHeightDp)
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
@@ -106,7 +113,7 @@ private class CandidateGrid(context: Context) : ViewGroup(context) {
 
     private fun measureCells(inner: Int): List<Int> {
         if (inner <= 0) return emptyList()
-        val cols = candidateColumns()
+        val cols = columns
         val cell = ((inner - gap * (cols - 1)) / cols).coerceAtLeast(1)
         val widths = ArrayList<Int>()
         val heightSpec = MeasureSpec.makeMeasureSpec(cellHeight, MeasureSpec.EXACTLY)
@@ -114,7 +121,11 @@ private class CandidateGrid(context: Context) : ViewGroup(context) {
             val child = getChildAt(index)
             if (child.visibility == GONE) continue
             child.measure(MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), heightSpec)
-            val wanted = maxOf(cell, child.measuredWidth).coerceAtMost(inner)
+            val wanted = if (wideTakesRow && child.measuredWidth > cell) {
+                inner
+            } else {
+                maxOf(cell, child.measuredWidth).coerceAtMost(inner)
+            }
             child.measure(MeasureSpec.makeMeasureSpec(wanted, MeasureSpec.EXACTLY), heightSpec)
             widths += wanted
         }

@@ -17,6 +17,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
+import com.fskeyboard.ime.candidate.usesCenterCandidates
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
@@ -397,16 +398,25 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun splitMetrics(width: Float, rowCount: Int): SplitLayout.Metrics {
         val metrics = resources.displayMetrics
-        return SplitLayout.metrics(width, metrics.heightPixels.toFloat(), rowCount, metrics.density)
+        return SplitLayout.metrics(
+            width,
+            metrics.heightPixels.toFloat(),
+            rowCount,
+            metrics.density,
+            centered = usesCenterCandidates(landscape = split, mode = mode),
+        )
     }
 
     /**
      * The blank between the two key groups as (left bound, right bound) in px of this
      * view. Null when this is not landscape or the keyboard has no groups.
      */
-    fun splitBlank(): Pair<Float, Float>? {
-        if (!split || width <= 0 || rows.isEmpty()) return null
-        return SplitLayout.blank(rows, splitMetrics(width.toFloat(), rows.size))
+    fun splitBlank(): Pair<Float, Float>? = splitBlank(width)
+
+    /** [splitBlank] for a view [widthPx] wide, before this view has been laid out. */
+    fun splitBlank(widthPx: Int): Pair<Float, Float>? {
+        if (!split || widthPx <= 0 || rows.isEmpty()) return null
+        return SplitLayout.blank(rows, splitMetrics(widthPx.toFloat(), rows.size))
     }
 
     fun setMode(mode: KeyboardMode, base: KeyboardMode = this.base, numberPad: NumberPad = NumberPad.NONE) {

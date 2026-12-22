@@ -3,6 +3,7 @@ package com.fskeyboard.ime.ui
 import android.content.Context
 import android.view.View
 import android.widget.FrameLayout
+import com.fskeyboard.ime.candidate.CenterCandidateView
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardView
@@ -13,6 +14,12 @@ import com.fskeyboard.ime.keyboard.KeyboardView
  * An invisible keyboard still counts. A gone one does not.
  */
 internal class KeyStage(context: Context) : FrameLayout(context) {
+    /** Landscape: the candidates sit in the blank between the key groups. */
+    private fun centerSlot(width: Int, keyboard: View?): Pair<Int, Int>? {
+        val blank = (keyboard as? KeyboardView)?.splitBlank(width) ?: return null
+        return centerSlotOf(blank.first, blank.second, dp(CENTER_INSET_DP))
+    }
+
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val widthSpec = MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY)
@@ -46,6 +53,12 @@ internal class KeyStage(context: Context) : FrameLayout(context) {
         for (index in 0 until childCount) {
             val child = getChildAt(index)
             if (child === keyboard || child.visibility == GONE) continue
+            if (child is CenterCandidateView) {
+                val slot = centerSlot(width, keyboard)
+                val slotWidth = if (slot == null) 0 else slot.second - slot.first
+                child.measure(MeasureSpec.makeMeasureSpec(slotWidth, MeasureSpec.EXACTLY), exact)
+                continue
+            }
             child.measure(widthSpec, exact)
         }
         setMeasuredDimension(width, height.coerceAtLeast(0))
@@ -57,7 +70,31 @@ internal class KeyStage(context: Context) : FrameLayout(context) {
         for (index in 0 until childCount) {
             val child = getChildAt(index)
             if (child.visibility == GONE) continue
+            if (child is CenterCandidateView) {
+                val slot = centerSlot(width, surfaceKeyboard())
+                if (slot != null) child.layout(slot.first, 0, slot.second, height) else child.layout(0, 0, 0, 0)
+                continue
+            }
             child.layout(0, 0, width, height)
         }
     }
+
+    private fun surfaceKeyboard(): View? {
+        for (index in 0 until childCount) {
+            val child = getChildAt(index)
+            if (child is KeyboardView) return child
+        }
+        return null
+    }
+
+    private companion object {
+        const val CENTER_INSET_DP = 8
+    }
+}
+
+/** The span between the key groups, pulled in by [inset] on each side. Null when nothing is left. */
+internal fun centerSlotOf(blankLeft: Float, blankRight: Float, inset: Int): Pair<Int, Int>? {
+    val left = blankLeft.toInt() + inset
+    val right = blankRight.toInt() - inset
+    return if (right > left) left to right else null
 }
