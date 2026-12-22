@@ -247,6 +247,26 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putInt(KEY_DELETE_LOG_CLEARS, deleteLogClearCount() + 1).apply()
     }
 
+    fun handwritingEnabled(): Boolean = prefs.getBoolean(KEY_HANDWRITING, true)
+
+    fun setHandwritingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDWRITING, enabled).apply()
+    }
+
+    /** False after the user deleted the English model, so the panel does not fetch it again. */
+    fun handwritingEnglishEnabled(): Boolean = prefs.getBoolean(KEY_HANDWRITING_ENGLISH, true)
+
+    fun setHandwritingEnglishEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDWRITING_ENGLISH, enabled).apply()
+    }
+
+    /** Shows both models' raw candidates above the panel. */
+    fun handwritingDebugEnabled(): Boolean = prefs.getBoolean(KEY_HANDWRITING_DEBUG, false)
+
+    fun setHandwritingDebugEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDWRITING_DEBUG, enabled).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -294,6 +314,9 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_DELETE_LOG = "delete_log_enabled"
         const val KEY_DELETE_LOG_CLEARS = "delete_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
+        const val KEY_HANDWRITING = "handwriting_enabled"
+        const val KEY_HANDWRITING_ENGLISH = "handwriting_english_enabled"
+        const val KEY_HANDWRITING_DEBUG = "handwriting_debug"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"
         const val KEY_KEY_FILL_COLOR = "keyboard_key_fill_color"

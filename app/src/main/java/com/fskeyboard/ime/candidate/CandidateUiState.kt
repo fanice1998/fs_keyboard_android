@@ -24,7 +24,7 @@ internal data class ImeUiState(
     val previewHint: String = "",
 )
 
-/** Symbol pages keep the row clear. Zhuyin and Latin both show what was just looked up. */
+/** Symbol pages keep the row clear. Zhuyin and Latin both show what was just looked up, and so does handwriting. */
 internal fun shownCandidates(mode: KeyboardMode, candidates: List<Candidate>): List<Candidate> {
-    return if (mode.isLetters) candidates else emptyList()
+    return if (mode.isLetters || mode == KeyboardMode.HANDWRITING) candidates else emptyList()
 }

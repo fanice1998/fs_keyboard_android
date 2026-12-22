@@ -12,6 +12,7 @@ internal enum class KeyboardMode {
     SYMBOLS_MORE,
     NUMBER,
     EMOJI,
+    HANDWRITING,
     ;
 
     val isLetters: Boolean

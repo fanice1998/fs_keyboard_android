@@ -106,6 +106,8 @@ class FsKeyboardService : InputMethodService() {
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
     private var emojiView: EmojiKeyboardView? = null
+    private var handwritingView: com.fskeyboard.ime.handwriting.HandwritingView? = null
+    private var handwriting: com.fskeyboard.ime.handwriting.HandwritingSession? = null
     private val emojiHistory by lazy { EmojiHistory(this) }
     private var appearanceOverrides = AppearanceOverrides.NONE
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
@@ -234,6 +236,7 @@ class FsKeyboardService : InputMethodService() {
             selectionLog = selectionLog,
         )
         controller.deleteLog = deleteLog
+        controller.handwritingAllowed = { KeyboardPreferences(this).handwritingEnabled() }
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
         if (engines.startLingxi) startLingxi(lingxi)
@@ -265,6 +268,8 @@ class FsKeyboardService : InputMethodService() {
         compositionPreview?.release()
         compositionPreview = null
         destroySpeech()
+        handwriting?.close()
+        handwriting = null
         if (framesWatched) {
             runCatching { window?.window?.removeOnFrameMetricsAvailableListener(latencyProbe) }
             framesWatched = false
@@ -496,6 +501,7 @@ class FsKeyboardService : InputMethodService() {
             keyPreviewEnabled = preferences.keyPreviewEnabled()
             theme = preferences.keyboardTheme()
             onTyped = latencyProbe::keyHandled
+            onPenSideButton = { controller.onKey(KeyAction.SetMode(KeyboardMode.HANDWRITING)) }
             keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
             onTouchSample = { label, dx, dy -> touchLog?.record(label, dx, dy) }
             trackpadAllowed = { controller.canMoveCursor() }
@@ -591,6 +597,33 @@ class FsKeyboardService : InputMethodService() {
             }
             addView(
                 emojiView,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            val ink = com.fskeyboard.ime.handwriting.HandwritingView(this@FsKeyboardService).apply {
+                visibility = View.GONE
+                rowHeightDp = KeyboardPreferences(this@FsKeyboardService).rowHeightDp()
+                val back = {
+                    controller.onKey(KeyAction.SetMode(pending?.base ?: KeyboardMode.ZHUYIN))
+                }
+                onExit = back
+                onSpace = { controller.onKey(KeyAction.Space) }
+                onDelete = { controller.onKey(KeyAction.Backspace) }
+                onEnter = { controller.onKey(KeyAction.Enter) }
+                onClear = { controller.showHandwritingCandidates(emptyList()) }
+            }
+            handwritingView = ink
+            handwriting = com.fskeyboard.ime.handwriting.HandwritingSession(
+                view = ink,
+                preferences = { KeyboardPreferences(this@FsKeyboardService) },
+                preContext = controller::handwritingContext,
+                showCandidates = controller::showHandwritingCandidates,
+            )
+            controller.onHandwritingPick = { handwriting?.reset() }
+            addView(
+                ink,
                 FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT,
@@ -963,6 +996,7 @@ class FsKeyboardService : InputMethodService() {
         val rowDp = preferences.rowHeightDp()
         keyboard?.rowHeightDp = rowDp
         emojiView?.rowHeightDp = rowDp
+        handwritingView?.rowHeightDp = rowDp
         keyboard?.fullWidthSymbols = preferences.fullWidthSymbols()
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()
@@ -1048,12 +1082,19 @@ class FsKeyboardService : InputMethodService() {
         pending = state
         traced("ime.render") {
             val emojiMode = state.mode == KeyboardMode.EMOJI
+            val inkMode = state.mode == KeyboardMode.HANDWRITING
+            val inkWasShown = handwritingView?.visibility == View.VISIBLE
+            handwritingView?.visibility = if (inkMode) View.VISIBLE else View.GONE
+            if (inkMode && !inkWasShown) handwriting?.enter()
+            if (!inkMode && inkWasShown) handwriting?.leave()
             // Label the switch-back key before the surface is shown. onExit
             // reads the same base (pending is this state).
             if (emojiMode) emojiView?.returnBase = state.base
-            keyboard?.visibility = if (emojiMode) View.GONE else View.VISIBLE
+            keyboard?.visibility = if (emojiMode || inkMode) View.GONE else View.VISIBLE
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
-            if (emojiMode) {
+            if (inkMode) {
+                // The panel draws itself; the key view keeps its last mode.
+            } else if (emojiMode) {
                 emojiView?.setHistory(emojiHistory.all())
             } else {
                 keyboard?.setMode(state.mode, state.base, state.numberPad)
