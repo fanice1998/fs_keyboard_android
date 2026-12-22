@@ -906,6 +906,11 @@ internal class CandidateController(
         }
     }
 
+    /** A pen tap on the field asked for the handwriting panel. Refused where [setMode] refuses. */
+    fun openHandwritingPanel() {
+        if (!closed) setMode(KeyboardMode.HANDWRITING)
+    }
+
     /**
      * Leaving zhuyin commits what was typed, the way Enter does.
      * The digit pad is not in this path. A field opens it, and the next field closes it.

@@ -25,8 +25,13 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.annotation.SuppressLint
+import android.view.MotionEvent
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.CursorAnchorInfo
+import androidx.annotation.RequiresApi
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.view.inputmethod.EditorInfo
@@ -108,6 +113,8 @@ class FsKeyboardService : InputMethodService() {
     private var emojiView: EmojiKeyboardView? = null
     private var handwritingView: com.fskeyboard.ime.handwriting.HandwritingView? = null
     private var handwriting: com.fskeyboard.ime.handwriting.HandwritingSession? = null
+    private var systemHandwriting: com.fskeyboard.ime.handwriting.SystemHandwritingSession? = null
+    private var connectionlessActive = false
     private val emojiHistory by lazy { EmojiHistory(this) }
     private var appearanceOverrides = AppearanceOverrides.NONE
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
@@ -162,6 +169,8 @@ class FsKeyboardService : InputMethodService() {
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
         com.fskeyboard.ime.CrashLog.install(this)
+        // Warm the in-memory model state used by the synchronous system handwriting check.
+        com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
         val preferences = RerankPreferences(this)
@@ -270,6 +279,8 @@ class FsKeyboardService : InputMethodService() {
         destroySpeech()
         handwriting?.close()
         handwriting = null
+        systemHandwriting?.close()
+        systemHandwriting = null
         if (framesWatched) {
             runCatching { window?.window?.removeOnFrameMetricsAvailableListener(latencyProbe) }
             framesWatched = false
@@ -930,6 +941,104 @@ class FsKeyboardService : InputMethodService() {
         // A new field: suggestions from the old one must not stay.
         if (!restarting) clearInlineSuggestions()
         super.onStartInput(attribute, restarting)
+    }
+
+    // ---- System stylus handwriting (API 33+). Older versions never call these. ----
+
+    private fun systemHandwritingAllowed(): Boolean =
+        !com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo) &&
+            KeyboardPreferences(this).handwritingEnabled()
+
+    private fun systemSession(): com.fskeyboard.ime.handwriting.SystemHandwritingSession =
+        systemHandwriting ?: com.fskeyboard.ime.handwriting.SystemHandwritingSession(
+            this,
+            object : com.fskeyboard.ime.handwriting.SystemHandwritingHost {
+                override fun commit(text: String) {
+                    // Connectionless: the text goes only through the system; otherwise commit directly.
+                    if (connectionlessActive && Build.VERSION.SDK_INT >= 35) {
+                        connectionlessActive = false
+                        finishConnectionlessStylusHandwriting(text)
+                    } else {
+                        currentInputConnection?.commitText(text, 1)
+                    }
+                }
+
+                override fun deleteBackward() {
+                    currentInputConnection?.deleteSurroundingText(1, 0)
+                }
+
+                override fun sendEnter() {
+                    val ic = currentInputConnection ?: return
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER))
+                    ic.sendKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER))
+                }
+
+                override fun textBefore(): String =
+                    currentInputConnection?.getTextBeforeCursor(
+                        com.fskeyboard.ime.ink.InkRequest.PRE_CONTEXT_MAX,
+                        0,
+                    )?.toString().orEmpty()
+
+                override fun finish(toKeyboard: Boolean) {
+                    if (Build.VERSION.SDK_INT >= 33) finishStylusHandwriting()
+                    if (toKeyboard) requestShowSelf(0)
+                }
+            },
+            englishEnabled = { KeyboardPreferences(this).handwritingEnglishEnabled() },
+        ).also { systemHandwriting = it }
+
+    @SuppressLint("Override")
+    @RequiresApi(33)
+    override fun onPrepareStylusHandwriting() {
+        super.onPrepareStylusHandwriting()
+        // Refresh the in-memory model state for the synchronous check in onStartStylusHandwriting.
+        com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
+        if (Build.VERSION.SDK_INT >= 34) {
+            setStylusHandwritingSessionTimeout(java.time.Duration.ofSeconds(10))
+        }
+    }
+
+    @SuppressLint("Override")
+    @RequiresApi(33)
+    override fun onStartStylusHandwriting(): Boolean {
+        if (!systemHandwritingAllowed()) return false
+        return systemSession().start(stylusHandwritingWindow)
+    }
+
+    @SuppressLint("Override")
+    @RequiresApi(33)
+    override fun onStylusHandwritingMotionEvent(motionEvent: MotionEvent) {
+        super.onStylusHandwritingMotionEvent(motionEvent)
+        systemHandwriting?.onMotionEvent(motionEvent)
+    }
+
+    @SuppressLint("Override")
+    @RequiresApi(33)
+    override fun onFinishStylusHandwriting() {
+        connectionlessActive = false
+        systemHandwriting?.stop()
+        super.onFinishStylusHandwriting()
+    }
+
+    @SuppressLint("Override")
+    @RequiresApi(35)
+    override fun onStartConnectionlessStylusHandwriting(
+        inputType: Int,
+        cursorAnchorInfo: CursorAnchorInfo?,
+    ): Boolean {
+        if (!KeyboardPreferences(this).handwritingEnabled()) return false
+        // Search-bar placeholders have no real editor, so a password check does not apply.
+        connectionlessActive = true
+        return systemSession().start(stylusHandwritingWindow)
+    }
+
+    @SuppressLint("Override")
+    @RequiresApi(34)
+    override fun onUpdateEditorToolType(toolType: Int) {
+        super.onUpdateEditorToolType(toolType)
+        if (toolType != MotionEvent.TOOL_TYPE_STYLUS) return
+        if (!KeyboardPreferences(this).penAutoPanelEnabled() || !systemHandwritingAllowed()) return
+        if (::controller.isInitialized) controller.openHandwritingPanel()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

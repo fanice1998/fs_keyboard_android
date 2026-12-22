@@ -5,6 +5,19 @@ import com.google.mlkit.common.model.RemoteModelManager
 
 /** Download state of the ML Kit ink models. Every call answers on the main thread and never throws. */
 internal object InkModels {
+    /**
+     * Last known state of the Chinese model, kept in memory because the system handwriting entry
+     * point must answer synchronously. Updated by [isDownloaded], [download] and [delete]; false
+     * until the first check answers.
+     */
+    @Volatile
+    var chineseReady: Boolean = false
+        private set
+
+    private fun record(language: InkLanguage, ready: Boolean) {
+        if (language == InkLanguage.CHINESE) chineseReady = ready
+    }
+
     fun isDownloaded(language: InkLanguage, callback: (Boolean) -> Unit) {
         val model = inkModel(language)
         if (model == null) {
@@ -13,8 +26,8 @@ internal object InkModels {
         }
         try {
             RemoteModelManager.getInstance().isModelDownloaded(model)
-                .addOnSuccessListener { callback(it == true) }
-                .addOnFailureListener { callback(false) }
+                .addOnSuccessListener { record(language, it == true); callback(it == true) }
+                .addOnFailureListener { record(language, false); callback(false) }
         } catch (_: RuntimeException) {
             callback(false)
         }
@@ -29,7 +42,7 @@ internal object InkModels {
         }
         try {
             RemoteModelManager.getInstance().download(model, DownloadConditions.Builder().build())
-                .addOnSuccessListener { callback(Result.success(Unit)) }
+                .addOnSuccessListener { record(language, true); callback(Result.success(Unit)) }
                 .addOnFailureListener { callback(Result.failure(it)) }
         } catch (error: RuntimeException) {
             callback(Result.failure(error))
@@ -44,7 +57,7 @@ internal object InkModels {
         }
         try {
             RemoteModelManager.getInstance().deleteDownloadedModel(model)
-                .addOnSuccessListener { callback(Result.success(Unit)) }
+                .addOnSuccessListener { record(language, false); callback(Result.success(Unit)) }
                 .addOnFailureListener { callback(Result.failure(it)) }
         } catch (error: RuntimeException) {
             callback(Result.failure(error))

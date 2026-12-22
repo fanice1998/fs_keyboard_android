@@ -267,6 +267,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_HANDWRITING_DEBUG, enabled).apply()
     }
 
+    /** API 34+: a pen tap on a field opens the handwriting panel instead of the zhuyin keys. */
+    fun penAutoPanelEnabled(): Boolean = prefs.getBoolean(KEY_PEN_AUTO_PANEL, false)
+
+    fun setPenAutoPanelEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PEN_AUTO_PANEL, enabled).apply()
+    }
+
     fun otpDetectionEnabled(): Boolean = prefs.getBoolean(KEY_OTP_DETECTION, true)
 
     fun setOtpDetectionEnabled(enabled: Boolean) {
@@ -317,6 +324,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_HANDWRITING_ENGLISH = "handwriting_english_enabled"
         const val KEY_HANDWRITING_DEBUG = "handwriting_debug"
+        const val KEY_PEN_AUTO_PANEL = "pen_auto_panel"
         const val KEY_LETTER_MODE = "letter_mode"
         const val KEY_BACKGROUND_COLOR = "keyboard_background_color"
         const val KEY_KEY_FILL_COLOR = "keyboard_key_fill_color"
