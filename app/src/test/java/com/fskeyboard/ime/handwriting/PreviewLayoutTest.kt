@@ -59,6 +59,16 @@ class PreviewLayoutTest {
     }
 
     @Test
+    fun previousCharOnLineAboveIsIgnored() {
+        // 游標在行首：前一字在上一行（完全在 markerTop 之上），結果和沒有 prevChar 一樣
+        val above = layout(Box(60f, 40f, 100f, 90f), 100f, 160f, 40f)
+        val none = layout(null, 100f, 160f, 40f)
+        assertEquals(none.baseline, above.baseline, 0.001f)
+        assertEquals(none.textSize, above.textSize, 0.001f)
+        assertEquals(none.x, above.x, 0.001f)
+    }
+
+    @Test
     fun previousCharBoxSetsSizeAndAlignment() {
         val s = layout(Box(60f, 200f, 100f, 240f), 100f, 300f, 18f)
         assertEquals(40f, s.textSize, 0.001f)

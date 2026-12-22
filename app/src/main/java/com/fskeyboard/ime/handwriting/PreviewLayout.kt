@@ -22,11 +22,19 @@ internal object PreviewLayout {
         gap: Float,
         reportedBaseline: Float = Float.NaN,
     ): PreviewSpot {
-        val top = prevChar?.top ?: markerTop
-        val bottom = prevChar?.bottom ?: markerBottom
         val lineHeight = markerBottom - markerTop
-        val hasPrev = prevChar != null && prevChar.height > 0f
-        var size = if (hasPrev) prevChar!!.height else fallbackSize
+        // At the start of a line the previous char sits on the line above: only trust it when it
+        // overlaps the cursor's line by more than half of the smaller of the two heights.
+        val usable = prevChar != null && prevChar.height > 0f && run {
+            val overlap = minOf(prevChar.bottom, markerBottom) - maxOf(prevChar.top, markerTop)
+            val smaller = minOf(prevChar.height, lineHeight)
+            smaller > 0f && overlap > smaller / 2f
+        }
+        val prev = if (usable) prevChar else null
+        val top = prev?.top ?: markerTop
+        val bottom = prev?.bottom ?: markerBottom
+        val hasPrev = prev != null
+        var size = if (hasPrev) prev!!.height else fallbackSize
         val em = descent - ascent
         // Without a char box the size is a guess: only shrink it when the glyph would overflow the line.
         if (!hasPrev && lineHeight > 0f && em > 0f && em * size > lineHeight) size = lineHeight / em
