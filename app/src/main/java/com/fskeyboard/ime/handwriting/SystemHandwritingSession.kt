@@ -34,7 +34,8 @@ internal interface SystemHandwritingHost {
 /**
  * One system stylus handwriting session: draws ink in the system's ink window, runs the shared
  * recognizers once the pen pauses, and commits the first candidate. Models that are not yet
- * downloaded are not fetched here; the session just ends quietly (the panel downloads them).
+ * downloaded are not fetched here; [start] refuses so the system does not enter handwriting
+ * (the panel downloads them).
  */
 internal class SystemHandwritingSession(
     private val context: Context,
@@ -50,8 +51,12 @@ internal class SystemHandwritingSession(
 
     private val idle = Runnable { recognizeNow() }
 
-    /** Called from onStartStylusHandwriting. Returns false when no model is ready to use. */
+    /**
+     * Called from onStartStylusHandwriting, which must answer synchronously. Returns false when the
+     * Chinese model is not known to be downloaded, so the system does not start handwriting.
+     */
     fun start(window: Window?): Boolean {
+        if (!InkModels.chineseReady) return false
         active = true
         source.reset()
         ticket++
@@ -119,6 +124,7 @@ internal class SystemHandwritingSession(
         val strokes = source.collector.strokes
         if (strokes.isEmpty()) return
         val mine = ++ticket
+        val sent = strokes.size
         val view = inkView
         val request = InkRequest(
             strokes,
@@ -130,8 +136,13 @@ internal class SystemHandwritingSession(
             if (mine != ticket || !active) return@recognize
             val text = result.getOrNull()?.merged?.firstOrNull()
             if (!text.isNullOrEmpty()) host.commit(text)
-            source.reset()
+            // Strokes written while recognizing stay; only the ones that were sent are removed.
+            source.collector.removeFirst(sent)
             inkView?.setStrokes(source)
+            if (!source.collector.isEmpty && !source.collector.isDrawing) {
+                handler.removeCallbacks(idle)
+                handler.postDelayed(idle, IDLE_MILLIS)
+            }
         }
     }
 

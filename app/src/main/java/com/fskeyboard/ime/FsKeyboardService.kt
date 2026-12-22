@@ -169,6 +169,8 @@ class FsKeyboardService : InputMethodService() {
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
         com.fskeyboard.ime.CrashLog.install(this)
+        // Warm the in-memory model state used by the synchronous system handwriting check.
+        com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
         val preferences = RerankPreferences(this)
@@ -977,6 +979,7 @@ class FsKeyboardService : InputMethodService() {
 
                 override fun finish(toKeyboard: Boolean) {
                     if (Build.VERSION.SDK_INT >= 33) finishStylusHandwriting()
+                    if (toKeyboard) requestShowSelf(0)
                 }
             },
             englishEnabled = { KeyboardPreferences(this).handwritingEnglishEnabled() },
@@ -986,6 +989,8 @@ class FsKeyboardService : InputMethodService() {
     @RequiresApi(33)
     override fun onPrepareStylusHandwriting() {
         super.onPrepareStylusHandwriting()
+        // Refresh the in-memory model state for the synchronous check in onStartStylusHandwriting.
+        com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         if (Build.VERSION.SDK_INT >= 34) {
             setStylusHandwritingSessionTimeout(java.time.Duration.ofSeconds(10))
         }
@@ -1008,6 +1013,7 @@ class FsKeyboardService : InputMethodService() {
     @SuppressLint("Override")
     @RequiresApi(33)
     override fun onFinishStylusHandwriting() {
+        connectionlessActive = false
         systemHandwriting?.stop()
         super.onFinishStylusHandwriting()
     }

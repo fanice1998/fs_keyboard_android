@@ -33,6 +33,11 @@ internal class StrokeCollector {
         }
     }
 
+    /** Drops the first [count] finished strokes (the ones already recognized); later ones stay. */
+    fun removeFirst(count: Int) {
+        repeat(minOf(count, done.size)) { done.removeAt(0) }
+    }
+
     fun clear() {
         done.clear()
         current = null

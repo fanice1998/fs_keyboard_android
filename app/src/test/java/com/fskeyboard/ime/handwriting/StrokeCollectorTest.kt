@@ -21,6 +21,33 @@ class StrokeCollectorTest {
         assertTrue(!c.isDrawing)
     }
 
+    private fun stroke(c: StrokeCollector, x: Float, t: Long) {
+        c.accept(ev(PenAction.DOWN, x, t))
+        c.accept(ev(PenAction.UP, x, t + 1))
+    }
+
+    @Test
+    fun removeFirstKeepsStrokesWrittenAfterwards() {
+        val c = StrokeCollector()
+        stroke(c, 1f, 1)
+        stroke(c, 2f, 3)
+        val sent = c.strokes.size // recognition is sent with two strokes
+        stroke(c, 3f, 5) // written while recognizing
+        c.accept(ev(PenAction.DOWN, 4f, 7)) // and one still being drawn
+        c.removeFirst(sent)
+        assertEquals(1, c.strokes.size)
+        assertEquals(3f, c.strokes[0].points[0].x, 0f)
+        assertTrue(c.isDrawing)
+    }
+
+    @Test
+    fun removeFirstWithLargeCountEmptiesFinishedStrokes() {
+        val c = StrokeCollector()
+        stroke(c, 1f, 1)
+        c.removeFirst(5)
+        assertTrue(c.isEmpty)
+    }
+
     @Test
     fun hoverAndCancelAddNothing() {
         val c = StrokeCollector()
