@@ -996,15 +996,17 @@ class FsKeyboardService : InputMethodService() {
                 }
 
                 override fun keyboardBounds(): com.fskeyboard.ime.handwriting.Box? {
-                    val decor = window?.window?.decorView ?: return null
-                    if (!decor.isAttachedToWindow) return null
+                    // The visible keyboard (candidate bar + keys), not the decor view,
+                    // which may include a transparent area above it.
+                    val view = inputRoot ?: return null
+                    if (!view.isShown) return null
                     val loc = IntArray(2)
-                    decor.getLocationOnScreen(loc)
+                    view.getLocationOnScreen(loc)
                     return com.fskeyboard.ime.handwriting.Box(
                         loc[0].toFloat(),
                         loc[1].toFloat(),
-                        (loc[0] + decor.width).toFloat(),
-                        (loc[1] + decor.height).toFloat(),
+                        (loc[0] + view.width).toFloat(),
+                        (loc[1] + view.height).toFloat(),
                     )
                 }
 
