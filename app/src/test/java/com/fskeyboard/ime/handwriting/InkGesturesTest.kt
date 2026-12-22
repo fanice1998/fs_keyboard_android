@@ -1,0 +1,112 @@
+package com.fskeyboard.ime.handwriting
+
+import com.fskeyboard.ime.ink.InkPoint
+import com.fskeyboard.ime.ink.InkStroke
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InkGesturesTest {
+    private val unit = 40f
+
+    // Two characters, each 40 x 40, at x 100..140 and 140..180.
+    private val text = listOf(Box(100f, 100f, 140f, 140f), Box(140f, 100f, 180f, 140f))
+    private val context = GestureContext(unit, text)
+
+    private fun stroke(vararg xy: Pair<Float, Float>) =
+        InkStroke(xy.mapIndexed { i, p -> InkPoint(p.first, p.second, i * 10L) })
+
+    /** A zigzag between x0 and x1 with [legs] horizontal passes, drifting down by [drift] in total. */
+    private fun zigzag(x0: Float, x1: Float, y: Float, legs: Int, drift: Float): InkStroke {
+        val pts = ArrayList<Pair<Float, Float>>()
+        for (i in 0..legs) {
+            val x = if (i % 2 == 0) x0 else x1
+            pts.add(x to y + drift * i / legs)
+            if (i < legs) pts.add((x + (if (i % 2 == 0) x1 else x0)) / 2f to y + drift * (i + 0.5f) / legs)
+        }
+        return stroke(*pts.toTypedArray())
+    }
+
+    @Test
+    fun scribbleOverTextIsDetected() {
+        val s = zigzag(100f, 180f, 110f, legs = 5, drift = 20f)
+        val g = InkGestures.classify(listOf(s), context)
+        assertTrue(g is InkGesture.Scribble)
+        assertEquals(100f, g!!.bounds.left, 0.01f)
+        assertEquals(180f, g.bounds.right, 0.01f)
+    }
+
+    @Test
+    fun scribbleInEmptySpaceIsWriting() {
+        val s = zigzag(400f, 480f, 110f, legs = 5, drift = 20f)
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun scribbleWithNoKnownTextIsWriting() {
+        val s = zigzag(100f, 180f, 110f, legs = 5, drift = 20f)
+        assertNull(InkGestures.classify(listOf(s), GestureContext(unit, emptyList())))
+    }
+
+    @Test
+    fun twoStrokesAreWriting() {
+        val s = zigzag(100f, 180f, 110f, legs = 5, drift = 20f)
+        assertNull(InkGestures.classify(listOf(s, s), context))
+    }
+
+    @Test
+    fun tooTallIsWriting() {
+        val s = zigzag(100f, 180f, 60f, legs = 5, drift = 80f) // 2 char heights tall
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun tooFewTurnsIsWriting() {
+        val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f) // 1 turn
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun straightLineIsWriting() {
+        val s = stroke(100f to 120f, 140f to 120f, 180f to 120f)
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun threeStrokesOfSanAreWriting() {
+        val a = stroke(105f to 105f, 135f to 105f)
+        val b = stroke(108f to 120f, 132f to 120f)
+        val c = stroke(102f to 135f, 138f to 135f)
+        assertNull(InkGestures.classify(listOf(a, b, c), context))
+    }
+
+    @Test
+    fun oneStrokeSanZigzagIsWriting() {
+        // 三 as a square-ish cursive zigzag: as tall as it is wide.
+        val s = stroke(
+            105f to 105f, 135f to 105f,
+            108f to 120f, 132f to 120f,
+            102f to 135f, 138f to 135f,
+        )
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun zhiIsWriting() {
+        // 之: dot, then a hooked stroke with one sweep back and a long tail.
+        val s = stroke(
+            120f to 102f, 124f to 108f,
+            108f to 114f, 130f to 116f, 118f to 128f,
+            110f to 136f, 138f to 138f,
+        )
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun scribbleBoxMustOverlapACharacter() {
+        // Above the line of text: wide and flat, but 80 px over the characters.
+        val s = zigzag(100f, 180f, 10f, legs = 5, drift = 20f)
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+}

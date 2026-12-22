@@ -970,6 +970,31 @@ class FsKeyboardService : InputMethodService() {
                         0,
                     )?.toString().orEmpty()
 
+                override fun deleteGesture(
+                    area: com.fskeyboard.ime.handwriting.Box,
+                    result: (Boolean) -> Unit,
+                ) {
+                    val ic = currentInputConnection
+                    val info = currentInputEditorInfo
+                    if (Build.VERSION.SDK_INT < 34 || ic == null || info == null ||
+                        !info.supportedHandwritingGestures.contains(android.view.inputmethod.DeleteGesture::class.java)
+                    ) {
+                        result(false)
+                        return
+                    }
+                    val gesture = android.view.inputmethod.DeleteGesture.Builder()
+                        .setGranularity(android.view.inputmethod.HandwritingGesture.GRANULARITY_CHARACTER)
+                        .setDeletionArea(android.graphics.RectF(area.left, area.top, area.right, area.bottom))
+                        .build()
+                    ic.performHandwritingGesture(gesture, mainExecutor) {
+                        result(it == InputConnection.HANDWRITING_GESTURE_RESULT_SUCCESS)
+                    }
+                }
+
+                override fun deleteBeforeCursor(count: Int) {
+                    currentInputConnection?.deleteSurroundingText(count, 0)
+                }
+
                 override fun monitorCursor(on: Boolean) {
                     val mode = if (on) {
                         InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
