@@ -1,93 +1,89 @@
 package com.fskeyboard.ime.keyboard
 
+import kotlin.math.min
+
 /**
- * Landscape clusters as fractions of the keyboard width, taken from the
- * landscape template. [SIDE] is the blank before the outer key. Letter keys
- * are [KEY] wide and [PITCH] apart. [ROW] is the row pitch and [KEY_FACE]
- * is the key height, both as fractions of that width. [SCALE] draws each
- * key around the same center. [SCALE] is larger than [FORMER_SCALE], and
- * [SIDE] is narrower, so the keys grow into the side blanks. The extra
- * row height is taken back from the landscape navigation gap.
+ * Landscape geometry. Each half of a row is a run of cells. A zhuyin cell is
+ * [Metrics.zhuyinCell] wide and a letter or symbol cell is [LATIN_SCALE] times
+ * that, so five letter cells are as wide as six zhuyin cells. A [KeyRow] stores
+ * where each key starts, and how many cells it takes, inside its own half. The
+ * left half starts at the outer edge and the right half ends at the other one.
  */
 internal object SplitLayout {
-    const val SIDE = 0.068f
-    const val KEY = 0.040f
-    const val PITCH = 0.050f
-    const val RIGHT = 0.692f
-    const val INDENT = 0.0105f
-    const val FUNCTION = 0.047f
-    const val SPACE = 0.193f
-    const val ROW = 0.041f
-    const val KEY_FACE = 0.0368f
-    const val SCALE = 0.84f
+    /** Blank between the screen side and the outer cells, in dp. */
+    const val EDGE_DP = 4f
 
-    /** Draw scale before the keys grew. The difference is the height to reclaim. */
-    const val FORMER_SCALE = 2f / 3f
+    /** Cells in one half of a zhuyin row, and in one half of a letter row. */
+    const val ZHUYIN_SPAN = 6f
+    const val LATIN_SPAN = 5f
 
-    const val LEFT_SPACE_X = 0.185f
-    const val RIGHT_SPACE_X = 0.621f
-    const val RIGHT_SYMBOL_X = 0.826f
-    const val ENTER_X = 0.884f
-    const val GLOBE_X = 0.127f
+    /** Letter and symbol cells are this much wider than zhuyin cells. */
+    const val LATIN_SCALE = 1.2f
 
-    fun leftOrigin(indent: Int): Float = SIDE + indent * INDENT
+    const val CELL_SHARE = 0.0585f
+    const val MIN_CELL_DP = 34f
+    const val MAX_CELL_DP = 52f
 
-    fun rightOrigin(indent: Int): Float = RIGHT - indent * INDENT
+    const val ROW_DP = 36f
+    const val MIN_ROW_DP = 28f
+    const val HEIGHT_SHARE = 0.5f
 
-    /** Start of a uniform key in a cluster. */
-    fun keyX(origin: Float, index: Int): Float = origin + index * PITCH
+    /** Height taken back from the bottom spacer, in dp. */
+    const val GROWTH_DP = 28
+
+    /** Sizes in px. [rowHeight] is the pitch of one row. */
+    data class Metrics(
+        val width: Float,
+        val edge: Float,
+        val zhuyinCell: Float,
+        val rowHeight: Float,
+    ) {
+        val latinCell: Float get() = zhuyinCell * LATIN_SCALE
+    }
+
+    /** Pure sizing from the view width, the screen height, the row count and density. */
+    fun metrics(widthPx: Float, screenHeightPx: Float, rows: Int, density: Float): Metrics {
+        val widthDp = widthPx / density
+        val screenDp = screenHeightPx / density
+        val cellDp = ((widthDp - 2f * EDGE_DP) * CELL_SHARE).coerceIn(MIN_CELL_DP, MAX_CELL_DP)
+        val rowDp = if (rows > 0) {
+            min(ROW_DP, screenDp * HEIGHT_SHARE / rows).coerceAtLeast(MIN_ROW_DP)
+        } else {
+            ROW_DP
+        }
+        return Metrics(widthPx, EDGE_DP * density, cellDp * density, rowDp * density)
+    }
+
+    private fun cell(row: KeyRow, m: Metrics): Float = m.zhuyinCell * row.splitScale
+
+    fun left(row: KeyRow, index: Int, m: Metrics): Float {
+        val cell = cell(row, m)
+        val base = if (index < row.splitAt) m.edge else m.width - m.edge - row.splitSpan * cell
+        return base + row.splitX[index] * cell
+    }
+
+    fun right(row: KeyRow, index: Int, m: Metrics): Float =
+        left(row, index, m) + row.splitW[index] * cell(row, m)
 
     /**
-     * Pulls a shorter right cluster toward the outer edge so the last key
-     * still ends on the five-key edge.
+     * The blank between the two halves, as (left bound, right bound) in px.
+     * The left bound is the right edge of the left half, the right bound is the
+     * left edge of the right half, both taken over every row.
      */
-    fun rightOriginFor(count: Int, indent: Int, columns: Int = 5): Float {
-        val missing = (columns - count).coerceAtLeast(0)
-        return rightOrigin(indent) + missing * PITCH
-    }
-
-    fun rightEdge(indent: Int = 0): Float = rightOrigin(indent) + 4 * PITCH + KEY
-
-    fun packFrom(origin: Float, widths: List<Float>): List<Pair<Float, Float>> {
-        val gutter = PITCH - KEY
-        var cursor = origin
-        return widths.map { width ->
-            val slot = cursor to width
-            cursor += if (width <= KEY) PITCH else width + gutter
-            slot
+    fun blank(rows: List<KeyRow>, m: Metrics): Pair<Float, Float>? {
+        var leftBound = Float.NEGATIVE_INFINITY
+        var rightBound = Float.POSITIVE_INFINITY
+        for (row in rows) {
+            if (row.splitX.isEmpty() || row.splitAt <= 0 || row.splitAt >= row.keys.size) continue
+            for (index in row.keys.indices) {
+                if (index < row.splitAt) {
+                    leftBound = maxOf(leftBound, right(row, index, m))
+                } else {
+                    rightBound = min(rightBound, left(row, index, m))
+                }
+            }
         }
-    }
-
-    fun packRight(widths: List<Float>, edge: Float): List<Pair<Float, Float>> {
-        val gutter = PITCH - KEY
-        val out = ArrayList<Pair<Float, Float>>()
-        var cursor = edge
-        for (width in widths.asReversed()) {
-            val x = cursor - width
-            out += x to width
-            cursor = x - gutter
-        }
-        out.reverse()
-        return out
-    }
-
-    /** Left edge after shrinking [templateW] around its template center. */
-    fun placedX(templateX: Float, templateW: Float): Float {
-        val drawn = templateW * SCALE
-        return templateX + (templateW - drawn) / 2f
-    }
-
-    fun placedW(templateW: Float): Float = templateW * SCALE
-
-    /** Key height after the same shrink, as a fraction of the keyboard width. */
-    fun placedH(templateH: Float = KEY_FACE): Float = templateH * SCALE
-
-    fun rowSpan(widthPx: Float): Float = widthPx * ROW * SCALE
-
-    /** Pixels the larger draw scale adds, so the spacer can give them back. */
-    fun growthPx(widthPx: Float, rows: Int): Int {
-        if (widthPx <= 0f || rows <= 0) return 0
-        val extra = widthPx * ROW * (SCALE - FORMER_SCALE) * rows
-        return extra.toInt().coerceAtLeast(0)
+        if (leftBound == Float.NEGATIVE_INFINITY || rightBound == Float.POSITIVE_INFINITY) return null
+        return leftBound to rightBound
     }
 }

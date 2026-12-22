@@ -296,6 +296,7 @@ internal class KeyboardView(context: Context) : View(context) {
     private var trackpad = false
     private var zhuyinAreas: List<KeyArea> = emptyList()
     private var gap = 0f
+    private val textBounds = android.graphics.Rect()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -388,10 +389,24 @@ internal class KeyboardView(context: Context) : View(context) {
         return if (letters == KeyboardMode.LATIN) "en-US" else "zh-TW"
     }
 
-    /** Extra landscape height from the larger key scale. Zero until the view has a width. */
+    /** Height the landscape keys take back from the bottom spacer. Zero until the view has a width. */
     fun splitGrowthPx(): Int {
         if (!split || width <= 0 || rows.isEmpty()) return 0
-        return SplitLayout.growthPx(width.toFloat(), rows.size)
+        return dp(SplitLayout.GROWTH_DP)
+    }
+
+    private fun splitMetrics(width: Float, rowCount: Int): SplitLayout.Metrics {
+        val metrics = resources.displayMetrics
+        return SplitLayout.metrics(width, metrics.heightPixels.toFloat(), rowCount, metrics.density)
+    }
+
+    /**
+     * The blank between the two key groups as (left bound, right bound) in px of this
+     * view. Null when this is not landscape or the keyboard has no groups.
+     */
+    fun splitBlank(): Pair<Float, Float>? {
+        if (!split || width <= 0 || rows.isEmpty()) return null
+        return SplitLayout.blank(rows, splitMetrics(width.toFloat(), rows.size))
     }
 
     fun setMode(mode: KeyboardMode, base: KeyboardMode = this.base, numberPad: NumberPad = NumberPad.NONE) {
@@ -412,7 +427,7 @@ internal class KeyboardView(context: Context) : View(context) {
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = if (split && width > 0 && rows.isNotEmpty()) {
-            (rows.size * SplitLayout.rowSpan(width.toFloat())).toInt().coerceAtLeast(1)
+            (rows.size * splitMetrics(width.toFloat(), rows.size).rowHeight).toInt().coerceAtLeast(1)
         } else {
             // Empty rows still reserve a key area. A non-positive row height uses the default.
             KeyboardHeight.keyAreaHeightPx(
@@ -454,7 +469,7 @@ internal class KeyboardView(context: Context) : View(context) {
         val palette = resolved.palette
         prepareAnim()
         drawBackdrop(canvas, resolved)
-        val radius = dp(theme.cornerDp).toFloat()
+        val cornerRadius = dp(theme.cornerDp).toFloat()
         val density = resources.displayMetrics.density
         for (box in boxes) {
             val marked = markedLetter != null && swipeKeyToken(box.spec) == markedLetter
@@ -470,6 +485,7 @@ internal class KeyboardView(context: Context) : View(context) {
                 else -> palette.key
             }
             val draw = inset(box.face)
+            val radius = if (split) minOf(cornerRadius, draw.height() * 0.3f) else cornerRadius
             val kind = if (animFace != null && animFace == box.face) animKind else KeyAnimation.NONE
             if (kind == KeyAnimation.POP || kind == KeyAnimation.SINK) {
                 canvas.save()
@@ -514,9 +530,16 @@ internal class KeyboardView(context: Context) : View(context) {
                         box.spec.label.length >= 4 -> sp(13f)
                         box.spec.label.length > 1 -> sp(15f)
                         hasSwipes -> sp(16f)
+                        split && draw.height() < dp(28) -> draw.height() * 0.6f
                         else -> sp(20f)
                     }
-                    val baseline = draw.centerY() - (label.ascent() + label.descent()) / 2f
+                    val baseline = if (split && box.spec.role == KeyRole.TONE) {
+                        // Tone marks sit at the edge of the em box, so center the glyph itself.
+                        label.getTextBounds(box.spec.label, 0, box.spec.label.length, textBounds)
+                        draw.centerY() - (textBounds.top + textBounds.bottom) / 2f
+                    } else {
+                        draw.centerY() - (label.ascent() + label.descent()) / 2f
+                    }
                     drawHaloText(canvas, box.spec.label, draw.centerX(), baseline, label, ink, face, density)
                     val secondary = box.spec.secondary
                     if (secondary is KeyAction.Character) {
@@ -1191,22 +1214,24 @@ internal class KeyboardView(context: Context) : View(context) {
         boxes.clear()
         zhuyinAreas = emptyList()
         if (rows.isEmpty() || width == 0 || height == 0) return
-        gap = if (split) 0f else dp(6).toFloat()
+        gap = dp(6).toFloat()
         val pad = dp(3).toFloat()
         val available = width - 2f * pad
         val rowHeight = height.toFloat() / rows.size
         var top = 0f
         for (row in rows) {
             if (row.splitX.isNotEmpty()) {
-                val span = width.toFloat()
-                val faceH = minOf(SplitLayout.placedH() * span, rowHeight)
-                val y = top + (rowHeight - faceH) / 2f
+                val metrics = splitMetrics(width.toFloat(), rows.size)
                 for ((index, key) in row.keys.withIndex()) {
-                    val templateX = row.splitX[index]
-                    val templateW = row.splitW[index]
-                    val x = SplitLayout.placedX(templateX, templateW) * span
-                    val cell = SplitLayout.placedW(templateW) * span
-                    boxes += KeyBox(key, RectF(x, y, x + cell, y + faceH))
+                    boxes += KeyBox(
+                        key,
+                        RectF(
+                            SplitLayout.left(row, index, metrics),
+                            top,
+                            SplitLayout.right(row, index, metrics),
+                            top + rowHeight,
+                        ),
+                    )
                 }
                 top += rowHeight
                 continue

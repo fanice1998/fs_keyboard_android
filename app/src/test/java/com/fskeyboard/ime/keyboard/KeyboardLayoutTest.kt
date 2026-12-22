@@ -168,15 +168,17 @@ class KeyboardLayoutTest {
         val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, split = true)
         assertEquals(5, zhuyin.size)
         assertEquals(6, zhuyin[0].splitAt)
-        assertEquals(SplitLayout.SIDE, zhuyin[0].splitX.first(), 0.0001f)
-        assertEquals(SplitLayout.RIGHT, zhuyin[0].splitX[6], 0.0001f)
-        assertEquals(SplitLayout.KEY, zhuyin[0].splitW.first(), 0.0001f)
+        assertEquals(0f, zhuyin[0].splitX.first(), 0.0001f)
+        assertEquals(1f, zhuyin[0].splitX[6], 0.0001f)
+        assertEquals(1f, zhuyin[0].splitW.first(), 0.0001f)
         assertEquals("ㄅㄉˇˋㄓˊ", zhuyin[0].keys.take(6).joinToString("") { it.label })
         assertEquals("˙ㄚㄞㄢㄦ", zhuyin[0].keys.drop(6).joinToString("") { it.label })
         assertEquals("ㄆㄊㄍㄐㄔ", zhuyin[1].keys.take(5).joinToString("") { it.label })
         assertEquals("ㄗㄧㄛㄟㄣ", zhuyin[1].keys.drop(5).joinToString("") { it.label })
-        assertEquals(SplitLayout.leftOrigin(1), zhuyin[1].splitX.first(), 0.0001f)
-        assertEquals(SplitLayout.rightOrigin(1), zhuyin[1].splitX[5], 0.0001f)
+        assertEquals(0.25f, zhuyin[1].splitX.first(), 0.0001f)
+        assertEquals(0.75f, zhuyin[1].splitX[5], 0.0001f)
+        assertEquals(0.5f, zhuyin[2].splitX.first(), 0.0001f)
+        assertEquals(0.5f, zhuyin[2].splitX[5], 0.0001f)
         assertEquals(KeyAction.Backspace, zhuyin[3].keys.last().action)
         val bottom = zhuyin.last()
         assertEquals(KeyIcon.SYMBOLS, bottom.keys.first().icon)
@@ -223,8 +225,8 @@ class KeyboardLayoutTest {
         val symbols = KeyboardLayouts.rows(KeyboardMode.SYMBOLS, base = KeyboardMode.ZHUYIN, split = true)
         assertEquals("12345", symbols[0].keys.take(5).joinToString("") { it.label })
         assertEquals("67890", symbols[0].keys.drop(5).joinToString("") { it.label })
-        assertEquals(SplitLayout.SIDE, symbols[0].splitX.first(), 0.0001f)
-        assertEquals(SplitLayout.RIGHT, symbols[0].splitX[5], 0.0001f)
+        assertEquals(0f, symbols[0].splitX.first(), 0.0001f)
+        assertEquals(0f, symbols[0].splitX[5], 0.0001f)
         assertEquals(
             KeyboardLayouts.rows(KeyboardMode.NUMBER),
             KeyboardLayouts.rows(KeyboardMode.NUMBER, split = true),
@@ -242,25 +244,47 @@ class KeyboardLayoutTest {
     }
 
     private fun assertSplitStaysInsideTheTemplate(vararg layouts: List<KeyRow>) {
-        for (rows in layouts) {
-            for (row in rows) {
-                assertEquals(row.keys.size, row.splitX.size)
-                assertEquals(row.keys.size, row.splitW.size)
-                assertTrue(row.splitAt in 1 until row.keys.size)
-                val leftEnd = row.splitX[row.splitAt - 1] + row.splitW[row.splitAt - 1]
-                assertTrue(leftEnd < row.splitX[row.splitAt])
-                row.splitX.indices.forEach { index ->
-                    val x = row.splitX[index]
-                    val width = row.splitW[index]
-                    assertTrue(x >= SplitLayout.SIDE - 0.0001f)
-                    assertTrue(x + width <= SplitLayout.rightEdge() + 0.0001f)
-                    val drawnLeft = SplitLayout.placedX(x, width)
-                    val drawnRight = drawnLeft + SplitLayout.placedW(width)
-                    assertTrue(drawnLeft > 0f)
-                    assertTrue(drawnRight < 1f)
+        for (width in listOf(640f, 795f, 1200f)) {
+            val m = SplitLayout.metrics(width, 384f, 5, 1f)
+            for (rows in layouts) {
+                for (row in rows) {
+                    assertEquals(row.keys.size, row.splitX.size)
+                    assertEquals(row.keys.size, row.splitW.size)
+                    assertTrue(row.splitAt in 1 until row.keys.size)
+                    for (index in 1 until row.keys.size) {
+                        if (index == row.splitAt) continue
+                        assertEquals(
+                            SplitLayout.right(row, index - 1, m),
+                            SplitLayout.left(row, index, m),
+                            0.01f,
+                        )
+                    }
+                    val leftEnd = SplitLayout.right(row, row.splitAt - 1, m)
+                    assertTrue(leftEnd < SplitLayout.left(row, row.splitAt, m))
+                    for (index in row.keys.indices) {
+                        assertTrue(SplitLayout.left(row, index, m) >= m.edge - 0.01f)
+                        assertTrue(SplitLayout.right(row, index, m) <= width - m.edge + 0.01f)
+                    }
                 }
             }
         }
+    }
+
+    @Test
+    fun everyLandscapeRowFillsItsGroupsToTheEdge() {
+        val symbolPages = listOf(KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE).flatMap { mode ->
+            listOf(KeyboardMode.ZHUYIN, KeyboardMode.LATIN).map { base ->
+                KeyboardLayouts.rows(mode, base = base, split = true)
+            }
+        }
+        for (row in symbolPages.flatten()) {
+            val leftCells = (0 until row.splitAt).sumOf { row.splitW[it].toDouble() }
+            val rightCells = (row.splitAt until row.keys.size).sumOf { row.splitW[it].toDouble() }
+            assertEquals(5.0, leftCells, 0.0001)
+            assertEquals(5.0, rightCells, 0.0001)
+        }
+        val bottom = KeyboardLayouts.rows(KeyboardMode.SYMBOLS, base = KeyboardMode.LATIN, split = true).last()
+        assertEquals(listOf(1f, 1f, 3f, 3f, 2f), bottom.splitW)
     }
 
     @Test
@@ -316,13 +340,15 @@ class KeyboardLayoutTest {
     }
 
     @Test
-    fun landscapeKeysGrowIntoTheSideBlanks() {
-        assertEquals(0.068f, SplitLayout.SIDE, 0.0001f)
-        assertEquals(0.84f, SplitLayout.SCALE, 0.0001f)
-        assertEquals(SplitLayout.SIDE, 1f - SplitLayout.rightEdge(), 0.001f)
-        assertTrue(SplitLayout.growthPx(800f, 5) > 0)
-        assertEquals(0, SplitLayout.growthPx(0f, 5))
-        assertEquals(0, SplitLayout.growthPx(800f, 0))
+    fun landscapeBottomRowsFollowTheCellSpec() {
+        val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, split = true).last()
+        assertEquals(listOf(1f, 1f, 4f, 2.5f, 1f, 1.5f), zhuyin.splitW)
+        assertEquals(1f, zhuyin.splitScale, 0f)
+        val computer = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, zhuyinComputerLayout = true, split = true).last()
+        assertEquals(listOf(1f, 1f, 1f, 2f, 2f, 1f, 1f, 1f), computer.splitW)
+        assertEquals(SplitLayout.LATIN_SCALE, computer.splitScale, 0f)
+        val latin = KeyboardLayouts.rows(KeyboardMode.LATIN, split = true).last()
+        assertEquals(listOf(1f, 1f, 1f, 2f, 2.5f, 1f, 1.5f), latin.splitW)
     }
 
     @Test
