@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.fskeyboard.ime.settings.ImeSettingsActivity"
-    android:supportsInlineSuggestions="true">
+    android:supportsInlineSuggestions="true"
+    android:supportsStylusHandwriting="true"
+    android:stylusHandwritingSettingsActivity="com.fskeyboard.ime.settings.ImeSettingsActivity">
     <subtype
         android:imeSubtypeLocale="zh_TW"
         android:imeSubtypeMode="keyboard"
