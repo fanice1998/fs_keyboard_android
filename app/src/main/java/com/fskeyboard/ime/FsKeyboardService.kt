@@ -102,6 +102,7 @@ class FsKeyboardService : InputMethodService() {
     private var selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null
     private var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
     private var seenDeleteClear = -1
+    private var seenGestureClear = -1
     private var seenSelectionClear = -1
     private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
@@ -972,23 +973,43 @@ class FsKeyboardService : InputMethodService() {
 
                 override fun deleteGesture(
                     area: com.fskeyboard.ime.handwriting.Box,
-                    result: (Boolean) -> Unit,
+                    result: (Int) -> Unit,
                 ) {
                     val ic = currentInputConnection
                     val info = currentInputEditorInfo
                     if (Build.VERSION.SDK_INT < 34 || ic == null || info == null ||
                         !info.supportedHandwritingGestures.contains(android.view.inputmethod.DeleteGesture::class.java)
                     ) {
-                        result(false)
+                        result(com.fskeyboard.ime.handwriting.DELETE_GESTURE_UNSUPPORTED)
                         return
                     }
                     val gesture = android.view.inputmethod.DeleteGesture.Builder()
                         .setGranularity(android.view.inputmethod.HandwritingGesture.GRANULARITY_CHARACTER)
                         .setDeletionArea(android.graphics.RectF(area.left, area.top, area.right, area.bottom))
                         .build()
-                    ic.performHandwritingGesture(gesture, mainExecutor) {
-                        result(it == InputConnection.HANDWRITING_GESTURE_RESULT_SUCCESS)
+                    ic.performHandwritingGesture(gesture, mainExecutor) { code -> result(code) }
+                }
+
+                override fun requestTextBounds(
+                    area: com.fskeyboard.ime.handwriting.Box,
+                    result: (com.fskeyboard.ime.handwriting.TextBounds) -> Unit,
+                ) {
+                    val ic = currentInputConnection
+                    if (Build.VERSION.SDK_INT < 34 || ic == null) {
+                        result(
+                            com.fskeyboard.ime.handwriting.TextBounds(
+                                com.fskeyboard.ime.handwriting.TextBounds.UNSUPPORTED,
+                                emptyList(),
+                            ),
+                        )
+                        return
                     }
+                    requestTextBoundsApi34(ic, area, result)
+                }
+
+                override fun editorGestures(): List<String> {
+                    if (Build.VERSION.SDK_INT < 34) return emptyList()
+                    return currentInputEditorInfo?.supportedHandwritingGestures?.map { it.simpleName.orEmpty() }.orEmpty()
                 }
 
                 override fun deleteBeforeCursor(count: Int) {
@@ -1026,7 +1047,15 @@ class FsKeyboardService : InputMethodService() {
 
                 override fun monitorCursor(on: Boolean) {
                     val mode = if (on) {
-                        InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+                        var m = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+                        if (Build.VERSION.SDK_INT >= 33) {
+                            m = m or InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
+                                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                                InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS or
+                                InputConnection.CURSOR_UPDATE_FILTER_TEXT_APPEARANCE
+                        }
+                        if (Build.VERSION.SDK_INT >= 34) m = m or InputConnection.CURSOR_UPDATE_FILTER_VISIBLE_LINE_BOUNDS
+                        m
                     } else {
                         0
                     }
@@ -1034,7 +1063,44 @@ class FsKeyboardService : InputMethodService() {
                 }
             },
             englishEnabled = { KeyboardPreferences(this).handwritingEnglishEnabled() },
+            gestureLog = gestureLog(),
         ).also { systemHandwriting = it }
+
+    private var gestureLog: com.fskeyboard.ime.handwriting.GestureLog? = null
+
+    private fun gestureLog(): com.fskeyboard.ime.handwriting.GestureLog =
+        gestureLog ?: com.fskeyboard.ime.handwriting.GestureLog(
+            java.io.File(filesDir, com.fskeyboard.ime.handwriting.GestureLog.FILE_NAME),
+        ).also { gestureLog = it }
+
+    /** The characters under [area] from the editor itself; works for text that is not composing. */
+    @RequiresApi(34)
+    private fun requestTextBoundsApi34(
+        ic: InputConnection,
+        area: com.fskeyboard.ime.handwriting.Box,
+        result: (com.fskeyboard.ime.handwriting.TextBounds) -> Unit,
+    ) {
+        ic.requestTextBoundsInfo(android.graphics.RectF(area.left, area.top, area.right, area.bottom), mainExecutor) { r ->
+            val boxes = ArrayList<com.fskeyboard.ime.handwriting.Box>()
+            val info = r.textBoundsInfo
+            if (r.resultCode == android.view.inputmethod.TextBoundsInfoResult.CODE_SUCCESS && info != null) {
+                val matrix = android.graphics.Matrix()
+                info.getMatrix(matrix)
+                val rect = android.graphics.RectF()
+                val skip = android.view.inputmethod.TextBoundsInfo.FLAG_CHARACTER_WHITESPACE or
+                    android.view.inputmethod.TextBoundsInfo.FLAG_CHARACTER_LINEFEED
+                for (i in info.startIndex until info.endIndex) {
+                    if (info.getCharacterFlags(i) and skip != 0) continue
+                    info.getCharacterBounds(i, rect)
+                    matrix.mapRect(rect)
+                    if (rect.width() > 0f && rect.height() > 0f) {
+                        boxes.add(com.fskeyboard.ime.handwriting.Box(rect.left, rect.top, rect.right, rect.bottom))
+                    }
+                }
+            }
+            result(com.fskeyboard.ime.handwriting.TextBounds(r.resultCode, boxes))
+        }
+    }
 
     @SuppressLint("Override")
     @RequiresApi(33)
@@ -1143,6 +1209,16 @@ class FsKeyboardService : InputMethodService() {
                 info?.imeOptions ?: 0,
                 com.fskeyboard.ime.otp.otpFieldKind(info) == com.fskeyboard.ime.otp.OtpFieldKind.OTP,
             )
+        }
+        gestureLog().let { log ->
+            val cleared = preferences.gestureLogClearCount()
+            if (seenGestureClear != cleared) {
+                if (seenGestureClear >= 0) log.clear()
+                seenGestureClear = cleared
+            }
+            log.recording = preferences.gestureLogEnabled() &&
+                !com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(info) &&
+                com.fskeyboard.ime.otp.otpFieldKind(info) != com.fskeyboard.ime.otp.OtpFieldKind.OTP
         }
         deleteLog?.let { log ->
             val cleared = preferences.deleteLogClearCount()

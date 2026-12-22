@@ -83,13 +83,37 @@ class InkGesturesTest {
 
     @Test
     fun oneStrokeSanZigzagIsWriting() {
-        // 三 as a square-ish cursive zigzag: as tall as it is wide.
+        // 三 as one cursive stroke: three passes, so only two turns.
         val s = stroke(
-            105f to 105f, 135f to 105f,
-            108f to 120f, 132f to 120f,
-            102f to 135f, 138f to 135f,
+            105f to 105f, 135f to 108f,
+            108f to 120f, 132f to 123f,
+            102f to 135f, 138f to 138f,
         )
         assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun wobblyScribbleOverOneCharacterIsDetected() {
+        // Over one 40 x 40 character, 8 passes with the hand drifting down: box 36 wide, 30 tall (taller than 0.8 of its width).
+        val s = zigzag(102f, 138f, 100f, legs = 8, drift = 30f)
+        assertTrue(InkGestures.classify(listOf(s), context) is InkGesture.Scribble)
+    }
+
+    @Test
+    fun shapeAloneNeedsNoText() {
+        val s = zigzag(400f, 480f, 110f, legs = 5, drift = 20f)
+        val shape = InkGestures.shape(listOf(s), unit)
+        assertTrue(shape.gesture is InkGesture.Scribble)
+        assertTrue(shape.turns >= 3)
+        assertTrue(!InkGestures.coversText(shape.gesture!!, text))
+    }
+
+    @Test
+    fun shapeSaysWhyNot() {
+        val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f)
+        val shape = InkGestures.shape(listOf(s), unit)
+        assertNull(shape.gesture)
+        assertTrue(shape.reason.contains("轉向"))
     }
 
     @Test

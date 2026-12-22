@@ -900,6 +900,30 @@ class ImeSettingsActivity : Activity() {
             @Suppress("DEPRECATION")
             startActivityForResult(intent, REQUEST_EXPORT_DELETE)
         }
+        val gestureSwitch = pageInput.findViewById<Switch>(R.id.gesture_log_switch)
+        gestureSwitch.isChecked = keyboardPreferences.gestureLogEnabled()
+        gestureSwitch.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setGestureLogEnabled(checked)
+        }
+        val gestureFile = File(filesDir, com.fskeyboard.ime.handwriting.GestureLog.FILE_NAME)
+        val gestureCount = pageInput.findViewById<TextView>(R.id.gesture_log_count)
+        gestureCount.text = getString(
+            R.string.gesture_log_count,
+            com.fskeyboard.ime.handwriting.GestureLog.count(gestureFile),
+        )
+        pageInput.findViewById<Button>(R.id.gesture_log_clear).setOnClickListener {
+            gestureFile.delete()
+            keyboardPreferences.noteGestureLogCleared()
+            gestureCount.text = getString(R.string.gesture_log_count, 0)
+        }
+        pageInput.findViewById<Button>(R.id.gesture_log_export).setOnClickListener {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, "gesture-log.txt")
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, REQUEST_EXPORT_GESTURE)
+        }
         val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
         otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
         otpSwitch.setOnCheckedChangeListener { _, checked ->
@@ -1169,6 +1193,10 @@ class ImeSettingsActivity : Activity() {
             data?.data?.let { exportDeleteLog(it) }
             return
         }
+        if (requestCode == REQUEST_EXPORT_GESTURE && resultCode == RESULT_OK && !isFinishing) {
+            data?.data?.let { exportGestureLog(it) }
+            return
+        }
         if (requestCode != REQUEST_BACKGROUND || resultCode != RESULT_OK || isFinishing) return
         val uri = data?.data ?: return
         startBackgroundCopy(uri)
@@ -1177,6 +1205,25 @@ class ImeSettingsActivity : Activity() {
     /** Copies the selection record to the file the user picked. Nothing else leaves the app. */
     private fun exportSelectionLog(uri: android.net.Uri) {
         val source = File(filesDir, com.fskeyboard.ime.keyboard.SelectionLog.FILE_NAME)
+        Thread {
+            val ok = runCatching {
+                contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    if (source.isFile) source.inputStream().use { it.copyTo(out) }
+                } != null
+            }.getOrDefault(false)
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (ok) R.string.selection_log_exported else R.string.selection_log_export_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }.start()
+    }
+
+    /** Copies the pen gesture record to the file the user picked. Nothing else leaves the app. */
+    private fun exportGestureLog(uri: android.net.Uri) {
+        val source = File(filesDir, com.fskeyboard.ime.handwriting.GestureLog.FILE_NAME)
         Thread {
             val ok = runCatching {
                 contentResolver.openOutputStream(uri, "wt")?.use { out ->
@@ -1335,5 +1382,6 @@ class ImeSettingsActivity : Activity() {
         const val REQUEST_BACKGROUND = 41
         const val REQUEST_EXPORT_SELECTION = 42
         const val REQUEST_EXPORT_DELETE = 43
+        const val REQUEST_EXPORT_GESTURE = 44
     }
 }
