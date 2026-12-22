@@ -17,6 +17,13 @@ import com.fskeyboard.ime.lingxi.withoutOpenReading
 private const val ZHUYIN_CHAR_LIMIT = 48
 private const val ZHUYIN_PREFIX_LIMIT = 8
 
+// Four or more syllables is a sentence, not a single word. Offline, the right sentence is in the
+// top 3 for ~97% of 766 such sentences (top 8 adds only ~1.5%), and the rest can still be built
+// word by word from the prefix rows. Two or three syllables are mostly one word where homophones
+// really do need the full list. Applied after the model reorders all LINGXI_N_BEST rows.
+private const val LONG_READING_SYLLABLES = 4
+private const val LONG_SENTENCE_LIMIT = 3
+
 /**
  * The zhuyin row that [com.fskeyboard.ime.compose.ZhuyinCompositionSession] used to build
  * inside `offer`: ChiaKey frame rows, then 靈犀 or [PartialLexicon], then the raw bopomofo.
@@ -233,7 +240,12 @@ internal class ChiaKeySelectionEngine(
             }
         } catch (_: Throwable) {
         }
-        val rows = chosen.candidates.map { text ->
+        val sentences = if (readings.size >= LONG_READING_SYLLABLES) {
+            chosen.candidates.take(LONG_SENTENCE_LIMIT)
+        } else {
+            chosen.candidates
+        }
+        val rows = sentences.map { text ->
             @Suppress("UNUSED_VARIABLE")
             val extra = extraBySurface[text] ?: 0
             Candidate(
