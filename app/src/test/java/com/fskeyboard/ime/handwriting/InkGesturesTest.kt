@@ -83,7 +83,8 @@ class InkGesturesTest {
 
     @Test
     fun oneStrokeSanZigzagIsWriting() {
-        // 三 as one cursive stroke: three passes, so only two turns.
+        // 三 as one cursive stroke: right, back down-left, right, back down-left, right. That is 4 turns
+        // and a long enough path; only the height-to-width ratio (33 / 36 = 0.92 > 0.8) keeps it writing.
         val s = stroke(
             105f to 105f, 135f to 108f,
             108f to 120f, 132f to 123f,
@@ -93,9 +94,17 @@ class InkGesturesTest {
     }
 
     @Test
-    fun wobblyScribbleOverOneCharacterIsDetected() {
-        // Over one 40 x 40 character, 8 passes with the hand drifting down: box 36 wide, 30 tall (taller than 0.8 of its width).
+    fun wobblyScribbleOverOneCharacterIsWriting() {
+        // Over one 40 x 40 character, 8 passes drifting down 30: box 36 wide, 30 tall (ratio 0.83 > 0.8).
+        // Treated as writing on purpose, so a cursive 三 (ratio 0.92) is never mistaken for a scribble.
         val s = zigzag(102f, 138f, 100f, legs = 8, drift = 30f)
+        assertNull(InkGestures.classify(listOf(s), context))
+    }
+
+    @Test
+    fun steadyScribbleOverOneCharacterIsDetected() {
+        // Same, but drifting only 20: ratio 0.56 <= 0.8.
+        val s = zigzag(102f, 138f, 100f, legs = 8, drift = 20f)
         assertTrue(InkGestures.classify(listOf(s), context) is InkGesture.Scribble)
     }
 

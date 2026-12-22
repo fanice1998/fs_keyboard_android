@@ -71,8 +71,8 @@ internal object InkGestures {
             box.height > MAX_HEIGHT * unit -> no("形狀：太高")
             box.width < MIN_SWING * unit -> no("形狀：太窄")
             box.height > MAX_HEIGHT_TO_WIDTH * box.width -> no("形狀：高寬比太大")
-            path < MIN_PATH_TO_WIDTH * box.width -> no("形狀：路徑長度比 < $MIN_PATH_TO_WIDTH")
-            else -> no("形狀：轉向 $turns < $MIN_TURNS")
+            turns < MIN_TURNS -> no("形狀：轉向 $turns < $MIN_TURNS")
+            else -> no("形狀：路徑長度比 < $MIN_PATH_TO_WIDTH")
         }
     }
 
@@ -172,7 +172,7 @@ internal object InkGestures {
     const val MIN_TURNS = 3
     const val MIN_SWING = 0.4f
     const val MAX_HEIGHT = 1.5f
-    const val MAX_HEIGHT_TO_WIDTH = 1.0f
+    const val MAX_HEIGHT_TO_WIDTH = 0.8f
     const val MIN_PATH_TO_WIDTH = 3f
     const val OVERLAP_FRACTION = 0.3f
 }
