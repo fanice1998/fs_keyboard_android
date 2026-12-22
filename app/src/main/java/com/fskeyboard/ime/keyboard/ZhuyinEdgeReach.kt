@@ -2,8 +2,8 @@ package com.fskeyboard.ime.keyboard
 
 /**
  * ㄇ sits against a left blank and ㄣ against a right blank on the staggered rows.
- * The hit target takes most of that blank. The drawn key takes half, so the
- * wider key is visible and a tap in the rest of the blank still lands.
+ * The hit target takes most of that blank ([HIT]). The drawn key keeps its grid
+ * size. [DRAW] is the reach of the touch-model area, not of the drawn key.
  */
 internal object ZhuyinEdgeReach {
     const val HIT = 0.85f

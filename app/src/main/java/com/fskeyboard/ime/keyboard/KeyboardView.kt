@@ -1239,14 +1239,15 @@ internal class KeyboardView(context: Context) : View(context) {
         extendZhuyinEdges(width)
         zhuyinAreas = boxes.mapNotNull { box ->
             val action = box.spec.action as? KeyAction.Bopomofo ?: return@mapNotNull null
-            val face = box.face
+            val face = box.touch
             KeyArea(action.label, face.centerX(), face.centerY(), face.width(), face.height())
         }
     }
 
     /**
      * ㄇ and ㄣ sit against the stagger blank. The hit target takes most of that
-     * blank and the drawn key takes half. Computer zhuyin has no gutter.
+     * blank. The drawn key keeps its grid cell, and [KeyBox.touch] keeps the
+     * geometry the touch model learns from. Computer zhuyin has no gutter.
      */
     private fun extendZhuyinEdges(width: Int) {
         if (mode != KeyboardMode.ZHUYIN || zhuyinComputerLayout) return
@@ -1268,13 +1269,13 @@ internal class KeyboardView(context: Context) : View(context) {
                 reach.hitRight.coerceAtMost(limit),
                 box.rect.bottom,
             )
-            val face = RectF(
+            val touch = RectF(
                 reach.drawLeft.coerceAtLeast(0f),
                 box.face.top,
                 reach.drawRight.coerceAtMost(limit),
                 box.face.bottom,
             )
-            boxes[index] = box.copy(rect = hit, face = face)
+            boxes[index] = box.copy(rect = hit, touch = touch)
         }
     }
 
@@ -1599,8 +1600,17 @@ internal class KeyboardView(context: Context) : View(context) {
         )
     }
 
-    /** [rect] is the hit target. [face] is the drawn key, and matches [rect] until an edge grows. */
-    private data class KeyBox(val spec: KeySpec, val rect: RectF, val face: RectF = rect)
+    /**
+     * [rect] is the hit target. [face] is the drawn key, and matches [rect] until a
+     * latin edge grows. [touch] feeds the zhuyin touch model and defaults to [face];
+     * ㄇ and ㄣ keep a wider [touch] while [face] stays one grid cell.
+     */
+    private data class KeyBox(
+        val spec: KeySpec,
+        val rect: RectF,
+        val face: RectF = rect,
+        val touch: RectF = face,
+    )
 
     private val haptics by lazy { TapHaptics(context) }
 
