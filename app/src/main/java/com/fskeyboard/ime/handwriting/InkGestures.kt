@@ -87,6 +87,42 @@ internal object InkGestures {
         return w > 0f && h >= OVERLAP_FRACTION * min(stroke.height, line.height)
     }
 
+    /** The result of [decide]: what to do with a scribble-shaped stroke, and why (for the log). */
+    enum class Verdict(val reason: String) {
+        WRITING_NO_TEXT("沒蓋到字"),
+        WRITING_EDITOR_EMPTY("沒蓋到字（輸入框回報區域內沒有字）"),
+        WRITING_NO_BOXES("沒有字元框也沒有行框"),
+        WRITING_OFF_LINE("沒蓋到行"),
+        WRITING_NO_DELETE_GESTURE("蓋到行但輸入框不支援 DeleteGesture"),
+        SCRIBBLE("蓋到字"),
+        SCRIBBLE_VIA_EDITOR("蓋到行，交給輸入框刪");
+
+        val isScribble: Boolean get() = this == SCRIBBLE || this == SCRIBBLE_VIA_EDITOR
+    }
+
+    /**
+     * Step 2 with the fallbacks, all boxes in the stroke's coordinates. Character boxes win: when
+     * there are some (from the editor or the cursor info) they alone decide, a line box is never
+     * consulted. [editorAnswered] is true when the editor itself replied with [charBoxes] (empty
+     * means it says there is no text there). Without character boxes, a line the stroke lies on is
+     * deleted by the editor if it supports `DeleteGesture`; with no line either it is writing.
+     */
+    fun decide(
+        bounds: Box,
+        charBoxes: List<Box>,
+        editorAnswered: Boolean,
+        lineBoxes: List<Box>,
+        supportsDeleteGesture: Boolean,
+    ): Verdict {
+        if (charBoxes.isNotEmpty()) {
+            return if (charBoxes.any { overlapsText(bounds, it) }) Verdict.SCRIBBLE else Verdict.WRITING_NO_TEXT
+        }
+        if (editorAnswered) return Verdict.WRITING_EDITOR_EMPTY
+        if (lineBoxes.isEmpty()) return Verdict.WRITING_NO_BOXES
+        if (lineBoxes.none { coversLine(bounds, it) }) return Verdict.WRITING_OFF_LINE
+        return if (supportsDeleteGesture) Verdict.SCRIBBLE_VIA_EDITOR else Verdict.WRITING_NO_DELETE_GESTURE
+    }
+
     /** Both steps, for when the character boxes are already known. */
     fun classify(strokes: List<InkStroke>, context: GestureContext): InkGesture? {
         val gesture = shape(strokes, context.charHeight).gesture ?: return null

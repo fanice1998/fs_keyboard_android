@@ -310,51 +310,21 @@ internal class SystemHandwritingSession(
         val area = Box(b.left + o[0] - pad, b.top + o[1] - pad, b.right + o[0] + pad, b.bottom + o[1] + pad)
         val mine = ticket
         fetchTextBounds(area) { bounds ->
+            // No done() here on purpose: InkFlow keeps no "waiting" state. It drops the answer itself
+            // when its own ticket changed (stop/start/new commit), so nothing can get stuck, and a
+            // finished session must not send text anyway.
             if (mine != ticket || !active) return@fetchTextBounds
             e?.add("字元框API ${TextBounds.name(bounds.code)} ${bounds.boxes.size}個 | CursorAnchorInfo ${charBoxes.size}個 | 行框 ${lineBoxes.size}")
             val ok = bounds.code == TextBounds.SUCCESS
             val boxes: List<Box> = if (ok) toLocal(bounds.boxes, o) else toLocal(charBoxes.values, o)
-            if (boxes.isNotEmpty()) {
-                val covered = boxes.count { InkGestures.overlapsText(b, it) }
-                e?.add("重疊字 $covered/${boxes.size}")
-                if (covered > 0) {
-                    e?.add("判定：塗鴉 | 蓋到字")
-                    entry = e
-                    done(scribble)
-                } else {
-                    e?.add("判定：寫字 | 沒蓋到字")
-                    writeLog(e)
-                    done(null)
-                }
-                return@fetchTextBounds
-            }
-            if (ok) { // the editor says there is no text there
-                e?.add("判定：寫字 | 沒蓋到字（輸入框回報區域內沒有字）")
-                writeLog(e)
-                done(null)
-                return@fetchTextBounds
-            }
-            val lines = toLocal(lineBoxes, o)
-            if (lines.isEmpty()) {
-                e?.add("判定：寫字 | 沒有字元框也沒有行框")
-                writeLog(e)
-                done(null)
-                return@fetchTextBounds
-            }
-            val onLine = lines.count { InkGestures.coversLine(b, it) }
-            e?.add("重疊行 $onLine/${lines.size}")
-            if (onLine == 0) {
-                e?.add("判定：寫字 | 沒蓋到行")
-                writeLog(e)
-                done(null)
-            } else if (!gestures.contains(DELETE_GESTURE_NAME)) {
-                e?.add("判定：寫字 | 蓋到行但輸入框不支援 DeleteGesture")
-                writeLog(e)
-                done(null)
-            } else {
-                e?.add("判定：塗鴉 | 蓋到行，交給輸入框刪")
+            val verdict = InkGestures.decide(b, boxes, ok, toLocal(lineBoxes, o), gestures.contains(DELETE_GESTURE_NAME))
+            e?.add("判定：${if (verdict.isScribble) "塗鴉" else "寫字"} | ${verdict.reason}")
+            if (verdict.isScribble) {
                 entry = e
-                done(scribble.copy(viaEditor = true))
+                done(if (verdict == InkGestures.Verdict.SCRIBBLE_VIA_EDITOR) scribble.copy(viaEditor = true) else scribble)
+            } else {
+                writeLog(e)
+                done(null)
             }
         }
     }

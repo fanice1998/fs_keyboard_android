@@ -117,6 +117,54 @@ class InkGesturesTest {
         assertTrue(!InkGestures.coversText(shape.gesture!!, text))
     }
 
+    private val area = Box(100f, 100f, 200f, 130f)
+    private val coveredChar = Box(120f, 100f, 150f, 130f)
+    private val farChar = Box(400f, 100f, 430f, 130f)
+    private val line = Box(0f, 90f, 500f, 140f)
+
+    @Test
+    fun decideCharBoxCoveredIsScribble() {
+        val v = InkGestures.decide(area, listOf(coveredChar), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.SCRIBBLE, v)
+    }
+
+    @Test
+    fun decideCharBoxNotCoveredIsWritingEvenOnLine() {
+        // The character boxes already say there is no text there; the line box is not consulted.
+        val v = InkGestures.decide(area, listOf(farChar), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.WRITING_NO_TEXT, v)
+    }
+
+    @Test
+    fun decideEditorSaysEmptyIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), true, listOf(line), true)
+        assertEquals(InkGestures.Verdict.WRITING_EDITOR_EMPTY, v)
+    }
+
+    @Test
+    fun decideLineWithDeleteGestureGoesToEditor() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(line), true)
+        assertEquals(InkGestures.Verdict.SCRIBBLE_VIA_EDITOR, v)
+    }
+
+    @Test
+    fun decideLineWithoutDeleteGestureIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(line), false)
+        assertEquals(InkGestures.Verdict.WRITING_NO_DELETE_GESTURE, v)
+    }
+
+    @Test
+    fun decideNoBoxesAtAllIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, emptyList(), true)
+        assertEquals(InkGestures.Verdict.WRITING_NO_BOXES, v)
+    }
+
+    @Test
+    fun decideOffLineIsWriting() {
+        val v = InkGestures.decide(area, emptyList(), false, listOf(Box(0f, 300f, 500f, 340f)), true)
+        assertEquals(InkGestures.Verdict.WRITING_OFF_LINE, v)
+    }
+
     @Test
     fun shapeSaysWhyNot() {
         val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f)
