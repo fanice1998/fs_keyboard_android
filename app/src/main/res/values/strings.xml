@@ -49,6 +49,8 @@
     <string name="gesture_select_desc">在字上畫一圈，或在字的下面劃一條線，圈到、線上方的字就被選起來。</string>
     <string name="gesture_insert_name">∧ 插入</string>
     <string name="gesture_insert_desc">在兩個字之間畫一個 ∧（尖端朝上），游標就移到那裡，接著寫的字會插在這個位置。</string>
+    <string name="gesture_strike_name">— 橫線刪除</string>
+    <string name="gesture_strike_desc">在字的中間劃一條橫線，被劃過的字就刪掉。線畫在字的下方是底線選取；在空白處寫「一」仍然是寫字。</string>
     <string name="gesture_newline_name">┘ 換行</string>
     <string name="gesture_newline_desc">在兩個字之間畫一個換行符號（先往下、再往左，像 ↵），就在那裡換行。單行輸入框不會換行。</string>
     <string name="handwriting_debug_switch">顯示兩個模型的原始候選</string>
