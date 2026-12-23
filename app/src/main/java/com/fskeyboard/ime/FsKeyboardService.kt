@@ -1037,6 +1037,26 @@ class FsKeyboardService : InputMethodService() {
                     return currentInputEditorInfo?.supportedHandwritingGestures?.map { it.simpleName.orEmpty() }.orEmpty()
                 }
 
+                override fun textAround(count: Int): Pair<String, String> {
+                    val ic = currentInputConnection ?: return "" to ""
+                    return (ic.getTextBeforeCursor(count, 0)?.toString().orEmpty()) to
+                        (ic.getTextAfterCursor(count, 0)?.toString().orEmpty())
+                }
+
+                override fun applyDelete(plan: com.fskeyboard.ime.handwriting.DeletePlan) {
+                    val ic = currentInputConnection ?: return
+                    when (plan) {
+                        is com.fskeyboard.ime.handwriting.DeletePlan.Surrounding ->
+                            ic.deleteSurroundingText(plan.before, plan.after)
+                        is com.fskeyboard.ime.handwriting.DeletePlan.Select -> {
+                            ic.beginBatchEdit()
+                            ic.setSelection(plan.start, plan.end)
+                            ic.commitText("", 1)
+                            ic.endBatchEdit()
+                        }
+                    }
+                }
+
                 override fun deleteBeforeCursor(count: Int) {
                     currentInputConnection?.deleteSurroundingText(count, 0)
                 }

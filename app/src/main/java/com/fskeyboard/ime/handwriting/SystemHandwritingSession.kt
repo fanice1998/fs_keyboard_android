@@ -75,6 +75,12 @@ internal interface SystemHandwritingHost {
     /** Simple names of the handwriting gestures the editor supports, e.g. `DeleteGesture`. */
     fun editorGestures(): List<String> = emptyList()
 
+    /** Up to [count] characters before and after the cursor (before, after). */
+    fun textAround(count: Int): Pair<String, String> = "" to ""
+
+    /** Removes text with the input connection, following [plan]. */
+    fun applyDelete(plan: DeletePlan) = Unit
+
     /** Deletes [count] characters before the cursor. */
     fun deleteBeforeCursor(count: Int) = Unit
 
@@ -111,6 +117,11 @@ internal class SystemHandwritingSession(
     private var lineBoxes: List<Box> = emptyList() // visible line boxes, screen coordinates
     private var markerHeight = 0f // insertion marker height
     private var textSizeScreen = 0f // editor text size on screen
+    private var markerX = Float.NaN // insertion marker x on screen
+    private var markerTopScreen = 0f
+    private var markerBottomScreen = 0f
+    private var editorBounds: Box? = null // the editor's visible box on screen
+    private val measurePaint = Paint()
 
     private val scheduler = object : InkScheduler {
         override fun postDelayed(task: Runnable, delayMillis: Long) {
@@ -241,9 +252,22 @@ internal class SystemHandwritingSession(
         }
         lineBoxes = lines
         markerHeight = if (info.insertionMarkerHorizontal.isNaN()) 0f else {
-            val pts = floatArrayOf(0f, info.insertionMarkerTop, 0f, info.insertionMarkerBottom)
+            val pts = floatArrayOf(info.insertionMarkerHorizontal, info.insertionMarkerTop, info.insertionMarkerHorizontal, info.insertionMarkerBottom)
             info.matrix.mapPoints(pts)
+            markerX = pts[0]
+            markerTopScreen = pts[1]
+            markerBottomScreen = pts[3]
             pts[3] - pts[1]
+        }
+        if (info.insertionMarkerHorizontal.isNaN()) markerX = Float.NaN
+        editorBounds = if (Build.VERSION.SDK_INT >= 33) {
+            info.editorBoundsInfo?.editorBounds?.let {
+                val r = RectF(it)
+                info.matrix.mapRect(r)
+                if (r.width() > 0f && r.height() > 0f) Box(r.left, r.top, r.right, r.bottom) else null
+            }
+        } else {
+            null
         }
         textSizeScreen = if (Build.VERSION.SDK_INT >= 33) {
             val size = info.textAppearanceInfo?.textSize ?: 0f
@@ -264,6 +288,17 @@ internal class SystemHandwritingSession(
 
     private fun toLocal(boxes: Collection<Box>, o: IntArray): List<Box> =
         boxes.map { Box(it.left - o[0], it.top - o[1], it.right - o[0], it.bottom - o[1]) }
+
+    /** The characters around the cursor laid out from the cursor's position and the text, in screen coordinates. */
+    private fun estimateChars(): List<EstimatedChar> {
+        val height = markerBottomScreen - markerTopScreen
+        if (markerX.isNaN() || height <= 0f || cursorIndex < 0) return emptyList()
+        val (before, after) = host.textAround(ESTIMATE_CHARS)
+        measurePaint.textSize = if (textSizeScreen > 0f) textSizeScreen else height * 0.8f
+        return TextEstimator.layout(
+            markerX, markerTopScreen, markerBottomScreen, cursorIndex, before, after, editorBounds,
+        ) { measurePaint.measureText(it) }
+    }
 
     private fun looksLikeGesture(strokes: List<InkStroke>): Boolean =
         InkGestures.shape(strokes, unitHeight()).gesture != null
@@ -295,7 +330,10 @@ internal class SystemHandwritingSession(
         val e = if (strokes.size == 1 && gestureLog?.recording == true) Entry(if (gestures.isEmpty()) "手勢：無" else "手勢：" + gestures.joinToString(",")) else null
         e?.add("字高 ${unit.toInt()}px")
         e?.add(
-            "外框 %.1fx%.1f 字高 | 轉向 %d | 路徑比 %.1f".format(shape.widthUnits, shape.heightUnits, shape.turns, shape.pathRatio),
+            "外框 %.1fx%.1f 字高 | rev %d | turn %.1fπ | dens %.1f | asp %.1f".format(
+                shape.widthUnits, shape.heightUnits,
+                shape.metrics?.rev ?: 0, shape.metrics?.turn ?: 0f, shape.metrics?.dens ?: 0f, shape.metrics?.asp ?: 0f,
+            ),
         )
         val scribble = shape.gesture as? InkGesture.Scribble
         if (scribble == null) {
@@ -317,6 +355,32 @@ internal class SystemHandwritingSession(
             e?.add("字元框API ${TextBounds.name(bounds.code)} ${bounds.boxes.size}個 | CursorAnchorInfo ${charBoxes.size}個 | 行框 ${lineBoxes.size}")
             val ok = bounds.code == TextBounds.SUCCESS
             val boxes: List<Box> = if (ok) toLocal(bounds.boxes, o) else toLocal(charBoxes.values, o)
+            // No boxes from the editor or the cursor info: guess where the characters are.
+            val estimate = if (boxes.isEmpty() && !ok) estimateChars() else emptyList()
+            val source = when {
+                ok && bounds.boxes.isNotEmpty() -> "編輯器API"
+                boxes.isNotEmpty() -> "CursorAnchorInfo"
+                estimate.isNotEmpty() -> "推估"
+                else -> "無"
+            }
+            e?.add("字框來源：$source | 推估 ${estimate.size} 字")
+            if (estimate.isNotEmpty()) {
+                val covered = TextEstimator.covered(
+                    estimate,
+                    Box(b.left + o[0], b.top + o[1], b.right + o[0], b.bottom + o[1]),
+                    cursorIndex,
+                )
+                if (covered == null) {
+                    e?.add("判定：寫字 | ${InkGestures.Verdict.WRITING_NO_TEXT.reason}")
+                    writeLog(e)
+                    done(null)
+                } else {
+                    e?.add("判定：塗鴉 | ${InkGestures.Verdict.SCRIBBLE_ESTIMATED.reason}")
+                    entry = e
+                    done(scribble.copy(estimated = covered))
+                }
+                return@fetchTextBounds
+            }
             val verdict = InkGestures.decide(b, boxes, ok, toLocal(lineBoxes, o), gestures.contains(DELETE_GESTURE_NAME))
             e?.add("判定：${if (verdict.isScribble) "塗鴉" else "寫字"} | ${verdict.reason}")
             if (verdict.isScribble) {
@@ -356,9 +420,15 @@ internal class SystemHandwritingSession(
                 val mine = ticket
                 val e = entry
                 entry = null
-                host.deleteGesture(area) { code ->
+                val estimated = gesture.estimated
+                host.deleteGesture(estimated?.area ?: area) { code ->
                     if (code == DELETE_GESTURE_SUCCESS) {
-                        e?.add("動作：輸入框刪除成功")
+                        e?.add("動作：輸入框刪除成功${if (estimated != null) "（推估範圍 ${estimated.length} 字）" else ""}")
+                    } else if (estimated != null) {
+                        if (mine == ticket && active) {
+                            host.applyDelete(estimated.plan)
+                            e?.add("動作：輸入框結果 $code，自己刪 ${estimated.length} 字")
+                        }
                     } else if (gesture.viaEditor) {
                         e?.add("動作：輸入框刪除失敗($code)，只淡出墨跡")
                     } else if (mine == ticket && active) {
@@ -661,6 +731,7 @@ internal class SystemHandwritingSession(
         const val FADE_ANIM_MILLIS = 150L
         const val BOUNDS_WAIT_MILLIS = 300L
         const val DELETE_GESTURE_NAME = "DeleteGesture"
+        const val ESTIMATE_CHARS = 64
         const val CHAR_WINDOW = 300 // characters on each side of the cursor whose boxes we read
         const val INK_COLOR = 0xFF3D8BFD.toInt()
 

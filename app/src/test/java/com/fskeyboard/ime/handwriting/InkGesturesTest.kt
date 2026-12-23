@@ -56,14 +56,21 @@ class InkGesturesTest {
     }
 
     @Test
-    fun tooTallIsWriting() {
-        val s = zigzag(100f, 180f, 60f, legs = 5, drift = 80f) // 2 char heights tall
+    fun tooBigIsWriting() {
+        val s = zigzag(100f, 180f, 0f, legs = 5, drift = 160f) // 4 char heights tall
         assertNull(InkGestures.classify(listOf(s), context))
     }
 
     @Test
+    fun tallScribbleIsDetectedNow() {
+        // 2 char heights tall: the old horizontal-only rule refused it, the new rule accepts it.
+        val s = zigzag(100f, 180f, 60f, legs = 5, drift = 80f)
+        assertTrue(InkGestures.classify(listOf(s), context) is InkGesture.Scribble)
+    }
+
+    @Test
     fun tooFewTurnsIsWriting() {
-        val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f) // 1 turn
+        val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f) // 1 reversal
         assertNull(InkGestures.classify(listOf(s), context))
     }
 
@@ -83,8 +90,8 @@ class InkGesturesTest {
 
     @Test
     fun oneStrokeSanZigzagIsWriting() {
-        // 三 as one cursive stroke: right, back down-left, right, back down-left, right. That is 4 turns
-        // and a long enough path; only the height-to-width ratio (33 / 36 = 0.92 > 0.8) keeps it writing.
+        // 三 as one cursive stroke: right, back down-left, right, back down-left, right. Along its main
+        // axis (the diagonal) it never turns back, so there is no back-and-forth.
         val s = stroke(
             105f to 105f, 135f to 108f,
             108f to 120f, 132f to 123f,
@@ -94,11 +101,11 @@ class InkGesturesTest {
     }
 
     @Test
-    fun wobblyScribbleOverOneCharacterIsWriting() {
-        // Over one 40 x 40 character, 8 passes drifting down 30: box 36 wide, 30 tall (ratio 0.83 > 0.8).
-        // Treated as writing on purpose, so a cursive 三 (ratio 0.92) is never mistaken for a scribble.
+    fun wobblyScribbleOverOneCharacterIsDetected() {
+        // Over one 40 x 40 character, 8 passes drifting down 30: a drifting single-character scribble
+        // is a scribble now (it was writing under the old height-to-width rule).
         val s = zigzag(102f, 138f, 100f, legs = 8, drift = 30f)
-        assertNull(InkGestures.classify(listOf(s), context))
+        assertTrue(InkGestures.classify(listOf(s), context) is InkGesture.Scribble)
     }
 
     @Test
@@ -113,7 +120,7 @@ class InkGesturesTest {
         val s = zigzag(400f, 480f, 110f, legs = 5, drift = 20f)
         val shape = InkGestures.shape(listOf(s), unit)
         assertTrue(shape.gesture is InkGesture.Scribble)
-        assertTrue(shape.turns >= 3)
+        assertTrue(shape.metrics!!.rev >= 3)
         assertTrue(!InkGestures.coversText(shape.gesture!!, text))
     }
 
@@ -170,7 +177,7 @@ class InkGesturesTest {
         val s = zigzag(100f, 180f, 110f, legs = 2, drift = 10f)
         val shape = InkGestures.shape(listOf(s), unit)
         assertNull(shape.gesture)
-        assertTrue(shape.reason.contains("轉向"))
+        assertTrue(shape.reason.isNotEmpty())
     }
 
     @Test
