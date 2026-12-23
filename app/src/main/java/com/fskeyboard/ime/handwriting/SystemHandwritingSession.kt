@@ -366,6 +366,10 @@ internal class SystemHandwritingSession(
         if (scribble == null) {
             // Scribble first; only when it is not one, a circle or an underline is considered.
             val kind = SelectGestures.shape(strokes, unit)
+            if (kind == null && InsertGestures.shape(strokes, unit)) {
+                judgeInsert(strokes[0], unit, e, done)
+                return
+            }
             if (kind == null) {
                 e?.add("判定：寫字 | ${shape.reason}")
                 writeLog(e)
@@ -430,6 +434,35 @@ internal class SystemHandwritingSession(
                     found(emptyList(), ok, bounds, emptyMap(), estimate)
                 }
             }
+        }
+    }
+
+    /**
+     * ∧ between two characters: decides against the resolved character boxes. Only boxes that know
+     * their text offset (cursor info, probe, estimate) can move the cursor; the editor API's boxes
+     * cannot, so there the ink is just cleared.
+     */
+    private fun judgeInsert(stroke: InkStroke, unit: Float, e: Entry?, done: (InkGesture?) -> Unit) {
+        val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+        val b = InkGestures.boxOf(stroke) ?: return done(null)
+        e?.add("形狀：∧")
+        resolveBoxes(b, o, unit * 1.5f, e) { boxes, ok, bounds, positioned, estimate ->
+            val viaApi = ok && bounds.boxes.isNotEmpty() && estimate.isEmpty()
+            val chars: List<EstimatedChar> = when {
+                estimate.isNotEmpty() -> estimate
+                viaApi -> emptyList()
+                else -> positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+            }
+            val local = if (viaApi) boxes else toLocal(chars.map { it.box }, o)
+            val d = InsertGestures.decide(stroke, unit, local)
+            e?.add("判定：${if (d.isInsert) "∧ 插入" else "寫字"} | ${d.reason}")
+            if (!d.isInsert) {
+                writeLog(e)
+                done(null)
+                return@resolveBoxes
+            }
+            entry = e
+            done(InkGesture.Insert(b, if (viaApi) -1 else chars[d.after].end))
         }
     }
 
@@ -597,6 +630,18 @@ internal class SystemHandwritingSession(
                     e?.add("動作：位移選取 ${gesture.start}..${gesture.end}")
                 } else {
                     e?.add("動作：沒有可用的選取方式，只淡出墨跡")
+                }
+                writeLog(e)
+            }
+            is InkGesture.Insert -> {
+                inkView?.fadeOut(sent)
+                val e = entry
+                entry = null
+                if (gesture.position >= 0 && ticketIsLive()) {
+                    host.selectRange(gesture.position, gesture.position)
+                    e?.add("動作：游標移到 ${gesture.position}")
+                } else {
+                    e?.add("動作：字框沒有位置資料，只淡出墨跡")
                 }
                 writeLog(e)
             }

@@ -39,6 +39,12 @@ internal sealed interface InkGesture {
         val start: Int = -1,
         val end: Int = -1,
     ) : InkGesture
+
+    /** A ∧ between two characters: put the cursor at text offset [position]; -1 means only clear the ink. */
+    data class Insert(
+        override val bounds: Box,
+        val position: Int = -1,
+    ) : InkGesture
 }
 
 /**
