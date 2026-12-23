@@ -34,9 +34,9 @@ class SelectGesturesTest {
     private fun line(x0: Float, x1: Float, y: Float, wobble: Float = 2f): InkStroke =
         stroke((0..20).map { i -> (x0 + (x1 - x0) * i / 20f) to (y + if (i % 2 == 0) wobble else -wobble) })
 
-    private fun decide(s: InkStroke, boxes: List<Box> = row): SelectDecision {
+    private fun decide(s: InkStroke, boxes: List<Box> = row, cursor: Box? = null): SelectDecision {
         val kind = SelectGestures.shape(listOf(s), unit) ?: return SelectDecision(null, emptyList(), "形狀不是")
-        return SelectGestures.decide(s, kind, unit, boxes)
+        return SelectGestures.decide(s, kind, unit, boxes, cursor)
     }
 
     // --- circle ---
@@ -89,6 +89,20 @@ class SelectGesturesTest {
     @Test
     fun underlineTouchingTheBottomEdgeCounts() {
         assertEquals(listOf(2), decide(line(180f, 220f, 141f)).indices)
+    }
+
+    @Test
+    fun lineUnderTheRowWithCursorOnTheNextLineIsWriting() {
+        // 一 written right under the row, where the cursor already waits on the next line
+        val nextLine = Box(100f, 145f, 100f, 185f)
+        assertFalse(decide(line(100f, 140f, 152f), row, nextLine).isSelect)
+    }
+
+    @Test
+    fun underlineWithCursorOnTheSameLineOrNoNextLineSelects() {
+        val sameLine = Box(260f, 100f, 260f, 140f)
+        assertEquals(listOf(0, 1), decide(line(100f, 178f, 152f), row, sameLine).indices)
+        assertEquals(listOf(0, 1), decide(line(100f, 178f, 152f), row, null).indices)
     }
 
     @Test

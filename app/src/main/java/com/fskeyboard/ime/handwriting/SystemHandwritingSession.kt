@@ -455,7 +455,9 @@ internal class SystemHandwritingSession(
                 else -> positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
             }
             val local = if (chars != null) toLocal(chars.map { it.box }, o) else boxes
-            val d = SelectGestures.decide(stroke, kind, unit, local)
+            val cursorBox = if (markerX.isNaN() || markerBottomScreen <= markerTopScreen) null
+            else Box(markerX - o[0], markerTopScreen - o[1], markerX - o[0], markerBottomScreen - o[1])
+            val d = SelectGestures.decide(stroke, kind, unit, local, cursorBox)
             e?.add("判定：${if (d.isSelect) kind.label else "寫字"} | ${d.reason}")
             if (!d.isSelect) {
                 writeLog(e)

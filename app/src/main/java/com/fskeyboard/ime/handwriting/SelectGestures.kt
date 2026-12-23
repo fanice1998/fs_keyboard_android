@@ -52,11 +52,11 @@ internal object SelectGestures {
      * Decides which of [chars] (boxes in reading order, same coordinates as the stroke) the stroke
      * selects. [unit] is one character height in px.
      */
-    fun decide(stroke: InkStroke, kind: SelectKind, unit: Float, chars: List<Box>): SelectDecision {
+    fun decide(stroke: InkStroke, kind: SelectKind, unit: Float, chars: List<Box>, cursor: Box? = null): SelectDecision {
         if (chars.isEmpty()) return SelectDecision(null, emptyList(), "沒有字框")
         return when (kind) {
             SelectKind.CIRCLE -> circle(stroke, unit, chars)
-            SelectKind.UNDERLINE -> underline(stroke, unit, chars)
+            SelectKind.UNDERLINE -> underline(stroke, unit, chars, cursor)
         }
     }
 
@@ -70,7 +70,7 @@ internal object SelectGestures {
         return SelectDecision(SelectKind.CIRCLE, big, "圈住 ${big.size} 字")
     }
 
-    private fun underline(stroke: InkStroke, unit: Float, chars: List<Box>): SelectDecision {
+    private fun underline(stroke: InkStroke, unit: Float, chars: List<Box>, cursor: Box?): SelectDecision {
         val box = InkGestures.boxOf(stroke) ?: return SelectDecision(null, emptyList(), "沒有外框")
         val widths = chars.map { it.width }.sorted()
         val charWidth = widths[widths.size / 2].takeIf { it > 0f } ?: unit
@@ -89,6 +89,11 @@ internal object SelectGestures {
             return SelectDecision(null, emptyList(), if (crossing) "線穿過字中間" else "線不在字的下方")
         }
         val ref = chars[anchor.first()]
+        // The cursor already sits on a line below this row and the stroke is at that line's height:
+        // the user has moved on to the next line and is about to write, not underlining.
+        if (cursor != null && centerY(cursor) > ref.bottom && cy >= cursor.top && cy <= cursor.bottom) {
+            return SelectDecision(null, emptyList(), "游標在下一行，線在那一行的高度")
+        }
         val row = chars.indices.filter { abs(chars[it].bottom - ref.bottom) <= SAME_ROW * ref.height }
         val picked = row.filter { centerX(chars[it]) >= box.left && centerX(chars[it]) <= box.right }
         if (picked.isEmpty()) return SelectDecision(null, emptyList(), "線下沒有字的中心")
@@ -116,7 +121,7 @@ internal object SelectGestures {
     const val LINE_MAX_SLOPE = 0.2f
     const val MIN_LINE_LENGTH = 0.7f
     const val UNDER_TOLERANCE = 0.15f
-    const val UNDER_REACH = 0.6f
+    const val UNDER_REACH = 0.4f
     const val SAME_ROW = 0.5f
     const val MIN_LOOP_SIZE = 0.5f
     const val MAX_LOOP_SIZE = 8f
