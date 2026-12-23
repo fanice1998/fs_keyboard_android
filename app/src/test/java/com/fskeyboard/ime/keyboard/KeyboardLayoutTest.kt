@@ -425,8 +425,10 @@ class KeyboardLayoutTest {
     @Test
     fun latinPeriodKeyIsTheDiagonalCommaPeriodKey() {
         for (split in listOf(false, true)) {
-            val bottom = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split).last().keys
-            val period = bottom.first { it.diagonal != null }
+            val rows = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split)
+            // Landscape has Delete on the bottom row, so the period ends the row above.
+            val row = if (split) rows[rows.size - 2] else rows.last()
+            val period = row.keys.single { it.diagonal != null }
             assertEquals("," to ".", period.diagonal)
             assertEquals(".", period.label)
             assertEquals(KeyAction.Character('.'), period.action)
