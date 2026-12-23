@@ -1015,6 +1015,29 @@ class FsKeyboardService : InputMethodService() {
                     ic.performHandwritingGesture(gesture, mainExecutor) { code -> result(code) }
                 }
 
+                override fun selectGesture(
+                    area: com.fskeyboard.ime.handwriting.Box,
+                    result: (Int) -> Unit,
+                ) {
+                    val ic = currentInputConnection
+                    val info = currentInputEditorInfo
+                    if (Build.VERSION.SDK_INT < 34 || ic == null || info == null ||
+                        !info.supportedHandwritingGestures.contains(android.view.inputmethod.SelectGesture::class.java)
+                    ) {
+                        result(com.fskeyboard.ime.handwriting.DELETE_GESTURE_UNSUPPORTED)
+                        return
+                    }
+                    val gesture = android.view.inputmethod.SelectGesture.Builder()
+                        .setGranularity(android.view.inputmethod.HandwritingGesture.GRANULARITY_CHARACTER)
+                        .setSelectionArea(android.graphics.RectF(area.left, area.top, area.right, area.bottom))
+                        .build()
+                    ic.performHandwritingGesture(gesture, mainExecutor) { code -> result(code) }
+                }
+
+                override fun selectRange(start: Int, end: Int) {
+                    currentInputConnection?.setSelection(start, end)
+                }
+
                 override fun requestTextBounds(
                     area: com.fskeyboard.ime.handwriting.Box,
                     result: (com.fskeyboard.ime.handwriting.TextBounds) -> Unit,

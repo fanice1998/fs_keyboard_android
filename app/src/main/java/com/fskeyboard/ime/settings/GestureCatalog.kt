@@ -48,6 +48,21 @@ internal object GestureCatalog {
             action = "刪除",
             enabled = true,
         ),
+        GestureEntry(
+            id = "circle-underline-select",
+            name = R.string.gesture_select_name,
+            description = R.string.gesture_select_desc,
+            demo = GestureDemo(
+                text = DEMO_TEXT,
+                from = 2,
+                to = 4,
+                points = floatArrayOf(
+                    0.50f, 0.00f, 0.76f, 0.07f, 0.94f, 0.26f, 1.00f, 0.52f, 0.92f, 0.78f, 0.72f, 0.95f, 0.45f, 1.00f, 0.20f, 0.90f, 0.04f, 0.69f, 0.00f, 0.43f, 0.11f, 0.19f, 0.33f, 0.03f, 0.59f, 0.01f,
+                ),
+            ),
+            action = "選取",
+            enabled = true,
+        ),
     )
 
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }

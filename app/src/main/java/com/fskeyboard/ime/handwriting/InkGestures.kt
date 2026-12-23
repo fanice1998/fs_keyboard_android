@@ -25,6 +25,20 @@ internal sealed interface InkGesture {
         /** Set when the editor's own character boxes decided: what to hand to `DeleteGesture` (screen coordinates). */
         val deleteArea: Box? = null,
     ) : InkGesture
+
+    /**
+     * A circle around characters or an underline under them: select those characters.
+     * Either [area] (screen coordinates, for the editor's `SelectGesture`) or the text range
+     * [start, end) (for `setSelection`) is set, depending on where the character boxes came from;
+     * with neither, only the ink is cleared.
+     */
+    data class Select(
+        override val bounds: Box,
+        val kind: SelectKind,
+        val area: Box? = null,
+        val start: Int = -1,
+        val end: Int = -1,
+    ) : InkGesture
 }
 
 /**
