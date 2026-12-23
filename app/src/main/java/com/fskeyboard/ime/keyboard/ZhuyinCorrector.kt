@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.keyboard
 
 import com.fskeyboard.ime.candidate.SyllableReading
+import com.fskeyboard.ime.lingxi.isLoneInitial
 import kotlin.math.log10
 
 /**
@@ -40,7 +41,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
                 index++
                 continue
             }
-            if (!last && unit.tone == ZhuyinTone.NONE) {
+            if (!last && unit.tone == ZhuyinTone.NONE && mayJoin(units, index)) {
                 val next = units[index + 1]
                 val joined = join(unit, next)
                 val best = rank(joined).firstOrNull()
@@ -51,7 +52,9 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
                     continue
                 }
             }
-            val best = rank(unit).firstOrNull()
+            // A lone 聲母 without a tone may stand for a whole word. The selection engine still tries
+            // the neighbouring key, so the typed glyph is not rewritten here.
+            val best = if (isLone(unit)) null else rank(unit).firstOrNull()
             if (best != null) {
                 out += unit.withBody(best.body)
                 changed = true
@@ -61,6 +64,22 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
             index++
         }
         return if (changed) out else null
+    }
+
+    private fun isLone(unit: SyllableReading): Boolean =
+        unit.tone == ZhuyinTone.NONE && isLoneInitial(unit.body)
+
+    /**
+     * Whether [units] at [index] and the one after it may be one syllable with a wrong key.
+     * ㄅ | ㄩ is always tried: no syllable starts that way. ㄋ | ㄗ is either ㄋㄧ mistyped or two words
+     * typed by their 聲母, so it is joined only when everything else on the row is a finished syllable.
+     */
+    private fun mayJoin(units: List<SyllableReading>, index: Int): Boolean {
+        if (!isLone(units[index])) return true
+        val next = units[index + 1]
+        if (ZhuyinPhonology.classify(next.body[0]) != ZhuyinClass.INITIAL) return true
+        if (units.size == 2 && !next.tone.chosen) return false
+        return units.indices.all { it == index || it == index + 1 || table.isLegal(units[it].body, units[it].tone) }
     }
 
     /** Every legal one-key swap of [reading], best first. */

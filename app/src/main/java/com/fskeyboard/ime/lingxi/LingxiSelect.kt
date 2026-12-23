@@ -65,6 +65,15 @@ internal const val ALT_PER_SYLLABLE = 6
  */
 internal const val ALT_MIN_LOG = -4.0
 
+/** Most common words kept per span when a word is typed by its 聲母. More rows did not raise top-1 or top-8. */
+private const val ABBREVIATION_KEEP = 24
+
+/** Single characters listed for one lone 聲母 behind the sentences. */
+private const val ABBREVIATION_CHARACTERS = 48
+
+/** Weight of the model's text-only score when a 聲母 stands for a word; 0.25 to 1.0 measured the same. */
+private const val ABBREVIATION_TEXT_WEIGHT = 0.5
+
 /**
  * Drops the open bopomofo from the end of the editor text. The cursor sits inside
  * that underline, so the text before it includes the reading. Chosen Hanzi in front
@@ -136,6 +145,9 @@ internal class LingxiEngine(
 ) {
     val census: LingxiCensus get() = tables.census
 
+    /** Built with the engine on the loading thread, so the first 聲母 does not wait for it. */
+    private val abbreviation = LingxiAbbreviation(tables.lexicon, tables.lm)
+
     /** Closes the reorder session. The lexicon tables stay until this engine is dropped. */
     fun close() {
         closed = true
@@ -194,7 +206,10 @@ internal class LingxiEngine(
         val committed = withoutOpenReading(context, syllables)
         val left = lingxiLeftWord(tables, committed)
         val statistical = viterbi(syllables, openTone, left)
+        val abbreviated = isAbbreviated(syllables)
+        // One lone 聲母 may be a wrong key. Two are words typed by their 聲母.
         val useAlternatives = !alternatives.isNullOrEmpty() && remembered.isNullOrEmpty() &&
+            syllables.count { isLoneInitial(it) } < 2 &&
             alternatives.size == syllables.size && alternatives.any { it.isNotEmpty() } &&
             (deadlineNs == Long.MAX_VALUE || System.nanoTime() < deadlineNs)
         // The key budget covers this pass too; past it the typed reading alone is used.
@@ -211,7 +226,11 @@ internal class LingxiEngine(
         val texts = statistical.map { it.text }
         val nonRare = statistical.count { !it.rare }
         // A character outside the vocab must not make the model skip the Lingxi rows.
-        val fillers = if (nonRare >= LINGXI_N_BEST || statistical.size >= LINGXI_N_BEST) {
+        val fillers = if (abbreviated) {
+            // Dozens of words share one row of 聲母, so the ones that did not make the sentences follow them.
+            val have = HashSet(texts)
+            abbreviation.hits(syllables, openTone, ABBREVIATION_KEEP).map { it.surface }.filter { have.add(it) }
+        } else if (nonRare >= LINGXI_N_BEST || statistical.size >= LINGXI_N_BEST) {
             emptyList()
         } else {
             seatSupplements(syllables, openTone, left, texts, LINGXI_N_BEST - statistical.size)
@@ -241,7 +260,9 @@ internal class LingxiEngine(
             val job = LingxiDeferred(syllables, committed, statistical, fillers, scanned, remembered, openTone)
             return finish(texts, "miss").copy(deferred = job)
         }
-        if (System.nanoTime() > deadlineNs) {
+        // Every syllable passes through a lone 聲母 while it is typed, so the key path never waits for the
+        // model there. [LingxiDeferredRerank] runs it once the typing stops.
+        if (System.nanoTime() > deadlineNs || (abbreviated && deadlineNs != Long.MAX_VALUE)) {
             return late()
         }
         val reordered = try {
@@ -287,7 +308,11 @@ internal class LingxiEngine(
         committed: String = "",
         includeSupplements: Boolean = false,
     ): List<LexHit> {
-        val hits = tables.lexicon.exact(syllables, openTone, includeSupplements)
+        val hits = if (isAbbreviated(syllables)) {
+            abbreviation.hits(syllables, openTone, if (syllables.size == 1) ABBREVIATION_CHARACTERS else ABBREVIATION_KEEP)
+        } else {
+            tables.lexicon.exact(syllables, openTone, includeSupplements)
+        }
         if (hits.size < 2) return hits
         val leftId = tables.lm.idOf(lingxiLeftWord(tables, committed))
         val scores = HashMap<LexHit, Double>(hits.size * 2)
@@ -393,11 +418,17 @@ internal class LingxiEngine(
         if (!textOnly && syllables.size !in 2..32) return null
         val texts = statistical.map { it.text }
         if (texts.any { it.codePointCount(0, it.length) != syllables.size }) return null
-        val scores = model.score(context, syllables, texts, textOnly, openTone)
+        // The model has no sound for a lone 聲母. It still knows which words follow each other.
+        val abbreviated = isAbbreviated(syllables)
+        val scores = model.score(context, syllables, texts, textOnly || abbreviated, openTone)
         if (scores.size != statistical.size) return null
         // A score that lands after the budget is not a skip. select() labels it miss.
         if (System.nanoTime() > deadlineNs) return null
-        val weight = if (textOnly) model.manifest.textWeight else model.manifest.weight
+        val weight = when {
+            abbreviated -> ABBREVIATION_TEXT_WEIGHT
+            textOnly -> model.manifest.textWeight
+            else -> model.manifest.weight
+        }
         fun fused(i: Int) = statistical[i].log + weight * scores[i]
         val order = statistical.indices.sortedWith(compareByDescending<Int> { fused(it) }.thenBy { it })
         val top = order.first()
@@ -477,6 +508,7 @@ internal class LingxiEngine(
         if (syllables.isEmpty()) return emptyList()
         val unspecified = openTone.size == syllables.size
         val n = syllables.size
+        val abbreviated = isAbbreviated(syllables)
         val wordIds = HashMap<String, Int>(256)
         fun wordId(text: String): Int {
             wordIds[text]?.let { return it }
@@ -503,7 +535,12 @@ internal class LingxiEngine(
                     val span = variant?.syllables ?: syllables.subList(at, at + len)
                     val penalty = (variant?.log ?: 0.0) * altLambda
                     // Supplements stay out of the beam. A common syllable has thousands of them.
-                    val entries = tables.lexicon.exact(span, tones, includeSupplements = false)
+                    val byHead = abbreviated && span.indices.any { standsForSyllable(span[it], tones.getOrElse(it) { true }) }
+                    val entries = if (byHead) {
+                        abbreviation.hits(span, tones, ABBREVIATION_KEEP)
+                    } else {
+                        tables.lexicon.exact(span, tones, includeSupplements = false)
+                    }
                     if (entries.isEmpty()) continue
                     val rightIds = IntArray(entries.size) { wordId(entries[it].surface) }
                     val bonus = if (rules.hasBoost) {

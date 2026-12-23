@@ -2,6 +2,13 @@ package com.fskeyboard.ime.lingxi
 
 import java.util.concurrent.Future
 import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+
+/**
+ * How long a reading that ends in, or holds, a lone 聲母 waits before the model runs. The next key usually
+ * comes sooner and cancels it, so the model does not take CPU from that key.
+ */
+private const val ABBREVIATION_IDLE_MS = 150L
 
 /**
  * Runs a model reorder that missed the key budget on one background thread, then publishes it
@@ -53,7 +60,11 @@ internal class LingxiDeferredRerank(
             stamp = generation
             pending?.cancel(false)
             pending = try {
-                worker.submit { run(engine, job, stamp, publish) }
+                worker.schedule(
+                    { run(engine, job, stamp, publish) },
+                    if (isAbbreviated(job.syllables)) ABBREVIATION_IDLE_MS else 0L,
+                    TimeUnit.MILLISECONDS,
+                )
             } catch (_: Exception) {
                 null
             }
