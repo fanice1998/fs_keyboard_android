@@ -54,6 +54,12 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- System stylus settings opens this name so the help page shows right away. -->
+        <activity-alias
+            android:name=".settings.StylusHandwritingSettings"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:targetActivity=".settings.ImeSettingsActivity" />
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="com.fskeyboard.ime.update_provider"

@@ -39,6 +39,13 @@
     <string name="handwriting_missing">未下載</string>
     <string name="handwriting_busy">處理中…</string>
     <string name="handwriting_failed">失敗，請檢查網路</string>
+    <string name="gestures_row_title">筆勢說明</string>
+    <string name="gestures_row_summary">用筆在字上選取、插入、刪除</string>
+    <string name="gestures_title">筆勢說明</string>
+    <string name="gestures_intro_one">目前可用 1 種。之後加入的筆勢會自動出現在這裡。</string>
+    <string name="gestures_footer">筆勢只在已經寫好的字上才有作用。寫在空白處的筆畫都當成字，兩筆以上的也是。</string>
+    <string name="gesture_scribble_name">塗鴉刪除</string>
+    <string name="gesture_scribble_desc">在字上來回塗掉，被蓋住的字就刪掉。</string>
     <string name="handwriting_debug_switch">顯示兩個模型的原始候選</string>
     <string name="handwriting_debug_summary">除錯用：在手寫面板上方列出中文和英文模型各自的候選，方便比較。</string>
     <string name="otp_summary">複製簡訊或信箱中的驗證碼後，候選欄會顯示「驗證碼」按鈕，點一下直接填入數字。複製後五分鐘內有效。</string>

@@ -3,7 +3,7 @@
     android:settingsActivity="com.fskeyboard.ime.settings.ImeSettingsActivity"
     android:supportsInlineSuggestions="true"
     android:supportsStylusHandwriting="true"
-    android:stylusHandwritingSettingsActivity="com.fskeyboard.ime.settings.ImeSettingsActivity">
+    android:stylusHandwritingSettingsActivity="com.fskeyboard.ime.settings.StylusHandwritingSettings">
     <subtype
         android:imeSubtypeLocale="zh_TW"
         android:imeSubtypeMode="keyboard"

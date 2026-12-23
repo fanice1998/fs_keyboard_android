@@ -1,0 +1,63 @@
+package com.fskeyboard.ime.settings
+
+import androidx.annotation.StringRes
+import com.fskeyboard.ime.R
+
+/**
+ * A demo drawing: [text] with one stroke over the characters [from] until [to].
+ * [points] are x0,y0,x1,y1,... in 0..1, x across the covered characters, y down the text line.
+ */
+internal class GestureDemo(
+    val text: String,
+    val from: Int,
+    val to: Int,
+    val points: FloatArray,
+)
+
+internal class GestureEntry(
+    val id: String,
+    @StringRes val name: Int,
+    @StringRes val description: Int,
+    val demo: GestureDemo,
+    /** A gesture that can't be told apart from writing stays off, and the help page does not show it. */
+    val enabled: Boolean,
+)
+
+/**
+ * The pen gestures the help page lists. A new gesture issue adds one entry here with
+ * `enabled = true`; the page layout does not change.
+ */
+internal object GestureCatalog {
+    const val DEMO_TEXT = "飛雪鍵盤好用"
+
+    val all: List<GestureEntry> = listOf(
+        GestureEntry(
+            id = "scribble-delete",
+            name = R.string.gesture_scribble_name,
+            description = R.string.gesture_scribble_desc,
+            demo = GestureDemo(
+                text = DEMO_TEXT,
+                from = 4,
+                to = 6,
+                points = floatArrayOf(
+                    0.00f, 0.30f, 1.00f, 0.42f, 0.00f, 0.54f, 1.00f, 0.66f, 0.00f, 0.78f, 1.00f, 0.88f,
+                ),
+            ),
+            enabled = true,
+        ),
+    )
+
+    fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }
+
+    /** The line above the cards: only shown while exactly one gesture is listed. */
+    @StringRes
+    fun introFor(count: Int): Int? = if (count == 1) R.string.gestures_intro_one else null
+}
+
+internal object GestureColumns {
+    const val BIG_FONT_SCALE = 1.5f
+    const val MIN_TWO_COLUMN_WIDTH_DP = 360
+
+    fun count(fontScale: Float, widthDp: Int): Int =
+        if (fontScale >= BIG_FONT_SCALE || widthDp < MIN_TWO_COLUMN_WIDTH_DP) 1 else 2
+}

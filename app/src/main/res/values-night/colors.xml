@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- #E8EAED on #2D2F31 is about 11:1, #C4C7C5 on #2D2F31 is about 8:1. -->
+    <color name="gesture_card_background">#2D2F31</color>
+    <color name="gesture_text_primary">#E8EAED</color>
+    <color name="gesture_text_secondary">#C4C7C5</color>
+    <!-- #8AB4F8 on #2D2F31 is about 6.4:1 -->
+    <color name="gesture_stroke">#8AB4F8</color>
+</resources>
