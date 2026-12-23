@@ -17,7 +17,12 @@ internal sealed interface InkGesture {
     val bounds: Box
 
     /** Back-and-forth scribbling over text: delete what it covers. */
-    data class Scribble(override val bounds: Box, val viaEditor: Boolean = false) : InkGesture
+    data class Scribble(
+        override val bounds: Box,
+        val viaEditor: Boolean = false,
+        /** Set when the characters came from [TextEstimator]: what to delete, and where (screen coordinates). */
+        val estimated: EstimatedDelete? = null,
+    ) : InkGesture
 }
 
 /**
@@ -45,11 +50,11 @@ internal object InkGestures {
     class Shape(
         val gesture: InkGesture?,
         val reason: String,
-        val widthUnits: Float = 0f,
-        val heightUnits: Float = 0f,
-        val turns: Int = 0,
-        val pathRatio: Float = 0f,
-    )
+        val metrics: ScribbleMetrics? = null,
+    ) {
+        val widthUnits: Float get() = metrics?.widthUnits ?: 0f
+        val heightUnits: Float get() = metrics?.heightUnits ?: 0f
+    }
 
     /** Step 1: does a single stroke look like a gesture, ignoring what is under it? [unit] is a character height. */
     fun shape(strokes: List<InkStroke>, unit: Float): Shape {
@@ -57,23 +62,19 @@ internal object InkGestures {
         if (unit <= 0f) return Shape(null, "形狀：不知道字高")
         val stroke = strokes[0]
         if (stroke.points.size < 2) return Shape(null, "形狀：點太少")
-        val box = boxOf(stroke) ?: return Shape(null, "形狀：沒有外框")
-        val path = pathLength(stroke)
-        val turns = horizontalTurns(stroke, MIN_SWING * unit)
-        val wu = box.width / unit
-        val hu = box.height / unit
-        val ratio = if (box.width > 0f) path / box.width else 0f
-        fun no(reason: String) = Shape(null, reason, wu, hu, turns, ratio)
+        if (boxOf(stroke) == null) return Shape(null, "形狀：沒有外框")
+        val m = metrics(stroke, unit) ?: return Shape(null, "形狀：路徑太短")
         for (detect in detectors) {
-            detect(stroke, GestureContext(unit, emptyList()))?.let { return Shape(it, "形狀：像塗鴉", wu, hu, turns, ratio) }
+            detect(stroke, GestureContext(unit, emptyList()))?.let { return Shape(it, "形狀：像塗鴉", m) }
         }
-        return when {
-            box.height > MAX_HEIGHT * unit -> no("形狀：太高")
-            box.width < MIN_SWING * unit -> no("形狀：太窄")
-            box.height > MAX_HEIGHT_TO_WIDTH * box.width -> no("形狀：高寬比太大")
-            turns < MIN_TURNS -> no("形狀：轉向 $turns < $MIN_TURNS")
-            else -> no("形狀：路徑長度比 < $MIN_PATH_TO_WIDTH")
+        val reason = when {
+            m.longUnits > MAX_LONG_SIDE -> "形狀：太大"
+            m.pathUnits < MIN_PATH -> "形狀：路徑太短"
+            m.dens < MIN_DENSITY -> "形狀：密度 < $MIN_DENSITY"
+            m.rev < 2 -> "形狀：來回 ${m.rev} < 3"
+            else -> "形狀：來回或轉角不夠"
         }
+        return Shape(null, reason, m)
     }
 
     /** Step 2: the gesture counts only when it covers some of the text boxes. */
@@ -94,10 +95,11 @@ internal object InkGestures {
         WRITING_NO_BOXES("沒有字元框也沒有行框"),
         WRITING_OFF_LINE("沒蓋到行"),
         WRITING_NO_DELETE_GESTURE("蓋到行但輸入框不支援 DeleteGesture"),
+        SCRIBBLE_ESTIMATED("蓋到推估的字"),
         SCRIBBLE("蓋到字"),
         SCRIBBLE_VIA_EDITOR("蓋到行，交給輸入框刪");
 
-        val isScribble: Boolean get() = this == SCRIBBLE || this == SCRIBBLE_VIA_EDITOR
+        val isScribble: Boolean get() = this == SCRIBBLE || this == SCRIBBLE_VIA_EDITOR || this == SCRIBBLE_ESTIMATED
     }
 
     /**
@@ -130,19 +132,110 @@ internal object InkGestures {
     }
 
     /**
-     * A scribble turns around horizontally at least [MIN_TURNS] times, each swing at least
-     * [MIN_SWING] character heights long, stays within [MAX_HEIGHT] character heights, is not much
-     * taller than wide (so a cursive 三 is not one) and its path is long compared to its width.
+     * A scribble is a single stroke, at most [MAX_LONG_SIDE] character heights on its long side and
+     * at least [MIN_PATH] long, that either goes back and forth along its main axis at least 3 times
+     * or winds around (total turning >= 3.5 pi, not stretched) and in both cases is dense: the path
+     * is long compared to its box. Direction does not matter: horizontal, vertical, diagonal, circles.
      */
     internal fun detectScribble(stroke: InkStroke, context: GestureContext): InkGesture? {
         val box = boxOf(stroke) ?: return null
-        val unit = context.charHeight
-        if (box.height > MAX_HEIGHT * unit) return null
-        if (box.width < MIN_SWING * unit) return null
-        if (box.height > MAX_HEIGHT_TO_WIDTH * box.width) return null
-        if (pathLength(stroke) < MIN_PATH_TO_WIDTH * box.width) return null
-        if (horizontalTurns(stroke, MIN_SWING * unit) < MIN_TURNS) return null
-        return InkGesture.Scribble(box)
+        val m = metrics(stroke, context.charHeight) ?: return null
+        return if (isScribbleShape(m)) InkGesture.Scribble(box) else null
+    }
+
+    fun isScribbleShape(m: ScribbleMetrics): Boolean {
+        if (m.longUnits > MAX_LONG_SIDE || m.pathUnits < MIN_PATH || m.dens < MIN_DENSITY) return false
+        return m.rev >= 3 || (m.turn >= MIN_TURN && m.rev >= 2 && m.asp <= MAX_ASPECT)
+    }
+
+    /** The numbers behind the shape rule, measured on the stroke resampled every [RESAMPLE_STEP] character heights. */
+    class ScribbleMetrics(
+        val rev: Int,
+        /** Total absolute change of direction, in units of pi. */
+        val turn: Float,
+        /** Path length divided by (box width + box height). */
+        val dens: Float,
+        /** Long side divided by short side of the box. */
+        val asp: Float,
+        val widthUnits: Float,
+        val heightUnits: Float,
+        val pathUnits: Float,
+    ) {
+        val longUnits: Float get() = max(widthUnits, heightUnits)
+    }
+
+    fun metrics(stroke: InkStroke, unit: Float): ScribbleMetrics? {
+        if (unit <= 0f || stroke.points.size < 2) return null
+        val pts = resample(stroke, RESAMPLE_STEP * unit)
+        val n = pts.size / 2
+        if (n < 2) return null
+        var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
+        var sx = 0.0; var sy = 0.0
+        var path = 0f
+        for (i in 0 until n) {
+            val x = pts[2 * i]; val y = pts[2 * i + 1]
+            l = min(l, x); r = max(r, x); t = min(t, y); b = max(b, y)
+            sx += x; sy += y
+            if (i > 0) path += kotlin.math.hypot(x - pts[2 * i - 2], y - pts[2 * i - 1])
+        }
+        val w = r - l
+        val h = b - t
+        val mx = sx / n
+        val my = sy / n
+        var sxx = 0.0; var syy = 0.0; var sxy = 0.0
+        for (i in 0 until n) {
+            val dx = pts[2 * i] - mx; val dy = pts[2 * i + 1] - my
+            sxx += dx * dx; syy += dy * dy; sxy += dx * dy
+        }
+        val angle = 0.5 * kotlin.math.atan2(2 * sxy, sxx - syy)
+        val c = kotlin.math.cos(angle)
+        val s = kotlin.math.sin(angle)
+        val proj = FloatArray(n) { ((pts[2 * it] - mx) * c + (pts[2 * it + 1] - my) * s).toFloat() }
+        val rev = reversals(proj, MIN_SWING * unit)
+        var turn = 0.0
+        var prevAngle = 0.0
+        for (i in 1 until n) {
+            val a = kotlin.math.atan2((pts[2 * i + 1] - pts[2 * i - 1]).toDouble(), (pts[2 * i] - pts[2 * i - 2]).toDouble())
+            if (i > 1) {
+                var d = a - prevAngle
+                while (d > Math.PI) d -= 2 * Math.PI
+                while (d < -Math.PI) d += 2 * Math.PI
+                turn += abs(d)
+            }
+            prevAngle = a
+        }
+        val shortSide = min(w, h)
+        val asp = if (shortSide > 0f) max(w, h) / shortSide else Float.MAX_VALUE
+        val dens = if (w + h > 0f) path / (w + h) else 0f
+        return ScribbleMetrics(rev, (turn / Math.PI).toFloat(), dens, asp, w / unit, h / unit, path / unit)
+    }
+
+    /** Points every [step] of arc length, as x,y pairs; the first point is kept. */
+    private fun resample(stroke: InkStroke, step: Float): FloatArray {
+        val src = stroke.points
+        val out = ArrayList<Float>()
+        out.add(src[0].x); out.add(src[0].y)
+        var cx = src[0].x
+        var cy = src[0].y
+        var acc = 0f
+        var i = 1
+        while (i < src.size) {
+            val nx = src[i].x
+            val ny = src[i].y
+            val d = kotlin.math.hypot(nx - cx, ny - cy)
+            if (d > 0f && acc + d >= step) {
+                val f = (step - acc) / d
+                cx += (nx - cx) * f
+                cy += (ny - cy) * f
+                out.add(cx); out.add(cy)
+                acc = 0f
+            } else {
+                acc += d
+                cx = nx; cy = ny
+                i++
+            }
+        }
+        return out.toFloatArray()
     }
 
     /** The stroke must cover a good part of a character in both directions. */
@@ -152,43 +245,20 @@ internal object InkGestures {
         return w >= OVERLAP_FRACTION * char.width && h >= OVERLAP_FRACTION * char.height
     }
 
-    /** Counts direction reversals in x; a reversal counts once the pen has moved [swing] back. */
-    private fun horizontalTurns(stroke: InkStroke, swing: Float): Int {
-        val pts = stroke.points
+    /** Counts direction reversals of [v]; a reversal counts once the value has moved [swing] back. */
+    private fun reversals(v: FloatArray, swing: Float): Int {
         var turns = 0
-        var dir = 0 // +1 moving right, -1 moving left, 0 unknown
-        var extreme = pts[0].x // furthest x in the current direction
-        for (i in 1 until pts.size) {
-            val x = pts[i].x
+        var dir = 0 // +1 rising, -1 falling, 0 unknown
+        var extreme = v[0]
+        for (i in 1 until v.size) {
+            val x = v[i]
             when (dir) {
-                0 -> {
-                    if (abs(x - extreme) >= swing) {
-                        dir = if (x > extreme) 1 else -1
-                        extreme = x
-                    }
-                }
-                1 -> {
-                    if (x > extreme) extreme = x
-                    else if (extreme - x >= swing) { dir = -1; extreme = x; turns++ }
-                }
-                else -> {
-                    if (x < extreme) extreme = x
-                    else if (x - extreme >= swing) { dir = 1; extreme = x; turns++ }
-                }
+                0 -> if (abs(x - extreme) >= swing) { dir = if (x > extreme) 1 else -1; extreme = x }
+                1 -> if (x > extreme) extreme = x else if (extreme - x >= swing) { dir = -1; extreme = x; turns++ }
+                else -> if (x < extreme) extreme = x else if (x - extreme >= swing) { dir = 1; extreme = x; turns++ }
             }
         }
         return turns
-    }
-
-    private fun pathLength(stroke: InkStroke): Float {
-        var sum = 0f
-        val pts = stroke.points
-        for (i in 1 until pts.size) {
-            val dx = pts[i].x - pts[i - 1].x
-            val dy = pts[i].y - pts[i - 1].y
-            sum += kotlin.math.sqrt(dx * dx + dy * dy)
-        }
-        return sum
     }
 
     fun boxOf(stroke: InkStroke): Box? {
@@ -205,10 +275,12 @@ internal object InkGestures {
         return Box(l, t, r, b)
     }
 
-    const val MIN_TURNS = 3
-    const val MIN_SWING = 0.4f
-    const val MAX_HEIGHT = 1.5f
-    const val MAX_HEIGHT_TO_WIDTH = 0.8f
-    const val MIN_PATH_TO_WIDTH = 3f
+    const val MIN_SWING = 0.3f
+    const val RESAMPLE_STEP = 0.2f
+    const val MAX_LONG_SIDE = 3.5f
+    const val MIN_PATH = 2.5f
+    const val MIN_DENSITY = 2.2f
+    const val MIN_TURN = 3.5f
+    const val MAX_ASPECT = 2.5f
     const val OVERLAP_FRACTION = 0.3f
 }

@@ -40,6 +40,8 @@ class InkFlowTest {
     private var counter = 0
     private val liveSeen = ArrayList<Int>()
 
+    private var gestureShape = false
+
     private val flow = InkFlow(
         scheduler,
         collector,
@@ -47,6 +49,7 @@ class InkFlowTest {
             val text = "字${strokes.size}"
             if (holdResult) pendingResult = { done(text) } else done(text)
         },
+        looksLikeGesture = { gestureShape },
         listener = object : InkFlow.Listener {
             override fun onInkChanged() {
                 liveSeen.add(collector.currentPoints.size)
@@ -186,6 +189,15 @@ class InkFlowTest {
         assertTrue(!ran)
         scheduler.advance(1)
         assertTrue(ran)
+    }
+
+    @Test
+    fun gestureShapedStrokeGetsNoPreview() {
+        flow.start()
+        gestureShape = true
+        stroke()
+        scheduler.advance(InkFlow.PREVIEW_MILLIS)
+        assertEquals(listOf<String?>(null), previews) // hidden, nothing recognized
     }
 
     @Test
