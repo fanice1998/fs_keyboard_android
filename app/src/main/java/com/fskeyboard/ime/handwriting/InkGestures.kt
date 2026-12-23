@@ -45,6 +45,12 @@ internal sealed interface InkGesture {
         override val bounds: Box,
         val position: Int = -1,
     ) : InkGesture
+
+    /** A ┘ between two characters: break the line at text offset [position]; -1 means only clear the ink. */
+    data class Newline(
+        override val bounds: Box,
+        val position: Int = -1,
+    ) : InkGesture
 }
 
 /**

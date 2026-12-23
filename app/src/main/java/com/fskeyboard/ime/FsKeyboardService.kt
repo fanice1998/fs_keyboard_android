@@ -1038,6 +1038,17 @@ class FsKeyboardService : InputMethodService() {
                     currentInputConnection?.setSelection(start, end)
                 }
 
+                override fun isMultiLine(): Boolean =
+                    (currentInputEditorInfo?.inputType ?: 0) and android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0
+
+                override fun newlineAt(position: Int) {
+                    val ic = currentInputConnection ?: return
+                    ic.beginBatchEdit()
+                    ic.setSelection(position, position)
+                    ic.commitText("\n", 1)
+                    ic.endBatchEdit()
+                }
+
                 override fun requestTextBounds(
                     area: com.fskeyboard.ime.handwriting.Box,
                     result: (com.fskeyboard.ime.handwriting.TextBounds) -> Unit,

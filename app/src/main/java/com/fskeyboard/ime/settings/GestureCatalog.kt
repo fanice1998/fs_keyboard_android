@@ -76,6 +76,19 @@ internal object GestureCatalog {
             action = "插入",
             enabled = true,
         ),
+        GestureEntry(
+            id = "return-newline",
+            name = R.string.gesture_newline_name,
+            description = R.string.gesture_newline_desc,
+            demo = GestureDemo(
+                text = DEMO_TEXT,
+                from = 2,
+                to = 4,
+                points = floatArrayOf(0.50f, 0.10f, 0.50f, 0.90f, 0.05f, 0.90f),
+            ),
+            action = "換行",
+            enabled = true,
+        ),
     )
 
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }
