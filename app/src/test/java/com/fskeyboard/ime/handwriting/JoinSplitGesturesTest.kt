@@ -67,6 +67,21 @@ class JoinSplitGesturesTest {
     }
 
     @Test
+    fun lineOnAChineseSeamIsWriting() {
+        val chinese = "中文字符號".map { JoinSplitGestures.isLatinLetterOrDigit(it) }
+        val d = JoinSplitGestures.decideSplit(line(120f), unit, row, List(5) { false }, chinese)
+        assertFalse(d.reason, d.isGesture)
+    }
+
+    @Test
+    fun lineOnAnEnglishSeamSplits() {
+        val english = "ab1cd".map { JoinSplitGestures.isLatinLetterOrDigit(it) }
+        val d = JoinSplitGestures.decideSplit(line(120f), unit, row, List(5) { false }, english)
+        assertTrue(d.reason, d.isGesture)
+        assertEquals(0, d.index)
+    }
+
+    @Test
     fun lineDrawnUpwardAlsoSplits() {
         assertTrue(split(line(120f, top = 136f, bottom = 104f)).isGesture)
     }

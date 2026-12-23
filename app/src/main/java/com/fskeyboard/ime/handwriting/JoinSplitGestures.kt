@@ -126,7 +126,13 @@ internal object JoinSplitGestures {
      * Split: [spaces] says which of [chars] (boxes in reading order, same coordinates as the stroke)
      * is a space. Returns the index of the character before the new space.
      */
-    fun decideSplit(stroke: InkStroke, unit: Float, chars: List<Box>, spaces: List<Boolean>): JoinSplitDecision {
+    fun decideSplit(
+        stroke: InkStroke,
+        unit: Float,
+        chars: List<Box>,
+        spaces: List<Boolean>,
+        latin: List<Boolean> = List(chars.size) { true },
+    ): JoinSplitDecision {
         val line = measureSplit(stroke, unit) ?: return JoinSplitDecision(-1, "形狀不是短直線")
         if (chars.size < 2 || spaces.size != chars.size) return JoinSplitDecision(-1, "字框不到兩個")
         val box = line.box
@@ -157,6 +163,9 @@ internal object JoinSplitGestures {
         if (best < 0) return JoinSplitDecision(-1, "這排沒有相鄰的兩個字")
         if (bestDist > SEAM_REACH * charWidth) return JoinSplitDecision(-1, "線離字縫太遠")
         if (spaces[best] || spaces[best + 1]) return JoinSplitDecision(-1, "字縫旁已經是空白")
+        if (latin.size != chars.size || !latin[best] || !latin[best + 1]) {
+            return JoinSplitDecision(-1, "字縫兩邊不都是英文字母或數字")
+        }
         return JoinSplitDecision(best, "線在第 $best 與 ${best + 1} 字之間，分開（線長 %.2f 字高）".format(lenUnits))
     }
 
@@ -200,6 +209,10 @@ internal object JoinSplitGestures {
         }
         return "分開/合併 量測：$kind %.2fx%.2f 字高".format(box.width / unit, box.height / unit)
     }
+
+    /** English letter or digit (Basic Latin / Latin-1 letters); CJK and unknown (null) are not. */
+    fun isLatinLetterOrDigit(ch: Char?): Boolean =
+        ch != null && ch.code <= 0x24F && Character.isLetterOrDigit(ch)
 
     private fun centerX(b: Box) = (b.left + b.right) / 2f
 

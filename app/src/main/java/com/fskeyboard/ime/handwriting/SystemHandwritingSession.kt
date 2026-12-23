@@ -527,12 +527,13 @@ internal class SystemHandwritingSession(
             else positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
             val local = toLocal(chars.map { it.box }, o)
             val (before, after) = host.textAround(ESTIMATE_CHARS)
-            val spaces = chars.map { c ->
+            val texts = chars.map { c ->
                 val at = c.start - cursorIndex
-                val ch = if (at < 0) before.getOrNull(before.length + at) else after.getOrNull(at)
-                ch == ' ' || ch == '\u3000'
+                if (at < 0) before.getOrNull(before.length + at) else after.getOrNull(at)
             }
-            val d = if (split) JoinSplitGestures.decideSplit(stroke, unit, local, spaces)
+            val spaces = texts.map { it == ' ' || it == '\u3000' }
+            val latin = texts.map { JoinSplitGestures.isLatinLetterOrDigit(it) }
+            val d = if (split) JoinSplitGestures.decideSplit(stroke, unit, local, spaces, latin)
             else JoinSplitGestures.decideJoin(stroke, unit, local, spaces)
             e?.add("判定：${if (d.isGesture) (if (split) "分開" else "合併") else "寫字"} | ${d.reason}")
             if (!d.isGesture) {
