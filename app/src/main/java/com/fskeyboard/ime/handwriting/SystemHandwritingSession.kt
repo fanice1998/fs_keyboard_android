@@ -526,6 +526,34 @@ internal class SystemHandwritingSession(
             val local = if (chars != null) toLocal(chars.map { it.box }, o) else boxes
             val cursorBox = if (markerX.isNaN() || markerBottomScreen <= markerTopScreen) null
             else Box(markerX - o[0], markerTopScreen - o[1], markerX - o[0], markerBottomScreen - o[1])
+            // A flat line is also the underline's shape: through the middle of characters it strikes them out.
+            if (kind == SelectKind.UNDERLINE && StrikeGestures.shapeOf(stroke, unit)) {
+                e?.add(StrikeGestures.describe(stroke, unit))
+                val s = StrikeGestures.decide(stroke, unit, local)
+                e?.add("判定：${if (s.isStrike) "橫線刪除" else "不是橫線刪除"} | ${s.reason}")
+                if (s.isStrike) {
+                    entry = e
+                    if (chars != null) {
+                        val hit = s.indices.map { chars[it] }
+                        val start = hit.minOf { it.start }
+                        val end = hit.maxOf { it.end }
+                        val area = InkGestures.union(hit.map { it.box })
+                        done(
+                            InkGesture.Scribble(
+                                b,
+                                estimated = EstimatedDelete(TextEstimator.planDelete(cursorIndex, start, end), area, end - start),
+                            ),
+                        )
+                    } else if (gestures.contains(DELETE_GESTURE_NAME)) {
+                        val u = InkGestures.union(s.indices.map { InkGestures.core(boxes[it]) })
+                        done(InkGesture.Scribble(b, deleteArea = Box(u.left + o[0], u.top + o[1], u.right + o[0], u.bottom + o[1])))
+                    } else {
+                        e?.add("輸入框不支援 DeleteGesture，只淡出墨跡")
+                        done(InkGesture.Select(b, kind))
+                    }
+                    return@resolveBoxes
+                }
+            }
             val d = SelectGestures.decide(stroke, kind, unit, local, cursorBox)
             e?.add("判定：${if (d.isSelect) kind.label else "寫字"} | ${d.reason}")
             if (!d.isSelect) {

@@ -89,6 +89,19 @@ internal object GestureCatalog {
             action = "換行",
             enabled = true,
         ),
+        GestureEntry(
+            id = "strike-delete",
+            name = R.string.gesture_strike_name,
+            description = R.string.gesture_strike_desc,
+            demo = GestureDemo(
+                text = DEMO_TEXT,
+                from = 4,
+                to = 6,
+                points = floatArrayOf(0.00f, 0.50f, 1.00f, 0.50f),
+            ),
+            action = "刪除",
+            enabled = true,
+        ),
     )
 
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }

@@ -38,8 +38,11 @@ class GestureCatalogTest {
     }
 
     @Test
-    fun shippedCatalogListsScribbleSelectInsertAndNewline() {
-        assertEquals(listOf("scribble-delete", "circle-underline-select", "caret-insert", "return-newline"),GestureCatalog.listed().map { it.id })
+    fun shippedCatalogListsScribbleSelectInsertNewlineAndStrike() {
+        assertEquals(
+            listOf("scribble-delete", "circle-underline-select", "caret-insert", "return-newline", "strike-delete"),
+            GestureCatalog.listed().map { it.id },
+        )
     }
 
     @Test
