@@ -6,5 +6,6 @@ internal enum class SettingsPage {
     KEYBOARD,
     APPEARANCE,
     INPUT,
+    GESTURES,
     SYSTEM,
 }

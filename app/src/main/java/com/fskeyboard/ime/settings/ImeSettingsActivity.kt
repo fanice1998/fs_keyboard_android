@@ -64,6 +64,7 @@ class ImeSettingsActivity : Activity() {
     private lateinit var pageAppearance: View
     private lateinit var pageInput: View
     private lateinit var pageSystem: View
+    private lateinit var pageGestures: View
 
     // Keyboard page
     private lateinit var heightSeek: SeekBar
@@ -154,14 +155,16 @@ class ImeSettingsActivity : Activity() {
         pageAppearance = findViewById(R.id.page_appearance)
         pageInput = findViewById(R.id.page_input)
         pageSystem = findViewById(R.id.page_system)
+        pageGestures = findViewById(R.id.page_gestures)
 
         initMenu()
         initKeyboardPage()
         initAppearancePage()
         initInputPage()
         initSystemPage()
+        initGesturesPage()
 
-        showPage(SettingsPage.ROOT)
+        showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT)
     }
 
     // ---------------------------------------------------------------
@@ -182,6 +185,7 @@ class ImeSettingsActivity : Activity() {
         pageAppearance.visibility = if (page == SettingsPage.APPEARANCE) View.VISIBLE else View.GONE
         pageInput.visibility = if (page == SettingsPage.INPUT) View.VISIBLE else View.GONE
         pageSystem.visibility = if (page == SettingsPage.SYSTEM) View.VISIBLE else View.GONE
+        pageGestures.visibility = if (page == SettingsPage.GESTURES) View.VISIBLE else View.GONE
         // Scroll to top when entering a sub-page
         val target = when (page) {
             SettingsPage.ROOT -> menuView
@@ -189,9 +193,11 @@ class ImeSettingsActivity : Activity() {
             SettingsPage.APPEARANCE -> pageAppearance
             SettingsPage.INPUT -> pageInput
             SettingsPage.SYSTEM -> pageSystem
+            SettingsPage.GESTURES -> pageGestures
         }
         target.post { (target as? android.widget.ScrollView)?.smoothScrollTo(0, 0) }
         if (page == SettingsPage.SYSTEM) showLatency()
+        if (page == SettingsPage.GESTURES) playGestureDemos()
     }
 
     private fun bindBackButtons() {
@@ -202,7 +208,9 @@ class ImeSettingsActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (currentPage != SettingsPage.ROOT) {
+        if (currentPage == SettingsPage.GESTURES) {
+            showPage(SettingsPage.INPUT)
+        } else if (currentPage != SettingsPage.ROOT) {
             showPage(SettingsPage.ROOT)
         } else {
             super.onBackPressed()
@@ -963,6 +971,11 @@ class ImeSettingsActivity : Activity() {
             keyboardPreferences.setOtpDetectionEnabled(checked)
         }
         initHandwritingSettings()
+        pageInput.findViewById<TextView>(R.id.handwriting_gestures_summary).text =
+            GestureCatalog.summary()
+        pageInput.findViewById<View>(R.id.handwriting_gestures_row).setOnClickListener {
+            showPage(SettingsPage.GESTURES)
+        }
     }
 
     private fun initHandwritingSettings() {
@@ -1030,6 +1043,62 @@ class ImeSettingsActivity : Activity() {
             }
         }
         refresh()
+    }
+
+    // ---------------------------------------------------------------
+    // Gestures help page
+    // ---------------------------------------------------------------
+
+    /** The system stylus settings opens the manifest alias, not the launcher entry. */
+    private fun openedFromStylusSettings(): Boolean =
+        intent?.component?.className?.endsWith(STYLUS_SETTINGS_ALIAS) == true
+
+    private fun initGesturesPage() {
+        pageGestures.findViewById<Button>(R.id.page_back).setOnClickListener {
+            showPage(SettingsPage.INPUT)
+        }
+        val listed = GestureCatalog.listed()
+        val intro = pageGestures.findViewById<TextView>(R.id.gestures_intro)
+        val introText = GestureCatalog.introFor(listed.size)
+        if (introText == null) {
+            intro.visibility = View.GONE
+        } else {
+            intro.visibility = View.VISIBLE
+            intro.setText(introText)
+        }
+        val columns = GestureColumns.count(
+            resources.configuration.fontScale,
+            resources.configuration.screenWidthDp,
+        )
+        val grid = pageGestures.findViewById<GridLayout>(R.id.gestures_grid)
+        grid.removeAllViews()
+        grid.columnCount = columns
+        val inflater = layoutInflater
+        listed.forEachIndexed { index, entry ->
+            val card = inflater.inflate(R.layout.gesture_card, grid, false)
+            card.findViewById<TextView>(R.id.gesture_name).setText(entry.name)
+            card.findViewById<TextView>(R.id.gesture_desc).setText(entry.description)
+            val demo = GestureDemoView(this)
+            demo.bind(entry.demo, getString(entry.description))
+            card.findViewById<android.widget.FrameLayout>(R.id.gesture_demo_host).addView(demo)
+            // Cards in one row fill the row height, so the two stay level; the height itself is wrap_content.
+            val params = GridLayout.LayoutParams(
+                GridLayout.spec(index / columns, 1, GridLayout.FILL),
+                GridLayout.spec(index % columns, 1, GridLayout.FILL, 1f),
+            )
+            params.width = 0
+            params.height = GridLayout.LayoutParams.WRAP_CONTENT
+            params.setMargins(dp(4), dp(4), dp(4), dp(4))
+            grid.addView(card, params)
+        }
+    }
+
+    private fun playGestureDemos() {
+        val grid = pageGestures.findViewById<GridLayout>(R.id.gestures_grid)
+        for (i in 0 until grid.childCount) {
+            val host = grid.getChildAt(i).findViewById<android.widget.FrameLayout>(R.id.gesture_demo_host)
+            (host.getChildAt(0) as? GestureDemoView)?.play()
+        }
     }
 
     // ---------------------------------------------------------------
@@ -1419,5 +1488,6 @@ class ImeSettingsActivity : Activity() {
         const val REQUEST_EXPORT_SELECTION = 42
         const val REQUEST_EXPORT_DELETE = 43
         const val REQUEST_EXPORT_GESTURE = 44
+        const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
     }
 }

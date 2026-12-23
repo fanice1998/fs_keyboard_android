@@ -24,6 +24,11 @@
         android:visibility="gone" />
 
     <include
+        android:id="@+id/page_gestures"
+        layout="@layout/settings_page_gestures"
+        android:visibility="gone" />
+
+    <include
         android:id="@+id/page_system"
         layout="@layout/settings_page_system"
         android:visibility="gone" />
