@@ -31,7 +31,15 @@ internal const val DELETE_GESTURE_SUCCESS = 1
 internal const val DELETE_GESTURE_UNSUPPORTED = -1
 
 /** The editor's answer to a text bounds request. [code] is a framework result code or one of ours. */
-internal class TextBounds(val code: Int, val boxes: List<Box>) {
+internal class TextBounds(val code: Int, val boxes: List<Box>, val offsets: List<Int> = emptyList()) {
+    init {
+        require(offsets.isEmpty() || offsets.size == boxes.size) { "offsets must match boxes" }
+    }
+
+    /** The boxes by text offset (screen coordinates); empty when the editor gave no offsets. */
+    fun positioned(): Map<Int, Box> =
+        if (offsets.size == boxes.size) offsets.zip(boxes).toMap() else emptyMap()
+
     companion object {
         const val SUCCESS = 1
         const val UNSUPPORTED = 2
@@ -411,7 +419,8 @@ internal class SystemHandwritingSession(
             val boxes: List<Box> = if (ok) toLocal(bounds.boxes, o) else toLocal(charBoxes.values, o)
             if (boxes.isNotEmpty()) {
                 e?.add("字框來源：${if (ok && bounds.boxes.isNotEmpty()) "編輯器API" else "CursorAnchorInfo"} | 推估 0 字")
-                found(boxes, ok, bounds, charBoxes, emptyList())
+                val apiBoxes = ok && bounds.boxes.isNotEmpty()
+                found(boxes, ok, bounds, if (apiBoxes) bounds.positioned() else charBoxes, emptyList())
                 return@fetchTextBounds
             }
             // No boxes from the editor or the cursor info (including an API that says success but
@@ -438,22 +447,18 @@ internal class SystemHandwritingSession(
     }
 
     /**
-     * ∧ between two characters: decides against the resolved character boxes. Only boxes that know
-     * their text offset (cursor info, probe, estimate) can move the cursor; the editor API's boxes
-     * cannot, so there the ink is just cleared.
+     * ∧ between two characters: decides against the resolved character boxes, which all carry their
+     * text offset, and moves the cursor there.
      */
     private fun judgeInsert(stroke: InkStroke, unit: Float, e: Entry?, done: (InkGesture?) -> Unit) {
         val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
         val b = InkGestures.boxOf(stroke) ?: return done(null)
         e?.add("形狀：∧")
         resolveBoxes(b, o, unit * 1.5f, e) { boxes, ok, bounds, positioned, estimate ->
-            val viaApi = ok && bounds.boxes.isNotEmpty() && estimate.isEmpty()
-            val chars: List<EstimatedChar> = when {
-                estimate.isNotEmpty() -> estimate
-                viaApi -> emptyList()
-                else -> positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
-            }
-            val local = if (viaApi) boxes else toLocal(chars.map { it.box }, o)
+            // Every box source knows its text offset now (editor API, cursor info, probe, estimate).
+            val chars: List<EstimatedChar> = if (estimate.isNotEmpty()) estimate
+            else positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+            val local = toLocal(chars.map { it.box }, o)
             val d = InsertGestures.decide(stroke, unit, local)
             e?.add("判定：${if (d.isInsert) "∧ 插入" else "寫字"} | ${d.reason}")
             if (!d.isInsert) {
@@ -462,7 +467,7 @@ internal class SystemHandwritingSession(
                 return@resolveBoxes
             }
             entry = e
-            done(InkGesture.Insert(b, if (viaApi) -1 else chars[d.after].end))
+            done(InkGesture.Insert(b, chars[d.after].end))
         }
     }
 

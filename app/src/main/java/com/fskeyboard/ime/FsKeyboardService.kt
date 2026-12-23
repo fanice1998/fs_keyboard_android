@@ -1207,6 +1207,7 @@ class FsKeyboardService : InputMethodService() {
     ) {
         ic.requestTextBoundsInfo(android.graphics.RectF(area.left, area.top, area.right, area.bottom), mainExecutor) { r ->
             val boxes = ArrayList<com.fskeyboard.ime.handwriting.Box>()
+            val offsets = ArrayList<Int>()
             val info = r.textBoundsInfo
             if (r.resultCode == android.view.inputmethod.TextBoundsInfoResult.CODE_SUCCESS && info != null) {
                 val matrix = android.graphics.Matrix()
@@ -1220,10 +1221,11 @@ class FsKeyboardService : InputMethodService() {
                     matrix.mapRect(rect)
                     if (rect.width() > 0f && rect.height() > 0f) {
                         boxes.add(com.fskeyboard.ime.handwriting.Box(rect.left, rect.top, rect.right, rect.bottom))
+                        offsets.add(i)
                     }
                 }
             }
-            result(com.fskeyboard.ime.handwriting.TextBounds(r.resultCode, boxes))
+            result(com.fskeyboard.ime.handwriting.TextBounds(r.resultCode, boxes, offsets))
         }
     }
 

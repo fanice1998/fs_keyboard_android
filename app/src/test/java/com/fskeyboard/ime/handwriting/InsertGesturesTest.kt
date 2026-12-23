@@ -160,4 +160,33 @@ class InsertGesturesTest {
         assertFalse(InsertGestures.shapeOf(ellipse(180f, 120f, 40f, 32f), unit))
         assertFalse(InsertGestures.shapeOf(poly(120f to 146f, 240f to 146f), unit))
     }
+
+    // --- editor API boxes carry their text offset ---
+
+    @Test
+    fun textBoundsKeepEachBoxOffset() {
+        val bounds = TextBounds(TextBounds.SUCCESS, row, listOf(5, 6, 7, 8))
+        assertEquals(mapOf(5 to row[0], 6 to row[1], 7 to row[2], 8 to row[3]), bounds.positioned())
+        assertTrue(TextBounds(TextBounds.SUCCESS, row).positioned().isEmpty())
+    }
+
+    @Test
+    fun caretWithEditorApiBoxesMovesCursorToTheRightOffset() {
+        // The text starts at offset 5; the editor API gave a box for each character.
+        val bounds = TextBounds(TextBounds.SUCCESS, row, listOf(5, 6, 7, 8))
+        val chars = bounds.positioned().entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+        val d = InsertGestures.decide(caret(180f), unit, chars.map { it.box })
+        assertTrue(d.reason, d.isInsert)
+        assertEquals(7, chars[d.after].end) // between the characters at offsets 6 and 7
+    }
+
+    @Test
+    fun skippedWhitespaceKeepsTheOffsetsOfTheOthers() {
+        // The character at offset 12 is a space and has no box.
+        val bounds = TextBounds(TextBounds.SUCCESS, row, listOf(10, 11, 13, 14))
+        val chars = bounds.positioned().entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+        val d = InsertGestures.decide(caret(220f), unit, chars.map { it.box })
+        assertTrue(d.reason, d.isInsert)
+        assertEquals(14, chars[d.after].end)
+    }
 }
