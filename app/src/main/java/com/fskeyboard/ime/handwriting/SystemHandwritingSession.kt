@@ -89,6 +89,12 @@ internal interface SystemHandwritingHost {
     /** Selects the text [start, end) with the input connection. */
     fun selectRange(start: Int, end: Int) = Unit
 
+    /** True when the field takes several lines (`TYPE_TEXT_FLAG_MULTI_LINE`). */
+    fun isMultiLine(): Boolean = false
+
+    /** Moves the cursor to [position] and commits a line break there. */
+    fun newlineAt(position: Int) = Unit
+
     /** Simple names of the handwriting gestures the editor supports, e.g. `DeleteGesture`. */
     fun editorGestures(): List<String> = emptyList()
 
@@ -378,6 +384,10 @@ internal class SystemHandwritingSession(
                 judgeInsert(strokes[0], unit, e, done)
                 return
             }
+            if (kind == null && NewlineGestures.shape(strokes, unit)) {
+                judgeNewline(strokes[0], unit, e, done)
+                return
+            }
             if (kind == null) {
                 e?.add("判定：寫字 | ${shape.reason}")
                 writeLog(e)
@@ -468,6 +478,27 @@ internal class SystemHandwritingSession(
             }
             entry = e
             done(InkGesture.Insert(b, chars[d.after].end))
+        }
+    }
+
+    /** ┘ between two characters: same box sources as ∧ (all carry their text offset); breaks the line there. */
+    private fun judgeNewline(stroke: InkStroke, unit: Float, e: Entry?, done: (InkGesture?) -> Unit) {
+        val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+        val b = InkGestures.boxOf(stroke) ?: return done(null)
+        e?.add("形狀：┘ | " + NewlineGestures.describe(stroke, unit))
+        resolveBoxes(b, o, unit * 1.5f, e) { _, _, _, positioned, estimate ->
+            val chars: List<EstimatedChar> = if (estimate.isNotEmpty()) estimate
+            else positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+            val local = toLocal(chars.map { it.box }, o)
+            val d = NewlineGestures.decide(stroke, unit, local)
+            e?.add("判定：${if (d.isNewline) "┘ 換行" else "寫字"} | ${d.reason}")
+            if (!d.isNewline) {
+                writeLog(e)
+                done(null)
+                return@resolveBoxes
+            }
+            entry = e
+            done(InkGesture.Newline(b, chars[d.after].end))
         }
     }
 
@@ -650,9 +681,23 @@ internal class SystemHandwritingSession(
                 }
                 writeLog(e)
             }
+            is InkGesture.Newline -> {
+                inkView?.fadeOut(sent)
+                val e = entry
+                entry = null
+                if (gesture.position < 0 || !ticketIsLive()) {
+                    e?.add("動作：字框沒有位置資料，只淡出墨跡")
+                } else if (!host.isMultiLine()) {
+                    e?.add("動作：單行輸入框不換行，只淡出墨跡")
+                } else {
+                    host.newlineAt(gesture.position)
+                    e?.add("動作：在 ${gesture.position} 換行")
+                }
+                writeLog(e)
+            }
             is InkGesture.Scribble -> {
                 inkView?.fadeOut(sent)
-                val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+                val o =inkView?.screenOrigin() ?: intArrayOf(0, 0)
                 val b = gesture.bounds
                 val area = Box(b.left + o[0], b.top + o[1], b.right + o[0], b.bottom + o[1])
                 val mine = ticket
