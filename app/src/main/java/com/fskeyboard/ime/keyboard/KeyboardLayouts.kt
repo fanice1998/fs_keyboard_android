@@ -138,7 +138,7 @@ internal object KeyboardLayouts {
                 0 -> splitRow(keys.take(6), keys.drop(6), wide = false)
                 ZhuyinLayout.rows.lastIndex -> splitRow(
                     keys.take(6),
-                    keys.drop(6) + deleteKey(),
+                    keys.drop(6) + iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
                     wide = false,
                 )
                 else -> splitRow(keys.take(5), keys.drop(5), wide = false, inset = shift)
@@ -156,7 +156,7 @@ internal object KeyboardLayouts {
         )
         val right = listOf(
             KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-            iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
+            deleteKey(),
             enterKey(enter, 1f),
         )
         return phonetic + splitRow(
@@ -164,7 +164,7 @@ internal object KeyboardLayouts {
             right,
             wide = false,
             leftWidths = listOf(1f, 1f, 4f),
-            rightWidths = listOf(2.5f, 1f, 1.5f),
+            rightWidths = listOf(1.5f, 2f, 1.5f),
         )
     }
 
@@ -198,7 +198,7 @@ internal object KeyboardLayouts {
             right,
             wide = true,
             leftWidths = listOf(1f, 1f, 1f, 2f),
-            rightWidths = listOf(2f, 1f, 1f, 1f),
+            rightWidths = listOf(1.5f, 1f, 1.5f, 1f),
         )
     }
 
@@ -221,13 +221,13 @@ internal object KeyboardLayouts {
         val home = letters("asdfghjkl", upper, computerKeys, computerMap)
         rows += splitRow(home.take(5), home.drop(5), wide = true)
         val bottom = letters("zxcvbnm", upper, computerKeys, computerMap)
+        val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
         rows += splitRow(
             listOf(shift(upper, capsLock)) + bottom.take(4),
-            bottom.drop(4) + deleteKey(computerKeys, computerMap),
+            bottom.drop(4) + period,
             wide = true,
         )
         val comma = emojiKey(computerKeys, computerMap)
-        val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
         val lead = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
         } else {
@@ -245,12 +245,12 @@ internal object KeyboardLayouts {
             lead + comma + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
             listOf(
                 KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
-                period,
+                deleteKey(computerKeys, computerMap),
                 enterKey(enter, 1f),
             ),
             wide = true,
             leftWidths = listOf(1f, 1f, 1f, 2f),
-            rightWidths = listOf(2.5f, 1f, 1.5f),
+            rightWidths = listOf(1.5f, 2f, 1.5f),
         )
         return rows
     }
@@ -352,12 +352,11 @@ internal object KeyboardLayouts {
         val thirds = symbolKeys(third)
         val mid = thirds.size / 2
         val leftThird = listOf(page) + thirds.take(mid)
-        val rightThird = thirds.drop(mid) + deleteKey()
-        // Page and delete take the cells the symbols leave in their half.
+        val rightThird = thirds.drop(mid)
+        // The page key takes the cells the symbols leave in its half. The right symbols fill theirs.
         val leftWidths = List(leftThird.size) { 1f }.toMutableList()
         leftWidths[0] = LATIN_CELLS - mid
-        val rightWidths = List(rightThird.size) { 1f }.toMutableList()
-        rightWidths[rightWidths.lastIndex] = LATIN_CELLS - (thirds.size - mid)
+        val rightWidths = List(rightThird.size) { LATIN_CELLS / rightThird.size }
         return listOf(
             splitRow(symbolKeys(first).take(5), symbolKeys(first).drop(5), wide = true),
             splitRow(symbolKeys(second).take(5), symbolKeys(second).drop(5), wide = true),
@@ -366,11 +365,12 @@ internal object KeyboardLayouts {
                 bottomLead + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
                 listOf(
                     KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                    deleteKey(),
                     enterKey(enter, 1f),
                 ),
                 wide = true,
                 leftWidths = listOf(1f, 1f, 3f),
-                rightWidths = listOf(3f, 2f),
+                rightWidths = listOf(1.5f, 2f, 1.5f),
             ),
         )
     }

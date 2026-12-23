@@ -1246,6 +1246,12 @@ internal class KeyboardView(context: Context) : View(context) {
                     boxes += KeyBox(
                         key,
                         RectF(
+                            SplitLayout.hitLeft(row, index, metrics),
+                            top,
+                            SplitLayout.hitRight(row, index, metrics),
+                            top + rowHeight,
+                        ),
+                        RectF(
                             SplitLayout.left(row, index, metrics),
                             top,
                             SplitLayout.right(row, index, metrics),

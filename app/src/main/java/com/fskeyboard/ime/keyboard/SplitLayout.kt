@@ -89,6 +89,29 @@ internal object SplitLayout {
         left(row, index, m) + row.splitW[index] * cell(row, m)
 
     /**
+     * Delete sits left of Enter, and a slip onto Enter can send the message. The border
+     * between them moves this many cells toward Enter, in cells of the row.
+     */
+    const val DELETE_REACH = 0.2f
+
+    private fun deleteBeforeEnter(row: KeyRow, index: Int): Boolean =
+        index + 1 < row.keys.size && index + 1 != row.splitAt &&
+            row.keys[index].action == KeyAction.Backspace &&
+            row.keys[index + 1].action == KeyAction.Enter
+
+    /** Left edge of the touch area. Draws as [left] unless the key is Enter right of Delete. */
+    fun hitLeft(row: KeyRow, index: Int, m: Metrics): Float {
+        val shift = if (index > 0 && deleteBeforeEnter(row, index - 1)) DELETE_REACH else 0f
+        return left(row, index, m) + shift * cell(row, m)
+    }
+
+    /** Right edge of the touch area. Draws as [right] unless the key is Delete left of Enter. */
+    fun hitRight(row: KeyRow, index: Int, m: Metrics): Float {
+        val shift = if (deleteBeforeEnter(row, index)) DELETE_REACH else 0f
+        return right(row, index, m) + shift * cell(row, m)
+    }
+
+    /**
      * The blank between the two halves, as (left bound, right bound) in px.
      * The left bound is the right edge of the left half, the right bound is the
      * left edge of the right half, both taken over every row.

@@ -51,6 +51,56 @@ class SplitLayoutTest {
         assertNull(SplitLayout.blank(emptyList(), m))
     }
 
+    private fun allLayouts(): List<List<KeyRow>> = listOf(
+        KeyboardLayouts.rows(KeyboardMode.ZHUYIN, split = true),
+        KeyboardLayouts.rows(KeyboardMode.LATIN, split = true),
+        KeyboardLayouts.rows(KeyboardMode.ZHUYIN, zhuyinComputerLayout = true, split = true),
+        KeyboardLayouts.rows(KeyboardMode.SYMBOLS, base = KeyboardMode.ZHUYIN, split = true),
+        KeyboardLayouts.rows(KeyboardMode.SYMBOLS, base = KeyboardMode.LATIN, split = true),
+        KeyboardLayouts.rows(KeyboardMode.SYMBOLS_MORE, base = KeyboardMode.ZHUYIN, split = true),
+        KeyboardLayouts.rows(KeyboardMode.SYMBOLS_MORE, base = KeyboardMode.LATIN, split = true),
+    )
+
+    @Test
+    fun deleteBorderLeansTowardEnter() {
+        val m = SplitLayout.metrics(795f, 384f, rows = 5, density = 1f)
+        for (rows in allLayouts()) {
+            val row = rows.last()
+            val delete = row.keys.size - 2
+            val enter = row.keys.size - 1
+            assertEquals(KeyAction.Backspace, row.keys[delete].action)
+            val cell = m.zhuyinCell * row.splitScale
+            val border = SplitLayout.right(row, delete, m)
+            assertEquals(border + SplitLayout.DELETE_REACH * cell, SplitLayout.hitRight(row, delete, m), 0.001f)
+            assertEquals(SplitLayout.hitRight(row, delete, m), SplitLayout.hitLeft(row, enter, m), 0.001f)
+            // A point 0.1 cell past the old border is Delete, 0.3 cell past it is Enter.
+            assertTrue(border + 0.1f * cell < SplitLayout.hitRight(row, delete, m))
+            assertTrue(border + 0.3f * cell >= SplitLayout.hitLeft(row, enter, m))
+            assertTrue(SplitLayout.hitRight(row, enter, m) - SplitLayout.hitLeft(row, enter, m) >= 40f)
+        }
+    }
+
+    @Test
+    fun otherKeysTouchWhereTheyDraw() {
+        val m = SplitLayout.metrics(795f, 384f, rows = 5, density = 1f)
+        for (rows in allLayouts()) {
+            for ((r, row) in rows.withIndex()) {
+                for (index in row.keys.indices) {
+                    val isPair = r == rows.lastIndex && index >= row.keys.size - 2
+                    if (isPair) continue
+                    assertEquals(SplitLayout.left(row, index, m), SplitLayout.hitLeft(row, index, m), 0f)
+                    assertEquals(SplitLayout.right(row, index, m), SplitLayout.hitRight(row, index, m), 0f)
+                }
+            }
+        }
+        for (rows in allLayouts()) {
+            val row = rows.last()
+            val delete = row.keys.size - 2
+            assertEquals(SplitLayout.left(row, delete, m), SplitLayout.hitLeft(row, delete, m), 0f)
+            assertEquals(SplitLayout.right(row, row.keys.size - 1, m), SplitLayout.hitRight(row, row.keys.size - 1, m), 0f)
+        }
+    }
+
     @Test
     fun blankCountsTheStaggerOnTheThirdRow() {
         val m = SplitLayout.metrics(795f, 384f, 5, 1f)
