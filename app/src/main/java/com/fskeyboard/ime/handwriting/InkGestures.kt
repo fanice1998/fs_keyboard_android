@@ -51,6 +51,19 @@ internal sealed interface InkGesture {
         override val bounds: Box,
         val position: Int = -1,
     ) : InkGesture
+
+    /** A short vertical line between two characters: put a space at text offset [position]; -1 means only clear the ink. */
+    data class Split(
+        override val bounds: Box,
+        val position: Int = -1,
+    ) : InkGesture
+
+    /** A ∪ over a space: remove the space at text offsets [start, end); -1 means only clear the ink. */
+    data class Join(
+        override val bounds: Box,
+        val start: Int = -1,
+        val end: Int = -1,
+    ) : InkGesture
 }
 
 /**

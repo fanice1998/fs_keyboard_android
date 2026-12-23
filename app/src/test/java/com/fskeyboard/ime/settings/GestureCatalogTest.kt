@@ -18,7 +18,7 @@ class GestureCatalogTest {
 
     @Test
     fun summaryListsOnlyEnabledActions() {
-        assertEquals("用筆在字上刪除、選取、插入、換行", GestureCatalog.summary())
+        assertEquals("用筆在字上刪除、選取、插入、換行、合併／分開", GestureCatalog.summary())
         val entries = listOf(
             entry("select", true, "選取"),
             entry("insert", false, "插入"),
@@ -38,9 +38,9 @@ class GestureCatalogTest {
     }
 
     @Test
-    fun shippedCatalogListsScribbleSelectInsertNewlineAndStrike() {
+    fun shippedCatalogListsScribbleSelectInsertNewlineStrikeAndJoinSplit() {
         assertEquals(
-            listOf("scribble-delete", "circle-underline-select", "caret-insert", "return-newline", "strike-delete"),
+            listOf("scribble-delete", "circle-underline-select", "caret-insert", "return-newline", "strike-delete", "join-split"),
             GestureCatalog.listed().map { it.id },
         )
     }

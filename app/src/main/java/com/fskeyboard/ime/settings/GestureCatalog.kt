@@ -102,6 +102,19 @@ internal object GestureCatalog {
             action = "刪除",
             enabled = true,
         ),
+        GestureEntry(
+            id = "join-split",
+            name = R.string.gesture_joinsplit_name,
+            description = R.string.gesture_joinsplit_desc,
+            demo = GestureDemo(
+                text = "Fly Snow",
+                from = 2,
+                to = 4,
+                points = floatArrayOf(0.10f, 0.35f, 0.25f, 0.80f, 0.50f, 0.95f, 0.75f, 0.80f, 0.90f, 0.35f),
+            ),
+            action = "合併／分開",
+            enabled = true,
+        ),
     )
 
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }
