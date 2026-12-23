@@ -137,4 +137,57 @@ class ScribbleShapeTest {
     fun writingZig3IsWriting() {
         for (u in units) assertFalse("zig3 $u", isScribble(w_zig3, u))
     }
+
+    // Issue #140: seven scribbles recorded on Fanice's phone (char height ~45 px).
+    private val s1 = listOf(0f to 5f, 4f to 5f, 9f to 4f, 50f to 4f, 44f to 6f, 35f to 0f, 3f to 1f, 9f to 4f, 17f to 4f, 17f to 16f, 29f to 0f, 46f to 2f, 40f to 7f, 39f to 13f, 45f to 24f, 9f to 9f, 16f to 7f, 26f to 4f, 35f to 6f, 31f to 14f, 45f to 8f, 42f to 15f, 39f to 23f, 47f to 30f, 14f to 28f, 20f to 27f, 24f to 30f, 30f to 22f, 25f to 28f, 27f to 32f, 35f to 47f, 27f to 44f, 35f to 41f)
+    private val s2 = listOf(50f to 1f, 41f to 6f, 0f to 28f, 11f to 21f, 21f to 13f, 26f to 11f, 59f to 11f, 51f to 10f, 11f to 15f, 21f to 12f, 25f to 14f, 39f to 0f, 45f to 1f, 57f to 11f, 57f to 18f, 57f to 25f, 22f to 8f, 8f to 25f, 20f to 26f, 23f to 30f, 52f to 6f, 57f to 11f, 61f to 16f, 7f to 25f, 9f to 26f, 20f to 22f, 52f to 10f, 45f to 14f, 40f to 23f, 43f to 34f, 43f to 34f, 46f to 30f, 37f to 32f)
+    private val s3 = listOf(2f to 0f, 2f to 11f, 2f to 22f, 5f to 65f, 5f to 56f, 4f to 45f, 6f to 39f, 13f to 1f, 13f to 7f, 12f to 13f, 5f to 68f, 6f to 59f, 7f to 45f, 6f to 35f, 14f to 4f, 17f to 10f, 16f to 13f, 4f to 60f, 6f to 47f, 9f to 36f, 3f to 5f, 8f to 7f, 17f to 9f, 23f to 17f, 23f to 24f, 10f to 35f, 0f to 50f, 13f to 32f, 20f to 31f, 25f to 43f, 32f to 55f, 27f to 55f, 20f to 54f, 20f to 53f)
+    private val s4 = listOf(33f to 1f, 2f to 35f, 4f to 31f, 0f to 16f, 15f to 0f, 22f to 3f, 27f to 7f, 16f to 1f, 18f to 2f, 14f to 3f, 22f to 7f, 21f to 27f, 26f to 24f, 27f to 17f)
+    private val s5 = listOf(45f to 2f, 39f to 4f, 33f to 6f, 40f to 3f, 34f to 6f, 33f to 8f, 41f to 0f, 35f to 5f, 26f to 13f, 32f to 18f, 0f to 30f, 4f to 30f, 6f to 24f, 23f to 10f, 14f to 23f, 19f to 16f, 22f to 15f, 19f to 17f, 27f to 33f, 29f to 37f, 28f to 43f, 27f to 39f, 44f to 47f, 6f to 37f)
+    private val s6 = listOf(8f to 3f, 10f to 4f, 54f to 10f, 49f to 11f, 44f to 13f, 10f to 0f, 49f to 8f, 36f to 8f, 29f to 11f, 8f to 6f, 12f to 6f, 29f to 5f, 39f to 8f, 34f to 15f, 30f to 24f, 28f to 28f, 8f to 23f, 8f to 37f, 5f to 47f, 51f to 16f, 43f to 15f, 40f to 40f, 35f to 48f, 29f to 54f, 12f to 60f, 4f to 57f, 3f to 47f, 0f to 37f, 43f to 56f, 42f to 55f, 34f to 40f, 32f to 32f, 3f to 46f, 3f to 36f, 12f to 26f, 17f to 22f, 17f to 17f, 23f to 24f, 25f to 24f, 35f to 14f, 43f to 12f, 39f to 16f, 36f to 11f, 51f to 1f, 50f to 4f, 49f to 5f, 52f to 12f)
+    private val s7 = listOf(0f to 0f, 6f to 10f, 16f to 14f, 58f to 35f, 54f to 34f, 1f to 1f, 7f to 10f, 17f to 19f, 24f to 22f, 17f to 27f, 60f to 37f, 50f to 34f, 7f to 7f, 10f to 12f, 16f to 20f, 20f to 32f, 22f to 30f, 21f to 11f, 61f to 37f, 8f to 9f, 11f to 15f, 18f to 21f, 20f to 32f, 22f to 35f, 17f to 9f, 55f to 46f, 48f to 43f, 1f to 5f, 11f to 21f, 19f to 24f, 24f to 10f, 15f to 25f, 23f to 28f, 30f to 32f, 15f to 27f, 14f to 24f, 18f to 26f, 14f to 25f, 20f to 48f, 24f to 30f, 43f to 34f, 48f to 29f, 52f to 34f, 45f to 24f)
+
+    private val fanice = mapOf("s1" to s1, "s2" to s2, "s3" to s3, "s4" to s4, "s5" to s5, "s6" to s6, "s7" to s7)
+
+    @Test
+    fun faniceScribblesAreScribblesAtRealHeight() {
+        for ((name, pts) in fanice) assertTrue("$name 45", isScribble(pts, 45f))
+    }
+
+    @Test
+    fun faniceScribblesSurviveAWrongHeight() {
+        for ((name, pts) in fanice) if (name != "s4" && name != "s5") assertTrue("$name 150", isScribble(pts, 150f))
+    }
+
+    @Test
+    fun medianHeightIgnoresOneBadSource() {
+        val u = InkGestures.medianUnit(listOf(152f, 44f, 61f, 52f))
+        assertTrue(u in 44f..61f)
+        assertTrue(InkGestures.medianUnit(listOf(0f, 152f, 44f, 61f)) in 44f..152f)
+        assertTrue(InkGestures.medianUnit(emptyList()) == 0f)
+    }
+
+    private val cjk = listOf(
+        Box(230f, 100f, 272f, 145f), Box(280f, 100f, 321f, 145f), Box(325f, 100f, 369f, 145f),
+        Box(372f, 100f, 414f, 145f), Box(418f, 100f, 460f, 145f),
+    )
+
+    @Test
+    fun onlyTheCoveredCharacterIsDeleted() {
+        val ink = Box(278f, 105f, 328f, 140f)
+        assertTrue(InkGestures.selectCovered(ink, cjk) == listOf(1))
+    }
+
+    @Test
+    fun shiftedBoxesDeleteAtMostOne() {
+        val ink = Box(278f, 105f, 328f, 140f)
+        val shifted = cjk.map { Box(it.left + 21f, it.top, it.right + 21f, it.bottom) }
+        assertTrue(InkGestures.selectCovered(ink, shifted).size <= 1)
+    }
+
+    @Test
+    fun deleteCapFollowsInkWidth() {
+        assertTrue(InkGestures.maxDeleteCount(50f, 46f) == 1)
+        assertTrue(InkGestures.maxDeleteCount(100f, 46f) == 2)
+    }
 }

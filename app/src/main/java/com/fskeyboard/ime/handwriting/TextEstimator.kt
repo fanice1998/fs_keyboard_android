@@ -79,8 +79,9 @@ internal object TextEstimator {
      * first to the last of them, or null when it covers none.
      */
     fun covered(chars: List<EstimatedChar>, stroke: Box, selectionStart: Int): EstimatedDelete? {
-        val hit = chars.filter { InkGestures.overlapsText(stroke, it.box) }
-        if (hit.isEmpty()) return null
+        val picked = InkGestures.selectCovered(stroke, chars.map { it.box })
+        if (picked.isEmpty()) return null
+        val hit = picked.map { chars[it] }
         val start = hit.minOf { it.start }
         val end = hit.maxOf { it.end }
         val run = chars.filter { it.start >= start && it.end <= end }

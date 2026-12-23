@@ -22,6 +22,8 @@ internal sealed interface InkGesture {
         val viaEditor: Boolean = false,
         /** Set when the characters came from [TextEstimator]: what to delete, and where (screen coordinates). */
         val estimated: EstimatedDelete? = null,
+        /** Set when the editor's own character boxes decided: what to hand to `DeleteGesture` (screen coordinates). */
+        val deleteArea: Box? = null,
     ) : InkGesture
 }
 
@@ -145,7 +147,10 @@ internal object InkGestures {
 
     fun isScribbleShape(m: ScribbleMetrics): Boolean {
         if (m.longUnits > MAX_LONG_SIDE || m.pathUnits < MIN_PATH || m.dens < MIN_DENSITY) return false
-        return m.rev >= 3 || (m.turn >= MIN_TURN && m.rev >= 2 && m.asp <= MAX_ASPECT)
+        val shaped = m.rev >= 3 || (m.turn >= MIN_TURN && m.rev >= 2 && m.asp <= MAX_ASPECT)
+        // Joined-up handwriting mixes strokes in all directions; a scribble keeps to one axis,
+        // keeps circling one way, or just goes back and forth very many times.
+        return shaped && (max(m.axial, m.curl) >= MIN_AXIS_OR_CURL || m.rev >= MANY_REVERSALS)
     }
 
     /** The numbers behind the shape rule, measured on the stroke resampled every [RESAMPLE_STEP] character heights. */
@@ -160,13 +165,23 @@ internal object InkGestures {
         val widthUnits: Float,
         val heightUnits: Float,
         val pathUnits: Float,
+        /** Axis alignment of the path, 0..1: near 1 when it keeps going back and forth along one axis. */
+        val axial: Float = 0f,
+        /** How consistently the path turns one way, 0..1: near 1 when it keeps circling. */
+        val curl: Float = 0f,
     ) {
         val longUnits: Float get() = max(widthUnits, heightUnits)
     }
 
     fun metrics(stroke: InkStroke, unit: Float): ScribbleMetrics? {
         if (unit <= 0f || stroke.points.size < 2) return null
-        val pts = resample(stroke, RESAMPLE_STEP * unit)
+        val raw = boxOf(stroke) ?: return null
+        val long = max(raw.width, raw.height)
+        // The character height can be far off, so the long side of the stroke caps the step and swing.
+        val step = min(RESAMPLE_STEP * unit, long / 12f)
+        val swing = min(MIN_SWING * unit, 0.35f * long)
+        if (step <= 0f) return null
+        val pts = resample(stroke, step)
         val n = pts.size / 2
         if (n < 2) return null
         var l = Float.MAX_VALUE; var t = Float.MAX_VALUE; var r = -Float.MAX_VALUE; var b = -Float.MAX_VALUE
@@ -191,7 +206,7 @@ internal object InkGestures {
         val c = kotlin.math.cos(angle)
         val s = kotlin.math.sin(angle)
         val proj = FloatArray(n) { ((pts[2 * it] - mx) * c + (pts[2 * it + 1] - my) * s).toFloat() }
-        val rev = reversals(proj, MIN_SWING * unit)
+        val rev = reversals(proj, swing)
         var turn = 0.0
         var prevAngle = 0.0
         for (i in 1 until n) {
@@ -207,7 +222,38 @@ internal object InkGestures {
         val shortSide = min(w, h)
         val asp = if (shortSide > 0f) max(w, h) / shortSide else Float.MAX_VALUE
         val dens = if (w + h > 0f) path / (w + h) else 0f
-        return ScribbleMetrics(rev, (turn / Math.PI).toFloat(), dens, asp, w / unit, h / unit, path / unit)
+        val (axial, curl) = axialAndCurl(resample(stroke, FINE_STEP * unit))
+        return ScribbleMetrics(rev, (turn / Math.PI).toFloat(), dens, asp, w / unit, h / unit, path / unit, axial, curl)
+    }
+
+    /** [axial] and [curl] of a resampled path (x,y pairs); see [ScribbleMetrics]. */
+    private fun axialAndCurl(pts: FloatArray): Pair<Float, Float> {
+        val n = pts.size / 2
+        if (n < 3) return 0f to 0f
+        var cs = 0.0; var sn = 0.0
+        var segs = 0
+        var sum = 0.0; var sumAbs = 0.0; var sumKept = 0.0
+        var prev = 0.0
+        for (i in 1 until n) {
+            val dx = (pts[2 * i] - pts[2 * i - 2]).toDouble()
+            val dy = (pts[2 * i + 1] - pts[2 * i - 1]).toDouble()
+            if (dx == 0.0 && dy == 0.0) continue
+            val a = kotlin.math.atan2(dy, dx)
+            cs += kotlin.math.cos(2 * a); sn += kotlin.math.sin(2 * a)
+            if (segs > 0) {
+                var d = a - prev
+                while (d > Math.PI) d -= 2 * Math.PI
+                while (d < -Math.PI) d += 2 * Math.PI
+                sumAbs += abs(d)
+                if (abs(d) < FOLD_BACK) sumKept += d
+            }
+            segs++
+            prev = a
+        }
+        if (segs == 0) return 0f to 0f
+        val axial = (kotlin.math.hypot(cs, sn) / segs).toFloat()
+        val curl = if (sumAbs > 0.0) (abs(sumKept) / sumAbs).toFloat() else 0f
+        return axial to curl
     }
 
     /** Points every [step] of arc length, as x,y pairs; the first point is kept. */
@@ -238,11 +284,86 @@ internal object InkGestures {
         return out.toFloatArray()
     }
 
-    /** The stroke must cover a good part of a character in both directions. */
-    fun overlapsText(stroke: Box, char: Box): Boolean {
+    /**
+     * The stroke clearly covers a character: at least [OVERLAP_FRACTION] of its height vertically, and
+     * horizontally either half of the character's width or most of the stroke's own width lying
+     * inside it (a narrow vertical scribble over a single character).
+     */
+    fun overlapsText(stroke: Box, char: Box): Boolean = overlapRatios(stroke, char).let { (h, v) ->
+        v >= OVERLAP_FRACTION && (h >= MIN_CHAR_COVER || inkInside(stroke, char) >= MIN_INK_INSIDE)
+    }
+
+    /** Horizontal share of the character's width and vertical share of its height that the stroke covers. */
+    fun overlapRatios(stroke: Box, char: Box): Pair<Float, Float> {
         val w = min(stroke.right, char.right) - max(stroke.left, char.left)
         val h = min(stroke.bottom, char.bottom) - max(stroke.top, char.top)
-        return w >= OVERLAP_FRACTION * char.width && h >= OVERLAP_FRACTION * char.height
+        if (char.width <= 0f || char.height <= 0f) return 0f to 0f
+        return (w / char.width) to (h / char.height)
+    }
+
+    /** The share of the stroke's width that lies inside the character's horizontal span. */
+    fun inkInside(stroke: Box, char: Box): Float {
+        val w = min(stroke.right, char.right) - max(stroke.left, char.left)
+        return if (stroke.width > 0f) w / stroke.width else if (w >= 0f) 1f else 0f
+    }
+
+    /** The middle half of [box] in both directions: a range that selects just this one character. */
+    fun core(box: Box): Box {
+        val dx = box.width / 4f
+        val dy = box.height / 4f
+        return Box(box.left + dx, box.top + dy, box.right - dx, box.bottom - dy)
+    }
+
+    fun union(boxes: List<Box>): Box = Box(
+        boxes.minOf { it.left }, boxes.minOf { it.top }, boxes.maxOf { it.right }, boxes.maxOf { it.bottom },
+    )
+
+    /** The median of the positive [values] (0 when there are none): one bad source cannot drag it far. */
+    fun medianUnit(values: List<Float>): Float {
+        val v = values.filter { it > 0f }.sorted()
+        if (v.isEmpty()) return 0f
+        return if (v.size % 2 == 1) v[v.size / 2] else (v[v.size / 2 - 1] + v[v.size / 2]) / 2f
+    }
+
+    /** The stroke as unit-height coordinates relative to its box's top-left, 2 decimals, at most [max] points. */
+    fun inkTrace(stroke: InkStroke, unit: Float, max: Int = 64): String {
+        val box = boxOf(stroke) ?: return ""
+        val pts = stroke.points
+        if (unit <= 0f || pts.isEmpty()) return ""
+        val idx = if (pts.size <= max) pts.indices.toList() else (0 until max).map { it * (pts.size - 1) / (max - 1) }
+        return idx.joinToString(" ") {
+            "%.2f,%.2f".format(java.util.Locale.US, (pts[it].x - box.left) / unit, (pts[it].y - box.top) / unit)
+        }
+    }
+
+    /** At most this many characters may be deleted: the stroke's width in average character widths. */
+    fun maxDeleteCount(strokeWidth: Float, avgCharWidth: Float): Int =
+        if (avgCharWidth <= 0f) 1 else max(1, kotlin.math.round(strokeWidth / avgCharWidth + 0.3f).toInt())
+
+    /**
+     * The indices of [chars] to delete for [stroke] (chars in reading order): those it clearly covers,
+     * and when that is more than [maxDeleteCount] allows, only the best-covered connected run of that length.
+     */
+    fun selectCovered(stroke: Box, chars: List<Box>): List<Int> {
+        val hit = chars.indices.filter { overlapsText(stroke, chars[it]) }
+        if (hit.isEmpty()) return hit
+        val avg = chars.map { it.width }.average().toFloat()
+        val cap = maxDeleteCount(stroke.width, avg)
+        if (hit.size <= cap) return hit
+        // Runs of neighbours; keep the window of [cap] neighbours with the most overlap.
+        fun share(i: Int) = max(0f, min(stroke.right, chars[i].right) - max(stroke.left, chars[i].left))
+        var best = emptyList<Int>()
+        var bestScore = -1f
+        for (a in hit.indices) {
+            val window = ArrayList<Int>()
+            var k = a
+            while (k < hit.size && window.size < cap && (window.isEmpty() || hit[k] == window.last() + 1)) {
+                window.add(hit[k]); k++
+            }
+            val score = window.sumOf { share(it).toDouble() }.toFloat()
+            if (score > bestScore) { bestScore = score; best = window }
+        }
+        return best
     }
 
     /** Counts direction reversals of [v]; a reversal counts once the value has moved [swing] back. */
@@ -283,4 +404,10 @@ internal object InkGestures {
     const val MIN_TURN = 3.5f
     const val MAX_ASPECT = 2.5f
     const val OVERLAP_FRACTION = 0.3f
+    const val MIN_CHAR_COVER = 0.5f
+    const val MIN_INK_INSIDE = 0.7f
+    const val FINE_STEP = 0.1f
+    private val FOLD_BACK = 150.0 * Math.PI / 180.0
+    const val MIN_AXIS_OR_CURL = 0.3f
+    const val MANY_REVERSALS = 6
 }
