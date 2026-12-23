@@ -355,12 +355,14 @@ internal class SystemHandwritingSession(
             e?.add("字元框API ${TextBounds.name(bounds.code)} ${bounds.boxes.size}個 | CursorAnchorInfo ${charBoxes.size}個 | 行框 ${lineBoxes.size}")
             val ok = bounds.code == TextBounds.SUCCESS
             val boxes: List<Box> = if (ok) toLocal(bounds.boxes, o) else toLocal(charBoxes.values, o)
-            // No boxes from the editor or the cursor info: guess where the characters are.
-            val estimate = if (boxes.isEmpty() && !ok) estimateChars() else emptyList()
+            // No boxes from the editor or the cursor info (including an API that says success but
+            // gives none): guess where the characters are. The estimate checks the cursor line's
+            // characters against the strokes, so nothing is deleted unless it is covered.
+            val estimate = if (boxes.isEmpty()) estimateChars() else emptyList()
             val source = when {
                 ok && bounds.boxes.isNotEmpty() -> "編輯器API"
                 boxes.isNotEmpty() -> "CursorAnchorInfo"
-                estimate.isNotEmpty() -> "推估"
+                estimate.isNotEmpty() -> if (ok) "推估（API 成功但沒有字框）" else "推估"
                 else -> "無"
             }
             e?.add("字框來源：$source | 推估 ${estimate.size} 字")
