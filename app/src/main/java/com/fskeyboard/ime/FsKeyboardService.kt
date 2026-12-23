@@ -1091,25 +1091,82 @@ class FsKeyboardService : InputMethodService() {
                 }
 
                 override fun monitorCursor(on: Boolean) {
-                    val mode = if (on) {
-                        var m = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
-                        if (Build.VERSION.SDK_INT >= 33) {
-                            m = m or InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
-                                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
-                                InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS or
-                                InputConnection.CURSOR_UPDATE_FILTER_TEXT_APPEARANCE
-                        }
-                        if (Build.VERSION.SDK_INT >= 34) m = m or InputConnection.CURSOR_UPDATE_FILTER_VISIBLE_LINE_BOUNDS
-                        m
-                    } else {
-                        0
+                    currentInputConnection?.requestCursorUpdates(if (on) cursorUpdateMode() else 0)
+                }
+
+                override fun probeCharBoxes(
+                    start: Int,
+                    end: Int,
+                    result: (Map<Int, com.fskeyboard.ime.handwriting.Box>) -> Unit,
+                ) {
+                    if (currentInputConnection == null || start < 0 || end <= start) {
+                        result(emptyMap())
+                        return
                     }
-                    currentInputConnection?.requestCursorUpdates(mode)
+                    composingProbe().probe(start, end, result)
                 }
             },
             englishEnabled = { KeyboardPreferences(this).handwritingEnglishEnabled() },
             gestureLog = gestureLog(),
         ).also { systemHandwriting = it }
+
+    private var composingProbe: com.fskeyboard.ime.handwriting.ComposingProbe? = null
+
+    private fun composingProbe(): com.fskeyboard.ime.handwriting.ComposingProbe =
+        composingProbe ?: com.fskeyboard.ime.handwriting.ComposingProbe(
+            object : com.fskeyboard.ime.handwriting.ComposingOps {
+                override fun setComposingRegion(start: Int, end: Int) {
+                    currentInputConnection?.setComposingRegion(start, end)
+                }
+
+                override fun requestCursorUpdate() {
+                    currentInputConnection?.requestCursorUpdates(cursorUpdateMode())
+                }
+
+                override fun finishComposingText() {
+                    currentInputConnection?.finishComposingText()
+                }
+            },
+            object : com.fskeyboard.ime.handwriting.InkScheduler {
+                private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+                override fun postDelayed(task: Runnable, delayMillis: Long) {
+                    handler.postDelayed(task, delayMillis)
+                }
+
+                override fun cancel(task: Runnable) = handler.removeCallbacks(task)
+            },
+        ).also { composingProbe = it }
+
+    /** Cursor update request: one now plus monitoring, with the filters the handwriting session reads. */
+    private fun cursorUpdateMode(): Int {
+        var m = InputConnection.CURSOR_UPDATE_IMMEDIATE or InputConnection.CURSOR_UPDATE_MONITOR
+        if (Build.VERSION.SDK_INT >= 33) {
+            m = m or InputConnection.CURSOR_UPDATE_FILTER_CHARACTER_BOUNDS or
+                InputConnection.CURSOR_UPDATE_FILTER_INSERTION_MARKER or
+                InputConnection.CURSOR_UPDATE_FILTER_EDITOR_BOUNDS or
+                InputConnection.CURSOR_UPDATE_FILTER_TEXT_APPEARANCE
+        }
+        if (Build.VERSION.SDK_INT >= 34) m = m or InputConnection.CURSOR_UPDATE_FILTER_VISIBLE_LINE_BOUNDS
+        return m
+    }
+
+    /** Hands the composing characters' boxes (screen coordinates) to a probe that waits for them. */
+    private fun feedComposingProbe(info: CursorAnchorInfo) {
+        val probe = composingProbe ?: return
+        val text = info.composingText ?: return
+        val start = info.composingTextStart
+        val r = android.graphics.RectF()
+        val boxes = HashMap<Int, com.fskeyboard.ime.handwriting.Box>()
+        for (i in start until start + text.length) {
+            val raw = info.getCharacterBounds(i) ?: continue
+            r.set(raw)
+            info.matrix.mapRect(r)
+            if (r.width() > 0f && r.height() > 0f) {
+                boxes[i] = com.fskeyboard.ime.handwriting.Box(r.left, r.top, r.right, r.bottom)
+            }
+        }
+        probe.onComposing(start, text.length, boxes)
+    }
 
     private var gestureLog: com.fskeyboard.ime.handwriting.GestureLog? = null
 
@@ -1174,6 +1231,7 @@ class FsKeyboardService : InputMethodService() {
 
     override fun onUpdateCursorAnchorInfo(cursorAnchorInfo: CursorAnchorInfo) {
         super.onUpdateCursorAnchorInfo(cursorAnchorInfo)
+        feedComposingProbe(cursorAnchorInfo)
         systemHandwriting?.onCursorAnchorInfo(cursorAnchorInfo)
     }
 

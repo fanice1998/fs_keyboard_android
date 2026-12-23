@@ -78,6 +78,13 @@ internal interface SystemHandwritingHost {
     /** Up to [count] characters before and after the cursor (before, after). */
     fun textAround(count: Int): Pair<String, String> = "" to ""
 
+    /**
+     * Gets the real boxes (screen coordinates, by text offset) of the characters in [start, end) by
+     * making them composing text for a moment. Always ends the composing text, then calls [result]
+     * once; the map is empty when no boxes came back.
+     */
+    fun probeCharBoxes(start: Int, end: Int, result: (Map<Int, Box>) -> Unit) = result(emptyMap())
+
     /** Removes text with the input connection, following [plan]. */
     fun applyDelete(plan: DeletePlan) = Unit
 
@@ -366,17 +373,53 @@ internal class SystemHandwritingSession(
             e?.add("字元框API ${TextBounds.name(bounds.code)} ${bounds.boxes.size}個 | CursorAnchorInfo ${charBoxes.size}個 | 行框 ${lineBoxes.size}")
             val ok = bounds.code == TextBounds.SUCCESS
             val boxes: List<Box> = if (ok) toLocal(bounds.boxes, o) else toLocal(charBoxes.values, o)
-            // No boxes from the editor or the cursor info (including an API that says success but
-            // gives none): guess where the characters are. The estimate checks the cursor line's
-            // characters against the strokes, so nothing is deleted unless it is covered.
-            val estimate = if (boxes.isEmpty()) estimateChars() else emptyList()
-            val source = when {
-                ok && bounds.boxes.isNotEmpty() -> "編輯器API"
-                boxes.isNotEmpty() -> "CursorAnchorInfo"
-                estimate.isNotEmpty() -> if (ok) "推估（API 成功但沒有字框）" else "推估"
-                else -> "無"
+            if (boxes.isNotEmpty()) {
+                e?.add("字框來源：${if (ok && bounds.boxes.isNotEmpty()) "編輯器API" else "CursorAnchorInfo"} | 推估 0 字")
+                conclude(e, scribble, b, o, boxes, ok, bounds, charBoxes, gestures, estimate = emptyList(), done)
+                return@fetchTextBounds
             }
-            e?.add("字框來源：$source | 推估 ${estimate.size} 字")
+            // No boxes from the editor or the cursor info (including an API that says success but
+            // gives none): probe the real boxes by briefly composing the cursor's line, and only
+            // guess from the text when that gives nothing too.
+            CharBoxProbe.resolve(host, cursorIndex, { mine == ticket && active }, ::estimateChars) { outcome ->
+                if (mine != ticket || !active) return@resolve
+                if (outcome.source == CharBoxProbe.SOURCE_PROBE) {
+                    val probed = outcome.chars.associate { it.start to it.box }
+                    e?.add("字框來源：試探 | ${probed.size} 字")
+                    conclude(e, scribble, b, o, toLocal(probed.values, o), false, bounds, probed, gestures, emptyList(), done)
+                } else {
+                    val estimate = outcome.chars
+                    val source = when {
+                        estimate.isEmpty() -> "無"
+                        ok -> "推估（API 成功但沒有字框）"
+                        else -> "推估"
+                    }
+                    e?.add("字框來源：$source | 推估 ${estimate.size} 字")
+                    conclude(e, scribble, b, o, emptyList(), ok, bounds, emptyMap(), gestures, estimate, done)
+                }
+            }
+        }
+    }
+
+    /**
+     * The decision once the character boxes (or an estimate) are known. [boxes] are in the ink
+     * window's coordinates; [positioned] holds the same kind of boxes by text offset, in screen
+     * coordinates, for deleting by position.
+     */
+    private fun conclude(
+        e: Entry?,
+        scribble: InkGesture.Scribble,
+        b: Box,
+        o: IntArray,
+        boxes: List<Box>,
+        ok: Boolean,
+        bounds: TextBounds,
+        positioned: Map<Int, Box>,
+        gestures: List<String>,
+        estimate: List<EstimatedChar>,
+        done: (InkGesture?) -> Unit,
+    ) {
+        run {
             if (estimate.isNotEmpty()) {
                 val covered = TextEstimator.covered(
                     estimate,
@@ -392,19 +435,19 @@ internal class SystemHandwritingSession(
                     entry = e
                     done(scribble.copy(estimated = covered))
                 }
-                return@fetchTextBounds
+                return@run
             }
             val verdict = InkGestures.decide(b, boxes, ok, toLocal(lineBoxes, o), gestures.contains(DELETE_GESTURE_NAME))
             e?.add("判定：${if (verdict.isScribble) "塗鴉" else "寫字"} | ${verdict.reason}")
             if (!verdict.isScribble) {
                 writeLog(e)
                 done(null)
-                return@fetchTextBounds
+                return@run
             }
             if (verdict == InkGestures.Verdict.SCRIBBLE_VIA_EDITOR) {
                 entry = e
                 done(scribble.copy(viaEditor = true))
-                return@fetchTextBounds
+                return@run
             }
             e?.add("重疊(水平/垂直) " + boxes.mapIndexed { i, c ->
                 val (h, v) = InkGestures.overlapRatios(b, c)
@@ -416,7 +459,7 @@ internal class SystemHandwritingSession(
                 if (picked.isEmpty()) {
                     writeLog(e)
                     done(null)
-                    return@fetchTextBounds
+                    return@run
                 }
                 val local = InkGestures.union(picked.map { InkGestures.core(boxes[it]) })
                 val screen = Box(local.left + o[0], local.top + o[1], local.right + o[0], local.bottom + o[1])
@@ -425,7 +468,7 @@ internal class SystemHandwritingSession(
                 done(scribble.copy(deleteArea = screen))
             } else {
                 // Character boxes from the cursor info know their offsets: delete by position.
-                val chars = charBoxes.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+                val chars = positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
                 val covered = TextEstimator.covered(
                     chars,
                     Box(b.left + o[0], b.top + o[1], b.right + o[0], b.bottom + o[1]),
