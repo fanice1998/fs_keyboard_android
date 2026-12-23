@@ -63,6 +63,19 @@ internal object GestureCatalog {
             action = "選取",
             enabled = true,
         ),
+        GestureEntry(
+            id = "caret-insert",
+            name = R.string.gesture_insert_name,
+            description = R.string.gesture_insert_desc,
+            demo = GestureDemo(
+                text = DEMO_TEXT,
+                from = 2,
+                to = 4,
+                points = floatArrayOf(0.25f, 0.95f, 0.50f, 0.20f, 0.75f, 0.95f),
+            ),
+            action = "插入",
+            enabled = true,
+        ),
     )
 
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }
