@@ -79,6 +79,23 @@ class ZhuyinCorrectorTest {
     }
 
     @Test
+    fun wordsTypedByTheirInitialsAreKept() {
+        // ㄐ and ㄑ sit next to ㄔ ㄕ, and ㄍ next to ㄓ, which are syllables by themselves.
+        for (keys in listOf("ㄅㄅㄅㄅ", "ㄐㄊㄊㄑ", "ㄇㄍㄒ", "ㄨㄛㄐㄉㄜ", "ㄋㄗ", "ㄅㄗㄏ")) {
+            assertNull(keys, fixed(chainOf(keys)))
+        }
+    }
+
+    @Test
+    fun aWrongMedialInsideFinishedSyllablesIsStillJoined() {
+        // ㄗ sits next to ㄧ, ㄨ and ㄚ: with ㄏㄠ finished behind it, ㄋㄗ is one syllable with a wrong key.
+        val readings = corrector.correct(chainOf("ㄋㄗㄏㄠ").readings(), closeLast = true)
+        assertEquals(2, readings!!.size)
+        assertEquals("ㄏㄠ", readings[1].body)
+        assertEquals("ㄅㄨˋ", fixed(chainOf("ㄅㄩˋ")))
+    }
+
+    @Test
     fun keysWithoutTouchInfoAreNotChanged() {
         val chain = BopomofoChain()
         "ㄅㄩˋ".forEach { chain.append(it) }

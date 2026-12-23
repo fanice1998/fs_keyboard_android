@@ -12,6 +12,7 @@ import com.fskeyboard.ime.lingxi.LingxiEngine
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.lingxi.LingxiResult
 import com.fskeyboard.ime.lingxi.LingxiSlot
+import com.fskeyboard.ime.lingxi.isAbbreviated
 import com.fskeyboard.ime.lingxi.withoutOpenReading
 
 private const val ZHUYIN_CHAR_LIMIT = 48
@@ -229,30 +230,17 @@ internal class ChiaKeySelectionEngine(
         openTone: BooleanArray,
         readingKey: String,
     ): List<Candidate> {
-        // A row the typed reading only partially spells (extra > 0) does not cover every
-        // open syllable, so Enter must not commit it as the covering Hanzi. A complete
-        // syllable (extra == 0) keeps span = readings.size.
-        val extraBySurface = HashMap<String, Int>()
-        try {
-            for (hit in engine.exactHits(syllables, openTone, includeSupplements = true)) {
-                val known = extraBySurface[hit.surface]
-                if (known == null || hit.extra > known) extraBySurface[hit.surface] = hit.extra
-            }
-        } catch (_: Throwable) {
-        }
-        val sentences = if (readings.size >= LONG_READING_SYLLABLES) {
+        val sentences = if (readings.size >= LONG_READING_SYLLABLES && !isAbbreviated(syllables)) {
             chosen.candidates.take(LONG_SENTENCE_LIMIT)
         } else {
             chosen.candidates
         }
         val rows = sentences.map { text ->
-            @Suppress("UNUSED_VARIABLE")
-            val extra = extraBySurface[text] ?: 0
             Candidate(
                 text = text,
                 engineIndex = LINGXI_CANDIDATE,
                 source = CandidateSource.SYNTHETIC,
-                span = readings.size, // full typed syllables; extra only affects ranking, not consumption
+                span = readings.size,
                 reading = chosen.altReadings[text] ?: readingKey,
             )
         }

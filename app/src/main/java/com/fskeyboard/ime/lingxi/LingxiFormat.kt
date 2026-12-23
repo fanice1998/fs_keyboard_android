@@ -116,6 +116,11 @@ internal class LingxiLexicon(
     ): List<LexHit> {
         if (syllables.isEmpty()) return emptyList()
         val open = openTone.size == syllables.size && openTone.any { it }
+        // A few supplements are stored under a bare 聲母 by mistake (㧍 under ㄅ). They must not make it a syllable.
+        if (isAbbreviated(syllables)) {
+            val tones = if (openTone.size == syllables.size) openTone else BooleanArray(syllables.size) { true }
+            return prefixHits(syllables, tones, includeSupplements)
+        }
         if (!open) {
             if (queryIds(syllables) != null) return exactFixed(syllables, includeSupplements)
             val tones = if (openTone.size == syllables.size) openTone else BooleanArray(syllables.size) { true }
@@ -539,6 +544,46 @@ internal class LingxiLexicon(
         return true
     }
 
+    /** Calls [visit] with each common entry and the first glyph of each of its syllables. */
+    internal fun forEachHeads(visit: (Int, CharSequence) -> Unit) {
+        val heads = StringBuilder()
+        for (index in 0 until entryCount) {
+            if (flags[index].toInt() and (supplementMask or RARE_FLAG) != 0) continue
+            heads.setLength(0)
+            val off = rdOff[index]
+            for (step in 0 until (rdLen[index].toInt() and 0xFF)) {
+                val form = syllableForms.getOrNull(rd[off + step].toInt() and 0xFFFF)
+                heads.append(form?.firstOrNull() ?: ' ')
+            }
+            visit(index, heads)
+        }
+    }
+
+    /**
+     * Entry [index] read as [syllables], or null when a typed glyph or a chosen tone does not fit.
+     * A 聲母 typed alone stands for the whole syllable, so what it leaves out is not counted in [LexHit.extra].
+     */
+    internal fun abbreviationHit(index: Int, syllables: List<String>, openTone: BooleanArray): LexHit? {
+        if ((rdLen[index].toInt() and 0xFF) != syllables.size) return null
+        val off = rdOff[index]
+        var extra = 0
+        for (step in syllables.indices) {
+            val typed = syllables[step]
+            val form = syllableForms.getOrNull(rd[off + step].toInt() and 0xFFFF) ?: return null
+            val open = openTone.getOrElse(step) { true }
+            if (!open && toneMark(form) != toneMark(typed)) return null
+            val body = form.trimEnd('ˊ', 'ˇ', 'ˋ', '˙')
+            val want = typed.trimEnd('ˊ', 'ˇ', 'ˋ', '˙')
+            if (body == want) continue
+            if (!body.startsWith(want)) return null
+            if (standsForSyllable(typed, open)) continue
+            // A finished syllable means itself: ㄅㄨ is not ㄅㄨㄟ.
+            if (bodyIds.containsKey(want)) return null
+            extra += body.length - want.length
+        }
+        return hit(index, extra)
+    }
+
     fun hasSurface(surface: String): Boolean {
         val key = surface.toByteArray(Charsets.UTF_8)
         var lo = 0
@@ -897,6 +942,7 @@ internal fun lingxiFile(root: File, nested: String, flat: String): File {
 internal const val LINGXI_SUPPLEMENT_FLAG = 4
 
 private const val PREFIX_KEEP = 8
+private const val RARE_FLAG = 2
 private const val LEX_MAGIC = "ZUINLEX\u0000"
 private const val LM_MAGIC = "ZUINLM\u0000\u0000"
 private val ENGLISH_MAGIC = byteArrayOf(0x30, 0x63, 0x45, 0x4E, 0x00, 0x01)
