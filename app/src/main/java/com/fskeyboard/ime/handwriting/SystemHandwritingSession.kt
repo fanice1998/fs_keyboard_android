@@ -95,6 +95,12 @@ internal interface SystemHandwritingHost {
     /** Moves the cursor to [position] and commits a line break there. */
     fun newlineAt(position: Int) = Unit
 
+    /** Puts a space at text offset [position]. */
+    fun insertSpaceAt(position: Int) = Unit
+
+    /** Removes the text [start, end) (a space) with the input connection. */
+    fun removeRange(start: Int, end: Int) = Unit
+
     /** Simple names of the handwriting gestures the editor supports, e.g. `DeleteGesture`. */
     fun editorGestures(): List<String> = emptyList()
 
@@ -388,6 +394,10 @@ internal class SystemHandwritingSession(
                 judgeNewline(strokes[0], unit, e, done)
                 return
             }
+            if (kind == null && (JoinSplitGestures.splitShape(strokes, unit) || JoinSplitGestures.joinShape(strokes, unit))) {
+                judgeJoinSplit(strokes[0], unit, e, done)
+                return
+            }
             if (kind == null) {
                 e?.add("判定：寫字 | ${shape.reason}")
                 writeLog(e)
@@ -499,6 +509,43 @@ internal class SystemHandwritingSession(
             }
             entry = e
             done(InkGesture.Newline(b, chars[d.after].end))
+        }
+    }
+
+    /**
+     * A short vertical line between two characters (add a space) or a ∪ over a space (remove it).
+     * Same box sources as ∧; every box carries its text offset, and the text around the cursor says
+     * which characters are spaces.
+     */
+    private fun judgeJoinSplit(stroke: InkStroke, unit: Float, e: Entry?, done: (InkGesture?) -> Unit) {
+        val o = inkView?.screenOrigin() ?: intArrayOf(0, 0)
+        val b = InkGestures.boxOf(stroke) ?: return done(null)
+        val split = JoinSplitGestures.splitShapeOf(stroke, unit)
+        e?.add("形狀：${if (split) "分開線" else "合併弧"} | " + JoinSplitGestures.describe(stroke, unit))
+        resolveBoxes(b, o, unit * 1.5f, e) { _, _, _, positioned, estimate ->
+            val chars: List<EstimatedChar> = if (estimate.isNotEmpty()) estimate
+            else positioned.entries.sortedBy { it.key }.map { EstimatedChar(it.key, it.key + 1, it.value) }
+            val local = toLocal(chars.map { it.box }, o)
+            val (before, after) = host.textAround(ESTIMATE_CHARS)
+            val texts = chars.map { c ->
+                val at = c.start - cursorIndex
+                if (at < 0) before.getOrNull(before.length + at) else after.getOrNull(at)
+            }
+            val spaces = texts.map { it == ' ' || it == '\u3000' }
+            val latin = texts.map { JoinSplitGestures.isLatinLetterOrDigit(it) }
+            val d = if (split) JoinSplitGestures.decideSplit(stroke, unit, local, spaces, latin)
+            else JoinSplitGestures.decideJoin(stroke, unit, local, spaces)
+            e?.add("判定：${if (d.isGesture) (if (split) "分開" else "合併") else "寫字"} | ${d.reason}")
+            if (!d.isGesture) {
+                writeLog(e)
+                done(null)
+                return@resolveBoxes
+            }
+            entry = e
+            done(
+                if (split) InkGesture.Split(b, chars[d.index].end)
+                else InkGesture.Join(b, chars[d.index].start, chars[d.index].end),
+            )
         }
     }
 
@@ -720,6 +767,30 @@ internal class SystemHandwritingSession(
                 } else {
                     host.newlineAt(gesture.position)
                     e?.add("動作：在 ${gesture.position} 換行")
+                }
+                writeLog(e)
+            }
+            is InkGesture.Split -> {
+                inkView?.fadeOut(sent)
+                val e = entry
+                entry = null
+                if (gesture.position < 0 || !ticketIsLive()) {
+                    e?.add("動作：字框沒有位置資料，只淡出墨跡")
+                } else {
+                    host.insertSpaceAt(gesture.position)
+                    e?.add("動作：在 ${gesture.position} 加空白")
+                }
+                writeLog(e)
+            }
+            is InkGesture.Join -> {
+                inkView?.fadeOut(sent)
+                val e = entry
+                entry = null
+                if (gesture.start < 0 || !ticketIsLive()) {
+                    e?.add("動作：字框沒有位置資料，只淡出墨跡")
+                } else {
+                    host.removeRange(gesture.start, gesture.end)
+                    e?.add("動作：刪除 ${gesture.start}..${gesture.end} 的空白")
                 }
                 writeLog(e)
             }

@@ -1049,6 +1049,22 @@ class FsKeyboardService : InputMethodService() {
                     ic.endBatchEdit()
                 }
 
+                override fun insertSpaceAt(position: Int) {
+                    val ic = currentInputConnection ?: return
+                    ic.beginBatchEdit()
+                    ic.setSelection(position, position)
+                    ic.commitText(" ", 1)
+                    ic.endBatchEdit()
+                }
+
+                override fun removeRange(start: Int, end: Int) {
+                    val ic = currentInputConnection ?: return
+                    ic.beginBatchEdit()
+                    ic.setSelection(start, end)
+                    ic.commitText("", 1)
+                    ic.endBatchEdit()
+                }
+
                 override fun requestTextBounds(
                     area: com.fskeyboard.ime.handwriting.Box,
                     result: (com.fskeyboard.ime.handwriting.TextBounds) -> Unit,

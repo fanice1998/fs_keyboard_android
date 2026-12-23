@@ -51,6 +51,8 @@
     <string name="gesture_insert_desc">在兩個字之間畫一個 ∧（尖端朝上），游標就移到那裡，接著寫的字會插在這個位置。</string>
     <string name="gesture_strike_name">— 橫線刪除</string>
     <string name="gesture_strike_desc">在字的中間劃一條橫線，被劃過的字就刪掉。線畫在字的下方是底線選取；在空白處寫「一」仍然是寫字。</string>
+    <string name="gesture_joinsplit_name">合併／分開（英文）</string>
+    <string name="gesture_joinsplit_desc">只對英文有作用：在兩個英文字母或數字之間畫一條短直線，就加一個空白；在空白上畫一個 ∪ 小弧，就把空白刪掉合併。中文字之間畫豎線不會加空白，仍然是寫字；寫在空白處、或兩筆以上的也是寫字。</string>
     <string name="gesture_newline_name">┘ 換行</string>
     <string name="gesture_newline_desc">在兩個字之間畫一個換行符號（先往下、再往左，像 ↵），就在那裡換行。單行輸入框不會換行。</string>
     <string name="handwriting_debug_switch">顯示兩個模型的原始候選</string>
