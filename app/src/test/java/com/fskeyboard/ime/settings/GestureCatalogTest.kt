@@ -7,13 +7,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GestureCatalogTest {
-    private fun entry(id: String, enabled: Boolean) = GestureEntry(
+    private fun entry(id: String, enabled: Boolean, action: String = "刪除") = GestureEntry(
         id = id,
         name = 1,
         description = 2,
         demo = GestureDemo("字", 0, 1, floatArrayOf(0f, 0f, 1f, 1f)),
+        action = action,
         enabled = enabled,
     )
+
+    @Test
+    fun summaryListsOnlyEnabledActions() {
+        assertEquals("用筆在字上刪除", GestureCatalog.summary())
+        val entries = listOf(
+            entry("select", true, "選取"),
+            entry("insert", false, "插入"),
+            entry("delete", true, "刪除"),
+            entry("delete2", true, "刪除"),
+        )
+        assertEquals("用筆在字上選取、刪除", GestureCatalog.summary(entries))
+        assertEquals("", GestureCatalog.summary(listOf(entry("x", false))))
+    }
 
     @Test
     fun helpPageListsOnlyEnabledGestures() {

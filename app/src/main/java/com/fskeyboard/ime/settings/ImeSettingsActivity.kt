@@ -971,6 +971,8 @@ class ImeSettingsActivity : Activity() {
             keyboardPreferences.setOtpDetectionEnabled(checked)
         }
         initHandwritingSettings()
+        pageInput.findViewById<TextView>(R.id.handwriting_gestures_summary).text =
+            GestureCatalog.summary()
         pageInput.findViewById<View>(R.id.handwriting_gestures_row).setOnClickListener {
             showPage(SettingsPage.GESTURES)
         }

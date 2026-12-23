@@ -40,7 +40,6 @@
     <string name="handwriting_busy">處理中…</string>
     <string name="handwriting_failed">失敗，請檢查網路</string>
     <string name="gestures_row_title">筆勢說明</string>
-    <string name="gestures_row_summary">用筆在字上選取、插入、刪除</string>
     <string name="gestures_title">筆勢說明</string>
     <string name="gestures_intro_one">目前可用 1 種。之後加入的筆勢會自動出現在這裡。</string>
     <string name="gestures_footer">筆勢只在已經寫好的字上才有作用。寫在空白處的筆畫都當成字，兩筆以上的也是。</string>
