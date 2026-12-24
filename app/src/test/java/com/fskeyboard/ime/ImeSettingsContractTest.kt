@@ -31,7 +31,6 @@ class ImeSettingsContractTest {
         assertTrue(activity.contains("android.intent.action.MAIN"))
         assertTrue(activity.contains("android.intent.category.LAUNCHER"))
         assertTrue(activity.contains("android:label=\"@string/app_name\""))
-        assertFalse(manifest.contains("CrashLogActivity"))
     }
 
     /** The keyboard reads the same settings the pages write. That each switch works is in ImeSettingsControlsTest. */

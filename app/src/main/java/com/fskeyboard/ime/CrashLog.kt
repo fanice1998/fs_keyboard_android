@@ -15,7 +15,7 @@ import java.time.Instant
 internal object CrashLog {
     const val FILE_NAME = "crash/last-crash.txt"
 
-    /** Settings and the debug launcher show this much of the file, from the end. */
+    /** Settings shows this much of the file, from the end. */
     const val MAX_READ_BYTES = 20 * 1024
 
     fun file(filesDir: File): File = File(filesDir, FILE_NAME)
