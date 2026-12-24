@@ -6,8 +6,7 @@ import org.junit.Test
 
 class ImeSettingsContractTest {
     private fun screens() = listOf("SettingsMenu", "LayoutScreens", "TypingScreens", "SystemScreens", "ThemeScreen")
-        .joinToString("
-") { readProjectFile("src/main/java/com/fskeyboard/ime/settings/$it.kt") }
+        .joinToString("\n") { readProjectFile("src/main/java/com/fskeyboard/ime/settings/$it.kt") }
 
     @Test
     fun systemKeyboardListOpensTheSettingsActivity() {
