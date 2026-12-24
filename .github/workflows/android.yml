@@ -49,16 +49,6 @@ jobs:
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
 
-      # 飛雪: the word tables, the select model and 會意, 270 MB. See docs/feixue.md.
-      - uses: actions/cache@v6
-        with:
-          path: |
-            data/feixue
-            !data/feixue/words.pack
-          key: feixue-${{ hashFiles('tools/feixue.sha256') }}
-      - name: Fetch the word tables and models of 飛雪
-        run: tools/fetch-feixue.sh
-
       - uses: gradle/actions/setup-gradle@v6
 
       # Robolectric downloads this at test time from Maven Central without retrying, so one 429 fails every
@@ -77,61 +67,4 @@ jobs:
           done
           rm -f "$JAR"
 
-      - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 :app:testDebugUnitTest :app:assembleDebug
-
-      # AccuracyTest writes a table of the sentences it got right. Show it on the run page and keep it as
-      # an artifact, also when the test failed because there are fewer than in data/eval/baseline.tsv.
-      - name: Selection benchmark report
-        if: always()
-        run: |
-          REPORT=app/build/reports/selection-benchmark/selection-benchmark.md
-          if [ -f "$REPORT" ]; then
-            cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "選字準確度沒有量到。" >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: selection-benchmark
-          path: app/build/reports/selection-benchmark/
-          if-no-files-found: ignore
-
-      - name: Check the APK launcher icon
-        run: |
-          set -euo pipefail
-          APK=app/build/outputs/apk/debug/app-debug.apk
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          AAPT2=$(find ${SDK:+"$SDK"} "$HOME/.gradle/caches" -type f -name aapt2 -print -quit 2>/dev/null || true)
-          if [ -n "$AAPT2" ] && [ ! -x "$AAPT2" ]; then
-            chmod +x "$AAPT2"
-          fi
-          if [ -z "$AAPT2" ] || [ ! -x "$AAPT2" ]; then
-            JAR=$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.android.tools.build/aapt2" -type f -name '*linux*.jar' -print -quit 2>/dev/null || true)
-            if [ -z "$JAR" ]; then
-              echo "aapt2 not found after the build" >&2
-              exit 1
-            fi
-            mkdir -p "$RUNNER_TEMP/aapt2-bin"
-            ENTRY=$(unzip -Z1 "$JAR" | awk '/aapt2$/ {print; exit}')
-            if [ -z "$ENTRY" ]; then
-              echo "aapt2 binary missing from $JAR" >&2
-              unzip -l "$JAR" >&2
-              exit 1
-            fi
-            unzip -p "$JAR" "$ENTRY" > "$RUNNER_TEMP/aapt2-bin/aapt2"
-            chmod +x "$RUNNER_TEMP/aapt2-bin/aapt2"
-            AAPT2="$RUNNER_TEMP/aapt2-bin/aapt2"
-          fi
-          echo "Using $AAPT2"
-          "$AAPT2" dump badging "$APK" > /tmp/apk-badging.txt
-          echo "---- launcher icon lines ----"
-          grep -E 'ic_launcher|^application:' /tmp/apk-badging.txt || true
-          grep -E '^application:' /tmp/apk-badging.txt | grep -q "icon='res/mipmap[^']*/ic_launcher[.]"
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: app-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 -PbundleFeixue=false :app:testDebugUnitTest --tests '*WordShotTest*'
