@@ -176,12 +176,19 @@ internal object ThemeLegibility {
                     // text. Move that face away from the text as well.
                     val side = next.side(night)
                     val ink = slotInk(slot, side, next.shape)
-                    val away = if (luminance(ink) > 0.5) BLACK else LIGHT_TEXT
+                    // One of the two always passes, also for a text of middle brightness.
+                    val away = if (contrastRatio(ink, BLACK) >= contrastRatio(ink, LIGHT_TEXT)) BLACK else LIGHT_TEXT
                     val keyBase = next
                     val face = awayFrom(side.key, away) { color ->
                         score(withSide(keyBase, night, keyBase.side(night).copy(key = color)))
                     }
                     next = withSide(keyBase, night, keyBase.side(night).copy(key = face))
+                    if (score(next) >= THRESHOLD) break
+                    val zoneBase = next
+                    next = recolored(
+                        zoneBase,
+                        awayFrom(slotColor(slot, zoneBase.side(night)), away) { color -> score(recolored(zoneBase, color)) },
+                    )
                     if (score(next) >= THRESHOLD) break
                 }
                 // The gloss lightens and darkens the face, so even the best text can fail on it.
