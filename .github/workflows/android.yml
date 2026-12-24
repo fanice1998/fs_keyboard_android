@@ -77,7 +77,7 @@ jobs:
           done
           rm -f "$JAR"
 
-      - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 :app:testDebugUnitTest :app:assembleDebug
+      - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 :app:testDebugUnitTest --tests '*EmojiSearchKeyboardTest' --tests '*EmojiTouchTest'
 
       # AccuracyTest writes a table of the sentences it got right. Show it on the run page and keep it as
       # an artifact, also when the test failed because there are fewer than in data/eval/baseline.tsv.

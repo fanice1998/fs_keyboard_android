@@ -194,4 +194,54 @@ class EmojiSearchKeyboardTest {
         idle()
         assertEquals(chip.text.toString(), field.text.toString())
     }
+
+    private fun save(name: String) {
+        idle()
+        val bubble = shadowOf(org.robolectric.RuntimeEnvironment.getApplication()).latestPopupWindow
+        val up = 80
+        val b = android.graphics.Bitmap.createBitmap(root.width, root.height + up, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(b)
+        c.drawColor(-1)
+        c.save(); c.translate(0f, up.toFloat()); root.draw(c); c.restore()
+        if (bubble != null && bubble.isShowing) {
+            val v = bubble.contentView
+            v.measure(View.MeasureSpec.makeMeasureSpec(bubble.width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(bubble.height, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, bubble.width, bubble.height)
+            c.save(); c.translate(16f, (up - bubble.height).toFloat()); v.draw(c); c.restore()
+        }
+        println("SIZE $name ${root.width}x${root.height} bubble=${bubble?.isShowing}")
+        val bytes = java.io.ByteArrayOutputStream().also { b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, it) }.toByteArray()
+        java.util.Base64.getEncoder().encodeToString(bytes).chunked(6000).forEachIndexed { i, part -> println("SHOT|$name|$i|$part|") }
+    }
+
+    private fun shots(kind: String) {
+        key(KeyAction.SetMode(KeyboardMode.EMOJI))
+        save("$kind-0-panel")
+        press(service.getString(R.string.emoji_search)); waitForWords()
+        save("$kind-1-empty")
+        fun now() = ReflectionHelpers.getField<com.fskeyboard.ime.candidate.ImeUiState>(service, "pending").candidates.candidates
+        runCatching {
+            waitFor("candidates") {
+                key(KeyAction.Bopomofo("ㄕ", 'g')); key(KeyAction.Bopomofo("ㄨ", 'j'))
+                val any = now().any { it.text == "樹" }
+                if (!any) { repeat(4) { key(KeyAction.Backspace) }; Thread.sleep(100) }
+                any
+            }
+        }.onFailure { println("NOWORDS $it") }
+        save("$kind-2-compose")
+        now().firstOrNull { it.text == "樹" }?.let { bar.onCandidate(it) }
+        save("$kind-3-picked")
+        repeat(6) { key(KeyAction.Backspace) }
+        key(KeyAction.NextKeyboard)
+        type("hap")
+        save("$kind-4-hap")
+        type("zzz")
+        save("$kind-5-nothing")
+    }
+
+    @Test fun shotsDay() = shots("day")
+
+    @Test @Config(sdk = [34], qualifiers = "zh-rTW-w360dp-h780dp-night-xhdpi") fun shotsNight() = shots("night")
+
+    @Test @Config(sdk = [34], qualifiers = "zh-rTW-w780dp-h360dp-land-xhdpi") fun shotsLand() = shots("land")
 }
