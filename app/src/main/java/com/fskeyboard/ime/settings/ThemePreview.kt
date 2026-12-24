@@ -17,6 +17,8 @@ import com.fskeyboard.ime.handwriting.HandwritingView
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.ui.BackdropParams
+import com.fskeyboard.ime.ui.PatternSpec
+import com.fskeyboard.ime.ui.BackgroundSpacing
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyGroup
@@ -57,6 +59,8 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     private val content = FrameLayout(context)
     private val keyboard = KeyboardView(context)
     private val candidatePanel = CandidatePanelView(context)
+    /** The theme's bottom space, as the real keyboard has under its keys. */
+    private val bottomSpace = View(context)
     private var emoji: EmojiKeyboardView? = null
     private var ink: HandwritingView? = null
     private val bubble = CompositionPreviewPopup(bar)
@@ -95,6 +99,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
         stack.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        stack.addView(bottomSpace, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0))
         stack.background = backdrop
         addView(stack, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         keyboard.vibrationEnabled = false
@@ -144,6 +149,10 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             ink?.landscapeRowDp = landscapeRowDp
         }
         keyboard.split = landscape
+        val space = BackgroundSpacing.bottomPx(spec.shape.bottomPaddingDp, density)
+        if (bottomSpace.layoutParams.height != space) {
+            bottomSpace.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, space)
+        }
         keyboard.applyAppearance(resolved, night)
         keyboard.backdropOutside = true
         val expanded = panel == PreviewPanel.CANDIDATES && candidatesExpanded
@@ -184,6 +193,8 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
                 source = source,
                 position = image.position(landscape),
                 cornerPx = corner,
+                gradientAngle = spec.shape.gradientAngle,
+                pattern = PatternSpec.of(spec.shape, side, density),
             ),
         )
         stack.setFrame(

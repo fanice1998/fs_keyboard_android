@@ -92,6 +92,9 @@ import com.fskeyboard.ime.settings.ImeSettingsActivity
 import com.fskeyboard.ime.ui.BackdropParams
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BackgroundSpacing
+import com.fskeyboard.ime.ui.DailyImage
+import com.fskeyboard.ime.ui.PatternSpec
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
 import com.fskeyboard.ime.ui.ThemeFrameLayout
@@ -698,7 +701,7 @@ class FsKeyboardService : InputMethodService() {
         )
         inputRoot = root
         navigationSpacer = spacer
-        themeSpec = loadThemeSpec(this)
+        themeSpec = loadThemeSpecToday()
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
         window?.window?.decorView?.requestApplyInsets()
@@ -821,11 +824,13 @@ class FsKeyboardService : InputMethodService() {
     /** Landscape key growth comes out of this gap, down to the real navigation bar. */
     private fun updateSpacer(clearance: Int, navigationBars: Int) {
         val spacer = navigationSpacer ?: return
-        val height = if (isLandscape()) {
+        val gesture = if (isLandscape()) {
             KeyboardInsets.landscapeSpacer(clearance, navigationBars, keyboard?.splitGrowthPx() ?: 0)
         } else {
             clearance
         }
+        // The theme's bottom space sits on top of the system bar's, and the background covers both.
+        val height = gesture + BackgroundSpacing.bottomPx(themeSpec.shape.bottomPaddingDp, resources.displayMetrics.density)
         val params = spacer.layoutParams ?: return
         if (params.height == height) return
         params.height = height
@@ -852,6 +857,22 @@ class FsKeyboardService : InputMethodService() {
             preferSystemFrame = isSamsung(),
             landscape = isLandscape(),
         )
+    }
+
+    /**
+     * The saved theme, with today's picture when it asks for one. Only this copy changes; the saved
+     * theme is not written. The day never goes back, even if the clock does. The picture itself is
+     * prepared on the backdrop's worker, and the old one stays until it is ready.
+     */
+    private fun loadThemeSpecToday(): ThemeSpec {
+        val saved = loadThemeSpec(this)
+        if (!DailyImage.applies(saved)) return saved
+        val now = System.currentTimeMillis()
+        val today = DailyImage.dayNumber(now, java.util.TimeZone.getDefault().getOffset(now).toLong())
+        val stored = KeyboardPreferences(this)
+        val day = DailyImage.effectiveDay(today, stored.dailyImageDay())
+        if (stored.dailyImageDay() != day) stored.setDailyImageDay(day)
+        return DailyImage.apply(saved, day)
     }
 
     private fun isLandscape(): Boolean =
@@ -1419,7 +1440,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.vibrationScale = preferences.vibrationScale() / 100f
         keyboard?.keyPreviewEnabled = preferences.keyPreviewEnabled()
         keyboard?.theme = preferences.keyboardTheme()
-        themeSpec = loadThemeSpec(this)
+        themeSpec = loadThemeSpecToday()
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
         keyboard?.enterChoice = EnterActions.choose(info)
@@ -1595,7 +1616,7 @@ class FsKeyboardService : InputMethodService() {
             IdleTool.SWITCH_THEME -> {
                 val message = when (val done = ThemeShelfActions.switchToNext(this)) {
                     is ThemeShelfActions.Switch.To -> {
-                        themeSpec = loadThemeSpec(this)
+                        themeSpec = loadThemeSpecToday()
                         applyResolvedAppearance(decodeImage = true)
                         getString(R.string.theme_switched, done.name)
                     }
@@ -1722,6 +1743,8 @@ class FsKeyboardService : InputMethodService() {
         applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
         applyFrame(night)
+        // The bottom space is part of the strip under the keys, so it follows the theme too.
+        if (lastClearance >= 0) updateSpacer(lastClearance, lastNavigationBars)
         val params = backdropFor(resolved, night)
         keyboard?.backdropOutside = params != null
         applyWindowChrome(resolved, params)
@@ -1773,7 +1796,9 @@ class FsKeyboardService : InputMethodService() {
         }
         val cornerPx = frameCornerPx()
         // A plain color only needs the container when the top corners are round.
-        if (kind == BackgroundKind.SOLID && cornerPx <= 0f) {
+        val density = resources.displayMetrics.density
+        val patternSpec = PatternSpec.of(shape, side, density)
+        if (kind == BackgroundKind.SOLID && cornerPx <= 0f && !patternSpec.active) {
             backdropParams = null
             return null
         }
@@ -1789,6 +1814,8 @@ class FsKeyboardService : InputMethodService() {
             source = source,
             position = image.position(landscape),
             cornerPx = cornerPx,
+            gradientAngle = shape.gradientAngle,
+            pattern = patternSpec,
         )
         backdropParams = params
         return params

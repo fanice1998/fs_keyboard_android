@@ -115,6 +115,10 @@ internal data class ResolvedKeyboard(
     val effectSpeedPercent: Int = KeyEffects.SPEED_DEFAULT,
     val keySound: KeySound = KeySound.NONE,
     val keySoundVolume: Int = KeyEffects.VOLUME_DEFAULT,
+    /** Space left and right of the keys in dp. Portrait only; the keyboard ignores it in landscape. */
+    val sidePaddingDp: Int = 0,
+    /** Space under the keys in dp, on top of the system gesture bar. */
+    val bottomPaddingDp: Int = 0,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL

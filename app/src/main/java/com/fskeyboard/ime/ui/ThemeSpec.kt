@@ -10,6 +10,24 @@ internal enum class BackgroundKind {
     }
 }
 
+/** Which way the gradient runs: top to bottom, corner to corner, or left to right. */
+internal enum class GradientAngle {
+    VERTICAL, DIAGONAL, HORIZONTAL;
+
+    companion object {
+        fun of(stored: String?): GradientAngle? = values().firstOrNull { it.name == stored }
+    }
+}
+
+/** A small repeating picture drawn over the background and under the keys. */
+internal enum class BackgroundPattern {
+    NONE, DOTS, GRID, STRIPES, SNOW;
+
+    companion object {
+        fun of(stored: String?): BackgroundPattern? = values().firstOrNull { it.name == stored }
+    }
+}
+
 internal enum class KeyBorderStyle {
     NONE, FULL, BOTTOM;
 
@@ -85,6 +103,8 @@ internal data class ThemeSide(
     val bubbleText: Int = candidateText,
     /** Ripple, snow and glow color. Starts as [accent]. */
     val effectColor: Int = accent,
+    /** Color of the background pattern. Starts as [accent]. */
+    val patternColor: Int = accent,
 ) {
     /**
      * Moves the own colors that were still equal to the color they follow along with it, after an
@@ -103,6 +123,7 @@ internal data class ThemeSide(
             bubbleFill = follow(bubbleFill, old.bubbleFill, old.candidateUnselected, candidateUnselected),
             bubbleText = follow(bubbleText, old.bubbleText, old.candidateText, candidateText),
             effectColor = follow(effectColor, old.effectColor, old.accent, accent),
+            patternColor = follow(patternColor, old.patternColor, old.accent, accent),
         )
     }
 
@@ -139,6 +160,7 @@ internal data class ThemeSide(
         bubbleFill = bubbleFill.solid(),
         bubbleText = bubbleText.solid(),
         effectColor = effectColor.solid(),
+        patternColor = patternColor.solid(),
     )
 
     companion object {
@@ -207,7 +229,24 @@ internal data class ThemeShape(
     val effectSpeedPercent: Int = KeyEffects.SPEED_DEFAULT,
     val keySound: KeySound = KeySound.NONE,
     val keySoundVolume: Int = KeyEffects.VOLUME_DEFAULT,
+    /** Direction of the gradient. Only used while the background is a gradient. */
+    val gradientAngle: GradientAngle = GradientAngle.VERTICAL,
+    /** Every day the first time the keyboard opens, a bundled picture is swapped for the next one. */
+    val dailyImage: Boolean = false,
+    val pattern: BackgroundPattern = BackgroundPattern.NONE,
+    /** 5..100. How strong the pattern is drawn. */
+    val patternPercent: Int = BackgroundPatterns.PERCENT_DEFAULT,
+    /** 8..48. The size of one tile of the pattern. */
+    val patternSizeDp: Int = BackgroundPatterns.SIZE_DEFAULT_DP,
+    /** 0..24. Space left and right of the keys. Portrait only. */
+    val sidePaddingDp: Int = 0,
+    /** 0..40. Space under the keys, on top of the system gesture bar. */
+    val bottomPaddingDp: Int = 0,
 ) {
+    /** True when something is drawn behind the keyboard other than a flat color. */
+    val hasBackdrop: Boolean
+        get() = backgroundKind != BackgroundKind.SOLID || pattern != BackgroundPattern.NONE
+
     /** What the candidate row, the panel and the middle block draw with. */
     val candidateLook: CandidateLook
         get() = CandidateLook(
@@ -252,6 +291,10 @@ internal data class ThemeShape(
         idleTools = IdleTools.clean(idleTools),
         effectSpeedPercent = KeyEffects.speed(effectSpeedPercent),
         keySoundVolume = KeyEffects.volume(keySoundVolume),
+        patternPercent = patternPercent.coerceIn(BackgroundPatterns.PERCENT_MIN, BackgroundPatterns.PERCENT_MAX),
+        patternSizeDp = patternSizeDp.coerceIn(BackgroundPatterns.SIZE_MIN_DP, BackgroundPatterns.SIZE_MAX_DP),
+        sidePaddingDp = sidePaddingDp.coerceIn(0, BackgroundSpacing.MAX_SIDE_DP),
+        bottomPaddingDp = bottomPaddingDp.coerceIn(0, BackgroundSpacing.MAX_BOTTOM_DP),
     )
 
     companion object {
@@ -383,6 +426,7 @@ internal data class ThemeSpec(
             gapYDp = shape.keyGapYDp,
             tonePill = shape.tonePill,
             capDepthDp = shape.capDepthDp,
+            sidePaddingDp = shape.sidePaddingDp,
             capDarken = if (night) KeyLook.CAP_DARKEN_NIGHT else KeyLook.CAP_DARKEN_DAY,
             shadowPercent = shape.keyShadowPercent,
             glossPercent = shape.keyGlossPercent,
@@ -392,6 +436,7 @@ internal data class ThemeSpec(
             effectSpeedPercent = shape.effectSpeedPercent,
             keySound = shape.keySound,
             keySoundVolume = shape.keySoundVolume,
+            bottomPaddingDp = shape.bottomPaddingDp,
         )
     }
 
@@ -399,7 +444,7 @@ internal data class ThemeSpec(
         val s = side(night)
         // A solid theme keeps drawing the bar color. Over a gradient or picture the bar lets the
         // background through unless the user chose a bar color.
-        val clear = shape.backgroundKind != BackgroundKind.SOLID && !shape.candidateBarOwn
+        val clear = shape.hasBackdrop && !shape.candidateBarOwn
         return CandidateChrome(
             bar = s.candidateBar,
             selected = s.candidateSelected,
@@ -415,7 +460,7 @@ internal data class ThemeSpec(
 
     /** Emoji, handwriting, voice, the weight menu and the composition bubble. */
     fun panelColors(night: Boolean): PanelColors {
-        val clear = shape.backgroundKind != BackgroundKind.SOLID
+        val clear = shape.hasBackdrop
         if (isDefaultPaper && !clear) return PanelColors.stock(night)
         val s = side(night)
         val see = 0x00000000
@@ -652,6 +697,13 @@ internal object ThemeSpecCodec {
         out["effectSpeedPercent"] = s.effectSpeedPercent.toString()
         out["keySound"] = s.keySound.stored()
         out["keySoundVolume"] = s.keySoundVolume.toString()
+        out["gradientAngle"] = s.gradientAngle.name
+        out["dailyImage"] = s.dailyImage.toString()
+        out["pattern"] = s.pattern.name
+        out["patternPercent"] = s.patternPercent.toString()
+        out["patternSizeDp"] = s.patternSizeDp.toString()
+        out["sidePaddingDp"] = s.sidePaddingDp.toString()
+        out["bottomPaddingDp"] = s.bottomPaddingDp.toString()
         return out
     }
 
@@ -674,6 +726,7 @@ internal object ThemeSpecCodec {
             if (missing("bubbleFill")) next = next.copy(bubbleFill = next.candidateUnselected)
             if (missing("bubbleText")) next = next.copy(bubbleText = next.candidateText)
             if (missing("effectColor")) next = next.copy(effectColor = next.accent)
+            if (missing("patternColor")) next = next.copy(patternColor = next.accent)
             return next.opaque()
         }
         val d = fallback.shape
@@ -736,6 +789,13 @@ internal object ThemeSpecCodec {
             effectSpeedPercent = int("effectSpeedPercent", d.effectSpeedPercent),
             keySound = map["keySound"]?.let { KeySound.of(it) } ?: d.keySound,
             keySoundVolume = int("keySoundVolume", d.keySoundVolume),
+            gradientAngle = GradientAngle.of(map["gradientAngle"]?.trim()) ?: d.gradientAngle,
+            dailyImage = bool("dailyImage", d.dailyImage),
+            pattern = BackgroundPattern.of(map["pattern"]?.trim()) ?: d.pattern,
+            patternPercent = int("patternPercent", d.patternPercent),
+            patternSizeDp = int("patternSizeDp", d.patternSizeDp),
+            sidePaddingDp = int("sidePaddingDp", d.sidePaddingDp),
+            bottomPaddingDp = int("bottomPaddingDp", d.bottomPaddingDp),
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,
@@ -784,6 +844,7 @@ internal object ThemeSpecCodec {
         "bubbleFill" to { s -> s.bubbleFill },
         "bubbleText" to { s -> s.bubbleText },
         "effectColor" to { s -> s.effectColor },
+        "patternColor" to { s -> s.patternColor },
     )
 
     private fun withColor(side: ThemeSide, name: String, value: Int): ThemeSide = when (name) {
@@ -819,6 +880,7 @@ internal object ThemeSpecCodec {
         "bubbleFill" -> side.copy(bubbleFill = value)
         "bubbleText" -> side.copy(bubbleText = value)
         "effectColor" -> side.copy(effectColor = value)
+        "patternColor" -> side.copy(patternColor = value)
         else -> side
     }
 

@@ -1,6 +1,9 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BackgroundPattern
+import com.fskeyboard.ime.ui.BackgroundPatterns
+import com.fskeyboard.ime.ui.GradientAngle
 import com.fskeyboard.ime.ui.CandidateLook
 import com.fskeyboard.ime.ui.CandidateStyle
 import com.fskeyboard.ime.ui.IdleTool
@@ -45,6 +48,7 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     THEME_QUICK(ThemeTab.THEME),
     THEME_SHARE(ThemeTab.THEME),
     BACKGROUND_IMAGE(ThemeTab.BACKGROUND),
+    BACKGROUND_PATTERN(ThemeTab.BACKGROUND),
     BACKGROUND_FRAME(ThemeTab.BACKGROUND),
     BACKGROUND_SPACING(ThemeTab.BACKGROUND),
     KEYS_STYLE(ThemeTab.KEYS),
@@ -81,10 +85,17 @@ internal enum class ThemeItem {
     BACKGROUND_COLOR,
     GRADIENT_TOP,
     GRADIENT_BOTTOM,
+    GRADIENT_ANGLE,
+    DAILY_IMAGE,
     DIM,
     BLUR,
     KEY_THROUGH,
     WINDOW_ALPHA,
+
+    PATTERN_KIND,
+    PATTERN_COLOR,
+    PATTERN_PERCENT,
+    PATTERN_SIZE,
 
     FRAME_STYLE,
     FRAME_THICKNESS,
@@ -93,6 +104,8 @@ internal enum class ThemeItem {
 
     /** Not part of the theme: reads and writes the keyboard height preferences. */
     ROW_HEIGHT,
+    SIDE_PADDING,
+    BOTTOM_PADDING,
 
     START_STYLE,
     KEY_LAYOUT,
@@ -191,8 +204,9 @@ internal object ThemeEditorRules {
         ThemeSection.THEME_QUICK -> quick(shape)
         ThemeSection.THEME_SHARE -> listOf(ThemeItem.SHARE_COPY, ThemeItem.SHARE_PASTE)
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
+        ThemeSection.BACKGROUND_PATTERN -> pattern(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
-        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT)
+        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT, ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)
         ThemeSection.KEYS_STYLE -> keyStyle(shape)
         ThemeSection.KEYS_DEPTH -> keyDepth(shape)
         ThemeSection.KEYS_COLORS -> keyColors(shape, group)
@@ -251,6 +265,7 @@ internal object ThemeEditorRules {
             BackgroundKind.IMAGE -> {
                 out += ThemeItem.BACKGROUND_THUMBS
                 out += ThemeItem.BACKGROUND_ADJUST
+                out += ThemeItem.DAILY_IMAGE
                 out += ThemeItem.DIM
                 out += ThemeItem.BLUR
             }
@@ -258,10 +273,23 @@ internal object ThemeEditorRules {
             BackgroundKind.GRADIENT -> {
                 out += ThemeItem.GRADIENT_TOP
                 out += ThemeItem.GRADIENT_BOTTOM
+                out += ThemeItem.GRADIENT_ANGLE
             }
         }
         out += ThemeItem.KEY_THROUGH
         out += ThemeItem.WINDOW_ALPHA
+        return out
+    }
+
+    /** Color, strength and size only show once there is a pattern. */
+    private fun pattern(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.PATTERN_KIND
+        if (shape.pattern != BackgroundPattern.NONE) {
+            out += ThemeItem.PATTERN_COLOR
+            out += ThemeItem.PATTERN_PERCENT
+            out += ThemeItem.PATTERN_SIZE
+        }
         return out
     }
 
@@ -404,8 +432,8 @@ internal object ThemeEditorRules {
     private fun candidates(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
         // Over a plain color the bar always draws its own color, so there is no choice to make.
-        if (shape.backgroundKind != BackgroundKind.SOLID) out += ThemeItem.CANDIDATE_BAR_MODE
-        if (shape.backgroundKind == BackgroundKind.SOLID || shape.candidateBarOwn) {
+        if (shape.hasBackdrop) out += ThemeItem.CANDIDATE_BAR_MODE
+        if (!shape.hasBackdrop || shape.candidateBarOwn) {
             out += ThemeItem.CANDIDATE_BAR_COLOR
         }
         out += ThemeItem.CANDIDATE_SELECTED
@@ -598,6 +626,30 @@ internal object ThemeEdits {
     /** A plain color sets both ends, so switching to a gradient later starts from it. */
     fun solidColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
         withSide(spec, night) { it.copy(background = color, backgroundEnd = color) }
+
+    fun gradientAngle(spec: ThemeSpec, angle: GradientAngle): ThemeSpec =
+        withShape(spec) { it.copy(gradientAngle = angle) }
+
+    fun dailyImage(spec: ThemeSpec, on: Boolean): ThemeSpec =
+        withShape(spec) { it.copy(dailyImage = on) }
+
+    fun pattern(spec: ThemeSpec, pattern: BackgroundPattern): ThemeSpec =
+        withShape(spec) { it.copy(pattern = pattern) }
+
+    fun patternColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(patternColor = color) }
+
+    fun patternPercent(spec: ThemeSpec, percent: Int): ThemeSpec =
+        withShape(spec) { it.copy(patternPercent = percent) }
+
+    fun patternSize(spec: ThemeSpec, dp: Int): ThemeSpec =
+        withShape(spec) { it.copy(patternSizeDp = dp) }
+
+    fun sidePadding(spec: ThemeSpec, dp: Int): ThemeSpec =
+        withShape(spec) { it.copy(sidePaddingDp = dp) }
+
+    fun bottomPadding(spec: ThemeSpec, dp: Int): ThemeSpec =
+        withShape(spec) { it.copy(bottomPaddingDp = dp) }
 
     fun gradientTop(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
         withSide(spec, night) { it.copy(background = color) }
@@ -909,11 +961,13 @@ internal object ThemeSamples {
      */
     fun of(spec: ThemeSpec, night: Boolean, imageSamples: List<Int>?): List<Int> {
         val side = spec.side(night)
-        return when (spec.shape.backgroundKind) {
+        val plain = when (spec.shape.backgroundKind) {
             BackgroundKind.SOLID -> listOf(side.background)
             BackgroundKind.GRADIENT -> listOf(side.background, side.backgroundEnd)
             BackgroundKind.IMAGE -> imageSamples?.takeIf { it.isNotEmpty() } ?: listOf(side.background)
         }
+        // A pattern changes what is behind the keys: the base with the pattern color mixed in too.
+        return BackgroundPatterns.withPattern(plain, spec.shape, side)
     }
 
     /** The 2nd and 98th percentile of the pixels' brightness. Empty for no pixels. */

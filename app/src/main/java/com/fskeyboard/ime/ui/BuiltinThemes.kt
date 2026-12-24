@@ -70,6 +70,7 @@ internal object BuiltinThemes {
         bubbleFill = key,
         bubbleText = label,
         effectColor = accent,
+        patternColor = accent,
     ).opaque()
 
     private fun paper(): ThemeSpec = ThemeSpec.of(KeyboardTheme.paper())

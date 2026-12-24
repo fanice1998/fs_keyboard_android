@@ -209,6 +209,7 @@ internal object ThemeGenerator {
             bubbleFill = key,
             bubbleText = label,
             effectColor = accent,
+            patternColor = accent,
         ).opaque()
     }
 
