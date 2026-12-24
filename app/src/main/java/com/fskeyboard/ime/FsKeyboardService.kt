@@ -1593,10 +1593,17 @@ class FsKeyboardService : InputMethodService() {
             )
             IdleTool.HIDE -> requestHideSelf(0)
             IdleTool.SWITCH_THEME -> {
-                if (ThemeShelfActions.switchToNext(this)) {
-                    themeSpec = loadThemeSpec(this)
-                    applyResolvedAppearance(decodeImage = true)
+                val message = when (val done = ThemeShelfActions.switchToNext(this)) {
+                    is ThemeShelfActions.Switch.To -> {
+                        themeSpec = loadThemeSpec(this)
+                        applyResolvedAppearance(decodeImage = true)
+                        getString(R.string.theme_switched, done.name)
+                    }
+                    ThemeShelfActions.Switch.Nothing -> null
+                    ThemeShelfActions.Switch.Full -> getString(R.string.theme_switch_full)
+                    ThemeShelfActions.Switch.Failed -> getString(R.string.theme_shelf_apply_failed)
                 }
+                if (message != null) android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }

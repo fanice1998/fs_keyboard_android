@@ -29,8 +29,10 @@ import com.fskeyboard.ime.ui.ThemeShelfRules
 import com.fskeyboard.ime.ui.ThemeShelfStore
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.appearanceDir
+import com.fskeyboard.ime.ui.builtinThemeName
 import com.fskeyboard.ime.ui.dp
 import java.io.File
+import java.util.IdentityHashMap
 import kotlin.random.Random
 
 /** What the editor page gives the panel. Everything else the panel does by itself. */
@@ -42,6 +44,8 @@ internal class ThemeShelfHost(
     val edit: ((ThemeSpec) -> ThemeSpec) -> Unit,
     /** The list is built again, for a change that is not a change of the theme. */
     val rebuild: () -> Unit,
+    /** Everything is shown again, for a photo that changed under the same theme. */
+    val refresh: () -> Unit,
     /** [spec] with both sides repaired until they read, picture samples included. */
     val legible: (ThemeSpec) -> ThemeSpec,
     /** Where the picture of the current theme comes from, if there is one. */
@@ -122,22 +126,13 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     private fun builtin(theme: BuiltinTheme): Tile {
         val spec = theme.spec()
         return Tile(
-            name = s(builtinName(theme)),
+            name = s(builtinThemeName(theme)),
             spec = spec,
             photoDir = null,
             hasPhoto = false,
-            onTap = { applyPlain(spec, s(builtinName(theme))) },
+            onTap = { applyPlain(spec, s(builtinThemeName(theme))) },
             onMenu = null,
         )
-    }
-
-    private fun builtinName(theme: BuiltinTheme): Int = when (theme) {
-        BuiltinTheme.PAPER -> R.string.theme_builtin_paper
-        BuiltinTheme.INK -> R.string.theme_builtin_ink
-        BuiltinTheme.WORKBOOK -> R.string.theme_builtin_workbook
-        BuiltinTheme.THICK_CAP -> R.string.theme_builtin_thick_cap
-        BuiltinTheme.TEXT_ONLY -> R.string.theme_builtin_text_only
-        BuiltinTheme.MATCHA -> R.string.theme_builtin_matcha
     }
 
     private fun addGrid(list: LinearLayout, tiles: List<Tile>) {
@@ -230,8 +225,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
 
     private fun fill(picture: ImageView, spec: ThemeSpec, night: Boolean, dir: File) {
         if (host.released()) return
-        val bitmap: Bitmap = thumbnails.picture(spec, night, dir) ?: return
-        picture.setImageBitmap(bitmap)
+        thumbnails.request(spec, night, dir) { bitmap -> if (bitmap != null) picture.setImageBitmap(bitmap) }
     }
 
     private fun applyPlain(spec: ThemeSpec, name: String) {
@@ -240,38 +234,59 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         toast(activity.getString(R.string.theme_shelf_applied, name))
     }
 
+    /** A theme before a photo swap, and the saved theme that keeps the photos it had. */
+    private val photosBefore = IdentityHashMap<ThemeSpec, String>()
+
     private fun applySaved(theme: SavedTheme) {
-        if (busy || theme.spec == host.spec()) return
+        if (busy) return
         if (!theme.hasPhoto) {
             applyPlain(theme.spec, theme.name)
             return
         }
         busy = true
         val target = appearanceDir(activity)
+        val before = host.spec()
+        val prefix = s(R.string.theme_shelf_default_name)
         Thread {
-            val ok = store.restorePhotos(theme.id, target)
+            // The photos in use are about to be replaced. A saved theme has to hold them first.
+            val kept = store.keepPhotos(before, target, System.currentTimeMillis(), prefix)
+            val ok = kept !is SaveResult.Full && kept !is SaveResult.Failed && store.restorePhotos(theme.id, target)
             activity.runOnUiThread {
                 busy = false
                 if (host.released()) return@runOnUiThread
-                if (ok) {
+                if (kept is SaveResult.Full) {
+                    toast(s(R.string.theme_shelf_full))
+                    return@runOnUiThread
+                }
+                if (!ok) {
+                    toast(s(R.string.theme_shelf_apply_failed))
+                    return@runOnUiThread
+                }
+                val now = host.spec()
+                if (now == theme.spec) {
+                    // Only the photo is different, so there is no step to undo.
+                    host.refresh()
+                    toast(activity.getString(R.string.theme_switched, theme.name))
+                } else {
+                    if (kept is SaveResult.Saved) photosBefore[now] = kept.theme.id
                     host.edit { theme.spec }
                     toast(activity.getString(R.string.theme_shelf_applied, theme.name))
-                } else {
-                    toast(s(R.string.theme_shelf_apply_failed))
                 }
             }
         }.start()
+    }
+
+    /** The page is going back to [spec]: the photos it had come back too. */
+    fun beforeUndoTo(spec: ThemeSpec) {
+        val id = photosBefore.remove(spec) ?: return
+        if (!store.restorePhotos(id, appearanceDir(activity))) toast(s(R.string.theme_shelf_apply_failed))
     }
 
     private fun saveCurrent() {
         if (busy) return
         busy = true
         val spec = host.spec()
-        val photos = if (spec.shape.backgroundKind == com.fskeyboard.ime.ui.BackgroundKind.IMAGE) {
-            ThemeShelfActions.currentPhotos(activity)
-        } else {
-            emptyList()
-        }
+        val photos = ThemeShelfActions.photosFor(activity, spec)
         val prefix = s(R.string.theme_shelf_default_name)
         Thread {
             val result = store.save(spec, null, photos, System.currentTimeMillis(), prefix)

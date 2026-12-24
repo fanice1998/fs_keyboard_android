@@ -202,18 +202,41 @@ class ThemeShelfTest {
 
     @Test
     fun nextThemeWrapsAndStartsAtTheFirstWhenCurrentIsNotInTheList() {
-        val list = listOf(paper, ink, BuiltinTheme.MATCHA.spec())
-        assertEquals(1, ThemeShelfRules.nextIndex(paper, list))
-        assertEquals(0, ThemeShelfRules.nextIndex(list[2], list))
-        assertEquals(0, ThemeShelfRules.nextIndex(BuiltinTheme.WORKBOOK.spec(), list))
-        assertNull(ThemeShelfRules.nextIndex(paper, emptyList()))
+        val none: (Int) -> Boolean = { false }
+        assertEquals(1, ThemeShelfRules.nextOf(0, 3, none))
+        assertEquals(0, ThemeShelfRules.nextOf(2, 3, none))
+        assertEquals(0, ThemeShelfRules.nextOf(-1, 3, none))
+        assertNull(ThemeShelfRules.nextOf(-1, 0, none))
+        assertNull(ThemeShelfRules.nextOf(0, 1, none))
     }
 
     @Test
     fun nextThemeSkipsCopiesOfTheCurrentOne() {
-        val list = listOf(paper, paper, ink)
-        assertEquals(2, ThemeShelfRules.nextIndex(paper, list))
-        assertEquals(0, ThemeShelfRules.nextIndex(ink, list))
-        assertEquals(0, ThemeShelfRules.nextIndex(paper, listOf(paper)))
+        assertEquals(2, ThemeShelfRules.nextOf(0, 3) { it < 2 })
+        assertEquals(0, ThemeShelfRules.nextOf(2, 3) { it == 2 })
+        assertNull(ThemeShelfRules.nextOf(0, 2) { true })
+    }
+
+    @Test
+    fun photosAboutToBeReplacedAreKeptOnce() {
+        val photos = tmp.newFolder("appearance")
+        val s = store()
+        assertNull(s.keepPhotos(ink, photos, 1L, "x"))
+        File(photos, APPEARANCE_IMAGE_LIGHT_FILE).writeBytes(byteArrayOf(1, 2, 3))
+        val first = saved(s.keepPhotos(ink, photos, 2L, "x")!!)
+        // Ink shows no photo, so what is kept is a theme that does.
+        assertTrue(first.hasPhoto && ThemeCode.usesOwnPhoto(first.spec))
+        assertEquals(first.id, saved(s.keepPhotos(paper, photos, 3L, "x")!!).id)
+        assertEquals(1, s.list().size)
+        assertEquals(first.id, s.find(first.spec, photos)?.id)
+        // The same length, another picture.
+        File(photos, APPEARANCE_IMAGE_LIGHT_FILE).writeBytes(byteArrayOf(1, 2, 4))
+        assertNull(s.find(first.spec, photos))
+        assertFalse(first.id == saved(s.keepPhotos(first.spec, photos, 4L, "x")!!).id)
+        // The first theme has no photo of its own for the night, so the one lying there has to go.
+        File(photos, APPEARANCE_IMAGE_DARK_FILE).writeBytes(byteArrayOf(9))
+        assertTrue(s.restorePhotos(first.id, photos))
+        assertTrue(s.samePhotos(first.id, photos))
+        assertFalse(File(photos, APPEARANCE_IMAGE_DARK_FILE).exists())
     }
 }

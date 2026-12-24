@@ -102,6 +102,7 @@ internal class ThemeEditorPage(
             night = { night },
             edit = { change -> edit { change(it) } },
             rebuild = { rebuildList() },
+            refresh = { persist(flush = true); refreshAll() },
             legible = { made -> legibleBoth(made) },
             pictureSource = { themeBackdropSource(current, night, dir()) },
             themeColors = { themeColors() },
@@ -270,6 +271,7 @@ internal class ThemeEditorPage(
 
     private fun undoOnce() {
         val previous = undo.undo() ?: return
+        shelf.beforeUndoTo(previous)
         current = previous
         persist(flush = true)
         refreshAll()

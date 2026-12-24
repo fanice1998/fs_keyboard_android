@@ -50,20 +50,16 @@ internal object ThemeShelfRules {
     }
 
     /**
-     * The place of the theme after [current] in [candidates], wrapping round. When [current] is not
-     * in the list the first one comes. Several equal themes count as one place, the first. Null for
-     * an empty list.
+     * The place after [at] in a list of [size], wrapping round. Places that look the same as the
+     * theme in use are passed over, so a copy does not trap the loop. [at] below 0 means the theme
+     * in use is not in the list, and the first comes. Null when there is nothing else to go to.
      */
-    fun nextIndex(current: ThemeSpec, candidates: List<ThemeSpec>): Int? {
-        if (candidates.isEmpty()) return null
-        val at = candidates.indexOf(current)
-        if (at < 0) return 0
-        // Skip the themes that look the same as the current one, so a repeat does not trap the loop.
-        for (step in 1..candidates.size) {
-            val index = (at + step) % candidates.size
-            if (candidates[index] != current) return index
+    fun nextOf(at: Int, size: Int, same: (Int) -> Boolean): Int? {
+        for (step in 1..size) {
+            val index = (at.coerceAtLeast(-1) + step) % size
+            if (index != at && !same(index)) return index
         }
-        return at
+        return null
     }
 
     fun validId(id: String): Boolean = id.isNotEmpty() && id.length <= MAX_ID && id.all { it.isLetterOrDigit() && it.code < 128 || it == '-' || it == '_' }
@@ -156,8 +152,9 @@ internal class ThemeShelfStore(private val root: File) {
 
     /**
      * Puts the theme's own photos where the keyboard reads them, in [appearanceDir]. All of them
-     * are copied to temporary names first, so a full disk leaves the current photos alone. A theme
-     * with no photos changes nothing and gives true.
+     * are copied to temporary names first, so a full disk leaves the current photos alone. Photos
+     * the theme does not have are removed, or its other side would show them. A theme with no
+     * photos changes nothing and gives true. Call [keepPhotos] first: this replaces photos.
      */
     fun restorePhotos(id: String, appearanceDir: File): Boolean {
         if (!ThemeShelfRules.validId(id)) return false
@@ -174,6 +171,7 @@ internal class ThemeShelfStore(private val root: File) {
                 temps += temp to target
             }
             for ((temp, target) in temps) move(temp, target)
+            for (name in PHOTO_NAMES) if (files.none { it.name == name }) File(appearanceDir, name).delete()
             return true
         } catch (e: IOException) {
             for ((temp, _) in temps) temp.delete()
@@ -182,6 +180,47 @@ internal class ThemeShelfStore(private val root: File) {
             for ((temp, _) in temps) temp.delete()
             return false
         }
+    }
+
+    /** True when the photos in [appearanceDir] are the very ones the theme [id] keeps. */
+    fun samePhotos(id: String, appearanceDir: File): Boolean {
+        if (!ThemeShelfRules.validId(id)) return false
+        val dir = photoDir(id)
+        return try {
+            PHOTO_NAMES.all { name -> sameFile(File(dir, name), File(appearanceDir, name)) }
+        } catch (e: IOException) {
+            false
+        }
+    }
+
+    private fun sameFile(a: File, b: File): Boolean {
+        if (!a.isFile || !b.isFile) return a.isFile == b.isFile
+        return a.length() == b.length() && a.readBytes().contentEquals(b.readBytes())
+    }
+
+    /** The saved theme that is exactly [spec], own photos included, or null. */
+    fun find(spec: ThemeSpec, appearanceDir: File, saved: List<SavedTheme> = list()): SavedTheme? =
+        saved.firstOrNull { it.spec == spec && (!ThemeCode.usesOwnPhoto(spec) || samePhotos(it.id, appearanceDir)) }
+
+    /**
+     * Makes sure the photos in [appearanceDir] are kept by some saved theme before they are
+     * replaced. When none has them, [current] is saved with them; a theme that does not show them
+     * is saved as one that does. Null when there is nothing to keep.
+     */
+    fun keepPhotos(current: ThemeSpec, appearanceDir: File, now: Long, prefix: String): SaveResult? {
+        val photos = PHOTO_NAMES.map { File(appearanceDir, it) }.filter { it.isFile }
+        if (photos.isEmpty()) return null
+        list().firstOrNull { it.hasPhoto && samePhotos(it.id, appearanceDir) }?.let { return SaveResult.Saved(it) }
+        val shown = if (ThemeCode.usesOwnPhoto(current)) {
+            current
+        } else {
+            current.copy(
+                shape = current.shape.copy(backgroundKind = BackgroundKind.IMAGE),
+                lightImage = ThemeImage(),
+                darkImage = ThemeImage(),
+            )
+        }
+        return save(shown, null, photos, now, prefix)
     }
 
     private fun freshId(now: Long): String {

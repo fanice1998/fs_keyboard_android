@@ -414,6 +414,8 @@
     <string name="theme_shelf_current">，目前使用</string>
     <string name="theme_shelf_has_photo">，含照片</string>
     <string name="theme_shelf_applied">已換成「%1$s」，可以按復原。</string>
+    <string name="theme_switched">已換成「%1$s」</string>
+    <string name="theme_switch_full">現在的主題還沒存，自己存的又滿 30 套了。請先到設定刪掉一套。</string>
     <string name="theme_quick_color">一個顏色配全部</string>
     <string name="theme_quick_color_note">選一個顏色，亮色和暗色的全部顏色一次配好。</string>
     <string name="theme_quick_picture">照著背景圖配色</string>
