@@ -21,6 +21,11 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CandidateLook
+import com.fskeyboard.ime.ui.CandidateRules
+import com.fskeyboard.ime.ui.CandidateStyle
+import com.fskeyboard.ime.ui.IdleTool
+import com.fskeyboard.ime.ui.ReadingPlace
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.CornerHint
@@ -333,7 +338,8 @@ internal class ThemeEditorPage(
     private fun refreshPreview() {
         if (released) return
         preview.tapPlaysAnimation = nav.tab == ThemeTab.FEEL
-        preview.bind(current, night, deviceLandscape, previewPanel(), expanded, dir())
+        val idle = ThemeEditorRules.previewIdle(nav.tab, nav.section(current.shape))
+        preview.bind(current, night, deviceLandscape, previewPanel(), expanded, dir(), idle)
     }
 
     private fun rebuildToggles() {
@@ -402,7 +408,10 @@ internal class ThemeEditorPage(
             ThemeSection.TEXT_SIZE -> R.string.theme_section_size
             ThemeSection.TEXT_ZONES -> R.string.theme_section_zones
             ThemeSection.TEXT_HINTS -> R.string.theme_section_hints
+            ThemeSection.CANDIDATES_STYLE -> R.string.theme_section_cand_style
             ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
+            ThemeSection.CANDIDATES_READING -> R.string.theme_section_cand_reading
+            ThemeSection.CANDIDATES_TOOLS -> R.string.theme_section_cand_tools
             ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
             ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
         },
@@ -890,6 +899,75 @@ internal class ThemeEditorPage(
             ThemeItem.CANDIDATE_TEXT -> addColor(R.string.theme_cand_text, side().candidateText) { spec, c ->
                 ThemeEdits.candidateText(spec, night, c)
             }
+            ThemeItem.CANDIDATE_STYLE -> {
+                val styles = CandidateStyle.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_cand_style)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_cand_style_chip),
+                            s(R.string.theme_cand_style_line),
+                            s(R.string.theme_cand_style_divider),
+                            s(R.string.theme_cand_style_plain),
+                        ),
+                        styles.indexOf(shape.candidateStyle),
+                    ) { index -> edit { ThemeEdits.candidateStyle(it, styles[index]) } },
+                )
+            }
+            ThemeItem.CANDIDATE_BAR_DP -> addSlider(
+                R.string.theme_cand_bar_dp,
+                CandidateLook.BAR_MIN_DP,
+                CandidateLook.BAR_MAX_DP,
+                if (shape.candidateBarDp == CandidateLook.BAR_UNSET) CandidateRules.STOCK_BAR_DP else shape.candidateBarDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.candidateBarDp(spec, v) }
+            ThemeItem.CANDIDATE_SP -> addSlider(
+                R.string.theme_cand_sp,
+                CandidateLook.SP_MIN,
+                CandidateLook.SP_MAX,
+                shape.candidateSp,
+                " sp",
+            ) { spec, v -> ThemeEdits.candidateSp(spec, v) }
+            ThemeItem.CANDIDATE_FIRST_BIG -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_cand_first_big), shape.candidateFirstBig) { on ->
+                    edit { ThemeEdits.candidateFirstBig(it, on) }
+                },
+            )
+            ThemeItem.CANDIDATE_CORNER -> addSlider(
+                R.string.theme_cand_corner,
+                0,
+                CandidateLook.CORNER_MAX_DP,
+                shape.candidateCornerDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.candidateCorner(spec, v) }
+            ThemeItem.READING_PLACE -> {
+                val places = ReadingPlace.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_reading_place)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_reading_bubble),
+                            s(R.string.theme_reading_bar),
+                            s(R.string.theme_reading_off),
+                        ),
+                        places.indexOf(shape.readingPlace),
+                    ) { index -> edit { ThemeEdits.readingPlace(it, places[index]) } },
+                )
+            }
+            ThemeItem.BUBBLE_OWN -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_bubble_own), shape.bubbleOwn) { on ->
+                    edit { ThemeEdits.bubbleOwn(it, on) }
+                },
+            )
+            ThemeItem.BUBBLE_FILL -> addColor(R.string.theme_bubble_fill, side().bubbleFill) { spec, c ->
+                ThemeEdits.bubbleFill(spec, night, c)
+            }
+            ThemeItem.BUBBLE_TEXT -> addColor(R.string.theme_bubble_text, side().bubbleText) { spec, c ->
+                ThemeEdits.bubbleText(spec, night, c)
+            }
+            ThemeItem.IDLE_TOOLS -> addIdleTools(shape.idleTools)
             ThemeItem.CANDIDATE_THROUGH -> addSlider(R.string.theme_cand_through, 0, 80, shape.candidateThroughPercent, "%") { spec, v ->
                 ThemeEdits.withShape(spec) { it.copy(candidateThroughPercent = v) }
             }
@@ -990,6 +1068,46 @@ internal class ThemeEditorPage(
                 },
             ),
         )
+    }
+
+    /**
+     * Every tool as a row that is tapped to add or take away. The number says the place in the bar.
+     * The theme switch is left out until there is more than one theme to switch to.
+     */
+    private fun addIdleTools(chosen: List<IdleTool>) {
+        list.addView(ThemeViews.heading(activity, s(R.string.theme_idle_tools)))
+        val names = IdleTool.values().map { s(idleToolName(it)) }
+        val labels = IdleTool.values().mapIndexed { i, tool ->
+            val place = chosen.indexOf(tool)
+            if (place >= 0) "${place + 1}. ${names[i]}" else names[i]
+        }
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        IdleTool.values().forEachIndexed { index, tool ->
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.setMargins(0, 0, activity.dp(8), 0)
+            // Chosen tools are selected chips, so a screen reader says so.
+            row.addView(
+                ThemeViews.chip(activity, labels[index], tool in chosen) {
+                    edit { ThemeEdits.toggleIdleTool(it, tool) }
+                },
+                params,
+            )
+        }
+        list.addView(
+            HorizontalScrollView(activity).apply {
+                isHorizontalScrollBarEnabled = false
+                addView(row)
+            },
+        )
+    }
+
+    private fun idleToolName(tool: IdleTool): Int = when (tool) {
+        IdleTool.EMOJI -> R.string.idle_tool_emoji
+        IdleTool.HANDWRITING -> R.string.idle_tool_handwriting
+        IdleTool.VOICE -> R.string.idle_tool_voice
+        IdleTool.CLIPBOARD -> R.string.idle_tool_clipboard
+        IdleTool.SETTINGS -> R.string.idle_tool_settings
+        IdleTool.HIDE -> R.string.idle_tool_hide
     }
 
     /** Thickness in steps of half a dp. The slider counts the steps. */

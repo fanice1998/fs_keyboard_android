@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.dp
 
 /**
@@ -67,6 +68,7 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context) {
         shown = candidates
         shownSyllables = state.openSyllables
         shownChrome = chrome
+        grid.setCellHeightDp(CandidateRules.cellDp(chrome.look))
         val accent = accentIndex(candidates, state.openSyllables)
         candidates.forEachIndexed { index, candidate ->
             val view = chips.getOrNull(index) ?: CandidateChips.create(this).also {

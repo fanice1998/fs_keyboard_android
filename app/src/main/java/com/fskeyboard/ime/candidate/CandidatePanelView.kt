@@ -6,6 +6,7 @@ import android.view.ViewGroup
 import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.dp
 
 /**
@@ -39,6 +40,7 @@ internal class CandidatePanelView(context: Context) : ScrollView(context) {
         shown = candidates
         shownSyllables = syllables
         shownChrome = chrome
+        grid.setCellHeightDp(CandidateRules.cellDp(chrome.look))
         val accent = accentIndex(candidates, syllables)
         candidates.forEachIndexed { index, candidate ->
             val view = chips.getOrNull(index) ?: CandidateChips.create(this).also {
@@ -75,7 +77,15 @@ internal class CandidateGrid(
     private val wideTakesRow: Boolean = false,
 ) : ViewGroup(context) {
     private val gap = dp(gapDp)
-    private val cellHeight = dp(cellHeightDp)
+    private var cellHeight = dp(cellHeightDp)
+
+    /** A larger text asks for taller cells. The layout is asked again only when the height changed. */
+    fun setCellHeightDp(value: Int) {
+        val px = dp(value)
+        if (px == cellHeight) return
+        cellHeight = px
+        requestLayout()
+    }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)

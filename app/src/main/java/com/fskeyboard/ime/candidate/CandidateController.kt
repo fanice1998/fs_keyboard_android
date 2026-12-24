@@ -1329,6 +1329,17 @@ internal class CandidateController(
         pasteClip(editor, offer, editorInfo())
     }
 
+    /** The clipboard button of the idle bar: reads the clip now and pastes it. Changes no chip state. */
+    fun pasteFromTool() {
+        val offer = try {
+            clipboard()
+        } catch (_: Exception) {
+            null
+        } ?: return
+        if (!editor.hasField()) return
+        pasteClip(editor, offer, editorInfo())
+    }
+
     private fun refreshClipboard() {
         clipOffer = try {
             clipboard()

@@ -85,6 +85,10 @@ import com.fskeyboard.ime.rerank.onnx.OnnxRerankModel
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.IdleTool
+import com.fskeyboard.ime.ui.IdleTools
+import com.fskeyboard.ime.ui.ReadingPlace
+import com.fskeyboard.ime.settings.ImeSettingsActivity
 import com.fskeyboard.ime.ui.BackdropParams
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BackgroundKind
@@ -504,6 +508,7 @@ class FsKeyboardService : InputMethodService() {
             onClearClipboard = {
                 if (clearSystemClipboard(this@FsKeyboardService)) controller.dismissClipboard()
             }
+            onTool = { handleIdleTool(it) }
         }
         candidateBar = bar
         // A rebuilt bar has no inline views; a stale count would hide the OTP chip.
@@ -1529,15 +1534,25 @@ class FsKeyboardService : InputMethodService() {
                 centerCandidates?.visibility = if (voiceOpen) View.INVISIBLE else View.VISIBLE
                 centerCandidates?.render(
                     state.candidates,
-                    state.preview,
-                    state.previewHint,
+                    // Landscape keeps its own reading row. Only "off" applies there.
+                    if (themeSpec.shape.readingPlace == ReadingPlace.OFF) "" else state.preview,
+                    if (themeSpec.shape.readingPlace == ReadingPlace.OFF) "" else state.previewHint,
                     candidateChrome,
                 )
             } else {
                 centerCandidates?.visibility = View.GONE
                 centerCandidates?.render(CandidateUiState(), "", "", candidateChrome)
-                candidateBar?.render(state.candidates, candidateChrome)
-                compositionPreview?.show(state.preview, state.previewHint)
+                val place = themeSpec.shape.readingPlace
+                candidateBar?.render(
+                    state.candidates,
+                    candidateChrome,
+                    place = place,
+                    readingText = state.preview,
+                    idle = idleToolsNow(),
+                    composing = state.hasUnconfirmedText,
+                )
+                // The floating bubble only shows while the theme puts the reading there.
+                if (place == ReadingPlace.BUBBLE) compositionPreview?.show(state.preview, state.previewHint) else compositionPreview?.hide()
             }
             updateBarVisibility()
             val clipboardOnly = state.candidates.candidates.let { shown ->
@@ -1556,6 +1571,27 @@ class FsKeyboardService : InputMethodService() {
             }
         }
         KeyStages.noteRender(System.nanoTime() - renderStart)
+    }
+
+    /** The tools for the bar while nothing is typed. Empty, and cheap, when the theme has none. */
+    private fun idleToolsNow(): List<IdleTool> {
+        val chosen = themeSpec.shape.idleTools
+        if (chosen.isEmpty()) return emptyList()
+        val password = com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo)
+        return IdleTools.visible(chosen, password, KeyboardPreferences(this).handwritingEnabled())
+    }
+
+    private fun handleIdleTool(tool: IdleTool) {
+        when (tool) {
+            IdleTool.EMOJI -> controller.onKey(KeyAction.SetMode(KeyboardMode.EMOJI))
+            IdleTool.HANDWRITING -> controller.openHandwritingPanel()
+            IdleTool.VOICE -> openVoice()
+            IdleTool.CLIPBOARD -> controller.pasteFromTool()
+            IdleTool.SETTINGS -> startActivity(
+                Intent(this, ImeSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            IdleTool.HIDE -> requestHideSelf(0)
+        }
     }
 
     /** The bar above the keys shows only when it has something: candidates, or autofill in the middle mode. */

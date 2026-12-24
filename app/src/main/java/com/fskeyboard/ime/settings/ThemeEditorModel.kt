@@ -1,6 +1,11 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CandidateLook
+import com.fskeyboard.ime.ui.CandidateStyle
+import com.fskeyboard.ime.ui.IdleTool
+import com.fskeyboard.ime.ui.IdleTools
+import com.fskeyboard.ime.ui.ReadingPlace
 import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.CropRect
@@ -45,7 +50,10 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     TEXT_SIZE(ThemeTab.TEXT),
     TEXT_ZONES(ThemeTab.TEXT),
     TEXT_HINTS(ThemeTab.TEXT),
+    CANDIDATES_STYLE(ThemeTab.CANDIDATES),
     CANDIDATES_COLORS(ThemeTab.CANDIDATES),
+    CANDIDATES_READING(ThemeTab.CANDIDATES),
+    CANDIDATES_TOOLS(ThemeTab.CANDIDATES),
     FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_VIBRATION(ThemeTab.FEEL),
 }
@@ -129,7 +137,18 @@ internal enum class ThemeItem {
     CANDIDATE_SELECTED,
     CANDIDATE_UNSELECTED,
     CANDIDATE_TEXT,
-    CANDIDATE_THROUGH;
+    CANDIDATE_THROUGH,
+
+    CANDIDATE_STYLE,
+    CANDIDATE_BAR_DP,
+    CANDIDATE_SP,
+    CANDIDATE_FIRST_BIG,
+    CANDIDATE_CORNER,
+    READING_PLACE,
+    BUBBLE_OWN,
+    BUBBLE_FILL,
+    BUBBLE_TEXT,
+    IDLE_TOOLS;
 
     /** Rows that are not stored in the [ThemeSpec]. They are not in the undo list. */
     val inSpec: Boolean
@@ -160,7 +179,10 @@ internal object ThemeEditorRules {
         ThemeSection.TEXT_ZONES -> zones(shape)
         ThemeSection.TEXT_HINTS -> listOf(ThemeItem.CORNER_HINT, ThemeItem.SPACE_TEXT)
         ThemeSection.KEYS_BORDER -> keyBorder(shape)
+        ThemeSection.CANDIDATES_STYLE -> candidateStyle(shape)
         ThemeSection.CANDIDATES_COLORS -> candidates(shape)
+        ThemeSection.CANDIDATES_READING -> reading(shape)
+        ThemeSection.CANDIDATES_TOOLS -> listOf(ThemeItem.IDLE_TOOLS)
         ThemeSection.FEEL_ANIMATION -> listOf(ThemeItem.KEY_ANIMATION, ThemeItem.KEY_PREVIEW_SWITCH)
         ThemeSection.FEEL_VIBRATION -> listOf(ThemeItem.VIBRATION_SWITCH, ThemeItem.VIBRATION_STRENGTH)
     }
@@ -295,6 +317,35 @@ internal object ThemeEditorRules {
         }
         return out
     }
+
+    /** The corner is for boxes only, so the other styles do not offer it. */
+    private fun candidateStyle(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.CANDIDATE_STYLE
+        out += ThemeItem.CANDIDATE_BAR_DP
+        out += ThemeItem.CANDIDATE_SP
+        out += ThemeItem.CANDIDATE_FIRST_BIG
+        if (shape.candidateStyle == CandidateStyle.CHIP) out += ThemeItem.CANDIDATE_CORNER
+        return out
+    }
+
+    /** The bubble colors only matter while the reading floats. The landscape bar has its own reading row. */
+    private fun reading(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.READING_PLACE
+        if (shape.readingPlace == ReadingPlace.BUBBLE) {
+            out += ThemeItem.BUBBLE_OWN
+            if (shape.bubbleOwn) {
+                out += ThemeItem.BUBBLE_FILL
+                out += ThemeItem.BUBBLE_TEXT
+            }
+        }
+        return out
+    }
+
+    /** The preview drops to the not-typing state on the tools page, so the tools can be seen. */
+    fun previewIdle(tab: ThemeTab, section: ThemeSection?): Boolean =
+        tab == ThemeTab.CANDIDATES && section == ThemeSection.CANDIDATES_TOOLS
 
     private fun candidates(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
@@ -614,6 +665,37 @@ internal object ThemeEdits {
     /** Only "own color" turns [ThemeShape.candidateBarOwn] on. */
     fun candidateBarOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
         withShape(spec) { it.copy(candidateBarOwn = own) }
+
+    fun candidateStyle(spec: ThemeSpec, style: CandidateStyle): ThemeSpec =
+        withShape(spec) { it.copy(candidateStyle = style) }
+
+    fun candidateBarDp(spec: ThemeSpec, dp: Int): ThemeSpec =
+        withShape(spec) { it.copy(candidateBarDp = dp) }
+
+    fun candidateSp(spec: ThemeSpec, sp: Int): ThemeSpec =
+        withShape(spec) { it.copy(candidateSp = sp) }
+
+    fun candidateFirstBig(spec: ThemeSpec, big: Boolean): ThemeSpec =
+        withShape(spec) { it.copy(candidateFirstBig = big) }
+
+    fun candidateCorner(spec: ThemeSpec, dp: Int): ThemeSpec =
+        withShape(spec) { it.copy(candidateCornerDp = dp) }
+
+    fun readingPlace(spec: ThemeSpec, place: ReadingPlace): ThemeSpec =
+        withShape(spec) { it.copy(readingPlace = place) }
+
+    fun bubbleOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
+        withShape(spec) { it.copy(bubbleOwn = own) }
+
+    fun bubbleFill(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(bubbleFill = color) }
+
+    fun bubbleText(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(bubbleText = color) }
+
+    /** A tap adds the tool at the end, a second tap takes it out. The seventh is not added. */
+    fun toggleIdleTool(spec: ThemeSpec, tool: IdleTool): ThemeSpec =
+        withShape(spec) { it.copy(idleTools = IdleTools.toggle(it.idleTools, tool)) }
 
     fun keyLayout(spec: ThemeSpec, layout: KeyLayout): ThemeSpec =
         withShape(spec) { it.copy(keyLayout = layout) }

@@ -176,6 +176,7 @@ class ThemeEditorModelTest {
                     toneOwn = own,
                     spaceOwn = own,
                     enterOwn = own,
+                    bubbleOwn = own,
                     zoneMode = if (own) ZoneMode.KEY else ZoneMode.OFF,
                 )
                 for (group in KeyGroup.values()) {
@@ -214,7 +215,12 @@ class ThemeEditorModelTest {
             ThemeEditorRules.sections(ThemeTab.KEYS, paper.shape),
         )
         assertEquals(
-            listOf(ThemeSection.CANDIDATES_COLORS),
+            listOf(
+                ThemeSection.CANDIDATES_STYLE,
+                ThemeSection.CANDIDATES_COLORS,
+                ThemeSection.CANDIDATES_READING,
+                ThemeSection.CANDIDATES_TOOLS,
+            ),
             ThemeEditorRules.sections(ThemeTab.CANDIDATES, paper.shape),
         )
         assertEquals(
