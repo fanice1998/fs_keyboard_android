@@ -168,6 +168,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             place = place,
             readingText = if (idle) "" else BUBBLE_TEXT,
             idle = if (idle) IdleTools.visible(spec.shape.idleTools, password = false, handwritingOn = true) else emptyList(),
+            mic = idle,
         )
         if (expanded) candidatePanel.render(SAMPLE_CANDIDATES, 0, chrome)
 
