@@ -1151,20 +1151,39 @@ internal class ThemeEditorPage(
                     ) { index -> edit { ThemeEdits.cornerHint(it, hints[index]) } },
                 )
             }
-            ThemeItem.SPACE_TEXT -> list.addView(
-                ThemeViews.textRow(
-                    activity,
-                    s(R.string.theme_space_text),
-                    shape.spaceText ?: SPACE_DEFAULT_TEXT,
-                    KeyText.SPACE_TEXT_MAX,
-                    s(R.string.theme_space_text_reset),
-                    // Leaving the box can happen while the list is being rebuilt, so this must not rebuild it.
-                    onCommit = { text ->
-                        edit(rebuildList = false) { ThemeEdits.spaceText(it, KeyText.cleanSpaceText(text)) }
+            ThemeItem.SPACE_TEXT -> {
+                val own = shape.spaceText
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_space_shows)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_space_icon), s(R.string.theme_space_words), s(R.string.theme_space_blank)),
+                        when {
+                            own == null -> 0
+                            own.isEmpty() -> 2
+                            else -> 1
+                        },
+                    ) { index ->
+                        edit { ThemeEdits.spaceText(it, listOf(null, SPACE_FIRST_WORDS, "")[index]) }
                     },
-                    onReset = { edit { ThemeEdits.spaceText(it, null) } },
-                ),
-            )
+                )
+                if (!own.isNullOrEmpty()) {
+                    list.addView(
+                        ThemeViews.textRow(
+                            activity,
+                            s(R.string.theme_space_text),
+                            own,
+                            KeyText.SPACE_TEXT_MAX,
+                            s(R.string.theme_space_text_reset),
+                            // Leaving the box can happen while the list is being rebuilt, so this must not rebuild it.
+                            onCommit = { text ->
+                                edit(rebuildList = false) { ThemeEdits.spaceText(it, KeyText.cleanSpaceText(text)) }
+                            },
+                            onReset = { edit { ThemeEdits.spaceText(it, null) } },
+                        ),
+                    )
+                }
+            }
             ThemeItem.KEY_ANIMATION -> {
                 val animations = listOf(
                     KeyAnimation.NONE,
@@ -1719,6 +1738,7 @@ internal class ThemeEditorPage(
         const val VIBRATION_STEP = 8
 
         /** What the space key says until the user types something else. */
-        const val SPACE_DEFAULT_TEXT = "空格"
+        /** What the box starts with when someone wants words on the space bar. */
+        const val SPACE_FIRST_WORDS = "空格"
     }
 }
