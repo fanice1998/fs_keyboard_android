@@ -17,7 +17,7 @@ HUIYI_SHA=ee109fb284cbd5fea8db825752fec5b8a08deb6541d772dc682091e2c99c70d4
 # What must be in data/feixue at the end.
 SUMS="$ROOT/tools/feixue.sha256"
 
-matches() { (cd "$OUT" && grep -E " ($1)\$" "$SUMS" | sha256sum --check --status 2>/dev/null); }
+matches() { (cd "$OUT" && grep -E " ($1)\$" "$SUMS" | sha256sum --check --status >/dev/null 2>&1); }
 
 fetch() { # url sha file
   curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o "$3" "$1"
