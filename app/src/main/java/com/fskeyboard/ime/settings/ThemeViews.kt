@@ -9,7 +9,6 @@ import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
@@ -101,10 +100,7 @@ internal object ThemeViews {
             params.setMargins(0, 0, context.dp(8), 0)
             row.addView(chip(context, label, index == selected) { onSelect(index) }, params)
         }
-        return HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
+        return ChipScroller(context, labels.joinToString("|")).apply { addView(row) }
     }
 
     /**
@@ -151,10 +147,7 @@ internal object ThemeViews {
             params.setMargins(0, 0, context.dp(8), 0)
             row.addView(cell, params)
         }
-        return HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
+        return ChipScroller(context, names.joinToString("|")).apply { addView(row) }
     }
 
     /** Tabs that share one row equally, so all of them fit on a narrow screen. */
