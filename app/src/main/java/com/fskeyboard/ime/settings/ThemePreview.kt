@@ -251,10 +251,70 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
     }
 
-    /** The preview is for looking. It takes no touch. */
-    override fun dispatchTouchEvent(event: MotionEvent): Boolean = false
+    /** Called when the preview is tapped. Without a listener the preview takes no touch. */
+    var onTapTarget: ((PreviewTarget) -> Unit)? = null
+
+    /** Plays the key animation on the key at the tap, if there is one. True when it did. */
+    var tapPlaysAnimation: Boolean = false
+
+    private var downX = 0f
+    private var downY = 0f
+    private var tracking = false
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        val listener = onTapTarget ?: return false
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = event.x
+                downY = event.y
+                tracking = true
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val slop = TAP_SLOP_DP * resources.displayMetrics.density
+                if (tracking && (kotlin.math.abs(event.x - downX) > slop || kotlin.math.abs(event.y - downY) > slop)) {
+                    tracking = false
+                }
+            }
+            MotionEvent.ACTION_UP -> {
+                if (tracking) tapAt(event.x, event.y, listener)
+                tracking = false
+            }
+            MotionEvent.ACTION_CANCEL -> tracking = false
+        }
+        return true
+    }
+
+    private fun tapAt(x: Float, y: Float, listener: (PreviewTarget) -> Unit) {
+        val factor = scale()
+        val sx = (x - stack.translationX) / factor
+        val sy = y / factor
+        val target = targetAt(sx, sy)
+        if (target == PreviewTarget.KEY && tapPlaysAnimation) {
+            val kx = sx - content.left - keyboard.left
+            val ky = sy - content.top - keyboard.top
+            keyboard.playAnimationAt(kx, ky)
+        }
+        listener(target)
+    }
+
+    /** What is at [sx], [sy], in the unscaled keyboard's own pixels. */
+    private fun targetAt(sx: Float, sy: Float): PreviewTarget {
+        if (sy >= bar.top && sy < bar.bottom) return PreviewTarget.CANDIDATE
+        if (candidatePanel.visibility == View.VISIBLE &&
+            sy >= content.top + candidatePanel.top && sy < content.top + candidatePanel.bottom
+        ) {
+            return PreviewTarget.CANDIDATE
+        }
+        if (keyboard.visibility == View.VISIBLE) {
+            val kx = sx - content.left - keyboard.left
+            val ky = sy - content.top - keyboard.top
+            if (keyboard.hasKeyAt(kx, ky)) return PreviewTarget.KEY
+        }
+        return PreviewTarget.GAP
+    }
 
     companion object {
+        private const val TAP_SLOP_DP = 8f
         private const val BUBBLE_TEXT = "ㄨㄢㄕㄤ"
         private const val BAR_COUNT = 6
         private val SAMPLE_CANDIDATES: List<Candidate> = listOf(

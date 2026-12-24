@@ -83,16 +83,16 @@ class ThemeEditorModelTest {
 
     @Test
     fun backgroundTabFollowsTheKind() {
-        val solid = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.SOLID).shape)
+        val solid = ThemeEditorRules.items(ThemeSection.BACKGROUND_IMAGE, withKind(BackgroundKind.SOLID).shape)
         assertEquals(
             listOf(ThemeItem.BACKGROUND_KIND, ThemeItem.BACKGROUND_COLOR, ThemeItem.KEY_THROUGH, ThemeItem.WINDOW_ALPHA),
             solid,
         )
-        val gradient = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.GRADIENT).shape)
+        val gradient = ThemeEditorRules.items(ThemeSection.BACKGROUND_IMAGE, withKind(BackgroundKind.GRADIENT).shape)
         assertTrue(gradient.containsAll(listOf(ThemeItem.GRADIENT_TOP, ThemeItem.GRADIENT_BOTTOM)))
         assertFalse(gradient.contains(ThemeItem.BACKGROUND_COLOR))
         assertFalse(gradient.contains(ThemeItem.BLUR))
-        val image = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.IMAGE).shape)
+        val image = ThemeEditorRules.items(ThemeSection.BACKGROUND_IMAGE, withKind(BackgroundKind.IMAGE).shape)
         assertTrue(
             image.containsAll(
                 listOf(ThemeItem.BACKGROUND_THUMBS, ThemeItem.BACKGROUND_ADJUST, ThemeItem.DIM, ThemeItem.BLUR),
@@ -104,9 +104,9 @@ class ThemeEditorModelTest {
 
     @Test
     fun frameTabHidesTheDetailsWhileTheFrameIsOff() {
-        val off = ThemeEditorRules.items(ThemeTab.FRAME, paper.shape.copy(frameEnabled = false))
+        val off = ThemeEditorRules.items(ThemeSection.BACKGROUND_FRAME, paper.shape.copy(frameEnabled = false))
         assertEquals(listOf(ThemeItem.FRAME_STYLE), off)
-        val on = ThemeEditorRules.items(ThemeTab.FRAME, paper.shape.copy(frameEnabled = true))
+        val on = ThemeEditorRules.items(ThemeSection.BACKGROUND_FRAME, paper.shape.copy(frameEnabled = true))
         assertEquals(
             listOf(ThemeItem.FRAME_STYLE, ThemeItem.FRAME_THICKNESS, ThemeItem.FRAME_CORNER, ThemeItem.FRAME_COLOR),
             on,
@@ -114,33 +114,117 @@ class ThemeEditorModelTest {
     }
 
     @Test
-    fun keysTabHidesTheBorderDetailsWithoutABorder() {
-        val none = ThemeEditorRules.items(ThemeTab.KEYS, paper.shape.copy(keyBorderStyle = KeyBorderStyle.NONE))
-        assertFalse(none.contains(ThemeItem.KEY_BORDER_THICKNESS))
-        assertFalse(none.contains(ThemeItem.KEY_BORDER_COLOR))
-        assertTrue(none.containsAll(listOf(ThemeItem.START_STYLE, ThemeItem.KEY_BORDER_STYLE, ThemeItem.KEY_CORNER)))
-        assertTrue(none.containsAll(listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR)))
-        assertTrue(none.contains(ThemeItem.KEY_ANIMATION))
+    fun keyBorderSectionHidesTheDetailsWithoutABorder() {
+        val none = ThemeEditorRules.items(ThemeSection.KEYS_BORDER, paper.shape.copy(keyBorderStyle = KeyBorderStyle.NONE))
+        assertEquals(listOf(ThemeItem.KEY_BORDER_STYLE), none)
         for (style in listOf(KeyBorderStyle.FULL, KeyBorderStyle.BOTTOM)) {
-            val some = ThemeEditorRules.items(ThemeTab.KEYS, paper.shape.copy(keyBorderStyle = style))
-            assertTrue(some.contains(ThemeItem.KEY_BORDER_THICKNESS))
-            assertTrue(some.contains(ThemeItem.KEY_BORDER_COLOR))
+            val some = ThemeEditorRules.items(ThemeSection.KEYS_BORDER, paper.shape.copy(keyBorderStyle = style))
+            assertEquals(
+                listOf(ThemeItem.KEY_BORDER_STYLE, ThemeItem.KEY_BORDER_THICKNESS, ThemeItem.KEY_BORDER_COLOR),
+                some,
+            )
         }
+        assertEquals(
+            listOf(ThemeItem.START_STYLE, ThemeItem.KEY_CORNER),
+            ThemeEditorRules.items(ThemeSection.KEYS_STYLE, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR),
+            ThemeEditorRules.items(ThemeSection.KEYS_COLORS, paper.shape),
+        )
+    }
+
+    @Test
+    fun everyItemIsInExactlyOneSection() {
+        val shapes = listOf(BackgroundKind.IMAGE, BackgroundKind.SOLID, BackgroundKind.GRADIENT).flatMap { kind ->
+            listOf(true, false).flatMap { on ->
+                KeyBorderStyle.values().map { border ->
+                    paper.shape.copy(
+                        backgroundKind = kind,
+                        frameEnabled = on,
+                        candidateBarOwn = on,
+                        keyBorderStyle = border,
+                    )
+                }
+            }
+        }
+        val seen = HashSet<ThemeItem>()
+        for (shape in shapes) {
+            val all = ThemeSection.values().flatMap { ThemeEditorRules.items(it, shape) }
+            assertEquals(all.size, all.toSet().size)
+            seen += all
+        }
+        assertEquals(ThemeItem.values().toSet(), seen)
+    }
+
+    @Test
+    fun tabsWithoutItemsAreNotShown() {
+        val tabs = ThemeEditorRules.tabs(paper.shape)
+        assertFalse(tabs.contains(ThemeTab.THEME))
+        assertFalse(tabs.contains(ThemeTab.TEXT))
+        assertEquals(
+            listOf(ThemeTab.BACKGROUND, ThemeTab.KEYS, ThemeTab.CANDIDATES, ThemeTab.FEEL),
+            tabs,
+        )
+        assertTrue(ThemeEditorRules.sections(ThemeTab.THEME, paper.shape).isEmpty())
+        assertTrue(ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape).isEmpty())
+    }
+
+    @Test
+    fun sectionsFollowTheirTab() {
+        assertEquals(
+            listOf(ThemeSection.BACKGROUND_IMAGE, ThemeSection.BACKGROUND_FRAME, ThemeSection.BACKGROUND_SPACING),
+            ThemeEditorRules.sections(ThemeTab.BACKGROUND, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeSection.KEYS_STYLE, ThemeSection.KEYS_COLORS, ThemeSection.KEYS_BORDER),
+            ThemeEditorRules.sections(ThemeTab.KEYS, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeSection.CANDIDATES_COLORS),
+            ThemeEditorRules.sections(ThemeTab.CANDIDATES, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeSection.FEEL_ANIMATION, ThemeSection.FEEL_VIBRATION),
+            ThemeEditorRules.sections(ThemeTab.FEEL, paper.shape),
+        )
+    }
+
+    @Test
+    fun eachTabRemembersItsSection() {
+        val nav = ThemeEditorNav()
+        nav.select(ThemeSection.KEYS_BORDER)
+        nav.selectTab(ThemeTab.FEEL)
+        assertEquals(ThemeSection.FEEL_ANIMATION, nav.section(paper.shape))
+        nav.select(ThemeSection.FEEL_VIBRATION)
+        nav.selectTab(ThemeTab.KEYS)
+        assertEquals(ThemeSection.KEYS_BORDER, nav.section(paper.shape))
+        nav.selectTab(ThemeTab.FEEL)
+        assertEquals(ThemeSection.FEEL_VIBRATION, nav.section(paper.shape))
+    }
+
+    @Test
+    fun tappingThePreviewJumpsToTheMatchingSection() {
+        assertEquals(ThemeSection.KEYS_COLORS, PreviewJump.section(PreviewTarget.KEY, ThemeTab.BACKGROUND))
+        assertEquals(ThemeSection.CANDIDATES_COLORS, PreviewJump.section(PreviewTarget.CANDIDATE, ThemeTab.KEYS))
+        assertEquals(ThemeSection.BACKGROUND_IMAGE, PreviewJump.section(PreviewTarget.GAP, ThemeTab.KEYS))
+        // In the feel tab a key only plays its animation.
+        assertNull(PreviewJump.section(PreviewTarget.KEY, ThemeTab.FEEL))
     }
 
     @Test
     fun candidateTabOffersTheBarChoiceOnlyOverAnImageOrGradient() {
-        val solid = ThemeEditorRules.items(ThemeTab.CANDIDATES, withKind(BackgroundKind.SOLID).shape)
+        val solid = ThemeEditorRules.items(ThemeSection.CANDIDATES_COLORS, withKind(BackgroundKind.SOLID).shape)
         assertFalse(solid.contains(ThemeItem.CANDIDATE_BAR_MODE))
         assertTrue(solid.contains(ThemeItem.CANDIDATE_BAR_COLOR))
         val follow = ThemeEditorRules.items(
-            ThemeTab.CANDIDATES,
+            ThemeSection.CANDIDATES_COLORS,
             withKind(BackgroundKind.IMAGE).shape.copy(candidateBarOwn = false),
         )
         assertTrue(follow.contains(ThemeItem.CANDIDATE_BAR_MODE))
         assertFalse(follow.contains(ThemeItem.CANDIDATE_BAR_COLOR))
         val own = ThemeEditorRules.items(
-            ThemeTab.CANDIDATES,
+            ThemeSection.CANDIDATES_COLORS,
             withKind(BackgroundKind.GRADIENT).shape.copy(candidateBarOwn = true),
         )
         assertTrue(own.containsAll(listOf(ThemeItem.CANDIDATE_BAR_MODE, ThemeItem.CANDIDATE_BAR_COLOR)))

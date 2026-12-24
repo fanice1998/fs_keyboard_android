@@ -285,6 +285,17 @@ internal class KeyboardView(context: Context) : View(context) {
         post { startAnim(copy) }
     }
 
+    /** Whether [x], [y] (in this view) is on a drawn key. Used by the editor preview. */
+    fun hasKeyAt(x: Float, y: Float): Boolean = boxes.any { it.face.contains(x, y) }
+
+    /** Plays the key animation on the key at [x], [y]. False when no key is there. */
+    fun playAnimationAt(x: Float, y: Float): Boolean {
+        val box = boxes.firstOrNull { it.face.contains(x, y) } ?: return false
+        val copy = RectF(box.face)
+        post { startAnim(copy) }
+        return true
+    }
+
     private var mode = KeyboardMode.ZHUYIN
     private var base = KeyboardMode.ZHUYIN
     private var numberPad = NumberPad.NONE
