@@ -97,7 +97,6 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     init {
         setWillNotDraw(false)
         isClickable = true
-        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
         cancelButton.setOnClickListener { onCancel() }
         doneButton.setOnClickListener { onDone() }
         backButton.setOnClickListener { onBack() }

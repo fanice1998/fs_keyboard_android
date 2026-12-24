@@ -173,9 +173,10 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         }
         expand.visibility = when {
             clipboard || chipsOnly -> GONE
-            state.candidates.isEmpty() -> if (mic) GONE else INVISIBLE
+            state.candidates.isEmpty() -> INVISIBLE
             else -> VISIBLE
         }
+        foldExpand(mic && state.candidates.isEmpty())
         showMic(mic, chrome)
         placeStrip(clipboard)
         if (!clipboard) clipboardPrompt.dismiss()
@@ -183,6 +184,19 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         shown = state.candidates
         strip.show(state.candidates, chrome, state.openSyllables)
         if (changed) scroll.scrollTo(0, 0)
+    }
+
+    /**
+     * Gives the hidden arrow's width to the tools. It stays in the row with no width instead of
+     * going away, because its text height is part of the bar height and the keys must not jump.
+     */
+    private fun foldExpand(folded: Boolean) {
+        val params = expand.layoutParams as LayoutParams
+        val width = if (folded) 0 else LayoutParams.WRAP_CONTENT
+        if (params.width == width) return
+        params.width = width
+        params.marginStart = if (folded) 0 else dp(4)
+        expand.layoutParams = params
     }
 
     private fun showMic(on: Boolean, chrome: CandidateChrome) {

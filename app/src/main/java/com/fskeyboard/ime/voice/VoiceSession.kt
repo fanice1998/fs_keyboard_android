@@ -50,6 +50,8 @@ internal class VoiceSession {
     private var partial = ""
     private var offline = true
     private var retried = false
+    /** Offline did not work before, so later rounds go straight online. */
+    private var offlineFailed = false
     private var sent = false
 
     private fun live(round: Int): Boolean {
@@ -62,10 +64,10 @@ internal class VoiceSession {
         round += 1
         phase = VoicePhase.PREPARING
         partial = ""
-        offline = true
+        offline = !offlineFailed
         retried = false
         sent = false
-        return VoiceStep(show = VoiceShow.PREPARING, partial = "", startOffline = true, cancelRecognizer = true)
+        return VoiceStep(show = VoiceShow.PREPARING, partial = "", startOffline = offline, cancelRecognizer = true)
     }
 
     fun ready(round: Int): VoiceStep {
@@ -123,10 +125,12 @@ internal class VoiceSession {
 
     fun error(round: Int, kind: VoiceError): VoiceStep {
         if (!live(round)) return VoiceStep.NONE
+        if (kind == VoiceError.RETRY && offline) offlineFailed = true
         return when {
             // What was already heard is worth more than an error message or a second start.
             kind == VoiceError.NO_MATCH || partial.isNotBlank() -> deliver(partial)
-            kind == VoiceError.RETRY && offline && !retried -> {
+            // Not after the end: the user has stopped talking, so listening again would hear nothing.
+            kind == VoiceError.RETRY && offline && !retried && phase != VoicePhase.FINISHING -> {
                 retried = true
                 offline = false
                 phase = VoicePhase.PREPARING

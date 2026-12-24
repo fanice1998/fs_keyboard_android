@@ -144,6 +144,17 @@ class VoiceSessionTest {
     }
 
     @Test
+    fun offlineFailureAfterTheEndDoesNotListenAgainAndTheNextRoundGoesOnline() {
+        val (s, r) = started()
+        s.ready(r)
+        s.finish()
+        val step = s.error(r, VoiceError.RETRY)
+        assertEquals(VoiceShow.FAILED, step.show)
+        assertNull(step.startOffline)
+        assertEquals(false, s.begin().startOffline)
+    }
+
+    @Test
     fun otherErrorsFailAtOnce() {
         val (s, r) = started()
         assertEquals(VoiceShow.FAILED, s.error(r, VoiceError.FAIL).show)
