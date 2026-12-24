@@ -283,4 +283,41 @@ class KeyLookTest {
         assertEquals(l.face.bottom + 10f, under.bottom, 0.001f)
         assertEquals(cell.top, l.face.top, 0f)
     }
+
+    @Test
+    fun joinedKeysShareOneBorder() {
+        val face = KeyBounds(0f, 0f, 40f, 40f)
+        val line = KeyBounds(1f, 1f, 39f, 39f)
+        val round = floatArrayOf(8f, 8f, 8f, 8f)
+        val alone = KeyLook.borderLine(CornerKind.ROUND, line, round, JoinFlags(left = false, right = false), face)
+        assertEquals(KeyLook.outline(CornerKind.ROUND, line, round), alone)
+        // The first key of a run: nothing is drawn down its right side.
+        val first = KeyLook.borderLine(CornerKind.ROUND, line, floatArrayOf(8f, 0f, 0f, 8f), JoinFlags(false, true), face)
+        assertEquals(PathOp.Move(40f, 1f), first.first())
+        assertEquals(PathOp.Line(40f, 39f), first.last())
+        assertTrue(first.contains(PathOp.Quad(1f, 1f, 1f, 9f)))
+        // The last key mirrors it.
+        val last = KeyLook.borderLine(CornerKind.CUT, line, floatArrayOf(0f, 8f, 8f, 0f), JoinFlags(true, false), face)
+        assertEquals(PathOp.Move(0f, 1f), last.first())
+        assertEquals(PathOp.Line(0f, 39f), last.last())
+        assertTrue(last.contains(PathOp.Line(39f, 9f)))
+        // A key in the middle has only a top and a bottom line.
+        val middle = KeyLook.borderLine(CornerKind.ROUND, line, FloatArray(4), JoinFlags(true, true), face)
+        assertEquals(
+            listOf(PathOp.Move(0f, 1f), PathOp.Line(40f, 1f), PathOp.Move(0f, 39f), PathOp.Line(40f, 39f)),
+            middle,
+        )
+    }
+
+    @Test
+    fun strongGlossIsFixedForDarkAndLightText() {
+        for (night in listOf(false, true)) {
+            val base = ThemeSpec.of(KeyboardTheme.paper())
+            val spec = base.copy(shape = base.shape.copy(keyGlossPercent = 100))
+            val samples = listOf(spec.side(night).background)
+            val fixed = ThemeLegibility.fix(spec, night, samples)
+            assertTrue(ThemeLegibility.keys(fixed, night, samples) >= ThemeLegibility.THRESHOLD)
+        }
+        assertEquals(listOf(0xFF123456.toInt()), KeyLook.glossed(0xFF123456.toInt(), 0))
+    }
 }

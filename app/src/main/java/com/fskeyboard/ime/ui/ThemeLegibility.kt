@@ -93,6 +93,11 @@ internal object ThemeLegibility {
                 next = next.copy(shape = next.shape.copy(keyThroughPercent = lower))
             }
         }
+        // Gloss lightens the top of a key and darkens the bottom, so it can hide either kind of text.
+        while (gloss(next.shape) > 0 && keys(next, night, samples) < THRESHOLD) {
+            val lower = (next.shape.keyGlossPercent - 5).coerceAtLeast(0)
+            next = next.copy(shape = next.shape.copy(keyGlossPercent = lower))
+        }
         if (keys(next, night, samples) >= THRESHOLD) return next
         val side = next.side(night)
         // Only the space key's hint fails: give it the label color and keep the chosen label.
@@ -168,15 +173,27 @@ internal object ThemeLegibility {
             // Bare keys have no face: the text is on the background itself.
             val key = if (bare) back else showThrough(side.key, back, through)
             val action = if (bare) back else showThrough(side.keyAction, back, through)
-            worst = minOf(
-                worst,
-                contrastRatio(side.label.solidColor(), key),
-                contrastRatio(side.label.solidColor(), action),
-                contrastRatio(side.spaceLabel.solidColor(), key),
-            )
+            for (face in KeyLook.glossed(key, gloss(shape))) {
+                worst = minOf(
+                    worst,
+                    contrastRatio(side.label.solidColor(), face),
+                    contrastRatio(side.spaceLabel.solidColor(), face),
+                )
+            }
+            for (face in KeyLook.glossed(action, gloss(shape))) {
+                worst = minOf(worst, contrastRatio(side.label.solidColor(), face))
+            }
         }
         return worst
     }
+
+    /** The gloss that is drawn. Joined, grid and bare keys have none. */
+    private fun gloss(shape: ThemeShape): Int =
+        if (shape.keyLayout == KeyLayout.SPLIT || shape.keyLayout == KeyLayout.CAP) {
+            shape.keyGlossPercent.coerceIn(0, 100)
+        } else {
+            0
+        }
 
     private fun opaqueFace(shape: ThemeShape): Boolean =
         shape.effectiveBorder == KeyBorderStyle.BOTTOM || shape.keyLayout == KeyLayout.CAP

@@ -286,6 +286,48 @@ internal object KeyLook {
         return ops
     }
 
+    /**
+     * The border line of a key. A joined key leaves out the sides it shares, so a run of keys
+     * has one border around it. [line] is inside [face] by half the line width; on a shared side
+     * the line runs on to the edge of the face to meet the next key's line.
+     */
+    fun borderLine(kind: CornerKind, line: KeyBounds, radii: FloatArray, flags: JoinFlags, face: KeyBounds): List<PathOp> {
+        if (!flags.left && !flags.right) return outline(kind, line, radii)
+        val left = if (flags.left) face.left else line.left
+        val right = if (flags.right) face.right else line.right
+        if (flags.left && flags.right) {
+            return listOf(
+                PathOp.Move(left, line.top),
+                PathOp.Line(right, line.top),
+                PathOp.Move(left, line.bottom),
+                PathOp.Line(right, line.bottom),
+            )
+        }
+        val cut = kind == CornerKind.CUT
+        // From the shared side along the top, around the free end, and back along the bottom.
+        val from = if (flags.right) right else left
+        val end = if (flags.right) left else right
+        val toward = if (flags.right) 1f else -1f
+        val top = if (flags.right) radii[0] else radii[1]
+        val bottom = if (flags.right) radii[3] else radii[2]
+        val ops = ArrayList<PathOp>(6)
+        ops += PathOp.Move(from, line.top)
+        ops += PathOp.Line(end + toward * top, line.top)
+        if (top > 0f) {
+            ops += if (cut) PathOp.Line(end, line.top + top) else PathOp.Quad(end, line.top, end, line.top + top)
+        }
+        ops += PathOp.Line(end, line.bottom - bottom)
+        if (bottom > 0f) {
+            ops += if (cut) {
+                PathOp.Line(end + toward * bottom, line.bottom)
+            } else {
+                PathOp.Quad(end, line.bottom, end + toward * bottom, line.bottom)
+            }
+        }
+        ops += PathOp.Line(from, line.bottom)
+        return ops
+    }
+
     // ---------------------------------------------------------------
     // Depth
     // ---------------------------------------------------------------
@@ -313,6 +355,20 @@ internal object KeyLook {
         val top = ((GLOSS_TOP_ALPHA * p * 255f) + 0.5f).toInt().coerceIn(0, 255)
         val bottom = ((GLOSS_BOTTOM_ALPHA * p * 255f) + 0.5f).toInt().coerceIn(0, 255)
         return intArrayOf((top shl 24) or 0x00FFFFFF, 0x00FFFFFF, bottom shl 24)
+    }
+
+    /**
+     * [face] where a label crosses the gloss: in the middle, and a quarter of the way from the top
+     * and from the bottom. Just [face] without gloss.
+     */
+    fun glossed(face: Int, percent: Int): List<Int> {
+        val p = percent.coerceIn(0, 100) / 100f
+        if (p <= 0f) return listOf(face)
+        return listOf(
+            face,
+            mix(face, 0xFFFFFFFF.toInt(), GLOSS_TOP_ALPHA * p / 2f),
+            mix(face, 0xFF000000.toInt(), GLOSS_BOTTOM_ALPHA * p / 2f),
+        )
     }
 
     val GLOSS_STOPS: FloatArray = floatArrayOf(0f, 0.5f, 1f)

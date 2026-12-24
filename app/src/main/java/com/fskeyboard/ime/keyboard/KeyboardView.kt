@@ -362,6 +362,10 @@ internal class KeyboardView(context: Context) : View(context) {
     private var explicitAppearance = false
     private var resolvedNight = false
     private val draws = ArrayList<KeyDraw>()
+    private val shadowShapes = ArrayList<ShadowShape>()
+
+    /** Every face, to keep the shadow out from behind see-through keys. Null when they are opaque. */
+    private var shadowHole: Path? = null
     private var shadowLayers: List<ShadowLayer> = emptyList()
 
     /** How far past the face the shadow reaches, for the redraw rectangle. */
@@ -540,6 +544,8 @@ internal class KeyboardView(context: Context) : View(context) {
         val palette = resolved.palette
         prepareAnim()
         drawBackdrop(canvas, resolved)
+        // All shadows go under all faces, or one key's shadow would darken the key before it.
+        drawShadows(canvas)
         val density = resources.displayMetrics.density
         for (index in boxes.indices) {
             val box = boxes[index]
@@ -570,7 +576,6 @@ internal class KeyboardView(context: Context) : View(context) {
                 }
             }
             fill.style = Paint.Style.FILL
-            if (!bare && shadowLayers.isNotEmpty()) drawShadow(canvas, d)
             val under = d.under
             if (under != null) {
                 fill.color = if (resolved.layout == KeyLayout.CAP) {
@@ -1398,10 +1403,6 @@ internal class KeyboardView(context: Context) : View(context) {
         val face = RectF()
         var radius = 0f
         var facePath: Path? = null
-
-        /** The face and the cap side together. The shadow follows it. */
-        val shape = RectF()
-        var shapePath: Path? = null
         var under: RectF? = null
         var underPath: Path? = null
         var line: RectF? = null
@@ -1412,6 +1413,9 @@ internal class KeyboardView(context: Context) : View(context) {
         var grid: Array<RectF> = emptyArray()
         var gloss: Shader? = null
     }
+
+    /** What casts one shadow: a key with its cap side, or a whole run of joined keys. */
+    private class ShadowShape(val rect: RectF, val radius: Float, val path: Path?)
 
     private fun pathOf(ops: List<PathOp>): Path {
         val path = Path()
@@ -1433,6 +1437,8 @@ internal class KeyboardView(context: Context) : View(context) {
     /** Turns the layout and the theme into the rectangles, paths and gradients [onDraw] uses. */
     private fun rebuildDraws() {
         draws.clear()
+        shadowShapes.clear()
+        shadowHole = null
         shadowLayers = emptyList()
         shadowReach = 0f
         if (boxes.isEmpty()) return
@@ -1463,6 +1469,10 @@ internal class KeyboardView(context: Context) : View(context) {
             val widest = shadowLayers.firstOrNull()
             if (widest != null) shadowReach = widest.dy + widest.grow
         }
+        val casts = shadowLayers.isNotEmpty()
+        val seeThrough = Color.alpha(resolved.palette.key) < 255 || Color.alpha(resolved.palette.keyAction) < 255
+        val hole = if (casts && seeThrough) Path() else null
+        var runLeft = 0f
         for (i in boxes.indices) {
             val box = boxes[i]
             val flag = flags?.get(i) ?: JoinFlags(left = false, right = false)
@@ -1509,21 +1519,32 @@ internal class KeyboardView(context: Context) : View(context) {
                 d.under = rectOf(under)
                 if (!plain) d.underPath = pathOf(KeyLook.outline(kind, under, radii))
             }
-            val reach = KeyBounds(
-                layers.face.left,
-                layers.face.top,
-                layers.face.right,
-                under?.bottom ?: layers.face.bottom,
-            )
-            d.shape.set(reach.left, reach.top, reach.right, reach.bottom)
-            if (!plain || under != null) d.shapePath = pathOf(KeyLook.outline(kind, reach, radii))
+            if (hole != null) {
+                val facePath = d.facePath
+                if (facePath != null) {
+                    hole.addPath(facePath)
+                } else {
+                    hole.addRoundRect(d.face, d.radius, d.radius, Path.Direction.CW)
+                }
+            }
+            if (casts) {
+                // A run of joined keys casts one shadow, or the overlaps would show between keys.
+                if (!flag.left) runLeft = layers.face.left
+                if (!flag.right) {
+                    val reach = KeyBounds(runLeft, layers.face.top, layers.face.right, under?.bottom ?: layers.face.bottom)
+                    val whole = KeyLook.radii(kind, layers.radius, reach.width, reach.height, small)
+                    val path = if (kind == CornerKind.ROUND) null else pathOf(KeyLook.outline(kind, reach, whole))
+                    shadowShapes += ShadowShape(rectOf(reach), layers.radius, path)
+                }
+            }
             val line = layers.line
             if (line != null) {
                 d.line = rectOf(line)
                 d.lineRadius = layers.lineRadius
                 d.lineWidth = layers.lineWidth
                 if (!plain) {
-                    d.linePath = pathOf(KeyLook.outline(kind, line, KeyLook.shrunk(radii, layers.lineWidth / 2f)))
+                    val inner = KeyLook.shrunk(radii, layers.lineWidth / 2f)
+                    d.linePath = pathOf(KeyLook.borderLine(kind, line, inner, flag, layers.face))
                 }
             }
             if (layout == KeyLayout.JOINED && flag.right) {
@@ -1540,21 +1561,26 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             draws += d
         }
+        shadowHole = hole
     }
 
     private fun drawShape(canvas: Canvas, rect: RectF, radius: Float, path: Path?, paint: Paint) {
         if (path != null) canvas.drawPath(path, paint) else canvas.drawRoundRect(rect, radius, radius, paint)
     }
 
-    private fun drawShadow(canvas: Canvas, d: KeyDraw) {
+    private fun drawShadows(canvas: Canvas) {
+        if (shadowShapes.isEmpty()) return
+        canvas.save()
+        shadowHole?.let { canvas.clipOutPath(it) }
         for (layer in shadowLayers) {
             shadowPaint.color = (((layer.alpha * 255f) + 0.5f).toInt().coerceIn(0, 255)) shl 24
             shadowPaint.strokeWidth = layer.grow * 2f
             canvas.save()
             canvas.translate(0f, layer.dy)
-            drawShape(canvas, d.shape, d.radius, d.shapePath, shadowPaint)
+            for (shape in shadowShapes) drawShape(canvas, shape.rect, shape.radius, shape.path, shadowPaint)
             canvas.restore()
         }
+        canvas.restore()
     }
 
     /**
