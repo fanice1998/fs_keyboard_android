@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -84,6 +83,7 @@ internal class ThemeEditorPage(
     private var undo = ThemeUndoStack()
     private var released = false
     private var active = false
+    private var typing = false
 
     private val deviceLandscape: Boolean =
         activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -202,6 +202,8 @@ internal class ThemeEditorPage(
         active = true
         current = loadThemeSpec(activity)
         night = activity.isNightMode()
+        preview.rowDp = prefs.rowHeightDp()
+        preview.landscapeRowDp = prefs.landscapeRowHeightDp()
         undo.clear()
         closePosition()
         val place = ThemeEditorPlace.decode(state)
@@ -496,10 +498,11 @@ internal class ThemeEditorPage(
     }
 
     private fun rebuildSections() {
+        val rows = ChipScroller.places(sectionRow)
         sectionRow.removeAllViews()
         val sections = ThemeEditorRules.sections(nav.tab, current.shape)
         // One small category needs no row of its own.
-        sectionRow.visibility = if (sections.size > 1) View.VISIBLE else View.GONE
+        sectionRow.visibility = if (sections.size > 1 && !typing) View.VISIBLE else View.GONE
         if (sections.size <= 1) return
         sectionRow.addView(
             ThemeViews.chipRow(activity, sections.map { sectionName(it) }, sections.indexOf(nav.section(current.shape))) { index ->
@@ -507,6 +510,27 @@ internal class ThemeEditorPage(
                 showCategory(sameTab = true)
             },
         )
+        ChipScroller.restore(sectionRow, rows)
+    }
+
+    /**
+     * The phone's keyboard is up for a box in the list. Half the screen is gone, so what is not
+     * needed while typing makes room, and the box is brought back into view.
+     */
+    fun setTyping(on: Boolean) {
+        if (typing == on || released) return
+        typing = on
+        val rest = if (on) View.GONE else View.VISIBLE
+        toggles.visibility = rest
+        tabRow.visibility = rest
+        rebuildSections()
+        // The space key's text shows on the preview. A theme code does not.
+        if (!deviceLandscape) preview.visibility = if (on && nav.tab == ThemeTab.THEME) View.GONE else View.VISIBLE
+        if (!on) return
+        listScroll.post {
+            val box = activity.currentFocus ?: return@post
+            box.requestRectangleOnScreen(android.graphics.Rect(0, 0, box.width, box.height), true)
+        }
     }
 
     /** The tab or small category changed: the list starts again from the top. */
@@ -531,12 +555,14 @@ internal class ThemeEditorPage(
 
     private fun rebuildList() {
         val keep = listScroll.scrollY
+        val rows = ChipScroller.places(list)
         list.removeAllViews()
         pickTile = null
         val section = nav.section(current.shape)
         if (section != null) {
             for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) addItem(item)
         }
+        ChipScroller.restore(list, rows)
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
 
@@ -1293,12 +1319,7 @@ internal class ThemeEditorPage(
                 params,
             )
         }
-        list.addView(
-            HorizontalScrollView(activity).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
-            },
-        )
+        list.addView(ChipScroller(activity, "tools").apply { addView(row) })
     }
 
     private fun idleToolName(tool: IdleTool): Int = when (tool) {
@@ -1372,10 +1393,7 @@ internal class ThemeEditorPage(
         }
         pickTile = own
         row.addView(own, tileParams())
-        list.addView(HorizontalScrollView(activity).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        })
+        list.addView(ChipScroller(activity, "pictures").apply { addView(row) })
     }
 
     private fun tileParams() = LinearLayout.LayoutParams(activity.dp(TILE_DP), activity.dp(TILE_DP)).apply {

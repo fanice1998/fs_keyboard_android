@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.settings
 
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,7 @@ import com.fskeyboard.ime.ui.ThemeImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -130,7 +132,10 @@ class ImeSettingsBackTest {
         press(R.string.theme_tab_background)
         press(R.string.theme_adjust_position)
         val host = activity.findViewById<ViewGroup>(R.id.theme_editor_host)
-        assertNotNull(button(host, activity.getString(R.string.theme_position_done)))
+        val done = button(host, activity.getString(R.string.theme_position_done))
+        assertNotNull(done)
+        // Built is not enough: the controls once sat below the bottom of the screen.
+        assertTrue("the done button is off the screen", done!!.getGlobalVisibleRect(Rect()) && done.height > 0)
         back()
         assertShows(R.id.page_appearance)
         assertNotNull(button(host, activity.getString(R.string.theme_adjust_position)))
