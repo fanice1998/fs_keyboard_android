@@ -184,9 +184,15 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private fun placeMic() {
         val above = (if (listening) cancelButton.top else backButton.top).toFloat()
         val room = above.coerceAtLeast(0f)
-        micRadius = minOf(dp(28).toFloat(), room * 0.28f).coerceAtLeast(dp(16).toFloat())
+        // On a low keyboard the microphone gets smaller, so it covers neither the message above it
+        // nor the line of small print below it.
+        messagePaint.textSize = sp(14f)
+        val header = dp(12) + messagePaint.descent() - messagePaint.ascent()
+        val footer = dp(12) + sp(12f) * 1.4f
+        micRadius = minOf(dp(28).toFloat(), room * 0.28f, (room - header - footer) / 2f)
+            .coerceAtLeast(dp(16).toFloat())
         micX = width / 2f
-        micY = (room * 0.42f).coerceAtLeast(micRadius)
+        micY = maxOf(room * 0.42f, header + micRadius)
     }
 
     private fun drawWaves(canvas: Canvas) {
