@@ -489,7 +489,7 @@ internal class KeyboardView(context: Context) : View(context) {
         val palette = resolved.palette
         prepareAnim()
         drawBackdrop(canvas, resolved)
-        val cornerRadius = dp(theme.cornerDp).toFloat()
+        val cornerRadius = dp(resolved.cornerDp).toFloat()
         val density = resources.displayMetrics.density
         for (box in boxes) {
             val marked = markedLetter != null && swipeKeyToken(box.spec) == markedLetter
@@ -1183,12 +1183,12 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     private fun themeLinger(): Long {
-        return if (theme.pressMs > 0) theme.pressMs.toLong() else KeyPreview.LINGER_MS
+        val linger = paintResolved.previewLingerMs
+        return if (linger > 0) linger.toLong() else KeyPreview.LINGER_MS
     }
 
     private fun showKeyPreview(label: String, face: RectF) {
-        val themePalette = theme.palette(resolvedNight)
-        keyPreview.palette = themePalette.copy(text = paintResolved.labelColor)
+        keyPreview.palette = paintResolved.palette.copy(text = paintResolved.labelColor)
         keyPreview.show(label, face, width)
     }
 

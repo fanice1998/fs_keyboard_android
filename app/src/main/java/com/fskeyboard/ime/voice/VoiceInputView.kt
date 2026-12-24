@@ -17,7 +17,7 @@ import android.widget.FrameLayout
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyIcons
-import com.fskeyboard.ime.ui.KeyboardPalette
+import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 import kotlin.math.hypot
@@ -28,6 +28,15 @@ import kotlin.math.hypot
  * keys while idle.
  */
 internal class VoiceInputView(context: Context) : FrameLayout(context) {
+
+    /** Panel colors from the theme. The cancel button and its text keep their own red. */
+    var colors: PanelColors = PanelColors.stock(isNightMode())
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+            button.invalidate()
+        }
     var onMic: () -> Unit = {}
     var onButton: () -> Unit = {}
 
@@ -100,7 +109,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        val palette = KeyboardPalette.of(isNightMode())
+        val palette = colors
         canvas.drawColor(palette.background)
         placeMic()
         if (message.isNotEmpty()) {
@@ -138,7 +147,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     }
 
     private fun drawWaves(canvas: Canvas) {
-        wave.color = if (isNightMode()) Color.parseColor("#9BB6E0") else Color.parseColor("#5C7CBA")
+        wave.color = colors.wave
         wave.strokeWidth = dp(2).toFloat()
         val phase = (SystemClock.uptimeMillis() % WAVE_MS) / WAVE_MS.toFloat()
         for (index in 0 until 3) {
@@ -148,7 +157,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         }
     }
 
-    private fun drawPartial(canvas: Canvas, palette: KeyboardPalette) {
+    private fun drawPartial(canvas: Canvas, palette: PanelColors) {
         if (partial.isEmpty()) return
         val top = (micY + micRadius + dp(8)).toInt()
         val bottom = button.top - dp(8)
@@ -203,9 +212,9 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
                 val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
                 canvas.drawText(label, width / 2f, baseline, text)
             } else {
-                paint.color = KeyboardPalette.of(isNightMode()).keyAction
+                paint.color = colors.keyAction
                 canvas.drawRoundRect(rect, radius, radius, paint)
-                KeyIcons.draw(canvas, KeyIcon.KEYBOARD, rect, KeyboardPalette.of(isNightMode()).text, icon, scale = 0.46f)
+                KeyIcons.draw(canvas, KeyIcon.KEYBOARD, rect, colors.text, icon, scale = 0.46f)
             }
         }
     }

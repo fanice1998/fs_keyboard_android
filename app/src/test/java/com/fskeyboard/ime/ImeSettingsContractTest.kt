@@ -208,7 +208,7 @@ class ImeSettingsContractTest {
         assertTrue(strings.contains("字色與底色太接近，會自動加上對比描邊，仍然儲存你選的顏色。"))
         assertTrue(strings.contains("還原按鍵與組字區的顏色、透明度、背景圖和動畫。墨色按鍵開關不變。"))
         assertTrue(strings.contains("正在讀取圖片"))
-        assertTrue(activity.contains("clearAppearance(KeyboardPreferences.APPEARANCE_KEYS"))
+        assertTrue(activity.contains("resetThemeSpec("))
         assertFalse(activity.contains("remove(KEY_THEME)"))
         assertFalse(activity.contains("takePersistableUriPermission"))
         assertTrue(activity.contains("REQUEST_BACKGROUND = 41"))

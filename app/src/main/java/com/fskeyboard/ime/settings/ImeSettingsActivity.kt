@@ -45,7 +45,7 @@ import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.editorResolved
 import com.fskeyboard.ime.ui.haloColor
 import com.fskeyboard.ime.ui.isNightMode
-import com.fskeyboard.ime.ui.loadAppearance
+import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.ui.parseHexColor
 import com.fskeyboard.ime.ui.resolveKeyboard
 import com.fskeyboard.ime.latency.KeyLatency
@@ -639,11 +639,12 @@ class ImeSettingsActivity : Activity() {
 
     private fun refreshAppearance() {
         if (!::previewKeyboard.isInitialized || !::previewBar.isInitialized) return
-        val loaded = loadAppearance(this)
+        val spec = loadThemeSpec(this)
         val night = isNightMode()
         val theme = keyboardPreferences.keyboardTheme()
-        val resolved = resolveKeyboard(theme, night, loaded, appearanceDir(this))
-        val chrome = CandidateChrome.resolve(night, loaded)
+        val loaded = spec.toOverrides(theme, night)
+        val resolved = spec.resolved(night, appearanceDir(this))
+        val chrome = spec.candidateChrome(night)
         previewKeyboard.applyAppearance(resolved, night)
         val image = resolved.imageFile?.takeIf { it.isFile }
         if (image != null) {
@@ -816,7 +817,7 @@ class ImeSettingsActivity : Activity() {
         copyCancelled.set(true)
         dismissImageProgress()
         AppearancePipeline.requestOfficialDelete(appearanceDir(this))
-        keyboardPreferences.clearAppearance(KeyboardPreferences.APPEARANCE_KEYS, flush = true)
+        keyboardPreferences.resetThemeSpec(flush = true)
         refreshAppearance()
     }
 
@@ -1280,7 +1281,7 @@ class ImeSettingsActivity : Activity() {
             keyboardPreferences.setVibrationScale(strengthSeek.progress, flush = true)
         }
         if (::keyboardPreferences.isInitialized && ::alphaSeek.isInitialized &&
-            keyboardPreferences.appearance().alphaPercent != null
+            keyboardPreferences.hasThemeSpec()
         ) {
             keyboardPreferences.setKeyboardAlpha(alphaSeek.progress, flush = true)
         }

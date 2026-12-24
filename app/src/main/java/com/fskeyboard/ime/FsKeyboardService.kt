@@ -93,7 +93,8 @@ import com.fskeyboard.ime.ui.ResolvedKeyboard
 import com.fskeyboard.ime.ui.appearanceDir
 import com.fskeyboard.ime.ui.colorWithAlpha
 import com.fskeyboard.ime.ui.isNightMode
-import com.fskeyboard.ime.ui.loadAppearance
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.ui.resolveKeyboard
 
 class FsKeyboardService : InputMethodService() {
@@ -121,7 +122,8 @@ class FsKeyboardService : InputMethodService() {
     private var systemHandwriting: com.fskeyboard.ime.handwriting.SystemHandwritingSession? = null
     private var connectionlessActive = false
     private val emojiHistory by lazy { EmojiHistory(this) }
-    private var appearanceOverrides = AppearanceOverrides.NONE
+    private var themeSpec = ThemeSpec.of(KeyboardTheme.paper())
+    private var panelColors = themeSpec.panelColors(false)
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
     private var appearanceDirectory: File? = null
     private var appearanceImageOnDisk = false
@@ -682,7 +684,7 @@ class FsKeyboardService : InputMethodService() {
         )
         inputRoot = root
         navigationSpacer = spacer
-        appearanceOverrides = loadAppearance(this)
+        themeSpec = loadThemeSpec(this)
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
         window?.window?.decorView?.requestApplyInsets()
@@ -1406,7 +1408,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.vibrationScale = preferences.vibrationScale() / 100f
         keyboard?.keyPreviewEnabled = preferences.keyPreviewEnabled()
         keyboard?.theme = preferences.keyboardTheme()
-        appearanceOverrides = loadAppearance(this)
+        themeSpec = loadThemeSpec(this)
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
         keyboard?.enterChoice = EnterActions.choose(info)
@@ -1563,7 +1565,7 @@ class FsKeyboardService : InputMethodService() {
 
     private fun showWeightMenu(anchor: View, candidate: Candidate) {
         if (candidate.source == CandidateSource.CLIPBOARD) return
-        CandidateWeightMenu.show(anchor, controller.canForgetCandidate(candidate)) { weight ->
+        CandidateWeightMenu.show(anchor, controller.canForgetCandidate(candidate), panelColors) { weight ->
             controller.adjustCandidate(candidate, weight)
         }
     }
@@ -1646,8 +1648,9 @@ class FsKeyboardService : InputMethodService() {
         } else {
             appearanceDirectory
         }
-        val resolved = resolveKeyboard(theme, night, appearanceOverrides, dir)
-        candidateChrome = CandidateChrome.resolve(night, appearanceOverrides)
+        val resolved = themeSpec.resolved(night, dir)
+        candidateChrome = themeSpec.candidateChrome(night)
+        applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
         val board = keyboard
         val image = appearanceImage(resolved, decodeImage)
@@ -1660,6 +1663,16 @@ class FsKeyboardService : InputMethodService() {
         }
         applyWindowChrome(resolved, image != null)
         if (inputRoot != null) render(pending)
+    }
+
+    /** Every panel reads the same theme. Called whenever the theme or the night mode is applied. */
+    private fun applyPanelColors(night: Boolean) {
+        val colors = themeSpec.panelColors(night)
+        panelColors = colors
+        emojiView?.colors = colors
+        handwritingView?.colors = colors
+        voiceView?.colors = colors
+        compositionPreview?.colors = colors
     }
 
     private fun appearanceImage(resolved: ResolvedKeyboard, decodeImage: Boolean): File? {
@@ -1677,7 +1690,8 @@ class FsKeyboardService : InputMethodService() {
         val win = window?.window
         val root = inputRoot ?: return
         val alpha = resolved.alphaPercent
-        val hasBackground = appearanceOverrides.backgroundColor != null
+        val theme = keyboard?.theme ?: KeyboardTheme.of(null)
+        val hasBackground = resolved.palette.background != theme.palette(isNightMode()).background
         if (alpha >= 100) {
             if (windowMadeTranslucent && win != null) {
                 win.setFormat(PixelFormat.OPAQUE)
