@@ -38,7 +38,7 @@ internal class LayoutScreen(
         if (!landscape) maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
         setActive(false)
     }
-    private lateinit var height: SettingsSlider
+    private lateinit var tall: SettingsSlider
     private lateinit var wide: SettingsSlider
     private lateinit var directions: SettingsLink
 
@@ -54,7 +54,7 @@ internal class LayoutScreen(
         )
         view.section(R.string.settings_group_size) {
             card {
-                height = slider(
+                tall = slider(
                     R.id.keyboard_height, R.string.keyboard_height_label, 0,
                     KeyboardHeight.MIN_ROW_DP..KeyboardHeight.MAX_ROW_DP, KeyboardHeight.DEFAULT_ROW_DP, prefs.rowHeightDp(),
                     describe = { s(R.string.keyboard_height_value, KeyboardHeight.percentOfDefault(it)) },
@@ -113,7 +113,7 @@ internal class LayoutScreen(
     }
 
     override fun onShown() {
-        height.value = prefs.rowHeightDp()
+        tall.value = prefs.rowHeightDp()
         wide.value = prefs.landscapeRowHeightDp()
         directions.summary = s(
             if (prefs.computerKeyMap().encode() == ComputerKeyMap.DEFAULT.encode()) R.string.computer_keys_row_default else R.string.computer_keys_row_own,

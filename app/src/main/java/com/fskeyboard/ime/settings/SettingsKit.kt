@@ -321,6 +321,13 @@ internal class SettingsSlider(
     }
     val seek = SettingsSeekBar(context, default)
 
+    var value: Int
+        get() = seek.progress
+        set(value) {
+            seek.progress = value
+            tell(value)
+        }
+
     init {
         orientation = VERTICAL
         setPadding(0, context.dp(14), 0, context.dp(if (note.isEmpty()) 4 else 12))
@@ -368,13 +375,6 @@ internal class SettingsSlider(
             }
         })
     }
-
-    var value: Int
-        get() = seek.progress
-        set(value) {
-            seek.progress = value
-            tell(value)
-        }
 
     private fun tell(value: Int) {
         shown.text = describe(value)
