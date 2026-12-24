@@ -217,6 +217,18 @@ class KeyLookTest {
     }
 
     @Test
+    fun aCellOverTwoOthersHasASharedBottom() {
+        val top = KeyBounds(10f, 0f, 30f, 10f)
+        val a = KeyBounds(0f, 10f, 20f, 20f)
+        val b = KeyBounds(20f, 10f, 40f, 20f)
+        val edges = KeyLook.gridEdges(listOf(top, a, b))
+        assertTrue(edges[0].bottom)
+        // Half of each lower cell has nothing above it.
+        assertFalse(edges[1].top || edges[2].top)
+        assertFalse(KeyLook.gridEdges(listOf(top, a))[0].bottom)
+    }
+
+    @Test
     fun outerGridLinesStayInsideTheCell() {
         val c = cell(0)
         val lines = KeyLook.gridLines(c, 2f, GridEdges(left = false, top = false, right = false, bottom = false))

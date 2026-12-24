@@ -97,30 +97,24 @@ class KeyTextTest {
     }
 
     @Test
-    fun aWideCenteredTextStaysOutOfTheCornerHint() {
-        val clear = KeyText.fit(
-            size = 40f, textWidth = 50f, glyphHeight = 48f,
-            faceW = 60f, faceH = 100f, sideMargin = 4f, align = LabelAlign.CENTER,
+    fun aCornerHintTakesOnlyItsHeight() {
+        fun size(room: Float) = KeyText.fit(
+            size = 40f, textWidth = 50f, glyphHeight = 40f,
+            faceW = 60f, faceH = 60f, sideMargin = 4f, align = LabelAlign.CENTER, hintRoom = room,
         )
-        val withHint = KeyText.fit(
-            size = 40f, textWidth = 50f, glyphHeight = 48f,
-            faceW = 60f, faceH = 100f, sideMargin = 4f, align = LabelAlign.CENTER,
-            hintW = 12f, hintBottom = 30f,
-        )
-        assertEquals(40f, clear, 0.001f)
-        // 100 - 2 * 30 = 40 px of height is left clear of the hint, for 48 px of glyph.
-        assertEquals(40f * 40f / 48f, withHint, 0.01f)
+        assertEquals(40f, size(0f), 0.001f)
+        assertEquals(40f, size(12f), 0.001f)
+        // 60 - 8 - 20 = 32 px are left for 40 px of glyph.
+        assertEquals(32f, size(20f), 0.01f)
     }
 
     @Test
-    fun leftTextLeavesRoomForTheHint() {
+    fun leftTextUsesTheWidthBesideItsPad() {
         val fitted = KeyText.fit(
             size = 20f, textWidth = 100f, glyphHeight = 24f,
-            faceW = 60f, faceH = 60f, sideMargin = 2f, align = LabelAlign.TOP_LEFT,
-            hintW = 10f, hintBottom = 14f, leftPad = 5f,
+            faceW = 60f, faceH = 60f, sideMargin = 2f, align = LabelAlign.TOP_LEFT, leftPad = 5f,
         )
-        // 60 - 5 left - 10 hint - 2 margin = 43 px.
-        assertEquals(20f * 43f / 100f, fitted, 0.01f)
+        assertEquals(20f * 53f / 100f, fitted, 0.01f)
     }
 
     @Test

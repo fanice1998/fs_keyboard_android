@@ -74,6 +74,9 @@ internal object KeyText {
 
     /** Room kept at the left and right edge of a key. */
     const val SIDE_MARGIN_DP = 2f
+
+    /** Height the corner hint takes from the label. Less than the hint's own, as they only meet at a corner. */
+    const val HINT_ROOM_DP = 8f
     const val TOP_PAD_DP = 3f
     const val LEFT_PAD_DP = 5f
     const val OUTLINE_DP = 3f
@@ -130,9 +133,9 @@ internal object KeyText {
 
     /**
      * The biggest size not above [size] at which text that is [textWidth] wide and [glyphHeight]
-     * tall at [size] fits a face of [faceW]×[faceH] px. Both sides keep [sideMargin] px. With a
-     * corner hint of [hintW]×[hintBottom] px (right edge to its left, top edge to its bottom) the
-     * text also stays out of that corner. [align] decides which side the text hangs from.
+     * tall at [size] fits a face of [faceW]×[faceH] px. Both sides keep [sideMargin] px. [hintRoom]
+     * is the height a corner hint takes away; the label has the rest. [align] decides which side
+     * the text hangs from.
      */
     fun fit(
         size: Float,
@@ -142,28 +145,15 @@ internal object KeyText {
         faceH: Float,
         sideMargin: Float,
         align: LabelAlign,
-        hintW: Float = 0f,
-        hintBottom: Float = 0f,
+        hintRoom: Float = 0f,
         leftPad: Float = sideMargin,
     ): Float {
         if (size <= 0f || textWidth <= 0f || glyphHeight <= 0f) return size
-        val hasHint = hintW > 0f
-        var availW = faceW - 2f * sideMargin
-        var availH = faceH - 2f * sideMargin
-        if (align == LabelAlign.TOP_LEFT) {
-            availW = faceW - leftPad - (if (hasHint) hintW + sideMargin else sideMargin)
-        }
+        val availW = if (align == LabelAlign.TOP_LEFT) faceW - leftPad - sideMargin else faceW - 2f * sideMargin
+        val availH = faceH - 2f * sideMargin - hintRoom
         var fitted = size
         if (availW > 0f && textWidth > availW) fitted = size * availW / textWidth
         if (availH > 0f && glyphHeight > availH) fitted = minOf(fitted, size * availH / glyphHeight)
-        if (hasHint && align != LabelAlign.TOP_LEFT) {
-            // A centered or top-centered text only reaches the corner when it is wide enough.
-            val half = textWidth * fitted / size / 2f
-            if (half > faceW / 2f - hintW - sideMargin) {
-                val clear = if (align == LabelAlign.CENTER) faceH - 2f * hintBottom else faceH - hintBottom - sideMargin
-                if (clear > 0f && glyphHeight * fitted / size > clear) fitted = size * clear / glyphHeight
-            }
-        }
         return fitted.coerceAtLeast(MIN_FIT_PX).coerceAtMost(size)
     }
 

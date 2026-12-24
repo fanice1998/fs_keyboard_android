@@ -78,6 +78,20 @@ class ThemeRenderTest {
         for (i in 0 until 8) shot(a, ThemeGenerator.random(paper, r), i % 2 == 1, "random-$i")
         val img = paper.copy(shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE, keyLayout = KeyLayout.BARE, pattern = BackgroundPattern.SNOW), lightImage = ThemeImage.preset("snow"), darkImage = ThemeImage.preset("snow"))
         shot(a, img, false, "img-d"); shot(a, img, true, "img-n")
+        for (id in PRESET_IMAGE_IDS) for (n in listOf(false, true)) {
+            val s = paper.copy(shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE), lightImage = ThemeImage.preset(id), darkImage = ThemeImage.preset(id))
+            shot(a, s, n, "img-$id-$n")
+        }
+        for (k in listOf(KeyAnimation.SNOW, KeyAnimation.GLOW)) for (n in listOf(false, true)) {
+            val s = v { it.copy(animation = k) }
+            val p = ThemePreview(a); p.setActive(false); p.virtualWidthPx = 720
+            p.bind(s, n, false, PreviewPanel.ZHUYIN, false, a.filesDir)
+            p.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+            p.layout(0, 0, 720, p.measuredHeight)
+            p.playAnimationSample()
+            android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 180)
+            save(p, "fx-$k-$n")
+        }
     }
 
     private fun texts(v: View, all: MutableList<TextView> = ArrayList()): List<TextView> {
@@ -88,8 +102,9 @@ class ThemeRenderTest {
 
     @Test
     fun editor() {
-        val a = Robolectric.buildActivity(Activity::class.java).setup().get()
-        a.setTheme(com.fskeyboard.ime.R.style.Theme_FsKeyboard)
+        val control = Robolectric.buildActivity(Activity::class.java)
+        control.get().setTheme(com.fskeyboard.ime.R.style.Theme_FsKeyboard)
+        val a = control.setup().get()
         val host = FrameLayout(a)
         a.setContentView(host)
         val undo = View(a)

@@ -287,6 +287,10 @@ internal object ThemeViews {
                     text = sample
                     textSize = 20f
                     typeface = faces[index]
+                    // One line in a fixed height, so the cards are the same whatever room a font asks for.
+                    setSingleLine(true)
+                    includeFontPadding = false
+                    height = context.dp(32)
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },

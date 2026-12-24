@@ -199,7 +199,7 @@ internal class CandidateStrip(context: Context) : View(context) {
                 val thick = CandidateRules.LINE_DP * resources.displayMetrics.density
                 lineRect.set(rect.left + radius / 2f, rect.bottom - thick, rect.right - radius / 2f, rect.bottom)
                 fill.style = Paint.Style.FILL
-                fill.color = chrome.selected
+                fill.color = chrome.line
                 canvas.drawRoundRect(lineRect, thick / 2f, thick / 2f, fill)
             }
             if (look.style == CandidateStyle.DIVIDER && index < slots.size - 1) {
