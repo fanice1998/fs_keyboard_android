@@ -20,6 +20,7 @@ import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.haloColor
 import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.parseHexColor
+import kotlin.math.roundToInt
 
 /** "RRGGBB" with a leading #, for the text field and the spoken name of a swatch. */
 internal fun hexOf(color: Int): String = String.format("#%06X", color and 0xFFFFFF)
@@ -101,9 +102,9 @@ internal object ThemeColorPicker {
 
         fun showAll(fromHex: Boolean) {
             updating = true
-            hueBar.progress = hsv[0].toInt().coerceIn(0, 360)
-            saturationBar.progress = (hsv[1] * 100f).toInt().coerceIn(0, 100)
-            valueBar.progress = (hsv[2] * 100f).toInt().coerceIn(0, 100)
+            hueBar.progress = hsv[0].roundToInt().coerceIn(0, 360)
+            saturationBar.progress = (hsv[1] * 100f).roundToInt().coerceIn(0, 100)
+            valueBar.progress = (hsv[2] * 100f).roundToInt().coerceIn(0, 100)
             spoken(hueBar, "${hueBar.progress}")
             spoken(saturationBar, "${saturationBar.progress}%")
             spoken(valueBar, "${valueBar.progress}%")

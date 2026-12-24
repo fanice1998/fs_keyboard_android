@@ -157,18 +157,28 @@ internal class ThemeImagePositionScreen(
         column.addView(yCaption)
         column.addView(yBar, barParams())
 
+        // A key press or a screen reader moves a slider without a touch, so that move is its own step.
+        var tracking = false
         val listener = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 showCaptions()
                 if (binding || !fromUser) return
                 val place = ImagePosition(xBar.progress, yBar.progress, zoomBar.progress / 100f)
+                if (!tracking) host.beginStep()
                 host.setSpec(ThemeEdits.position(host.spec(), host.night(), landscape, place))
+                if (!tracking) host.endStep()
                 refresh()
             }
 
-            override fun onStartTrackingTouch(seekBar: SeekBar) = host.beginStep()
+            override fun onStartTrackingTouch(seekBar: SeekBar) {
+                tracking = true
+                host.beginStep()
+            }
 
-            override fun onStopTrackingTouch(seekBar: SeekBar) = host.endStep()
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                tracking = false
+                host.endStep()
+            }
         }
         zoomBar.setOnSeekBarChangeListener(listener)
         xBar.setOnSeekBarChangeListener(listener)
@@ -280,7 +290,8 @@ internal class ThemeImagePositionScreen(
         if (vw <= 0 || vh <= 0) return
         livePos = ImageGesture.moved(srcW, srcH, vw, vh, startPos, dx, dy, zoomBy)
         val from = coverCrop(srcW, srcH, vw, vh, shownPos) ?: return
-        val to = coverCrop(srcW, srcH, vw, vh, livePos) ?: return
+        // The stored place is whole percents. The drag follows the exact crop, or it would move in steps.
+        val to = ImageGesture.movedCrop(srcW, srcH, vw, vh, startPos, dx, dy, zoomBy) ?: return
         val live = ImageGesture.live(from, to, vw, vh) ?: return
         preview.backdrop.setLiveTransform(live.scaleX, live.offsetX, live.scaleY, live.offsetY)
         binding = true

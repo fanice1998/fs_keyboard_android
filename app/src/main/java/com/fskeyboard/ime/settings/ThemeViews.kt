@@ -144,16 +144,27 @@ internal object ThemeViews {
             contentDescription = label
             if (Build.VERSION.SDK_INT >= 30) stateDescription = describe(value)
         }
+        // A key press or a screen reader moves the slider without a touch, so that move is its own step.
+        var tracking = false
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 caption.text = context.getString(R.string.theme_slider_caption, label, describe(progress))
                 if (Build.VERSION.SDK_INT >= 30) seekBar.stateDescription = describe(progress)
-                if (fromUser) change(progress)
+                if (!fromUser) return
+                if (!tracking) begin()
+                change(progress)
+                if (!tracking) end()
             }
 
-            override fun onStartTrackingTouch(seekBar: SeekBar) = begin()
+            override fun onStartTrackingTouch(seekBar: SeekBar) {
+                tracking = true
+                begin()
+            }
 
-            override fun onStopTrackingTouch(seekBar: SeekBar) = end()
+            override fun onStopTrackingTouch(seekBar: SeekBar) {
+                tracking = false
+                end()
+            }
         })
         column.addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         return column

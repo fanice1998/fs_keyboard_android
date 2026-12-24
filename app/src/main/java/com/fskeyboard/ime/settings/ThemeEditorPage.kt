@@ -105,6 +105,10 @@ internal class ThemeEditorPage(
         preview.rowDp = prefs.rowHeightDp()
         preview.landscapeRowDp = prefs.landscapeRowHeightDp()
         preview.virtualWidthPx = activity.resources.displayMetrics.widthPixels
+        if (!deviceLandscape) {
+            // Leaves room for the settings under it, on short phones too.
+            preview.maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
+        }
         preview.contentDescription = activity.getString(R.string.theme_preview_description)
 
         val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -867,6 +871,7 @@ internal class ThemeEditorPage(
 
     private companion object {
         const val TILE_DP = 72
+        const val PREVIEW_SHARE = 0.3f
         const val THUMB_EDGE = 160
     }
 }

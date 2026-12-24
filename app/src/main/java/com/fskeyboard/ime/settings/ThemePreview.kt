@@ -70,6 +70,14 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             requestLayout()
         }
 
+    /** Tallest the preview may be. A taller keyboard is shrunk and centered. 0 is no limit. */
+    var maxHeightPx: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
     var rowDp: Int = 0
     var landscapeRowDp: Int = 0
 
@@ -80,7 +88,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         candidatePanel.visibility = View.GONE
         content.addView(
             candidatePanel,
-            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * PANEL_DP).roundToInt()),
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
         )
         stack.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         stack.background = backdrop
@@ -179,7 +187,12 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
         val showKeys = panel == PreviewPanel.ZHUYIN || panel == PreviewPanel.ENGLISH ||
             (panel == PreviewPanel.CANDIDATES && !expanded)
-        keyboard.visibility = if (showKeys) View.VISIBLE else View.GONE
+        // The open list covers the keys. They keep their height, so the preview does not jump.
+        keyboard.visibility = when {
+            showKeys -> View.VISIBLE
+            expanded -> View.INVISIBLE
+            else -> View.GONE
+        }
         keyboard.setMode(if (panel == PreviewPanel.ENGLISH) KeyboardMode.LATIN else KeyboardMode.ZHUYIN)
         candidatePanel.visibility = if (expanded) View.VISIBLE else View.GONE
         if (panel == PreviewPanel.EMOJI && emoji == null) {
@@ -222,11 +235,15 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             MeasureSpec.makeMeasureSpec(virtual, MeasureSpec.EXACTLY),
             MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
         )
-        val factor = if (virtual > 0) available.toFloat() / virtual else 1f
+        var factor = if (virtual > 0) available.toFloat() / virtual else 1f
+        if (maxHeightPx > 0 && stack.measuredHeight * factor > maxHeightPx) {
+            factor = maxHeightPx.toFloat() / stack.measuredHeight
+        }
         stack.pivotX = 0f
         stack.pivotY = 0f
         stack.scaleX = factor
         stack.scaleY = factor
+        stack.translationX = (available - virtual * factor) / 2f
         setMeasuredDimension(available, (stack.measuredHeight * factor).roundToInt())
     }
 
@@ -239,7 +256,6 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
 
     companion object {
         private const val BUBBLE_TEXT = "ㄨㄢㄕㄤ"
-        private const val PANEL_DP = 200
         private const val BAR_COUNT = 6
         private val SAMPLE_CANDIDATES: List<Candidate> = listOf(
             "晚上", "萬象", "完", "彎", "萬", "晚", "碗", "玩", "灣", "丸", "挽", "宛",

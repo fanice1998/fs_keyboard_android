@@ -8,6 +8,7 @@ import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.coverCrop
 import com.fskeyboard.ime.ui.pressedFill
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -357,6 +358,18 @@ class ThemeEditorModelTest {
         assertEquals(3f, tooFar.zoom, 0f)
         val tooSmall = ImageGesture.moved(2000, 1000, 400, 200, ImagePosition(), 0f, 0f, zoomBy = 0.1f)
         assertEquals(1f, tooSmall.zoom, 0f)
+    }
+
+    @Test
+    fun aSmallDragMovesThePictureBeforeItMovesAPercent() {
+        val start = ImagePosition(50, 50, 3f)
+        val from = coverCrop(2000, 1000, 400, 200, start)!!
+        val to = ImageGesture.movedCrop(2000, 1000, 400, 200, start, dxPx = 1f, dyPx = 0f)!!
+        assertEquals(from.left - from.width / 400f, to.left, 0.01f)
+        assertEquals(start, ImageGesture.moved(2000, 1000, 400, 200, start, dxPx = 1f, dyPx = 0f))
+        val edge = ImageGesture.movedCrop(2000, 1000, 400, 200, start, dxPx = 10000f, dyPx = -10000f)!!
+        assertEquals(0f, edge.left, 0f)
+        assertEquals(1000f, edge.top + edge.height, 0.01f)
     }
 
     @Test

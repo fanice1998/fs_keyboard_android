@@ -419,9 +419,34 @@ internal object ThemeSamples {
 /** Moving and zooming the picture. Pure, so the arithmetic is tested without a screen. */
 internal object ImageGesture {
     /**
-     * The place after the picture moved [dxPx], [dyPx] on a [viewW]×[viewH] view and its zoom
-     * was multiplied by [zoomBy]. The zoom stays centered on what the view showed.
+     * The part of the picture the view shows after it moved [dxPx], [dyPx] on a [viewW]×[viewH]
+     * view and its zoom was multiplied by [zoomBy]. The zoom stays centered on what the view
+     * showed. Never leaves the picture. Null when a size cannot be used.
      */
+    fun movedCrop(
+        srcW: Int,
+        srcH: Int,
+        viewW: Int,
+        viewH: Int,
+        start: ImagePosition,
+        dxPx: Float,
+        dyPx: Float,
+        zoomBy: Float = 1f,
+    ): CropRect? {
+        val from = coverCrop(srcW, srcH, viewW, viewH, start) ?: return null
+        val size = coverCrop(srcW, srcH, viewW, viewH, ImagePosition(50, 50, zoomed(start, zoomBy))) ?: return null
+        val perPixel = size.width / viewW.toFloat()
+        val left = from.left + from.width / 2f - dxPx * perPixel - size.width / 2f
+        val top = from.top + from.height / 2f - dyPx * perPixel - size.height / 2f
+        return CropRect(
+            left = left.coerceIn(0f, (srcW - size.width).coerceAtLeast(0f)),
+            top = top.coerceIn(0f, (srcH - size.height).coerceAtLeast(0f)),
+            width = size.width,
+            height = size.height,
+        )
+    }
+
+    /** [movedCrop] as the place that is stored, in whole percents. */
     fun moved(
         srcW: Int,
         srcH: Int,
@@ -432,20 +457,15 @@ internal object ImageGesture {
         dyPx: Float,
         zoomBy: Float = 1f,
     ): ImagePosition {
-        val from = coverCrop(srcW, srcH, viewW, viewH, start) ?: return start
-        val zoom = (start.zoom * zoomBy).coerceIn(1f, 3f)
-        val size = coverCrop(srcW, srcH, viewW, viewH, ImagePosition(50, 50, zoom)) ?: return start
-        val perPixel = size.width / viewW.toFloat()
-        val centerX = from.left + from.width / 2f - dxPx * perPixel
-        val centerY = from.top + from.height / 2f - dyPx * perPixel
-        val extraW = srcW - size.width
-        val extraH = srcH - size.height
+        val crop = movedCrop(srcW, srcH, viewW, viewH, start, dxPx, dyPx, zoomBy) ?: return start
         return ImagePosition(
-            x = percentOf(centerX - size.width / 2f, extraW),
-            y = percentOf(centerY - size.height / 2f, extraH),
-            zoom = zoom,
+            x = percentOf(crop.left, srcW - crop.width),
+            y = percentOf(crop.top, srcH - crop.height),
+            zoom = zoomed(start, zoomBy),
         ).clamped()
     }
+
+    private fun zoomed(start: ImagePosition, by: Float): Float = (start.zoom * by).coerceIn(1f, 3f)
 
     private fun percentOf(offset: Float, extra: Float): Int {
         if (extra <= 0f) return 50
