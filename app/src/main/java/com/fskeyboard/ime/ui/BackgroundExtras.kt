@@ -203,14 +203,19 @@ internal object BackgroundSpacing {
 internal object DailyImage {
     private const val DAY_MS = 86_400_000L
 
+    /** Flying west or a small clock change moves the day back by at most this. */
+    private const val MAX_BACK_DAYS = 2L
+
     /** Days since 1970-01-01 on the local calendar. [offsetMs] is the time zone's offset from UTC. */
     fun dayNumber(nowMs: Long, offsetMs: Long): Long = Math.floorDiv(nowMs + offsetMs, DAY_MS)
 
     /**
      * The day to draw for. A clock turned back never goes to an earlier picture: [lastDay] is the
-     * latest day that was drawn, and the later of the two wins.
+     * latest day that was drawn, and the later of the two wins. A last day far ahead of today came
+     * from a clock that was wrong, so it does not hold the picture until that day comes.
      */
-    fun effectiveDay(today: Long, lastDay: Long?): Long = if (lastDay == null) today else max(today, lastDay)
+    fun effectiveDay(today: Long, lastDay: Long?): Long =
+        if (lastDay == null || lastDay - today > MAX_BACK_DAYS) today else max(today, lastDay)
 
     /** The bundled picture of [day]. Walks the five in order, also for days before 1970. */
     fun sceneOf(day: Long): String = PRESET_IMAGE_IDS[Math.floorMod(day, PRESET_IMAGE_IDS.size.toLong()).toInt()]

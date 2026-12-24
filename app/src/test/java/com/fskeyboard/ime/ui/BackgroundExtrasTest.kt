@@ -277,7 +277,9 @@ class BackgroundExtrasTest {
     fun aClockTurnedBackKeepsTheLatestDay() {
         assertEquals(100L, DailyImage.effectiveDay(100L, null))
         assertEquals(100L, DailyImage.effectiveDay(100L, 90L))
-        assertEquals(120L, DailyImage.effectiveDay(100L, 120L))
+        assertEquals(101L, DailyImage.effectiveDay(100L, 101L))
+        // A clock that was years ahead and is right again does not freeze the picture.
+        assertEquals(100L, DailyImage.effectiveDay(100L, 1_900L))
     }
 
     @Test

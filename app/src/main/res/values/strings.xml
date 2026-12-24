@@ -173,7 +173,7 @@
     <string name="theme_gradient_vertical">直</string>
     <string name="theme_gradient_diagonal">斜</string>
     <string name="theme_gradient_horizontal">橫</string>
-    <string name="theme_daily_image">每天自動換一張</string>
+    <string name="theme_daily_image">每天自動換一張內建背景（用自己的照片時不換）</string>
     <string name="theme_pattern">花紋</string>
     <string name="theme_pattern_none">無</string>
     <string name="theme_pattern_dots">圓點</string>

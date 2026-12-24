@@ -821,6 +821,9 @@ class FsKeyboardService : InputMethodService() {
         updateSpacer(bottom, navigationBars)
     }
 
+    /** Height of the system's part of the strip under the keys. Below 0 before the first measure. */
+    private var gestureStripPx = -1
+
     /** Landscape key growth comes out of this gap, down to the real navigation bar. */
     private fun updateSpacer(clearance: Int, navigationBars: Int) {
         val spacer = navigationSpacer ?: return
@@ -829,14 +832,15 @@ class FsKeyboardService : InputMethodService() {
         } else {
             clearance
         }
+        gestureStripPx = gesture
         // The theme's bottom space sits on top of the system bar's, and the background covers both.
         val height = gesture + BackgroundSpacing.bottomPx(themeSpec.shape.bottomPaddingDp, resources.displayMetrics.density)
         val params = spacer.layoutParams ?: return
         if (params.height == height) return
         params.height = height
         spacer.layoutParams = params
-        // The system-bar wash follows the strip's height.
-        backdropParams?.let { backdrop?.configure(it.copy(bottomPx = height)) }
+        // The system-bar wash covers the system's strip only, not the theme's own space above it.
+        backdropParams?.let { backdrop?.configure(it.copy(bottomPx = gesture)) }
     }
 
     private fun logClearance(clearance: Int, detail: String) {
@@ -1806,7 +1810,7 @@ class FsKeyboardService : InputMethodService() {
             kind = kind,
             night = night,
             landscape = landscape,
-            bottomPx = navigationSpacer?.layoutParams?.height ?: 0,
+            bottomPx = if (gestureStripPx >= 0) gestureStripPx else navigationSpacer?.layoutParams?.height ?: 0,
             background = side.background,
             backgroundEnd = side.backgroundEnd,
             dimPercent = shape.dimPercent,
