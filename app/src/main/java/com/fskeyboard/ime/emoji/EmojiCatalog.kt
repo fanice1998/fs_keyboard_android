@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.emoji
 
 import android.content.Context
+import android.graphics.Paint
 import org.json.JSONObject
 
 /**
@@ -26,16 +27,21 @@ internal object EmojiCatalog {
         val root = JSONObject(json)
         val cats = ArrayList<EmojiCategory>()
         val arr = root.getJSONArray("categories")
+        val paint = Paint()
         for (i in 0 until arr.length()) {
             val c = arr.getJSONObject(i)
             val items = ArrayList<String>()
             val ia = c.getJSONArray("items")
             for (j in 0 until ia.length()) items += ia.getString(j)
-            cats += EmojiCategory(c.getString("id"), c.getString("label"), items)
+            cats += EmojiCategory(c.getString("id"), c.getString("label"), drawable(items, paint::hasGlyph))
         }
         cached = cats
         return cats
     }
+
+    /** Leaves out emoji newer than the phone's font, which would show as an empty box. */
+    fun drawable(items: List<String>, hasGlyph: (String) -> Boolean): List<String> =
+        items.filter(hasGlyph).ifEmpty { items }
 
     /** Category list with the history page prepended. */
     fun withHistory(context: Context, history: List<String>): List<EmojiCategory> {
