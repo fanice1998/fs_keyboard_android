@@ -106,7 +106,7 @@ class PrivateFieldTest {
         enter(text)
         field.append("ordinary")
         type("?")
-        val symbols = File(root, "lexicon/symbol_freq.tsv")
+        val symbols = File(root, "lexicon/symbols.tsv")
         for (i in 0 until 250) {
             if (symbols.isFile && symbols.readText().contains("ordinary\t?")) break
             Thread.sleep(20)
