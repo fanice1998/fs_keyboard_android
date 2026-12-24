@@ -17,10 +17,26 @@ import com.fskeyboard.ime.ui.mix
 import com.fskeyboard.ime.ui.pressedFill
 import kotlin.math.roundToInt
 
-/** The four tabs under the preview. No Android types in this file, so the JVM tests can use it. */
-internal enum class ThemeTab { BACKGROUND, FRAME, KEYS, CANDIDATES }
+/**
+ * The six tabs under the preview. No Android types in this file, so the JVM tests can use it.
+ * A tab with no rows is not shown, see [ThemeEditorRules.tabs].
+ */
+internal enum class ThemeTab { THEME, BACKGROUND, KEYS, TEXT, CANDIDATES, FEEL }
 
-/** One row of settings. [ThemeEditorRules] decides which rows a tab shows. */
+/** The small categories under a tab. Each belongs to one tab. */
+internal enum class ThemeSection(val tab: ThemeTab) {
+    BACKGROUND_IMAGE(ThemeTab.BACKGROUND),
+    BACKGROUND_FRAME(ThemeTab.BACKGROUND),
+    BACKGROUND_SPACING(ThemeTab.BACKGROUND),
+    KEYS_STYLE(ThemeTab.KEYS),
+    KEYS_COLORS(ThemeTab.KEYS),
+    KEYS_BORDER(ThemeTab.KEYS),
+    CANDIDATES_COLORS(ThemeTab.CANDIDATES),
+    FEEL_ANIMATION(ThemeTab.FEEL),
+    FEEL_VIBRATION(ThemeTab.FEEL),
+}
+
+/** One row of settings. [ThemeEditorRules] decides which rows a section shows. */
 internal enum class ThemeItem {
     BACKGROUND_KIND,
     BACKGROUND_THUMBS,
@@ -38,6 +54,9 @@ internal enum class ThemeItem {
     FRAME_CORNER,
     FRAME_COLOR,
 
+    /** Not part of the theme: reads and writes the keyboard height preferences. */
+    ROW_HEIGHT,
+
     START_STYLE,
     KEY_BORDER_STYLE,
     KEY_BORDER_THICKNESS,
@@ -48,24 +67,52 @@ internal enum class ThemeItem {
     KEY_TEXT_COLOR,
     KEY_ANIMATION,
 
+    /** Not part of the theme: the key preview switch of the keyboard preferences. */
+    KEY_PREVIEW_SWITCH,
+
+    /** Not part of the theme: the vibration preferences. */
+    VIBRATION_SWITCH,
+    VIBRATION_STRENGTH,
+
     CANDIDATE_BAR_MODE,
     CANDIDATE_BAR_COLOR,
     CANDIDATE_SELECTED,
     CANDIDATE_UNSELECTED,
     CANDIDATE_TEXT,
-    CANDIDATE_THROUGH,
+    CANDIDATE_THROUGH;
+
+    /** Rows that are not stored in the [ThemeSpec]. They are not in the undo list. */
+    val inSpec: Boolean
+        get() = this != ROW_HEIGHT && this != KEY_PREVIEW_SWITCH &&
+            this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH
 }
 
-/** Which rows each tab shows for the current theme. Rows that would do nothing are left out. */
+/** Which sections and rows the editor shows for the current theme. Rows that would do nothing are left out. */
 internal object ThemeEditorRules {
-    fun items(tab: ThemeTab, shape: ThemeShape): List<ThemeItem> = when (tab) {
-        ThemeTab.BACKGROUND -> background(shape)
-        ThemeTab.FRAME -> frame(shape)
-        ThemeTab.KEYS -> keys(shape)
-        ThemeTab.CANDIDATES -> candidates(shape)
+    /** The tabs that have something to show, in order. */
+    fun tabs(shape: ThemeShape): List<ThemeTab> =
+        ThemeTab.values().filter { sections(it, shape).isNotEmpty() }
+
+    /** The sections of [tab] that have rows. */
+    fun sections(tab: ThemeTab, shape: ThemeShape): List<ThemeSection> =
+        ThemeSection.values().filter { it.tab == tab && items(it, shape).isNotEmpty() }
+
+    fun items(section: ThemeSection, shape: ThemeShape): List<ThemeItem> = when (section) {
+        ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
+        ThemeSection.BACKGROUND_FRAME -> frame(shape)
+        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT)
+        ThemeSection.KEYS_STYLE -> listOf(ThemeItem.START_STYLE, ThemeItem.KEY_CORNER)
+        ThemeSection.KEYS_COLORS -> listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR)
+        ThemeSection.KEYS_BORDER -> keyBorder(shape)
+        ThemeSection.CANDIDATES_COLORS -> candidates(shape)
+        ThemeSection.FEEL_ANIMATION -> listOf(ThemeItem.KEY_ANIMATION, ThemeItem.KEY_PREVIEW_SWITCH)
+        ThemeSection.FEEL_VIBRATION -> listOf(ThemeItem.VIBRATION_SWITCH, ThemeItem.VIBRATION_STRENGTH)
     }
 
-    private fun background(shape: ThemeShape): List<ThemeItem> {
+    /** The section a tab opens on when it has none remembered, or null for a tab with nothing. */
+    fun firstSection(tab: ThemeTab, shape: ThemeShape): ThemeSection? = sections(tab, shape).firstOrNull()
+
+    private fun backgroundImage(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
         out += ThemeItem.BACKGROUND_KIND
         when (shape.backgroundKind) {
@@ -97,21 +144,13 @@ internal object ThemeEditorRules {
         return out
     }
 
-    private fun keys(shape: ThemeShape): List<ThemeItem> {
+    private fun keyBorder(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
-        out += ThemeItem.START_STYLE
         out += ThemeItem.KEY_BORDER_STYLE
         if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
             out += ThemeItem.KEY_BORDER_THICKNESS
-        }
-        out += ThemeItem.KEY_CORNER
-        if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
             out += ThemeItem.KEY_BORDER_COLOR
         }
-        out += ThemeItem.KEY_COLOR
-        out += ThemeItem.ACTION_KEY_COLOR
-        out += ThemeItem.KEY_TEXT_COLOR
-        out += ThemeItem.KEY_ANIMATION
         return out
     }
 
@@ -127,6 +166,49 @@ internal object ThemeEditorRules {
         out += ThemeItem.CANDIDATE_TEXT
         out += ThemeItem.CANDIDATE_THROUGH
         return out
+    }
+}
+
+/**
+ * Where the editor is: the tab, and the section each tab was last left on. A tab with nothing
+ * remembered, or whose remembered section has gone, opens on its first section.
+ */
+internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.BACKGROUND) {
+    private val last = HashMap<ThemeTab, ThemeSection>()
+
+    /** The section shown now, or null when the tab has none. */
+    fun section(shape: ThemeShape): ThemeSection? {
+        val all = ThemeEditorRules.sections(tab, shape)
+        val kept = last[tab]
+        return if (kept != null && kept in all) kept else all.firstOrNull()
+    }
+
+    fun select(section: ThemeSection) {
+        tab = section.tab
+        last[section.tab] = section
+    }
+
+    /** Moves to [next], keeping what that tab remembered. */
+    fun selectTab(next: ThemeTab) {
+        tab = next
+    }
+
+    /** The tab to show: [tab], or the first tab that has something when it has gone. */
+    fun fixTab(shape: ThemeShape) {
+        val tabs = ThemeEditorRules.tabs(shape)
+        if (tab !in tabs && tabs.isNotEmpty()) tab = tabs.first()
+    }
+}
+
+/** What a tap on the preview landed on. */
+internal enum class PreviewTarget { KEY, CANDIDATE, GAP }
+
+/** Which place a tap on the preview opens. In the feel tab a tap on a key does not leave. */
+internal object PreviewJump {
+    fun section(target: PreviewTarget, current: ThemeTab): ThemeSection? = when (target) {
+        PreviewTarget.KEY -> if (current == ThemeTab.FEEL) null else ThemeSection.KEYS_COLORS
+        PreviewTarget.CANDIDATE -> ThemeSection.CANDIDATES_COLORS
+        PreviewTarget.GAP -> ThemeSection.BACKGROUND_IMAGE
     }
 }
 

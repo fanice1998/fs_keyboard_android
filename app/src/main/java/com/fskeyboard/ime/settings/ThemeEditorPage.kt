@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyAnimation
@@ -54,7 +55,7 @@ internal class ThemeEditorPage(
 ) : ThemePositionHost {
     private var current: ThemeSpec = loadThemeSpec(activity)
     private var night: Boolean = activity.isNightMode()
-    private var tab = ThemeTab.BACKGROUND
+    private val nav = ThemeEditorNav()
     private var panelChoice = PreviewPanel.ZHUYIN
     private var expanded = false
     private val undo = ThemeUndoStack()
@@ -67,6 +68,8 @@ internal class ThemeEditorPage(
     private val editorRoot = LinearLayout(activity)
     private val toggles = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val tabRow = FrameLayout(activity)
+    private val sectionRow = FrameLayout(activity)
+    private val legibilityBox = LinearLayout(activity)
     private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
     private val listScroll = ScrollView(activity)
     private val legibilityText = TextView(activity)
@@ -110,6 +113,7 @@ internal class ThemeEditorPage(
             preview.maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
         }
         preview.contentDescription = activity.getString(R.string.theme_preview_description)
+        preview.onTapTarget = { target -> onPreviewTapped(target) }
 
         val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         left.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -119,10 +123,12 @@ internal class ThemeEditorPage(
         val right = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         tabRow.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
         right.addView(tabRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        sectionRow.setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(4))
+        right.addView(sectionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         list.setPadding(activity.dp(16), 0, activity.dp(16), activity.dp(16))
         listScroll.addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         right.addView(listScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val legibility = LinearLayout(activity).apply {
+        val legibility = legibilityBox.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = activity.dp(56)
@@ -219,7 +225,10 @@ internal class ThemeEditorPage(
         persist(flush = true)
         refreshPreview()
         refreshLegibility()
-        if (rebuildList) rebuildList()
+        if (rebuildList) {
+            rebuildTabs()
+            rebuildList()
+        }
         updateUndo()
     }
 
@@ -296,7 +305,7 @@ internal class ThemeEditorPage(
     // Refresh
     // ---------------------------------------------------------------
 
-    private fun previewPanel(): PreviewPanel = if (tab == ThemeTab.CANDIDATES) PreviewPanel.CANDIDATES else panelChoice
+    private fun previewPanel(): PreviewPanel = if (nav.tab == ThemeTab.CANDIDATES) PreviewPanel.CANDIDATES else panelChoice
 
     private fun refreshAll() {
         rebuildToggles()
@@ -309,6 +318,7 @@ internal class ThemeEditorPage(
 
     private fun refreshPreview() {
         if (released) return
+        preview.tapPlaysAnimation = nav.tab == ThemeTab.FEEL
         preview.bind(current, night, deviceLandscape, previewPanel(), expanded, dir())
     }
 
@@ -324,7 +334,7 @@ internal class ThemeEditorPage(
                 refreshAll()
             },
         )
-        val second = if (tab == ThemeTab.CANDIDATES) {
+        val second = if (nav.tab == ThemeTab.CANDIDATES) {
             ThemeViews.chipRow(
                 activity,
                 listOf(activity.getString(R.string.theme_panel_collapse), activity.getString(R.string.theme_panel_expand)),
@@ -354,32 +364,82 @@ internal class ThemeEditorPage(
         toggles.addView(second)
     }
 
+    private fun tabName(tab: ThemeTab): String = s(
+        when (tab) {
+            ThemeTab.THEME -> R.string.theme_tab_theme
+            ThemeTab.BACKGROUND -> R.string.theme_tab_background
+            ThemeTab.KEYS -> R.string.theme_tab_keys
+            ThemeTab.TEXT -> R.string.theme_tab_text
+            ThemeTab.CANDIDATES -> R.string.theme_tab_candidates
+            ThemeTab.FEEL -> R.string.theme_tab_feel
+        },
+    )
+
+    private fun sectionName(section: ThemeSection): String = s(
+        when (section) {
+            ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
+            ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
+            ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
+            ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
+            ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
+            ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
+            ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
+            ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
+            ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
+        },
+    )
+
     private fun rebuildTabs() {
+        nav.fixTab(current.shape)
         tabRow.removeAllViews()
-        val tabs = ThemeTab.values().toList()
-        val names = listOf(
-            activity.getString(R.string.theme_tab_background),
-            activity.getString(R.string.theme_tab_frame),
-            activity.getString(R.string.theme_tab_keys),
-            activity.getString(R.string.theme_tab_candidates),
-        )
+        val tabs = ThemeEditorRules.tabs(current.shape)
         tabRow.addView(
-            ThemeViews.chipRow(activity, names, tabs.indexOf(tab)) { index ->
-                tab = tabs[index]
-                rebuildToggles()
-                rebuildTabs()
-                rebuildList()
-                refreshPreview()
-                listScroll.scrollTo(0, 0)
+            ThemeViews.tabBar(activity, tabs.map { tabName(it) }, tabs.indexOf(nav.tab)) { index ->
+                nav.selectTab(tabs[index])
+                showCategory()
             },
         )
+        rebuildSections()
+    }
+
+    private fun rebuildSections() {
+        sectionRow.removeAllViews()
+        val sections = ThemeEditorRules.sections(nav.tab, current.shape)
+        // One small category needs no row of its own.
+        sectionRow.visibility = if (sections.size > 1) View.VISIBLE else View.GONE
+        if (sections.size <= 1) return
+        sectionRow.addView(
+            ThemeViews.chipRow(activity, sections.map { sectionName(it) }, sections.indexOf(nav.section(current.shape))) { index ->
+                nav.select(sections[index])
+                showCategory(sameTab = true)
+            },
+        )
+    }
+
+    /** The tab or small category changed: the list starts again from the top. */
+    private fun showCategory(sameTab: Boolean = false) {
+        if (!sameTab) rebuildToggles()
+        rebuildTabs()
+        rebuildList()
+        refreshPreview()
+        listScroll.post { listScroll.scrollTo(0, 0) }
+    }
+
+    private fun onPreviewTapped(target: PreviewTarget) {
+        val section = PreviewJump.section(target, nav.tab) ?: return
+        if (nav.tab == section.tab && nav.section(current.shape) == section) return
+        nav.select(section)
+        showCategory()
     }
 
     private fun rebuildList() {
         val keep = listScroll.scrollY
         list.removeAllViews()
         pickTile = null
-        for (item in ThemeEditorRules.items(tab, current.shape)) addItem(item)
+        val section = nav.section(current.shape)
+        if (section != null) {
+            for (item in ThemeEditorRules.items(section, current.shape)) addItem(item)
+        }
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
 
@@ -454,6 +514,31 @@ internal class ThemeEditorPage(
             ThemeItem.FRAME_COLOR -> addColor(R.string.theme_frame_color, side().frame) { spec, c ->
                 ThemeEdits.frameColor(spec, night, c)
             }
+
+            ThemeItem.ROW_HEIGHT -> addRowHeight()
+            ThemeItem.KEY_PREVIEW_SWITCH -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.key_preview_switch), prefs.keyPreviewEnabled()) { on ->
+                    prefs.setKeyPreviewEnabled(on)
+                },
+            )
+            ThemeItem.VIBRATION_SWITCH -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.vibration_switch), prefs.vibrationEnabled()) { on ->
+                    prefs.setVibrationEnabled(on)
+                },
+            )
+            ThemeItem.VIBRATION_STRENGTH -> list.addView(
+                ThemeViews.slider(
+                    activity,
+                    s(R.string.vibration_strength_label),
+                    0,
+                    KeyboardPreferences.VIBRATION_SCALE_MAX,
+                    prefs.vibrationScale(),
+                    describe = { "$it%" },
+                    begin = {},
+                    change = { v -> prefs.setVibrationScale(v) },
+                    end = { prefs.setVibrationScale(prefs.vibrationScale(), flush = true) },
+                ),
+            )
 
             ThemeItem.START_STYLE -> {
                 val styles = StartingStyle.values().toList()
@@ -548,6 +633,42 @@ internal class ThemeEditorPage(
                 ThemeEdits.withShape(spec) { it.copy(candidateThroughPercent = v) }
             }
         }
+    }
+
+    /**
+     * The keyboard height, from the same preferences as the settings page. It is not part of the
+     * theme, so it is not undone. The portrait or landscape value follows the screen.
+     */
+    private fun addRowHeight() {
+        val min = if (deviceLandscape) KeyboardHeight.MIN_LANDSCAPE_ROW_DP else KeyboardHeight.MIN_ROW_DP
+        val max = if (deviceLandscape) KeyboardHeight.MAX_LANDSCAPE_ROW_DP else KeyboardHeight.MAX_ROW_DP
+        val value = if (deviceLandscape) prefs.landscapeRowHeightDp() else prefs.rowHeightDp()
+        list.addView(
+            ThemeViews.slider(
+                activity,
+                s(R.string.keyboard_height_label),
+                min,
+                max,
+                value,
+                describe = { "$it dp" },
+                begin = {},
+                change = { v -> applyRowHeight(v, flush = false) },
+                end = {
+                    applyRowHeight(if (deviceLandscape) prefs.landscapeRowHeightDp() else prefs.rowHeightDp(), flush = true)
+                },
+            ),
+        )
+    }
+
+    private fun applyRowHeight(rowDp: Int, flush: Boolean) {
+        if (deviceLandscape) {
+            prefs.setLandscapeRowHeightDp(rowDp, flush)
+            preview.landscapeRowDp = prefs.landscapeRowHeightDp()
+        } else {
+            prefs.setRowHeightDp(rowDp, flush)
+            preview.rowDp = prefs.rowHeightDp()
+        }
+        refreshPreview()
     }
 
     private fun wrap(top: Int = 0) = LinearLayout.LayoutParams(
@@ -861,6 +982,8 @@ internal class ThemeEditorPage(
             LegibilityIssue.BOTH -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_both))
         }
         legibilityFix.visibility = if (issue.ok) View.GONE else View.VISIBLE
+        // The row only takes room when there is something to say.
+        legibilityBox.visibility = if (issue.ok) View.GONE else View.VISIBLE
     }
 
     private fun fixLegibility() {

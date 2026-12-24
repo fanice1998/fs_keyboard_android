@@ -84,6 +84,33 @@ internal object ThemeViews {
         }
     }
 
+    /** Tabs that share one row equally, so all of them fit on a narrow screen. */
+    fun tabBar(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        labels.forEachIndexed { index, label ->
+            val tab = chip(context, label, index == selected) { onSelect(index) }.apply {
+                textSize = 14f
+                setPadding(context.dp(2), context.dp(6), context.dp(2), context.dp(6))
+                minWidth = 0
+                maxLines = 1
+            }
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            params.setMargins(0, 0, if (index == labels.lastIndex) 0 else context.dp(4), 0)
+            row.addView(tab, params)
+        }
+        return row
+    }
+
+    /** A labelled on/off row. The switch is real state, so a screen reader says it. */
+    fun switchRow(context: Context, label: String, checked: Boolean, onChange: (Boolean) -> Unit): View =
+        android.widget.Switch(context).apply {
+            text = label
+            textSize = 16f
+            isChecked = checked
+            minimumHeight = context.dp(MIN_TARGET_DP)
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        }
+
     /** A labelled color square. Shows the opaque color of the theme side. */
     fun colorRow(context: Context, label: String, color: Int, onClick: () -> Unit): View {
         val row = LinearLayout(context).apply {
