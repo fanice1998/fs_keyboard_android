@@ -121,6 +121,8 @@ internal data class PanelColors(
     val bubbleFill: Int,
     val bubbleText: Int,
     val bubbleHint: Int,
+    /** What the handwriting and voice panels fill with. Transparent over a gradient or picture. */
+    val surface: Int = background,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -153,8 +155,12 @@ internal data class ThemeSpec(
     val light: ThemeSide,
     val dark: ThemeSide,
     val shape: ThemeShape,
+    val lightImage: ThemeImage = ThemeImage(),
+    val darkImage: ThemeImage = ThemeImage(),
 ) {
     fun side(night: Boolean): ThemeSide = if (night) dark else light
+
+    fun image(night: Boolean): ThemeImage = if (night) darkImage else lightImage
 
     /** True while both sides still carry the stock paper colors. The shape does not matter here. */
     val isDefaultPaper: Boolean
@@ -167,18 +173,19 @@ internal data class ThemeSpec(
         val s = side(night)
         val palette = KeyboardPalette(
             background = s.background,
-            key = s.key,
-            keyPressed = s.keyPressed,
-            keyAction = s.keyAction,
+            key = colorWithAlpha(s.key, through),
+            keyPressed = colorWithAlpha(s.keyPressed, through),
+            keyAction = colorWithAlpha(s.keyAction, through),
             text = s.text,
             hint = s.hint,
             accent = s.accent,
             keyPreview = s.keyPreview,
         )
+        val through = 100 - shape.keyThroughPercent.coerceIn(0, 80)
         val drawBorder = shape.keyBorderStyle == KeyBorderStyle.FULL
         val borderDp = if (drawBorder) shape.keyBorderDp.roundToInt().coerceAtLeast(1) else 0
         val image = if (shape.backgroundKind == BackgroundKind.IMAGE && appearanceDir != null) {
-            File(appearanceDir, APPEARANCE_IMAGE_FILE)
+            ownImageFile(appearanceDir, night)
         } else {
             null
         }
@@ -199,28 +206,34 @@ internal data class ThemeSpec(
 
     fun candidateChrome(night: Boolean): CandidateChrome {
         val s = side(night)
+        // A solid theme keeps drawing the bar color. Over a gradient or picture the bar lets the
+        // background through unless the user chose a bar color.
+        val clear = shape.backgroundKind != BackgroundKind.SOLID && !shape.candidateBarOwn
         return CandidateChrome(
             bar = s.candidateBar,
             selected = s.candidateSelected,
-            unselected = s.candidateUnselected,
+            unselected = colorWithAlpha(s.candidateUnselected, 100 - shape.candidateThroughPercent.coerceIn(0, 80)),
             text = s.candidateText,
             prediction = predictionOf(s.candidateBar, s.candidateUnselected, KeyboardPalette.of(false)),
             pressed = s.candidatePressed,
             hint = s.candidateHint,
+            barFill = if (clear) 0x00000000 else s.candidateBar,
         )
     }
 
     /** Emoji, handwriting, voice, the weight menu and the composition bubble. */
     fun panelColors(night: Boolean): PanelColors {
-        if (isDefaultPaper) return PanelColors.stock(night)
+        val clear = shape.backgroundKind != BackgroundKind.SOLID
+        if (isDefaultPaper && !clear) return PanelColors.stock(night)
         val s = side(night)
+        val see = 0x00000000
         return PanelColors(
             background = s.background,
             key = s.key,
             keyAction = s.keyAction,
             text = s.label,
             hint = s.hint,
-            emojiBackground = s.background,
+            emojiBackground = if (clear) see else s.background,
             emojiTabSelected = s.label,
             emojiTab = s.hint,
             inkPad = s.key,
@@ -228,6 +241,7 @@ internal data class ThemeSpec(
             bubbleFill = s.keyPreview,
             bubbleText = s.label,
             bubbleHint = s.hint,
+            surface = if (clear) see else s.background,
         )
     }
 
@@ -371,6 +385,11 @@ internal object ThemeSpecCodec {
         for ((prefix, side) in listOf("l" to spec.light, "d" to spec.dark)) {
             for ((name, get) in COLORS) out["$prefix.$name"] = hex(get(side))
         }
+        for ((prefix, image) in listOf("l" to spec.lightImage, "d" to spec.darkImage)) {
+            out["$prefix.image"] = image.image
+            out["$prefix.portrait"] = image.portrait.encode()
+            out["$prefix.landscape"] = image.landscape.encode()
+        }
         val s = spec.shape
         out["backgroundKind"] = s.backgroundKind.name
         out["dimPercent"] = s.dimPercent.toString()
@@ -427,10 +446,17 @@ internal object ThemeSpecCodec {
             animation = map["animation"]?.trim()?.let { KeyAnimation.of(it) } ?: d.animation,
             previewLingerMs = int("previewLingerMs", d.previewLingerMs),
         ).clamped()
+        fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
+            image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,
+            portrait = ImagePosition.decode(map["$prefix.portrait"]) ?: base.portrait,
+            landscape = ImagePosition.decode(map["$prefix.landscape"]) ?: base.landscape,
+        )
         return ThemeSpec(
             light = side("l", fallback.light),
             dark = side("d", fallback.dark),
             shape = shape,
+            lightImage = image("l", fallback.lightImage),
+            darkImage = image("d", fallback.darkImage),
         )
     }
 

@@ -21,17 +21,17 @@ class AppearanceTest {
 
     @Test
     fun sampleSizeHasNoCeilingOf256() {
-        assertEquals(1, appearanceSampleSize(1280, 1280))
-        assertEquals(2, appearanceSampleSize(2561, 100))
-        assertEquals(4, appearanceSampleSize(3000, 2000))
-        val wide = 256 * 1280 * 2
+        assertEquals(1, appearanceSampleSize(2048, 2048))
+        assertEquals(2, appearanceSampleSize(4097, 100))
+        assertEquals(2, appearanceSampleSize(3000, 2000))
+        val wide = 256 * 2048 * 2
         val sample = appearanceSampleSize(wide, 10)
         assertTrue(sample > 256)
-        assertTrue(wide / sample <= 1280)
-        assertFalse(sampledBufferTooLarge(2561, 1280, 2))
-        assertTrue(sampledBufferTooLarge(2000, 2000, 1))
+        assertTrue(wide / sample <= 2048)
+        assertFalse(sampledBufferTooLarge(4097, 2048, 2))
+        assertTrue(sampledBufferTooLarge(3000, 3000, 1))
         val capped = appearanceSampleSize(Int.MAX_VALUE, Int.MAX_VALUE)
-        assertTrue(Int.MAX_VALUE / capped <= 1280)
+        assertTrue(Int.MAX_VALUE / capped <= 2048)
         assertFalse(sampledBufferTooLarge(Int.MAX_VALUE, Int.MAX_VALUE, capped))
     }
 

@@ -82,11 +82,14 @@ import com.fskeyboard.ime.rerank.RerankLogger
 import com.fskeyboard.ime.rerank.RerankPreferences
 import com.fskeyboard.ime.rerank.onnx.OnnxModelStore
 import com.fskeyboard.ime.rerank.onnx.OnnxRerankModel
-import com.fskeyboard.ime.ui.AppearanceImageCache
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.CandidateChrome
-import com.fskeyboard.ime.ui.InsetBandDrawable
+import com.fskeyboard.ime.ui.BackdropParams
+import com.fskeyboard.ime.ui.BackdropSource
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.ThemeBackdropDrawable
+import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ResolvedKeyboard
@@ -126,10 +129,10 @@ class FsKeyboardService : InputMethodService() {
     private var panelColors = themeSpec.panelColors(false)
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
     private var appearanceDirectory: File? = null
-    private var appearanceImageOnDisk = false
     private var windowMadeTranslucent = false
     private var savedWindowBackground: Drawable? = null
-    private var insetBands: InsetBandDrawable? = null
+    private var backdrop: ThemeBackdropDrawable? = null
+    private var backdropParams: BackdropParams? = null
     private var candidateBar: CandidateBarView? = null
     private var compositionPreview: CompositionPreviewPopup? = null
     private var candidatePanel: CandidatePanelView? = null
@@ -287,6 +290,9 @@ class FsKeyboardService : InputMethodService() {
         clipboardManager = null
         compositionPreview?.release()
         compositionPreview = null
+        backdrop?.release()
+        backdrop = null
+        backdropParams = null
         destroySpeech()
         handwriting?.close()
         handwriting = null
@@ -802,11 +808,6 @@ class FsKeyboardService : InputMethodService() {
         lastClearance = bottom
         lastNavigationBars = navigationBars
         updateSpacer(bottom, navigationBars)
-        insetBands?.let { bands ->
-            bands.padLeft = root.paddingLeft
-            bands.padRight = root.paddingRight
-            bands.invalidateSelf()
-        }
     }
 
     /** Landscape key growth comes out of this gap, down to the real navigation bar. */
@@ -821,6 +822,8 @@ class FsKeyboardService : InputMethodService() {
         if (params.height == height) return
         params.height = height
         spacer.layoutParams = params
+        // The system-bar wash follows the strip's height.
+        backdropParams?.let { backdrop?.configure(it.copy(bottomPx = height)) }
     }
 
     private fun logClearance(clearance: Int, detail: String) {
@@ -1642,7 +1645,6 @@ class FsKeyboardService : InputMethodService() {
 
     private fun applyResolvedAppearance(decodeImage: Boolean) {
         val night = isNightMode()
-        val theme = keyboard?.theme ?: KeyboardTheme.of(null)
         val dir = if (decodeImage) {
             appearanceDir(this).also { appearanceDirectory = it }
         } else {
@@ -1652,41 +1654,56 @@ class FsKeyboardService : InputMethodService() {
         candidateChrome = themeSpec.candidateChrome(night)
         applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
-        val board = keyboard
-        val image = appearanceImage(resolved, decodeImage)
-        if (board != null && image != null) {
-            AppearanceImageCache.attach(board)
-            if (decodeImage) AppearancePipeline.ensureLoaded(image)
-        } else if (board != null) {
-            AppearanceImageCache.detach(board)
-            board.setBackgroundBitmap(null, Long.MIN_VALUE)
-        }
-        applyWindowChrome(resolved, image != null)
+        val params = backdropFor(resolved, night)
+        keyboard?.backdropOutside = params != null
+        applyWindowChrome(resolved, params)
         if (inputRoot != null) render(pending)
     }
 
-    /** Every panel reads the same theme. Called whenever the theme or the night mode is applied. */
-    private fun applyPanelColors(night: Boolean) {
-        val colors = themeSpec.panelColors(night)
-        panelColors = colors
-        emojiView?.colors = colors
-        handwritingView?.colors = colors
-        voiceView?.colors = colors
-        compositionPreview?.colors = colors
-    }
-
-    private fun appearanceImage(resolved: ResolvedKeyboard, decodeImage: Boolean): File? {
-        val file = resolved.imageFile ?: run {
-            if (decodeImage) appearanceImageOnDisk = false
+    /**
+     * What the container behind the keyboard should draw, or null when a plain color is enough.
+     * A gradient needs the container. A picture does too, unless this side has none to show.
+     */
+    private fun backdropFor(resolved: ResolvedKeyboard, night: Boolean): BackdropParams? {
+        val side = themeSpec.side(night)
+        val shape = themeSpec.shape
+        val landscape = isLandscape()
+        val image = themeSpec.image(night)
+        val source: BackdropSource? = if (shape.backgroundKind == BackgroundKind.IMAGE) {
+            val preset = image.presetId
+            if (preset != null) {
+                BackdropSource.Asset(presetAssetPath(preset, night))
+            } else {
+                resolved.imageFile?.takeIf { it.isFile }?.let { BackdropSource.Disk(it, it.lastModified()) }
+            }
+        } else {
+            null
+        }
+        val kind = when {
+            shape.backgroundKind == BackgroundKind.IMAGE && source == null -> BackgroundKind.SOLID
+            else -> shape.backgroundKind
+        }
+        if (kind == BackgroundKind.SOLID) {
+            backdropParams = null
             return null
         }
-        if (!decodeImage) return file.takeIf { appearanceImageOnDisk }
-        val present = file.isFile
-        appearanceImageOnDisk = present
-        return file.takeIf { present }
+        val params = BackdropParams(
+            kind = kind,
+            night = night,
+            landscape = landscape,
+            bottomPx = navigationSpacer?.layoutParams?.height ?: 0,
+            background = side.background,
+            backgroundEnd = side.backgroundEnd,
+            dimPercent = shape.dimPercent,
+            blur = shape.blur,
+            source = source,
+            position = image.position(landscape),
+        )
+        backdropParams = params
+        return params
     }
 
-    private fun applyWindowChrome(resolved: ResolvedKeyboard, hasImage: Boolean) {
+    private fun applyWindowChrome(resolved: ResolvedKeyboard, params: BackdropParams?) {
         val win = window?.window
         val root = inputRoot ?: return
         val alpha = resolved.alphaPercent
@@ -1698,17 +1715,7 @@ class FsKeyboardService : InputMethodService() {
                 win.setBackgroundDrawable(savedWindowBackground)
                 windowMadeTranslucent = false
             }
-            val rootColor = if (hasBackground) {
-                resolved.palette.background
-            } else {
-                KeyboardPalette.of(isNightMode()).background
-            }
-            root.setBackgroundColor(rootColor)
-            navigationSpacer?.background = null
-            insetBands = null
-            return
-        }
-        if (win != null && !windowMadeTranslucent) {
+        } else if (win != null && !windowMadeTranslucent) {
             val styled = win.context.theme.obtainStyledAttributes(intArrayOf(android.R.attr.windowBackground))
             savedWindowBackground = styled.getDrawable(0)
             styled.recycle()
@@ -1716,19 +1723,48 @@ class FsKeyboardService : InputMethodService() {
             win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             windowMadeTranslucent = true
         }
-        val faded = colorWithAlpha(resolved.palette.background, alpha)
-        if (hasImage) {
-            val bands = insetBands ?: InsetBandDrawable().also { insetBands = it }
-            bands.color = faded
-            bands.padLeft = root.paddingLeft
-            bands.padRight = root.paddingRight
-            root.background = bands
-            navigationSpacer?.setBackgroundColor(faded)
-        } else {
-            insetBands = null
-            root.setBackgroundColor(faded)
-            navigationSpacer?.background = null
+        navigationSpacer?.background = null
+        if (params != null) {
+            val drawable = backdrop ?: ThemeBackdropDrawable(this).also { backdrop = it }
+            drawable.alpha = (alpha.coerceIn(0, 100) * 255) / 100
+            drawable.configure(params)
+            if (root.background !== drawable) root.background = drawable
+            return
         }
+        backdrop?.configure(
+            BackdropParams(
+                kind = BackgroundKind.SOLID,
+                night = false,
+                landscape = false,
+                bottomPx = 0,
+                background = 0,
+                backgroundEnd = 0,
+                dimPercent = 0,
+                blur = 0,
+                source = null,
+                position = com.fskeyboard.ime.ui.ImagePosition(),
+            ),
+        )
+        if (alpha >= 100) {
+            val rootColor = if (hasBackground) {
+                resolved.palette.background
+            } else {
+                KeyboardPalette.of(isNightMode()).background
+            }
+            root.setBackgroundColor(rootColor)
+        } else {
+            root.setBackgroundColor(colorWithAlpha(resolved.palette.background, alpha))
+        }
+    }
+
+    /** Every panel reads the same theme. Called whenever the theme or the night mode is applied. */
+    private fun applyPanelColors(night: Boolean) {
+        val colors = themeSpec.panelColors(night)
+        panelColors = colors
+        emojiView?.colors = colors
+        handwritingView?.colors = colors
+        voiceView?.colors = colors
+        compositionPreview?.colors = colors
     }
 
     private companion object {

@@ -76,7 +76,7 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(palette.background)
+        setBackgroundColor(palette.surface)
         debug = TextView(context).apply {
             textSize = 11f
             setTextColor(palette.hint)
@@ -132,7 +132,7 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
     }
 
     private fun applyColors() {
-        setBackgroundColor(colors.background)
+        setBackgroundColor(colors.surface)
         debug.setTextColor(colors.hint)
         notice.setTextColor(colors.text)
         for (button in buttons) {

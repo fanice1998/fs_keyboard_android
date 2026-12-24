@@ -21,18 +21,27 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun appearanceDir(context: Context): File = File(context.filesDir, "appearance")
 
-/** The stored theme. A photo whose file is gone is dropped from it, so the keyboard does not wait on it. */
+/**
+ * The stored theme. A picture that cannot be drawn is dropped from it, so the keyboard does not
+ * wait on it: the background falls back to the color. A missing own photo is also forgotten in
+ * the preferences. A preset is bundled with the app, so it is never missing.
+ */
 internal fun loadThemeSpec(context: Context): ThemeSpec {
     val preferences = KeyboardPreferences(context)
     val spec = preferences.themeSpec()
     if (spec.shape.backgroundKind != BackgroundKind.IMAGE) return spec
-    if (File(appearanceDir(context), APPEARANCE_IMAGE_FILE).isFile) return spec
+    val dir = appearanceDir(context)
+    // A side whose own photo is gone draws the color alone. The kind drops only when neither side
+    // has a picture, so a preset on one side keeps working.
+    val usable = imageAvailable(spec.lightImage, dir, night = false) ||
+        imageAvailable(spec.darkImage, dir, night = true)
+    if (usable) return spec
     preferences.setBackgroundImageName(null)
     return spec.copy(shape = spec.shape.copy(backgroundKind = BackgroundKind.SOLID))
 }
 
 /**
- * One published RGB_565 for the preview keyboard and the IME keyboard.
+ * One published ARGB_8888 for the preview keyboard and the IME keyboard.
  * The editor is not a holder. Recycle happens on the main thread, one frame
  * after every holder has dropped the old reference.
  */
@@ -264,7 +273,7 @@ internal object AppearancePipeline {
         }
         if (activeGens.isEmpty()) {
             pendingOfficialDelete = false
-            File(dir, APPEARANCE_IMAGE_FILE).delete()
+            deleteOwnImages(dir)
             AppearanceImageCache.clear()
         } else {
             pendingOfficialDelete = true
@@ -277,7 +286,7 @@ internal object AppearancePipeline {
         activeGens.remove(gen)
         deleteAppearanceTemps(dir, gen)
         if (pendingOfficialDelete && activeGens.isEmpty()) {
-            File(dir, APPEARANCE_IMAGE_FILE).delete()
+            deleteOwnImages(dir)
             AppearanceImageCache.clear()
             pendingOfficialDelete = false
         }
@@ -334,14 +343,14 @@ internal object AppearancePipeline {
             }
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val decoded = BitmapFactory.decodeFile(incoming.absolutePath, options)
             if (decoded == null) {
                 discard(gen, dir, app, toast = false)
                 return
             }
-            bitmap = fitEdge(ensure565(decoded), APPEARANCE_MAX_EDGE)
+            bitmap = fitEdge(ensureArgb(decoded), APPEARANCE_MAX_EDGE)
             if (abandoned(dir, gen)) {
                 bitmap?.recycle()
                 discard(gen, dir, app, toast = false)
@@ -368,6 +377,9 @@ internal object AppearancePipeline {
                 discard(gen, dir, app, toast = false)
                 return
             }
+            // One pick is shared by both sides, so older per-side photos must not win over it.
+            File(dir, APPEARANCE_IMAGE_LIGHT_FILE).delete()
+            File(dir, APPEARANCE_IMAGE_DARK_FILE).delete()
             KeyboardPreferences(app).setBackgroundImageName(APPEARANCE_IMAGE_FILE, flush = true)
             incoming.delete()
             ok.delete()
@@ -419,10 +431,10 @@ internal object AppearancePipeline {
     private fun decodePrepared(file: File): Bitmap? {
         return try {
             val options = BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.RGB_565
+                inPreferredConfig = Bitmap.Config.ARGB_8888
             }
             val decoded = BitmapFactory.decodeFile(file.absolutePath, options) ?: return null
-            ensure565(decoded)
+            ensureArgb(decoded)
         } catch (error: Exception) {
             logDecode(file.lastModified(), error)
             null
@@ -440,6 +452,11 @@ internal object AppearancePipeline {
 
     private const val TAG = "FsKeyboard"
     private const val MOVE_RETRY_MS = 200L
+}
+
+/** Every file that can hold the user's own photo. */
+internal fun deleteOwnImages(dir: File) {
+    for (name in ownImageNames(false)) File(dir, name).delete()
 }
 
 internal fun deleteAppearanceTemps(dir: File, gen: Long) {
@@ -477,9 +494,9 @@ internal fun copyAppearanceStream(
 
 internal enum class CopyResult { COPIED, CANCELLED, TOO_LARGE }
 
-private fun ensure565(bitmap: Bitmap): Bitmap {
-    if (bitmap.config == Bitmap.Config.RGB_565) return bitmap
-    val copy = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.RGB_565)
+private fun ensureArgb(bitmap: Bitmap): Bitmap {
+    if (bitmap.config == Bitmap.Config.ARGB_8888) return bitmap
+    val copy = Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888)
     Canvas(copy).drawBitmap(bitmap, 0f, 0f, null)
     bitmap.recycle()
     return copy
@@ -493,7 +510,7 @@ private fun fitEdge(bitmap: Bitmap, maxEdge: Int): Bitmap {
     val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
     val scaled = Bitmap.createScaledBitmap(bitmap, width, height, true)
     if (scaled !== bitmap) bitmap.recycle()
-    return if (scaled.config == Bitmap.Config.RGB_565) scaled else ensure565(scaled)
+    return if (scaled.config == Bitmap.Config.ARGB_8888) scaled else ensureArgb(scaled)
 }
 
 private fun writeWebp(bitmap: Bitmap, dest: File) {

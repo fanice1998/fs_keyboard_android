@@ -100,6 +100,8 @@ internal data class CandidateChrome(
     /** Finger-down fill on the strip. The expanded panel does not use it. */
     val pressed: Int,
     val hint: Int,
+    /** What the bar view fills with. Transparent lets the keyboard background show through. */
+    val barFill: Int = bar,
 ) {
     companion object {
         fun resolve(night: Boolean, overrides: AppearanceOverrides): CandidateChrome {
@@ -131,9 +133,9 @@ internal data class CandidateChrome(
 }
 
 internal const val APPEARANCE_IMAGE_FILE = "background.webp"
-internal const val APPEARANCE_MAX_EDGE = 1280
+internal const val APPEARANCE_MAX_EDGE = 2048
 internal const val APPEARANCE_MAX_BYTES = 25L * 1024L * 1024L
-internal const val APPEARANCE_DECODED_BYTES = 1280L * 1280L * 4L
+internal const val APPEARANCE_DECODED_BYTES = 2048L * 2048L * 4L
 
 internal fun opaque(color: Int?): Int? = color?.let { it or 0xFF000000.toInt() }
 
@@ -296,7 +298,7 @@ internal fun appearanceSampleSize(width: Int, height: Int, maxEdge: Int = APPEAR
     return sample
 }
 
-/** True when the sampled buffer would still exceed 1280×1280×4, or the product overflows. */
+/** True when the sampled buffer would still exceed 2048×2048×4, or the product overflows. */
 internal fun sampledBufferTooLarge(width: Int, height: Int, sample: Int): Boolean {
     if (width <= 0 || height <= 0 || sample <= 0) return true
     val w = width.toLong() / sample
