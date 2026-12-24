@@ -102,7 +102,7 @@ downloads them, and the build puts them into the app. They are under CC BY-SA 4.
 Their sources, what was changed and every notice they need are in the NOTICE.txt
 that comes with them, which ships in the app as assets/feixue/NOTICE.txt.
 
-app/src/main/assets/lingxi-rules/*.tsv are from BopoMola v1.0.0, CC0 1.0.
+app/src/main/assets/word-rules/*.tsv are from BopoMola v1.0.0, CC0 1.0.
 
 app/src/main/assets/themes/*.webp are the default keyboard backgrounds. They
 were computed for this project by tools/theme-backgrounds/make.py. No photo,
