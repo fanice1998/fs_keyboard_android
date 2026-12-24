@@ -471,10 +471,52 @@ internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.THEME) {
         tab = next
     }
 
+    /** The section each tab was last on. */
+    fun remembered(): List<ThemeSection> = ThemeTab.values().mapNotNull { last[it] }
+
+    /** Goes back to a saved place. Names this version does not know are left out. */
+    fun restore(place: ThemeEditorPlace) {
+        for (name in place.sections) ThemeSection.values().firstOrNull { it.name == name }?.let { last[it.tab] = it }
+        ThemeTab.values().firstOrNull { it.name == place.tab }?.let { tab = it }
+        KeyGroup.values().firstOrNull { it.name == place.keyGroup }?.let { keyGroup = it }
+    }
+
     /** The tab to show: [tab], or the first tab that has something when it has gone. */
     fun fixTab(shape: ThemeShape) {
         val tabs = ThemeEditorRules.tabs(shape)
         if (tab !in tabs && tabs.isNotEmpty()) tab = tabs.first()
+    }
+}
+
+/** Where the user is in the editor, as one line of text that survives a turn of the phone. */
+internal data class ThemeEditorPlace(
+    val tab: String,
+    val sections: List<String>,
+    val keyGroup: String,
+    val panel: String,
+    val night: Boolean,
+    val expanded: Boolean,
+    val scroll: Int,
+    val positionOpen: Boolean,
+) {
+    fun encode(): String =
+        listOf(tab, sections.joinToString(","), keyGroup, panel, night, expanded, scroll, positionOpen).joinToString("|")
+
+    companion object {
+        fun decode(text: String?): ThemeEditorPlace? {
+            val parts = text?.split("|") ?: return null
+            if (parts.size != 8) return null
+            return ThemeEditorPlace(
+                tab = parts[0],
+                sections = parts[1].split(",").filter { it.isNotEmpty() },
+                keyGroup = parts[2],
+                panel = parts[3],
+                night = parts[4].toBoolean(),
+                expanded = parts[5].toBoolean(),
+                scroll = (parts[6].toIntOrNull() ?: 0).coerceAtLeast(0),
+                positionOpen = parts[7].toBoolean(),
+            )
+        }
     }
 }
 

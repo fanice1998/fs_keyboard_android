@@ -9,13 +9,16 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -85,6 +88,9 @@ class ImeSettingsActivity : Activity() {
     // Appearance page: the theme editor builds its own views inside the page.
     private var themeEditor: ThemeEditorPage? = null
 
+    /** Where the editor was before the phone was turned. Only set while the screen is being built. */
+    private var editorState: String? = null
+
     // System page
     private lateinit var latencyValue: TextView
     private var lexiconWorkLiveData: androidx.lifecycle.LiveData<List<androidx.work.WorkInfo>>? = null
@@ -149,7 +155,41 @@ class ImeSettingsActivity : Activity() {
         initSystemPage()
         initGesturesPage()
 
-        showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT)
+        // What the switches and sliders show comes from the preferences, never from a saved screen.
+        // A saved one can be older, and putting it back would write the old value over the new one.
+        dropSavedControls(root)
+        val saved = savedInstanceState?.getString(STATE_PAGE)?.let { name -> SettingsPage.values().firstOrNull { it.name == name } }
+        if (saved != null) {
+            editorState = savedInstanceState?.getString(STATE_EDITOR)
+            showPage(saved, entering = false)
+            editorState = null
+        } else {
+            showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT)
+        }
+    }
+
+    /** The screen was already open. Only the stylus help asks for a page, so anything else stays where it is. */
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (openedFromStylusSettings()) showPage(SettingsPage.GESTURES)
+    }
+
+    /** A turn of the phone builds the screen again. It comes back to the same page and the same place. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PAGE, currentPage.name)
+        if (currentPage == SettingsPage.APPEARANCE) outState.putString(STATE_EDITOR, themeEditor?.saveState())
+    }
+
+    /** The undo steps of the theme editor outlive a turn of the phone too. */
+    @Deprecated("Deprecated in Java")
+    override fun onRetainNonConfigurationInstance(): Any? =
+        if (currentPage == SettingsPage.APPEARANCE) themeEditor?.keepSteps() else null
+
+    private fun dropSavedControls(view: View) {
+        if (view is CompoundButton || view is SeekBar) view.isSaveEnabled = false
+        if (view is ViewGroup) for (i in 0 until view.childCount) dropSavedControls(view.getChildAt(i))
     }
 
     // ---------------------------------------------------------------
@@ -163,7 +203,11 @@ class ImeSettingsActivity : Activity() {
         menuView.findViewById<View>(R.id.menu_system).setOnClickListener { showPage(SettingsPage.SYSTEM) }
     }
 
-    private fun showPage(page: SettingsPage) {
+    /**
+     * [entering] is true when the page is opened from the one above it: it starts at the top. Going
+     * back to a page, or turning the phone, leaves it where it was.
+     */
+    private fun showPage(page: SettingsPage, entering: Boolean = true) {
         val leavingAppearance = currentPage == SettingsPage.APPEARANCE && page != SettingsPage.APPEARANCE
         currentPage = page
         backGate.update(page.parent != null)
@@ -173,21 +217,31 @@ class ImeSettingsActivity : Activity() {
         pageInput.visibility = if (page == SettingsPage.INPUT) View.VISIBLE else View.GONE
         pageSystem.visibility = if (page == SettingsPage.SYSTEM) View.VISIBLE else View.GONE
         pageGestures.visibility = if (page == SettingsPage.GESTURES) View.VISIBLE else View.GONE
-        // Scroll to top when entering a sub-page
-        val target = when (page) {
-            SettingsPage.ROOT -> menuView
-            SettingsPage.KEYBOARD -> pageKeyboard
-            SettingsPage.APPEARANCE -> pageAppearance
-            SettingsPage.INPUT -> pageInput
-            SettingsPage.SYSTEM -> pageSystem
-            SettingsPage.GESTURES -> pageGestures
-        }
-        target.post { (target as? android.widget.ScrollView)?.smoothScrollTo(0, 0) }
+        if (entering) startAtTop(viewOf(page))
         if (leavingAppearance) themeEditor?.onHidden()
-        if (page == SettingsPage.APPEARANCE) themeEditor?.onShown()
+        if (page == SettingsPage.APPEARANCE) {
+            @Suppress("DEPRECATION")
+            themeEditor?.onShown(editorState, if (entering) null else lastNonConfigurationInstance)
+        }
         if (page == SettingsPage.KEYBOARD) refreshKeyboardPreview()
         if (page == SettingsPage.SYSTEM) showLatency()
         if (page == SettingsPage.GESTURES) playGestureDemos()
+    }
+
+    private fun viewOf(page: SettingsPage): View = when (page) {
+        SettingsPage.ROOT -> menuView
+        SettingsPage.KEYBOARD -> pageKeyboard
+        SettingsPage.APPEARANCE -> pageAppearance
+        SettingsPage.INPUT -> pageInput
+        SettingsPage.SYSTEM -> pageSystem
+        SettingsPage.GESTURES -> pageGestures
+    }
+
+    /** At once, with no scrolling to watch. Again after the layout, which can put an old place back. */
+    private fun startAtTop(page: View) {
+        if (page !is ScrollView) return
+        page.scrollTo(0, 0)
+        page.post { page.scrollTo(0, 0) }
     }
 
     /**
@@ -197,7 +251,7 @@ class ImeSettingsActivity : Activity() {
     private fun goBack(): Boolean {
         if (currentPage == SettingsPage.APPEARANCE && themeEditor?.onBack() == true) return true
         val up = currentPage.parent ?: return false
-        showPage(up)
+        showPage(up, entering = false)
         return true
     }
 
@@ -1212,6 +1266,8 @@ class ImeSettingsActivity : Activity() {
     }
 
     private companion object {
+        const val STATE_PAGE = "settings_page"
+        const val STATE_EDITOR = "theme_editor"
         const val REQUEST_BACKGROUND = 41
         const val REQUEST_EXPORT_SELECTION = 42
         const val REQUEST_EXPORT_DELETE = 43
