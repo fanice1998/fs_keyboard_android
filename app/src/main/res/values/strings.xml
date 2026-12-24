@@ -343,7 +343,7 @@
     <string name="menu_appearance">外觀與主題</string>
     <string name="menu_keyboard">鍵盤配置</string>
     <string name="menu_input">打字與選字</string>
-    <string name="menu_system">詞庫與更新</string>
+    <string name="menu_system">版本與更新</string>
     <string name="menu_feel">手感</string>
     <string name="menu_pen">手寫與筆</string>
     <string name="menu_log">紀錄與除錯</string>
