@@ -14,9 +14,17 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyIcons
+import com.fskeyboard.ime.keyboard.KeyRole
+import com.fskeyboard.ime.keyboard.KeySpec
+import com.fskeyboard.ime.keyboard.KeyboardView
+import com.fskeyboard.ime.keyboard.PlacedKey
 import com.fskeyboard.ime.ui.PanelColors
+import com.fskeyboard.ime.ui.PanelLook
+import com.fskeyboard.ime.ui.ResolvedKeyboard
+import com.fskeyboard.ime.ui.ThemedPanel
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 import kotlin.math.hypot
@@ -26,7 +34,7 @@ import kotlin.math.hypot
  * while listening and starts one while idle. Listening has cancel and done; idle has one
  * button back to the keys.
  */
-internal class VoiceInputView(context: Context) : FrameLayout(context) {
+internal class VoiceInputView(context: Context) : FrameLayout(context), ThemedPanel {
 
     /** Panel colors from the theme. Nothing here has a color of its own. */
     var colors: PanelColors = PanelColors.stock(isNightMode())
@@ -60,6 +68,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         set(value) {
             if (field == value) return
             field = value
+            placeKeys()
             invalidate()
         }
 
@@ -96,7 +105,8 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val messagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val partialPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    // The layout centers the words. A centered paint on top of that would move them half their width left.
+    private val partialPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private var partialLayout: StaticLayout? = null
     private var partialWidth = 0
     private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
@@ -105,6 +115,62 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private var micX = 0f
     private var micY = 0f
     private var micRadius = 0f
+
+    /** The look of the keys. Null draws the buttons the way they were before themes. */
+    private var keyLook: ResolvedKeyboard? = null
+
+    /** Draws the buttons and the microphone as keys once the theme was changed. */
+    private val keys = KeyboardView(context).apply {
+        placed = emptyList()
+        backdropOutside = true
+        vibrationEnabled = false
+        keyPreviewEnabled = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = GONE
+        onKey = { action ->
+            when (action) {
+                MIC -> onMic()
+                CANCEL -> onCancel()
+                BACK -> onBack()
+                else -> onDone()
+            }
+        }
+    }
+
+    override fun applyLook(look: PanelLook) {
+        keyLook = look.keys
+        look.keys?.let { keys.applyAppearance(it, look.night) }
+        keys.visibility = if (look.keys != null) VISIBLE else GONE
+        colors = look.colors
+        placeKeys()
+        invalidate()
+        for (button in arrayOf(cancelButton, doneButton, backButton)) button.invalidate()
+    }
+
+    /** Hands the visible buttons and the microphone to [keys], where they were laid out. */
+    private fun placeKeys() {
+        if (keyLook == null || width == 0) return
+        fun button(face: ButtonFace, action: KeyAction, role: KeyRole) = PlacedKey(
+            KeySpec(face.contentDescription.toString(), action, role = role),
+            RectF(face.left.toFloat(), face.top.toFloat(), face.right.toFloat(), face.bottom.toFloat()),
+        )
+        val reach = micRadius * 1.25f
+        // The usual gap between keys comes off the cell again.
+        val cell = micRadius + dp(3)
+        val mic = PlacedKey(
+            // Still preparing: the microphone looks held down and does not ripple.
+            KeySpec("", MIC, icon = KeyIcon.MICROPHONE, highlighted = listening && !ready),
+            RectF(micX - cell, micY - cell, micX + cell, micY + cell),
+            RectF(micX - reach, micY - reach, micX + reach, micY + reach),
+            round = true,
+        )
+        keys.placed = if (listening) {
+            // Done takes the theme's Enter color: it is what sends the words.
+            listOf(mic, button(cancelButton, CANCEL, KeyRole.NORMAL), button(doneButton, KeyAction.Enter, KeyRole.ACTION))
+        } else {
+            listOf(mic, button(backButton, BACK, KeyRole.ACTION))
+        }
+    }
 
     init {
         setWillNotDraw(false)
@@ -117,6 +183,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         addView(cancelButton)
         addView(doneButton)
         addView(backButton)
+        addView(keys)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -128,6 +195,10 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
                 MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST),
             )
         }
+        keys.measure(
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY),
+        )
         setMeasuredDimension(width, height)
     }
 
@@ -147,6 +218,8 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         val sl = (width - single) / 2
         backButton.layout(sl, t, sl + single, t + buttonH)
         placeMic()
+        keys.layout(0, 0, width, height)
+        placeKeys()
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -160,6 +233,13 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             canvas.drawText(message, width / 2f, baseline, messagePaint)
         }
         if (ready) drawWaves(canvas)
+        if (keyLook == null) drawMic(canvas, palette)
+        drawPartial(canvas, palette)
+        if (!listening && partial.isEmpty()) drawDetail(canvas, palette)
+        if (ready && isAttachedToWindow) postInvalidateOnAnimation()
+    }
+
+    private fun drawMic(canvas: Canvas, palette: PanelColors) {
         // Still preparing: the microphone is in the action color and does not ripple.
         fill.color = if (listening && !ready) palette.keyAction else palette.key
         canvas.drawCircle(micX, micY, micRadius, fill)
@@ -171,9 +251,6 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             iconPaint,
             scale = 0.62f,
         )
-        drawPartial(canvas, palette)
-        if (!listening && partial.isEmpty()) drawDetail(canvas, palette)
-        if (ready && isAttachedToWindow) postInvalidateOnAnimation()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -285,6 +362,8 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         }
 
         override fun onDraw(canvas: Canvas) {
+            // Themed, the keys over this view draw it. The view stays for a screen reader.
+            if (keyLook != null) return
             val palette = colors
             rect.set(0f, 0f, width.toFloat(), height.toFloat())
             val radius = dp(10).toFloat()
@@ -301,5 +380,8 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private companion object {
         const val WAVE_MS = 1200L
         const val MIN_BUTTON_DP = 48
+        val MIC = KeyAction.Panel("mic")
+        val CANCEL = KeyAction.Panel("cancel")
+        val BACK = KeyAction.Panel("back")
     }
 }

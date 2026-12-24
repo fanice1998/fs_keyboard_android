@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -20,6 +21,8 @@ import com.fskeyboard.ime.pen.PenAction
 import com.fskeyboard.ime.pen.PenSources
 import com.fskeyboard.ime.pen.PenTool
 import com.fskeyboard.ime.ui.PanelColors
+import com.fskeyboard.ime.ui.PanelLook
+import com.fskeyboard.ime.ui.ThemedPanel
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.setPanelKeyFill
@@ -30,7 +33,7 @@ import com.fskeyboard.ime.ui.setPanelKeyFill
  * Candidates are shown in the normal candidate bar. A stroke that pauses for [IDLE_MS] is handed
  * to [onIdle]. The service owns the recognizers. A finger and a pen write the same way.
  */
-internal class HandwritingView(context: Context, private val keys: KeyboardView) : ViewGroup(context) {
+internal class HandwritingView(context: Context, private val keys: KeyboardView) : ViewGroup(context), ThemedPanel {
 
     /** Strokes so far and the canvas size, once the pen has paused. */
     var onIdle: ((List<InkStroke>, Float, Float) -> Unit)? = null
@@ -88,6 +91,11 @@ internal class HandwritingView(context: Context, private val keys: KeyboardView)
         }
         addView(debug)
         applyColors()
+    }
+
+    override fun applyLook(look: PanelLook) {
+        colors = look.colors
+        refresh()
     }
 
     private fun applyColors() {
@@ -260,24 +268,32 @@ internal class HandwritingView(context: Context, private val keys: KeyboardView)
             return true
         }
 
+        private fun shape(canvas: Canvas, rect: RectF, corner: Float, path: Path?) {
+            if (path != null) canvas.drawPath(path, fill) else canvas.drawRoundRect(rect, corner, corner, fill)
+        }
+
         override fun onDraw(canvas: Canvas) {
-            val look = keys.writingLook()
             val w = width.toFloat()
             val h = height.toFloat()
+            val look = keys.writingLook(w, h)
+            val under = look.under
             fill.style = Paint.Style.FILL
+            if (under != null) {
+                fill.color = look.side
+                shape(canvas, under, look.cornerPx, look.underPath)
+            }
             fill.color = look.fill
-            canvas.drawRoundRect(0f, 0f, w, h, look.cornerPx, look.cornerPx, fill)
-            val border = look.border
-            if (border != null && look.borderPx > 0f) {
-                val half = look.borderPx / 2f
-                val corner = (look.cornerPx - half).coerceAtLeast(0f)
+            shape(canvas, look.face, look.cornerPx, look.facePath)
+            val line = look.line
+            if (line != null) {
                 fill.style = Paint.Style.STROKE
                 fill.strokeWidth = look.borderPx
-                fill.color = border
-                canvas.drawRoundRect(half, half, w - half, h - half, corner, corner, fill)
+                fill.color = look.border
+                shape(canvas, line, look.lineCornerPx, look.linePath)
             }
             if (paths.isEmpty() && noticeRow.visibility == GONE) {
                 hintPaint.color = look.hint
+                hintPaint.typeface = look.typeface
                 canvas.drawText(hintText, w / 2f, h / 2f - (hintPaint.ascent() + hintPaint.descent()) / 2f, hintPaint)
             }
             paint.color = look.ink

@@ -331,8 +331,10 @@ internal data class PanelColors(
     /** The weight menu's face and icon. They follow the candidate colors, not the key colors. */
     val candidateFace: Int = key,
     val candidateText: Int = text,
-    /** Corner shape of the panel keys. Panels do not join or grid their keys. */
+    /** Corner shape of [setPanelKeyFill]. */
     val cornerKind: CornerKind = CornerKind.ROUND,
+    /** Corner of the menus that belong to the candidates. */
+    val candidateCornerDp: Int = CandidateLook.DEFAULT_CORNER_DP,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -378,6 +380,9 @@ internal data class ThemeSpec(
             val paper = of(KeyboardTheme.paper())
             return light == paper.light && dark == paper.dark
         }
+
+    /** True while nothing at all was changed from the paper theme. */
+    val isStock: Boolean get() = isDefaultPaper && shape == of(KeyboardTheme.paper()).shape
 
     fun resolved(night: Boolean, appearanceDir: File?): ResolvedKeyboard {
         val s = side(night)
@@ -443,8 +448,14 @@ internal data class ThemeSpec(
             keySound = shape.keySound,
             keySoundVolume = shape.keySoundVolume,
             bottomPaddingDp = shape.bottomPaddingDp,
+            // The two old themes carry an accent of their own, but always marked the direction in blue.
+            swipeColor = if (s.accent in OLD_ACCENTS) null else VisibleInk.of(s.accent, listOf(s.key)),
         )
     }
+
+    /** [resolved] is this theme's [resolved], so it is not worked out twice. */
+    fun panelLook(night: Boolean, resolved: ResolvedKeyboard): PanelLook =
+        PanelLook(panelColors(night), if (isStock) null else resolved, night)
 
     fun candidateChrome(night: Boolean): CandidateChrome {
         val s = side(night)
@@ -466,10 +477,18 @@ internal data class ThemeSpec(
 
     /** Emoji, handwriting, voice, the weight menu and the composition bubble. */
     fun panelColors(night: Boolean): PanelColors {
-        val clear = shape.hasBackdrop
-        if (isDefaultPaper && !clear) return PanelColors.stock(night)
+        // The container behind the panel draws the background, with its picture and its opacity.
+        val clear = shape.hasBackdrop || shape.windowAlphaPercent < 100
         val s = side(night)
         val see = 0x00000000
+        if (isDefaultPaper && !shape.hasBackdrop) {
+            // Paper colors stay the ones each panel always had. Only what was changed is taken over.
+            val stock = PanelColors.stock(night)
+            return if (isStock) stock else stock.withKeysOf(shape).copy(
+                emojiBackground = if (clear) see else stock.emojiBackground,
+                surface = if (clear) see else stock.surface,
+            )
+        }
         return PanelColors(
             background = s.background,
             key = s.key,
@@ -489,12 +508,16 @@ internal data class ThemeSpec(
             bubbleText = if (shape.bubbleOwn) s.bubbleText else s.candidateText,
             bubbleHint = s.hint,
             surface = if (clear) see else s.background,
-            keyCornerDp = shape.keyCornerDp,
             candidateFace = s.candidateUnselected,
             candidateText = s.candidateText,
-            cornerKind = shape.cornerKind,
-        )
+        ).withKeysOf(shape)
     }
+
+    private fun PanelColors.withKeysOf(shape: ThemeShape): PanelColors = copy(
+        keyCornerDp = shape.keyCornerDp,
+        cornerKind = shape.cornerKind,
+        candidateCornerDp = shape.candidateCornerDp,
+    )
 
     /** The legacy override view of this theme, for the key editor in settings. */
     internal fun toOverrides(theme: KeyboardTheme, night: Boolean): AppearanceOverrides {
@@ -542,6 +565,10 @@ internal data class ThemeSpec(
     companion object {
         const val PREF_KEY = "theme_spec_v1"
         const val MIN_BUBBLE_PERCENT = 90
+
+        private val OLD_ACCENTS: Set<Int> = listOf(KeyboardTheme.paper(), KeyboardTheme.ink())
+            .flatMap { listOf(it.light.accent, it.dark.accent) }
+            .toSet()
 
         /** A theme with nothing overridden. Image off, border and corner as the theme says. */
         fun of(theme: KeyboardTheme): ThemeSpec = fromLegacy(theme, AppearanceOverrides.NONE)

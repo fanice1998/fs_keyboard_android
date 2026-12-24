@@ -119,6 +119,8 @@ internal data class ResolvedKeyboard(
     val sidePaddingDp: Int = 0,
     /** Space under the keys in dp, on top of the system gesture bar. */
     val bottomPaddingDp: Int = 0,
+    /** Marks the chosen direction of a computer key. Null keeps the keyboard's own blue. */
+    val swipeColor: Int? = null,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL

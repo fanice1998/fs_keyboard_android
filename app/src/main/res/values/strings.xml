@@ -137,8 +137,11 @@
     <string name="theme_side_dark">暗色</string>
     <string name="theme_panel_zhuyin">注音</string>
     <string name="theme_panel_english">英文</string>
+    <string name="theme_panel_number">數字</string>
+    <string name="theme_panel_symbols">符號</string>
     <string name="theme_panel_emoji">表情</string>
     <string name="theme_panel_handwriting">手寫</string>
+    <string name="theme_panel_voice">語音</string>
     <string name="theme_panel_collapse">收合</string>
     <string name="theme_panel_expand">展開</string>
     <string name="theme_tab_theme">主題</string>

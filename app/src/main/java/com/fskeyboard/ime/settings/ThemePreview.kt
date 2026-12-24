@@ -26,13 +26,25 @@ import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
 import com.fskeyboard.ime.ui.ThemeFrameLayout
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.applyLookToPanels
 import com.fskeyboard.ime.ui.ownImageFile
 import com.fskeyboard.ime.ui.presetAssetPath
+import com.fskeyboard.ime.voice.VoiceInputView
 import java.io.File
 import kotlin.math.roundToInt
 
-/** What the preview shows under the candidate bar. */
-internal enum class PreviewPanel { ZHUYIN, ENGLISH, EMOJI, HANDWRITING, CANDIDATES }
+/** What the preview shows under the candidate bar. [mode] is the keyboard it stands for, if it is one. */
+internal enum class PreviewPanel(val mode: KeyboardMode?) {
+    ZHUYIN(KeyboardMode.ZHUYIN),
+    ENGLISH(KeyboardMode.LATIN),
+    NUMBER(KeyboardMode.NUMBER),
+    SYMBOLS(KeyboardMode.SYMBOLS),
+    SYMBOLS_MORE(KeyboardMode.SYMBOLS_MORE),
+    EMOJI(KeyboardMode.EMOJI),
+    HANDWRITING(KeyboardMode.HANDWRITING),
+    VOICE(null),
+    CANDIDATES(null),
+}
 
 /** Where the picture of [night]'s side comes from, or null when this side has none to draw. */
 internal fun themeBackdropSource(spec: ThemeSpec, night: Boolean, dir: File): BackdropSource? {
@@ -63,6 +75,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     private val bottomSpace = View(context)
     private var emoji: EmojiKeyboardView? = null
     private var ink: HandwritingView? = null
+    private var voice: VoiceInputView? = null
     private val bubble = CompositionPreviewPopup(bar)
     private var bubbleOn = true
     private var bubbleShown = true
@@ -153,12 +166,10 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         }
         keyboard.applyAppearance(resolved, night)
         keyboard.backdropOutside = true
-        ink?.refresh()
         val expanded = panel == PreviewPanel.CANDIDATES && candidatesExpanded
         showPanel(panel, expanded)
-        val colors = spec.panelColors(night)
-        emoji?.colors = colors
-        ink?.colors = colors
+        val look = spec.panelLook(night, resolved)
+        content.applyLookToPanels(look)
         bar.expanded = expanded
         val place = spec.shape.readingPlace
         bar.render(
@@ -203,30 +214,28 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             ThemeFrame.strokePx(spec.shape.frameDp, density),
             corner,
         )
-        bubble.colors = colors
+        bubble.colors = look.colors
         bubble.cornerInsetPx = corner.toInt()
         bubbleShown = place == ReadingPlace.BUBBLE && !idle
         if (bubbleOn && bubbleShown) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
     }
 
     private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
-        val showKeys = panel == PreviewPanel.ZHUYIN || panel == PreviewPanel.ENGLISH ||
-            panel == PreviewPanel.HANDWRITING || (panel == PreviewPanel.CANDIDATES && !expanded)
+        // The voice screen lies over the keys and takes their height, as on the real keyboard.
+        val covered = expanded || panel == PreviewPanel.VOICE
         // The open list covers the keys. They keep their height, so the preview does not jump.
         keyboard.visibility = when {
-            showKeys -> View.VISIBLE
-            expanded -> View.INVISIBLE
-            else -> View.GONE
+            covered -> View.INVISIBLE
+            panel == PreviewPanel.EMOJI -> View.GONE
+            else -> View.VISIBLE
         }
-        val mode = when (panel) {
-            PreviewPanel.ENGLISH -> KeyboardMode.LATIN
-            PreviewPanel.HANDWRITING -> KeyboardMode.HANDWRITING
-            else -> KeyboardMode.ZHUYIN
-        }
+        val mode = panel.mode?.takeIf { it != KeyboardMode.EMOJI } ?: KeyboardMode.ZHUYIN
         keyboard.setMode(mode, base = if (mode.isLetters) mode else KeyboardMode.ZHUYIN)
         candidatePanel.visibility = if (expanded) View.VISIBLE else View.GONE
         if (panel == PreviewPanel.EMOJI && emoji == null) {
             emoji = EmojiKeyboardView(context).also {
+                // Coming into view opens a page with emoji on it. A new view would show its empty history.
+                it.visibility = View.GONE
                 content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             }
         }
@@ -235,6 +244,12 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
                 content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
+        if (panel == PreviewPanel.VOICE && voice == null) {
+            voice = VoiceInputView(context).also {
+                content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+        }
+        voice?.visibility = if (panel == PreviewPanel.VOICE) View.VISIBLE else View.GONE
         emoji?.visibility = if (panel == PreviewPanel.EMOJI) View.VISIBLE else View.GONE
         ink?.visibility = if (panel == PreviewPanel.HANDWRITING) View.VISIBLE else View.GONE
     }
