@@ -40,6 +40,7 @@ import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
+import com.fskeyboard.ime.otp.takesLetters
 import com.fskeyboard.ime.selection.Decoder
 import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.selection.PickMemory
@@ -370,7 +371,8 @@ internal class CandidateController(
                         text,
                         copiedTime(offer, text),
                         lenient = otpFieldKind == OtpFieldKind.OTP,
-                    )
+                        letters = otpFieldKind == OtpFieldKind.OTP && takesLetters(editorInfo()),
+                    )?.copy(sensitive = offer.sensitive)
                 }
             } catch (_: Exception) {
                 null
@@ -1491,7 +1493,7 @@ internal class CandidateController(
             otpFieldKind,
             inlineSuggestionCount,
             otp?.takeIf { it.isFresh() }?.code,
-            otp?.matchedKeyword?.isNotEmpty() == true,
+            otp?.fitsUnlabeledField == true,
         )
         // Only one hint: inline autofill, or the clipboard code, never both
         // and never the plain clipboard chip next to a code chip.

@@ -235,6 +235,61 @@ class ClipboardCandidateTest {
     }
 
     @Test
+    fun anUnlabeledNumberFieldTakesABareSixDigitCodeWhileItIsFresh() {
+        fun chips(clip: ClipOffer?, type: Int = InputType.TYPE_CLASS_NUMBER): List<String> {
+            val states = mutableListOf<ImeUiState>()
+            controller(
+                states = states,
+                editorInfo = { EditorInfo().apply { inputType = type } },
+                clipboard = { clip },
+            ).onStartInput(restarting = false)
+            return states.last().candidates.candidates.map { "${it.source} ${it.text}" }
+        }
+        val now = System.currentTimeMillis()
+        assertEquals(listOf("OTP 驗證碼 482913"), chips(clipOffer("482913", copiedAt = now)))
+        assertEquals(
+            listOf("OTP 驗證碼 482913"),
+            chips(clipOffer("482913", copiedAt = now), InputType.TYPE_CLASS_PHONE),
+        )
+        assertEquals(emptyList<String>(), chips(clipOffer("482913", copiedAt = now - 6 * 60 * 1000L)))
+        assertEquals(emptyList<String>(), chips(clipOffer("4829", copiedAt = now)))
+        assertEquals(
+            listOf("OTP 驗證碼 4829"),
+            chips(clipOffer("4829", copiedAt = now)!!.copy(sensitive = true)),
+        )
+    }
+
+    @Test
+    fun aCodeWithLettersFillsALabeledTextFieldButNotANumberField() {
+        val handler = RecordingConnection()
+        val states = mutableListOf<ImeUiState>()
+        var type = InputType.TYPE_CLASS_TEXT
+        val controller = controller(
+            handler = handler,
+            states = states,
+            editorInfo = {
+                EditorInfo().apply {
+                    inputType = type
+                    hintText = "驗證碼"
+                }
+            },
+            clipboard = { clipOffer("7K3QX9", copiedAt = System.currentTimeMillis()) },
+        )
+        controller.onStartInput(restarting = false)
+        val chip = states.last().candidates.candidates.single()
+        assertEquals("驗證碼 7K3QX9", chip.text)
+
+        type = InputType.TYPE_CLASS_NUMBER
+        controller.onStartInput(restarting = false)
+        assertTrue(states.last().candidates.candidates.isEmpty())
+
+        type = InputType.TYPE_CLASS_TEXT
+        controller.onStartInput(restarting = false)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        assertEquals(listOf("7K3QX9"), handler.committed)
+    }
+
+    @Test
     fun aPlainTextFieldNeverShowsTheOtpChip() {
         val states = mutableListOf<ImeUiState>()
         val controller = controller(
