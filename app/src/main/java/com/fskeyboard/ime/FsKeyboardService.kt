@@ -260,6 +260,7 @@ class FsKeyboardService : InputMethodService() {
             lingxi = lingxi,
             touchLearning = learning,
             selectionLog = selectionLog,
+            holdSentenceFront = true,
         )
         controller.deleteLog = deleteLog
         controller.handwritingKeyboardOn = { KeyboardPreferences(this).handwritingEnabled() }

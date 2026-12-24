@@ -85,6 +85,8 @@ internal class CandidateController(
     /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
     private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
+    /** Keep the front of a long sentence still until typing pauses. Off, every row is the engine's own. */
+    holdSentenceFront: Boolean = false,
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -190,6 +192,16 @@ internal class CandidateController(
             com.fskeyboard.ime.compose.DeleteSettle(
                 postDelayed = { job, ms -> handler.postDelayed(job, ms) },
                 removeCallbacks = { job -> handler.removeCallbacks(job) },
+            )
+        },
+        pause = if (!holdSentenceFront) {
+            null
+        } else {
+            val handler by lazy { Handler(Looper.getMainLooper()) }
+            com.fskeyboard.ime.compose.DeleteSettle(
+                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
+                removeCallbacks = { job -> handler.removeCallbacks(job) },
+                delayMs = com.fskeyboard.ime.selection.FRONT_PAUSE_MS,
             )
         },
         host = object : ZhuyinHost {
