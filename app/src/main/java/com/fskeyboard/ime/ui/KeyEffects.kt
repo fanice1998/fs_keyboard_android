@@ -77,14 +77,14 @@ internal object KeyEffects {
     class Flake(val dx: Float, val dy: Float, val drift: Float, val sizeDp: Float)
 
     val SNOW: List<Flake> = listOf(
-        Flake(-0.95f, -0.30f, 0.9f, 3.0f),
-        Flake(-0.60f, -0.80f, 1.2f, 2.2f),
-        Flake(-0.20f, -1.00f, 0.8f, 3.4f),
-        Flake(0.25f, -0.95f, 1.3f, 2.4f),
-        Flake(0.65f, -0.75f, 1.0f, 3.0f),
-        Flake(0.95f, -0.25f, 1.4f, 2.0f),
-        Flake(0.55f, 0.35f, 1.1f, 2.6f),
-        Flake(-0.50f, 0.30f, 1.5f, 2.8f),
+        Flake(-0.95f, -0.30f, 0.9f, 5.7f),
+        Flake(-0.60f, -0.80f, 1.2f, 4.2f),
+        Flake(-0.20f, -1.00f, 0.8f, 6.5f),
+        Flake(0.25f, -0.95f, 1.3f, 4.6f),
+        Flake(0.65f, -0.75f, 1.0f, 5.7f),
+        Flake(0.95f, -0.25f, 1.4f, 3.8f),
+        Flake(0.55f, 0.35f, 1.1f, 4.9f),
+        Flake(-0.50f, 0.30f, 1.5f, 5.3f),
     )
 
     /** Offset in key heights of a flake at [t]. The burst eases out, then it falls. */
@@ -132,14 +132,13 @@ internal object KeyEffects {
             val raw = when (sound) {
                 KeySound.WOOD -> {
                     // A dull knock: a low tone that dies fast, plus a little body.
-                    (sin(2.0 * PI * 190.0 * t) * exp(-t * 70.0) +
-                        0.5 * sin(2.0 * PI * 410.0 * t) * exp(-t * 110.0))
+                    // Phone speakers carry little below 400 Hz, so the body sits above that.
+                    0.75 * sin(2.0 * PI * 430.0 * t) * exp(-t * 80.0) +
+                        0.45 * sin(2.0 * PI * 1080.0 * t) * exp(-t * 130.0)
                 }
                 KeySound.DROP -> {
-                    // A falling pitch, like a drop landing in water.
-                    val freq = 900.0 - 5000.0 * t
-                    val f = if (freq < 300.0) 300.0 else freq
-                    sin(2.0 * PI * f * t) * exp(-t * 28.0)
+                    // A pitch that rises from 500 to 1700 Hz, like a drop landing in water.
+                    sin(2.0 * PI * (500.0 * t + 5000.0 * t * t)) * exp(-t * 28.0)
                 }
                 KeySound.TYPEWRITER -> {
                     seed = seed * 1103515245 + 12345

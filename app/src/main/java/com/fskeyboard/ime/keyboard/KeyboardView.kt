@@ -422,7 +422,26 @@ internal class KeyboardView(context: Context) : View(context) {
     private var fxCount = 0
     private var fxKind = KeyAnimation.NONE
     private val fxDirty = RectF()
-    private val flakePath = Path().apply { addCircle(0f, 0f, 1f, Path.Direction.CW) }
+    /** A six-armed snowflake one unit in radius, drawn as lines. */
+    private val flakePath = Path().apply {
+        for (i in 0 until 6) {
+            val a = Math.PI * i / 3.0
+            val x = kotlin.math.sin(a).toFloat()
+            val y = -kotlin.math.cos(a).toFloat()
+            moveTo(0f, 0f)
+            lineTo(x, y)
+            for (side in intArrayOf(-1, 1)) {
+                val b = a + side * Math.PI / 4.0
+                moveTo(x * 0.55f, y * 0.55f)
+                lineTo(x * 0.55f + 0.34f * kotlin.math.sin(b).toFloat(), y * 0.55f - 0.34f * kotlin.math.cos(b).toFloat())
+            }
+        }
+    }
+    private val flakePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeWidth = 0.2f
+    }
     private val sounds by lazy { KeySoundPlayer(context) }
 
     /** A still hold after a recent space tap. A slide cancels it before this runs. */
@@ -2042,8 +2061,9 @@ internal class KeyboardView(context: Context) : View(context) {
             } else {
                 val unit = face.height()
                 val alpha = (255f * KeyEffects.snowAlpha(t)).toInt().coerceIn(0, 255)
-                animPaint.color = ink or (alpha shl 24)
-                for (flake in KeyEffects.SNOW) {
+                flakePaint.color = ink or (alpha shl 24)
+                for (n in KeyEffects.SNOW.indices) {
+                    val flake = KeyEffects.SNOW[n]
                     val size = flake.sizeDp * density * (1f - 0.4f * t)
                     canvas.save()
                     canvas.translate(
@@ -2051,7 +2071,8 @@ internal class KeyboardView(context: Context) : View(context) {
                         face.centerY() + KeyEffects.flakeY(flake, t) * unit,
                     )
                     canvas.scale(size, size)
-                    canvas.drawPath(flakePath, animPaint)
+                    canvas.rotate(flake.dx * 90f * t)
+                    canvas.drawPath(flakePath, flakePaint)
                     canvas.restore()
                 }
             }

@@ -28,7 +28,7 @@ class KeyEffectsTest {
         assertEquals(8, KeyEffects.SNOW.size)
         for (flake in KeyEffects.SNOW) {
             assertTrue(abs(flake.dx) <= 1f && abs(flake.dy) <= 1f)
-            assertTrue(flake.sizeDp in 1f..5f)
+            assertTrue(flake.sizeDp in 3f..7f)
             for (step in 0..10) {
                 val t = step / 10f
                 assertTrue(abs(KeyEffects.flakeX(flake, t)) <= 2f)
