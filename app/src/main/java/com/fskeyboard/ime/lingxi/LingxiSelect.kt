@@ -599,17 +599,17 @@ internal class LingxiEngine(
         val have = HashSet<String>(taken.size * 2)
         have += taken
         val leftId = tables.lm.idOf(left)
-        val extras = ArrayList<Row>()
+        // A word with several tones counts once, at its best reading.
+        val best = HashMap<String, Row>()
         for (entry in tables.lexicon.exact(syllables, tones)) {
             if (!entry.supplement || entry.surface.isEmpty() || entry.prw <= 0f) continue
             if (entry.surface.codePointCount(0, entry.surface.length) != n) continue
-            if (!have.add(entry.surface)) continue
-            extras += Row(
-                entry.surface,
-                scored(leftId, tables.lm.idOf(entry.surface), entry.prw, entry.extra),
-                rare = true,
-            )
+            if (entry.surface in have) continue
+            val log = scored(leftId, tables.lm.idOf(entry.surface), entry.prw, entry.extra)
+            val known = best[entry.surface]
+            if (known == null || log > known.log) best[entry.surface] = Row(entry.surface, log, rare = true)
         }
+        val extras = ArrayList(best.values)
         extras.sortWith(compareByDescending<Row> { it.log }.thenBy { block(it.text) }.thenBy { it.text })
         val out = ArrayList<String>(room)
         for (row in extras) {

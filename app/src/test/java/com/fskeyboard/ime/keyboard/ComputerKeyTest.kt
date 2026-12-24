@@ -277,7 +277,7 @@ class ComputerKeyTest {
                 SwipeDirection.UP_LEFT to ComputerKey.GRAVE,
                 SwipeDirection.DOWN_RIGHT to ComputerKey.META,
             ),
-            swipes(","),
+            swipes("😀"),
         )
         assertEquals(mapOf(SwipeDirection.UP_LEFT to ComputerKey.HOME), swipes("u"))
         assertEquals(mapOf(SwipeDirection.DOWN_RIGHT to ComputerKey.END), swipes("d"))
@@ -302,7 +302,9 @@ class ComputerKeyTest {
         assertEquals(KeyIcon.RETURN, enter.icon)
 
         val off = KeyboardLayouts.rows(KeyboardMode.LATIN).flatMap { it.keys }
-        assertTrue(off.none { it.swipes.isNotEmpty() || it.extraSwipes.isNotEmpty() || it.holdKey != null })
+        assertTrue(off.none { it.swipes.isNotEmpty() || it.holdKey != null })
+        // Outside computer mode only the period flicks, for the comma.
+        assertEquals(listOf("."), off.filter { it.extraSwipes.isNotEmpty() }.map { it.label })
         assertTrue(off.any { it.icon == KeyIcon.SYMBOLS && it.action == KeyAction.SetMode(KeyboardMode.SYMBOLS) })
         val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN).flatMap { it.keys }
         assertTrue(zhuyin.none { it.swipes.isNotEmpty() })
