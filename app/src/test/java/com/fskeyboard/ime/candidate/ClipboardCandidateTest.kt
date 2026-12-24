@@ -7,6 +7,8 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.otp.MailOtp
+import com.fskeyboard.ime.otp.MailOtpBox
 import com.fskeyboard.ime.selection.DelayedJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -288,6 +290,68 @@ class ClipboardCandidateTest {
         controller.onStartInput(restarting = false)
         controller.onCandidate(states.last().candidates.candidates.single())
         assertEquals(listOf("7K3QX9"), handler.committed)
+    }
+
+    @Test
+    fun aMailCodeShowsWhereAFieldCanTakeItAndIsUsedOnce() {
+        val now = System.currentTimeMillis()
+        val handler = RecordingConnection()
+        val states = mutableListOf<ImeUiState>()
+        var field = EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        val box = MailOtpBox()
+        val controller = controller(
+            handler = handler,
+            states = states,
+            editorInfo = { field },
+            clipboard = { clipOffer("複製的句子", copiedAt = now) },
+        )
+        controller.mailCodes = box
+        box.onChange = { controller.refreshOtp() }
+        fun chips() = states.last().candidates.candidates.map { "${it.source} ${it.text}" }
+
+        controller.onStartInput(restarting = false)
+        assertEquals(emptyList<String>(), chips())
+        // The mail comes while the keyboard is open.
+        box.put("a", MailOtp.find("您的驗證碼是 4829", now)!!)
+        assertEquals(listOf("OTP 驗證碼 4829"), chips())
+
+        field = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf("OTP 驗證碼 4829"), chips())
+        field = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE }
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf("CLIPBOARD 複製的句子"), chips())
+
+        field = EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER }
+        controller.onStartInput(restarting = false)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        assertEquals(listOf("4829"), handler.committed)
+        assertEquals(emptyList<String>(), chips())
+        controller.onStartInput(restarting = false)
+        assertEquals(emptyList<String>(), chips())
+    }
+
+    @Test
+    fun theLaterOfAMailCodeAndACopiedCodeIsOffered() {
+        val now = System.currentTimeMillis()
+        val states = mutableListOf<ImeUiState>()
+        val box = MailOtpBox()
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_NUMBER } },
+            clipboard = { clipOffer("482913", copiedAt = now - 10_000L) },
+        )
+        controller.mailCodes = box
+        box.put("a", MailOtp.find("驗證碼 111111", now - 20_000L)!!)
+        controller.onStartInput(restarting = false)
+        assertEquals("驗證碼 482913", states.last().candidates.candidates.single().text)
+        box.put("b", MailOtp.find("驗證碼 222222", now - 5_000L)!!)
+        controller.onStartInput(restarting = false)
+        assertEquals("驗證碼 222222", states.last().candidates.candidates.single().text)
+        // A number field cannot take letters.
+        box.put("c", MailOtp.find("驗證碼 7K3QX9", now)!!)
+        controller.onStartInput(restarting = false)
+        assertEquals("驗證碼 482913", states.last().candidates.candidates.single().text)
     }
 
     @Test

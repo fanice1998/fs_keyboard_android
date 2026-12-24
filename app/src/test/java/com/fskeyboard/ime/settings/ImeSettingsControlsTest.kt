@@ -131,6 +131,7 @@ class ImeSettingsControlsTest {
             R.id.zhuyin_correction_switch to prefs::zhuyinCorrectionEnabled,
             R.id.zhuyin_sense_switch to prefs::senseByContextEnabled,
             R.id.otp_switch to prefs::otpDetectionEnabled,
+            R.id.mail_otp_switch to prefs::mailOtpEnabled,
             R.id.handwriting_switch to prefs::handwritingEnabled,
             R.id.pen_writing_switch to prefs::penWritingEnabled,
             R.id.selection_log_switch to prefs::selectionLogEnabled,

@@ -5,18 +5,22 @@ import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.GridLayout
+import android.widget.Switch
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
 import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.otp.MailOtpAccess
+import com.fskeyboard.ime.otp.MailOtpListener
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
 
 /** How characters are picked and mistakes put right. */
 internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_input, s(R.string.menu_input), onBack)
+    private lateinit var mailOtp: Switch
 
     init {
         view.section(R.string.settings_group_pick) {
@@ -41,12 +45,47 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
             card {
                 switch(R.id.otp_switch, R.string.otp_switch, R.string.otp_summary, prefs.otpDetectionEnabled()) {
                     prefs.setOtpDetectionEnabled(it)
+                    showMailOtp()
+                }
+                mailOtp = switch(R.id.mail_otp_switch, R.string.mail_otp_switch, 0, prefs.mailOtpEnabled()) { on ->
+                    prefs.setMailOtpEnabled(on)
+                    MailOtpListener.follow(activity.applicationContext, on)
+                    showMailOtp()
+                    if (on && MailOtpAccess.of(activity) == MailOtpAccess.MISSING) openNotificationAccess()
                 }
                 choice(
                     R.id.clip_show_choice, R.string.clip_show_label, R.string.clip_show_summary,
                     CLIP_SHOW_CHOICES.map(::clipTime), CLIP_SHOW_CHOICES.indexOf(prefs.clipShowSeconds()),
                 ) { prefs.setClipShowSeconds(CLIP_SHOW_CHOICES[it]) }
             }
+        }
+        showMailOtp()
+    }
+
+    override fun onShown() = showMailOtp()
+
+    /** Access is given on a system page, so it is read again on the way back. */
+    override fun onResumed() = showMailOtp()
+
+    private fun showMailOtp() {
+        val note = if (!prefs.mailOtpEnabled()) {
+            R.string.mail_otp_summary
+        } else {
+            when (MailOtpAccess.of(activity)) {
+                MailOtpAccess.MISSING -> R.string.mail_otp_no_access
+                MailOtpAccess.HIDDEN -> R.string.mail_otp_hidden
+                MailOtpAccess.READY -> R.string.mail_otp_ready
+            }
+        }
+        mailOtp.text = SettingsKit.nameAndNote(activity, s(R.string.mail_otp_switch), s(note))
+        mailOtp.isEnabled = prefs.otpDetectionEnabled()
+    }
+
+    private fun openNotificationAccess() {
+        try {
+            activity.startActivity(MailOtpAccess.settingsIntent(activity))
+        } catch (_: android.content.ActivityNotFoundException) {
+            // The note under the switch already says what is missing.
         }
     }
 

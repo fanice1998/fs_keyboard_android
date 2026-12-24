@@ -437,6 +437,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_OTP_DETECTION, enabled).apply()
     }
 
+    /** Reads codes from Gmail notifications. Off until the user turns it on. */
+    fun mailOtpEnabled(): Boolean = prefs.getBoolean(KEY_MAIL_OTP, false)
+
+    fun setMailOtpEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MAIL_OTP, enabled).apply()
+    }
+
     /** How long the clipboard chip is offered after a copy. [CLIP_SHOW_ALWAYS] has no limit. */
     fun clipShowSeconds(): Int = prefs.getInt(KEY_CLIP_SHOW_SECONDS, CLIP_SHOW_DEFAULT_SECONDS)
         .takeIf { it in CLIP_SHOW_CHOICES } ?: CLIP_SHOW_DEFAULT_SECONDS
@@ -496,6 +503,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_GESTURE_LOG = "gesture_log_enabled"
         const val KEY_GESTURE_LOG_CLEARS = "gesture_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
+        const val KEY_MAIL_OTP = "mail_otp_enabled"
         const val KEY_CLIP_SHOW_SECONDS = "clipboard_show_seconds"
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_PEN_WRITING = "pen_writing_enabled"

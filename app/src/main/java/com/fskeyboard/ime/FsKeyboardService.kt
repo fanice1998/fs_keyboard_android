@@ -259,12 +259,22 @@ class FsKeyboardService : InputMethodService() {
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
+        followMailCodes()
         // Live clipboard monitoring: a copied OTP shows up in the candidate bar at once.
         clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
     }
 
+    /** Codes from mail notifications show up at once, also while the keyboard is open. */
+    private fun followMailCodes() {
+        val on = KeyboardPreferences(this).mailOtpEnabled()
+        val box = com.fskeyboard.ime.otp.MailOtpBox.shared
+        controller.mailCodes = box.takeIf { on }
+        box.onChange = if (on) ({ controller.refreshOtp() }) else null
+    }
+
     override fun onDestroy() {
+        com.fskeyboard.ime.otp.MailOtpBox.shared.onChange = null
         VoiceGrantHub.onGranted = null
         closeVoice(keepResume = true)
         clipboardManager?.removePrimaryClipChangedListener(clipChangedListener)
@@ -1411,6 +1421,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.enterChoice = EnterActions.choose(info)
         keyboard?.clearShiftLock()
         followSystem(com.fskeyboard.ime.switching.HandwritingSubtype.current(this))
+        followMailCodes()
         controller.onStartInput(restarting)
         // Some apps restart the field after every commit. The next character may be half written by then.
         if (restarting) handwriting?.recheck() else handwriting?.reset()

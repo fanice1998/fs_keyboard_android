@@ -37,6 +37,7 @@
     <item name="zhuyin_correction_switch" type="id" />
     <item name="zhuyin_sense_switch" type="id" />
     <item name="otp_switch" type="id" />
+    <item name="mail_otp_switch" type="id" />
     <item name="clip_show_choice" type="id" />
     <item name="handwriting_switch" type="id" />
     <item name="pen_writing_switch" type="id" />

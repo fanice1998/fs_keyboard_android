@@ -35,9 +35,12 @@ import com.fskeyboard.ime.keyboard.signalKey
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.lexicon.AssetLexicon
 import com.fskeyboard.ime.lexicon.FsLexicon
+import com.fskeyboard.ime.otp.MailOtpBox
+import com.fskeyboard.ime.otp.OtpCode
 import com.fskeyboard.ime.otp.OtpExtractor
 import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
+import com.fskeyboard.ime.otp.mayTakeMailCode
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
 import com.fskeyboard.ime.otp.takesLetters
@@ -354,7 +357,7 @@ internal class CandidateController(
      * [refreshClipboard], offer a [CandidateSource.OTP] chip in
      * [clipboardCandidates], and commit only [OtpCode.code] in [onCandidate].
      */
-    internal var otpOffer: com.fskeyboard.ime.otp.OtpCode? = null
+    internal var otpOffer: OtpCode? = null
 
     /** Kind of the focused field, computed once in [onStartInput]. */
     internal var otpFieldKind: OtpFieldKind = OtpFieldKind.NONE
@@ -386,8 +389,22 @@ internal class CandidateController(
         } else {
             null
         }
-        otpOffer = extracted?.takeIf { it.isFresh() }
+        val copied = extracted?.takeIf { it.isFresh() }
+        val mailed = if (otpEnabled()) mailCodeForField() else null
+        // The later of the two: the user just did that.
+        otpOffer = if (mailed != null && (copied == null || mailed.foundAt > copied.foundAt)) mailed else copied
         presenter.publish(null, mode, base)
+    }
+
+    /** Codes read from mail notifications, or null while that setting is off. */
+    internal var mailCodes: MailOtpBox? = null
+
+    /** The mail's code when this field can take it. */
+    private fun mailCodeForField(): OtpCode? {
+        val code = mailCodes?.current() ?: return null
+        val info = editorInfo()
+        if (otpFieldKind == OtpFieldKind.NONE && !mayTakeMailCode(info)) return null
+        return code.takeIf { takesLetters(info) || it.code.all { char -> char in '0'..'9' } }
     }
 
     /**
@@ -900,6 +917,12 @@ internal class CandidateController(
         if (candidate.source == CandidateSource.OTP) {
             val used = otpOffer ?: return
             commit(used.code)
+            if (used.fromMail) {
+                mailCodes?.markUsed()
+                otpOffer = null
+                presenter.publish(null, mode, base)
+                return
+            }
             // Used once; the same clip text must not be offered again in this process.
             usedOtpText = used.source
             usedOtpCopiedAt = try {
@@ -1502,7 +1525,8 @@ internal class CandidateController(
         val otp = otpOffer
         if (otp != null && !otp.isFresh()) otpOffer = null
         val hint = otpHint(
-            otpFieldKind,
+            // A mail's code is only offered where the field can take it.
+            if (otp?.fromMail == true) OtpFieldKind.OTP else otpFieldKind,
             inlineSuggestionCount,
             otp?.takeIf { it.isFresh() }?.code,
             otp?.fitsUnlabeledField == true,

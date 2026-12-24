@@ -11,6 +11,7 @@ package com.fskeyboard.ime.otp
  * [matchedKeyword] is the keyword that anchored the match ("驗證碼", "code", …),
  * or empty when the whole text was just the code.
  * [sensitive] is true when the app that copied the text marked it sensitive.
+ * [fromMail] is true for a code read from a mail notification; its [source] is empty.
  */
 internal data class OtpCode(
     val code: String,
@@ -18,6 +19,7 @@ internal data class OtpCode(
     val foundAt: Long,
     val matchedKeyword: String = "",
     val sensitive: Boolean = false,
+    val fromMail: Boolean = false,
 ) {
     /**
      * Whether an unlabeled number field should offer this code. A keyword settles it. Bare
