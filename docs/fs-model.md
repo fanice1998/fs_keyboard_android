@@ -1,6 +1,8 @@
 # 飛雪（fs_model）
 
-飛雪是我們自己的選字模型：靈犀包加上 BopoMola v1.0.0 的通語模型和補詞合成。因為含 BopoMola 的資料，只給自己手機用的 APK 才會包進去，公開的建置（CI、release）完全不碰。
+飛雪是我們自己的選字模型：靈犀包加上 BopoMola v1.0.0 的通語模型和補詞合成。
+
+這一頁講的是給舊引擎用的組法，切換到新引擎後會和舊引擎一起拿掉。新引擎用的是同一份資料，已經放在 release `feixue-data-1`，見 [feixue.md](feixue.md)。
 
 ## 怎麼建
 
@@ -30,4 +32,4 @@ tools/fetch-bopomola.sh                       # 下載到 data/bopomola（git �
 
 - `bigram.sjlm`、`overlay-add.tsv`、`names-add.tsv`：CC BY-SA 4.0（署名：Wikipedia 與 Wiktionary 貢獻者、CC-CEDICT 貢獻者、name-suggestion-index、政府資料開放授權條款第 1 版的各提供機關；完整清單見 BopoMola 的 `LICENSES/data.md`）。
 - `sandhi-add.tsv`：MIT（小麥注音的衍生）。
-- 把這些資料合進來的 APK 是改作物，散布就得以 CC BY-SA 4.0 標示並開放資料。所以這個 APK 只裝在自己手機，不上傳 release、不給別人；`data/bopomola` 與建置輸出都不進 git。
+- 把這些資料合進來的 APK 是改作物，可以散布，也可以商用，條件是資料部分以 CC BY-SA 4.0 分享，並附上來源標示。標示全文在 release `feixue-data-1` 的 `NOTICE.txt`。

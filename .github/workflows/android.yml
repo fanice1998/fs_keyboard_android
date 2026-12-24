@@ -62,6 +62,16 @@ jobs:
           cp /tmp/lingxi-x/lingxi/select/* data/lingxi/select/
           ls -lh data/lingxi/data data/lingxi/select
 
+      # 飛雪: the word tables, the select model and 會意, 270 MB. See docs/feixue.md.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data/feixue
+            !data/feixue/words.pack
+          key: feixue-${{ hashFiles('tools/feixue.sha256') }}
+      - name: Fetch the word tables and models of 飛雪
+        run: tools/fetch-feixue.sh
+
       - uses: gradle/actions/setup-gradle@v6
 
       # Robolectric downloads this at test time from Maven Central without retrying, so one 429 fails every
