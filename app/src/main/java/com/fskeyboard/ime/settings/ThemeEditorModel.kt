@@ -20,6 +20,7 @@ import com.fskeyboard.ime.ui.LabelBacking
 import com.fskeyboard.ime.ui.LabelFont
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.OwnDefaults
+import com.fskeyboard.ime.ui.ThemeGenerator
 import com.fskeyboard.ime.ui.ThemeLegibility
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeShape
@@ -40,6 +41,9 @@ internal enum class ThemeTab { THEME, BACKGROUND, KEYS, TEXT, CANDIDATES, FEEL }
 
 /** The small categories under a tab. Each belongs to one tab. */
 internal enum class ThemeSection(val tab: ThemeTab) {
+    THEME_SHELF(ThemeTab.THEME),
+    THEME_QUICK(ThemeTab.THEME),
+    THEME_SHARE(ThemeTab.THEME),
     BACKGROUND_IMAGE(ThemeTab.BACKGROUND),
     BACKGROUND_FRAME(ThemeTab.BACKGROUND),
     BACKGROUND_SPACING(ThemeTab.BACKGROUND),
@@ -62,6 +66,15 @@ internal enum class ThemeSection(val tab: ThemeTab) {
 
 /** One row of settings. [ThemeEditorRules] decides which rows a section shows. */
 internal enum class ThemeItem {
+    /** The saved themes as thumbnails, and the save button. Not a field of the theme. */
+    SHELF,
+    QUICK_COLOR,
+    QUICK_PICTURE,
+    QUICK_RANDOM,
+    QUICK_MIRROR,
+    SHARE_COPY,
+    SHARE_PASTE,
+
     BACKGROUND_KIND,
     BACKGROUND_THUMBS,
     BACKGROUND_ADJUST,
@@ -159,7 +172,7 @@ internal enum class ThemeItem {
     /** Rows that are not stored in the [ThemeSpec]. They are not in the undo list. */
     val inSpec: Boolean
         get() = this != ROW_HEIGHT && this != KEY_PREVIEW_SWITCH &&
-            this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH && this != KEY_GROUP
+            this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH && this != KEY_GROUP && this != SHELF
 }
 
 /** Which sections and rows the editor shows for the current theme. Rows that would do nothing are left out. */
@@ -174,6 +187,9 @@ internal object ThemeEditorRules {
 
     /** [group] is the kind of key the colors section is showing. Other sections ignore it. */
     fun items(section: ThemeSection, shape: ThemeShape, group: KeyGroup = KeyGroup.LETTER): List<ThemeItem> = when (section) {
+        ThemeSection.THEME_SHELF -> listOf(ThemeItem.SHELF)
+        ThemeSection.THEME_QUICK -> quick(shape)
+        ThemeSection.THEME_SHARE -> listOf(ThemeItem.SHARE_COPY, ThemeItem.SHARE_PASTE)
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
         ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT)
@@ -192,6 +208,16 @@ internal object ThemeEditorRules {
         ThemeSection.FEEL_ANIMATION -> animation(shape)
         ThemeSection.FEEL_VIBRATION -> listOf(ThemeItem.VIBRATION_SWITCH, ThemeItem.VIBRATION_STRENGTH)
         ThemeSection.FEEL_SOUND -> sound(shape)
+    }
+
+    /** Picking colors from the background picture only makes sense while the background is one. */
+    private fun quick(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.QUICK_COLOR
+        if (shape.backgroundKind == BackgroundKind.IMAGE) out += ThemeItem.QUICK_PICTURE
+        out += ThemeItem.QUICK_RANDOM
+        out += ThemeItem.QUICK_MIRROR
+        return out
     }
 
     /** Speed and color only show for an animation that uses them. */
@@ -394,7 +420,7 @@ internal object ThemeEditorRules {
  * Where the editor is: the tab, and the section each tab was last left on. A tab with nothing
  * remembered, or whose remembered section has gone, opens on its first section.
  */
-internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.BACKGROUND) {
+internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.THEME) {
     private val last = HashMap<ThemeTab, ThemeSection>()
 
     /** Which kind of key the key colors section shows. Not stored in the theme. */
@@ -531,6 +557,15 @@ internal object ThemeEdits {
             spec.copy(light = change(spec.light).following(spec.light).opaque())
         }
     }
+
+    /** One color makes both sides. The result passes the legibility check. */
+    fun quickColor(spec: ThemeSpec, color: Int): ThemeSpec = ThemeGenerator.fromColor(spec, color)
+
+    /** A random hue with a random key look. */
+    fun randomTheme(spec: ThemeSpec, random: kotlin.random.Random): ThemeSpec = ThemeGenerator.random(spec, random)
+
+    /** The side not being edited becomes a copy of the one that is. */
+    fun mirrorSide(spec: ThemeSpec, editingNight: Boolean): ThemeSpec = ThemeGenerator.mirror(spec, editingNight)
 
     fun withShape(spec: ThemeSpec, change: (ThemeShape) -> ThemeShape): ThemeSpec =
         spec.copy(shape = change(spec.shape).clamped())

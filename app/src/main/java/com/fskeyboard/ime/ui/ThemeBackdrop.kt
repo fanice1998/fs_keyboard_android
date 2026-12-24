@@ -80,6 +80,18 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         submit()
     }
 
+    /** False for a still picture: nothing loads by itself, and [showStill] gives the bitmap. */
+    var loadsItself: Boolean = true
+
+    /** What is drawn now, for a caller that makes the bitmap with [render]. */
+    val current: BackdropParams? get() = params
+
+    /** Draws [made] from now on, or no picture for null. The caller keeps the bitmap. */
+    fun showStill(made: Bitmap?) {
+        bitmap = made
+        invalidateSelf()
+    }
+
     /** Applies new settings. Cheap when nothing changed. */
     fun configure(next: BackdropParams) {
         if (next == params) return
@@ -133,7 +145,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     }
 
     private fun queue() {
-        if (queued) return
+        if (queued || !loadsItself) return
         queued = true
         main.post(refresh)
     }

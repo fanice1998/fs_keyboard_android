@@ -196,12 +196,14 @@ class ThemeEditorModelTest {
     @Test
     fun tabsWithoutItemsAreNotShown() {
         val tabs = ThemeEditorRules.tabs(paper.shape)
-        assertFalse(tabs.contains(ThemeTab.THEME))
         assertEquals(
-            listOf(ThemeTab.BACKGROUND, ThemeTab.KEYS, ThemeTab.TEXT, ThemeTab.CANDIDATES, ThemeTab.FEEL),
+            listOf(ThemeTab.THEME, ThemeTab.BACKGROUND, ThemeTab.KEYS, ThemeTab.TEXT, ThemeTab.CANDIDATES, ThemeTab.FEEL),
             tabs,
         )
-        assertTrue(ThemeEditorRules.sections(ThemeTab.THEME, paper.shape).isEmpty())
+        assertEquals(
+            listOf(ThemeSection.THEME_SHELF, ThemeSection.THEME_QUICK, ThemeSection.THEME_SHARE),
+            ThemeEditorRules.sections(ThemeTab.THEME, paper.shape),
+        )
         assertEquals(
             listOf(ThemeSection.TEXT_FONT, ThemeSection.TEXT_SIZE, ThemeSection.TEXT_ZONES, ThemeSection.TEXT_HINTS),
             ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape),

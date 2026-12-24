@@ -249,8 +249,11 @@ class CandidateLookTest {
 
     @Test
     fun theListStopsAtSix() {
-        val all = IdleTool.values().toList()
+        val all = IdleTool.values().take(IdleTools.MAX)
         assertEquals(IdleTools.MAX, all.size)
+        // There are more tools than places. One more does not get in.
+        val seventh = IdleTool.values().first { it !in all }
+        assertEquals(all, IdleTools.toggle(all, seventh))
         assertEquals(all, all.fold(emptyList<IdleTool>()) { acc, t -> IdleTools.toggle(acc, t) })
         // A full list still lets a tool go, and cleaning never keeps more than six.
         assertEquals(IdleTools.MAX - 1, IdleTools.toggle(all, IdleTool.EMOJI).size)

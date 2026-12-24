@@ -95,6 +95,21 @@ internal class ThemeEditorPage(
     private val legibilityFix: TextView
     private var positionScreen: ThemeImagePositionScreen? = null
 
+    private val shelf = ThemeShelfPanel(
+        ThemeShelfHost(
+            activity = activity,
+            spec = { current },
+            night = { night },
+            edit = { change -> edit { change(it) } },
+            rebuild = { rebuildList() },
+            refresh = { persist(flush = true); refreshAll() },
+            legible = { made -> legibleBoth(made) },
+            pictureSource = { themeBackdropSource(current, night, dir()) },
+            themeColors = { themeColors() },
+            released = { released },
+        ),
+    )
+
     // Own photo import
     private var progressDialog: AlertDialog? = null
     private val copyCancelled = AtomicBoolean(false)
@@ -222,6 +237,7 @@ internal class ThemeEditorPage(
         copyCancelled.set(true)
         dismissProgress()
         closePosition()
+        shelf.release()
         preview.release()
         if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
         if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
@@ -255,6 +271,7 @@ internal class ThemeEditorPage(
 
     private fun undoOnce() {
         val previous = undo.undo() ?: return
+        shelf.beforeUndoTo(previous)
         current = previous
         persist(flush = true)
         refreshAll()
@@ -399,6 +416,9 @@ internal class ThemeEditorPage(
 
     private fun sectionName(section: ThemeSection): String = s(
         when (section) {
+            ThemeSection.THEME_SHELF -> R.string.theme_section_shelf
+            ThemeSection.THEME_QUICK -> R.string.theme_section_quick
+            ThemeSection.THEME_SHARE -> R.string.theme_section_share
             ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
             ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
             ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
@@ -1022,6 +1042,13 @@ internal class ThemeEditorPage(
                 ThemeEdits.bubbleText(spec, night, c)
             }
             ThemeItem.IDLE_TOOLS -> addIdleTools(shape.idleTools)
+            ThemeItem.SHELF -> shelf.addShelf(list)
+            ThemeItem.QUICK_COLOR -> shelf.addColor(list)
+            ThemeItem.QUICK_PICTURE -> shelf.addPicture(list)
+            ThemeItem.QUICK_RANDOM -> shelf.addRandom(list)
+            ThemeItem.QUICK_MIRROR -> shelf.addMirror(list)
+            ThemeItem.SHARE_COPY -> shelf.addCopy(list)
+            ThemeItem.SHARE_PASTE -> shelf.addPaste(list)
             ThemeItem.CANDIDATE_THROUGH -> addSlider(R.string.theme_cand_through, 0, 80, shape.candidateThroughPercent, "%") { spec, v ->
                 ThemeEdits.withShape(spec) { it.copy(candidateThroughPercent = v) }
             }
@@ -1135,7 +1162,7 @@ internal class ThemeEditorPage(
 
     /**
      * Every tool as a row that is tapped to add or take away. The number says the place in the bar.
-     * The theme switch is left out until there is more than one theme to switch to.
+     * The theme switch moves to the next saved theme, or the next built-in one when none is saved.
      */
     private fun addIdleTools(chosen: List<IdleTool>) {
         list.addView(ThemeViews.heading(activity, s(R.string.theme_idle_tools)))
@@ -1171,6 +1198,7 @@ internal class ThemeEditorPage(
         IdleTool.CLIPBOARD -> R.string.idle_tool_clipboard
         IdleTool.SETTINGS -> R.string.idle_tool_settings
         IdleTool.HIDE -> R.string.idle_tool_hide
+        IdleTool.SWITCH_THEME -> R.string.idle_tool_switch_theme
     }
 
     /** Thickness in steps of half a dp. The slider counts the steps. */
@@ -1402,8 +1430,10 @@ internal class ThemeEditorPage(
      * The colors behind the keyboard on one side. A picture is read once on a worker thread; until
      * it is ready the plain color stands in, and the row is refreshed when the thumbnail arrives.
      */
-    private fun samplesFor(side: Boolean): List<Int> {
-        val source = themeBackdropSource(current, side, dir())
+    private fun samplesFor(side: Boolean): List<Int> = samplesFor(current, side)
+
+    private fun samplesFor(spec: ThemeSpec, side: Boolean): List<Int> {
+        val source = themeBackdropSource(spec, side, dir())
         var image: List<Int>? = null
         if (source != null) {
             image = ThemeImageInfo.cachedSamples(source)
@@ -1411,7 +1441,13 @@ internal class ThemeEditorPage(
                 ThemeImageInfo.requestSamples(activity, source) { if (!released) refreshLegibility() }
             }
         }
-        return ThemeSamples.of(current, side, image)
+        return ThemeSamples.of(spec, side, image)
+    }
+
+    /** [spec] repaired on both sides, with the colors of the picture behind the keys taken into account. */
+    private fun legibleBoth(spec: ThemeSpec): ThemeSpec {
+        val light = ThemeLegibilityCheck.fix(spec, false, samplesFor(spec, false), samplesFor(spec, true))
+        return ThemeLegibilityCheck.fix(light, true, samplesFor(light, true), samplesFor(light, false))
     }
 
     private fun refreshLegibility() {

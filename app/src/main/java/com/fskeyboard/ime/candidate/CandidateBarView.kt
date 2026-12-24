@@ -185,6 +185,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
             IdleTool.CLIPBOARD -> "📋"
             IdleTool.SETTINGS -> "⚙"
             IdleTool.HIDE -> "⌄"
+            IdleTool.SWITCH_THEME -> "🎨"
         }
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
         gravity = Gravity.CENTER
@@ -198,6 +199,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
                 IdleTool.CLIPBOARD -> R.string.idle_tool_clipboard
                 IdleTool.SETTINGS -> R.string.idle_tool_settings
                 IdleTool.HIDE -> R.string.idle_tool_hide
+                IdleTool.SWITCH_THEME -> R.string.idle_tool_switch_theme
             },
         )
         isClickable = true
