@@ -61,6 +61,9 @@ class ImeSettingsActivity : Activity() {
 
     // Navigation
     private var currentPage = SettingsPage.ROOT
+    internal val backGate: SettingsBackGate by lazy(LazyThreadSafetyMode.NONE) {
+        SettingsBackGate.of(this) { goBack() }
+    }
     private lateinit var menuView: View
     private lateinit var pageKeyboard: View
     private lateinit var pageAppearance: View
@@ -139,6 +142,7 @@ class ImeSettingsActivity : Activity() {
         pageGestures = findViewById(R.id.page_gestures)
 
         initMenu()
+        bindBackButtons()
         initKeyboardPage()
         initAppearancePage()
         initInputPage()
@@ -162,6 +166,7 @@ class ImeSettingsActivity : Activity() {
     private fun showPage(page: SettingsPage) {
         val leavingAppearance = currentPage == SettingsPage.APPEARANCE && page != SettingsPage.APPEARANCE
         currentPage = page
+        backGate.update(page.parent != null)
         menuView.visibility = if (page == SettingsPage.ROOT) View.VISIBLE else View.GONE
         pageKeyboard.visibility = if (page == SettingsPage.KEYBOARD) View.VISIBLE else View.GONE
         pageAppearance.visibility = if (page == SettingsPage.APPEARANCE) View.VISIBLE else View.GONE
@@ -185,30 +190,27 @@ class ImeSettingsActivity : Activity() {
         if (page == SettingsPage.GESTURES) playGestureDemos()
     }
 
-    /** The position screen closes first; only then does back leave the page. */
-    private fun goBackFromEditor(): Boolean = currentPage == SettingsPage.APPEARANCE && themeEditor?.onBack() == true
-
-    private fun goBack() {
-        if (goBackFromEditor()) return
-        showPage(SettingsPage.ROOT)
+    /**
+     * One step back, the same for the button on the page and for the system. What is open inside the
+     * page closes first, then the page goes to the one above it. False on the main menu.
+     */
+    private fun goBack(): Boolean {
+        if (currentPage == SettingsPage.APPEARANCE && themeEditor?.onBack() == true) return true
+        val up = currentPage.parent ?: return false
+        showPage(up)
+        return true
     }
 
     private fun bindBackButtons() {
-        for (page in listOf(pageKeyboard, pageAppearance, pageInput, pageSystem)) {
-            page.findViewById<Button>(R.id.page_back)?.setOnClickListener { goBack() }
+        for (page in listOf(pageKeyboard, pageAppearance, pageInput, pageGestures, pageSystem)) {
+            page.findViewById<Button>(R.id.page_back).setOnClickListener { goBack() }
         }
     }
 
+    /** Android 15 and earlier. Later versions call [backGate] instead. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (goBackFromEditor()) return
-        if (currentPage == SettingsPage.GESTURES) {
-            showPage(SettingsPage.INPUT)
-        } else if (currentPage != SettingsPage.ROOT) {
-            showPage(SettingsPage.ROOT)
-        } else {
-            super.onBackPressed()
-        }
+        if (!goBack()) super.onBackPressed()
     }
 
     // ---------------------------------------------------------------
@@ -216,8 +218,6 @@ class ImeSettingsActivity : Activity() {
     // ---------------------------------------------------------------
 
     private fun initKeyboardPage() {
-        bindBackButtons()
-
         val fullWidth = pageKeyboard.findViewById<Switch>(R.id.full_width_switch)
         fullWidth.isChecked = keyboardPreferences.fullWidthSymbols()
         fullWidth.setOnCheckedChangeListener { _, checked ->
@@ -791,9 +791,6 @@ class ImeSettingsActivity : Activity() {
         intent?.component?.className?.endsWith(STYLUS_SETTINGS_ALIAS) == true
 
     private fun initGesturesPage() {
-        pageGestures.findViewById<Button>(R.id.page_back).setOnClickListener {
-            showPage(SettingsPage.INPUT)
-        }
         val listed = GestureCatalog.listed()
         val intro = pageGestures.findViewById<TextView>(R.id.gestures_intro)
         val introText = GestureCatalog.introFor(listed.size)
@@ -986,6 +983,7 @@ class ImeSettingsActivity : Activity() {
     // ---------------------------------------------------------------
 
     override fun onDestroy() {
+        backGate.update(false)
         val ld = lexiconWorkLiveData
         val obs = lexiconWorkObserver
         if (ld != null && obs != null) ld.removeObserver(obs)
