@@ -308,6 +308,18 @@ internal class ThemeImagePositionScreen(
     }
 
     private inner class Surface : View(activity) {
+        /**
+         * It covers the preview and asks for no room of its own. A plain view asked for the whole
+         * screen, which pushed the sliders and the done button off the bottom.
+         */
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val exact = MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY
+            setMeasuredDimension(
+                MeasureSpec.getSize(widthMeasureSpec),
+                if (exact) MeasureSpec.getSize(heightMeasureSpec) else 0,
+            )
+        }
+
         private val detector = ScaleGestureDetector(
             activity,
             object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
