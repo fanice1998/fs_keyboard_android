@@ -63,6 +63,8 @@ internal class ZhuyinSelection(
     private val decoder: Decoder?,
     private val picks: PickMemory = PickMemory(),
     private val onLearned: () -> Unit = {},
+    /** False in a field whose text must not be remembered. */
+    private val mayLearn: () -> Boolean = { true },
     /** Layer 3: per typed syllable, the readings a neighbouring key would give. Null keeps only the typed reading. */
     private val neighbours: ((List<SyllableReading>) -> List<List<SyllableAlt>>?)? = null,
     /** Text before the caret. It may end in the open bopomofo. */
@@ -166,7 +168,7 @@ internal class ZhuyinSelection(
 
     /** A decoder row the user picked. The next [select] for that reading after the same text prefers it. */
     fun remember(candidate: Candidate) {
-        if (candidate.reading.isEmpty()) return
+        if (candidate.reading.isEmpty() || !mayLearn()) return
         picks.pick(candidate.reading, candidate.text, context)
         onLearned()
     }

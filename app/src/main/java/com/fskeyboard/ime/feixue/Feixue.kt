@@ -42,6 +42,7 @@ internal object Feixue {
         val files = FeixueAssets(app.assets) {
             runCatching { TaughtWords.read(app.filesDir) }.onFailure(failed).getOrDefault(emptyList())
         }
+        runCatching { OnnxReports.turnOff() }.onFailure(failed)
         DecoderLoader(files, { main.post(it) }, failed, TextModelLatency.stats::add).load(decoder, onReady)
         return decoder
     }
