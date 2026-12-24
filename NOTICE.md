@@ -95,7 +95,24 @@ the readings that table lacks, ranked below every table row. Both are compiled
 into app/src/main/assets/lexicon/lexicon.bin at build time.
 
 ONNX Runtime for Android (com.microsoft.onnxruntime:onnxruntime-android) is
-MIT. The word engine calls its public Java API.
+MIT, Copyright (c) Microsoft Corporation. The word engine calls its public Java
+API. Its license and the notices of the software in it are in
+app/src/main/assets/licences/onnxruntime.txt, which ships in the app.
+
+Handwriting is read by Google ML Kit Digital Ink Recognition
+(com.google.mlkit:digital-ink-recognition), used under the ML Kit Terms of
+Service, https://developers.google.com/ml-kit/terms. It needs parts of Google
+Play services (com.google.android.gms:play-services-base, -basement and -tasks),
+used under the Android Software Development Kit License. These are not open
+source. The notices of the open source software in them are in
+app/src/main/assets/licences/google.txt, which ships in the app.
+tools/library-notices.py writes both files.
+
+The app also contains these libraries, all under the Apache License, Version
+2.0: AndroidX (The Android Open Source Project), the Kotlin standard library and
+kotlinx.coroutines (JetBrains and contributors), Google DataTransport and
+Firebase components (Google), OkHttp and Okio (Square), JSpecify, and
+javax.inject.
 
 The word tables and models of the word engine are not in git. tools/fetch-feixue.sh
 downloads them, and the build puts them into the app. They are under CC BY-SA 4.0.

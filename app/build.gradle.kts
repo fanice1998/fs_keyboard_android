@@ -4,6 +4,7 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.OutputDirectory
@@ -163,6 +164,30 @@ if (bundleFeixue) {
     }
     androidComponents.onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(feixueAssets, FeixueAssetsTask::outputDirectory)
+    }
+}
+
+// The licence page of the settings shows this file, so it goes into the APK as it is here.
+val licenceAssets = tasks.register<LicenceAssetsTask>("licenceAssets") {
+    notice.set(rootProject.layout.projectDirectory.file("NOTICE.md"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/licenceAssets"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.assets?.addGeneratedSourceDirectory(licenceAssets, LicenceAssetsTask::outputDirectory)
+}
+
+/** Puts [notice] into the folder `licences` of the APK's assets. */
+abstract class LicenceAssetsTask : DefaultTask() {
+    @get:InputFile
+    abstract val notice: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        val from = notice.get().asFile
+        from.copyTo(outputDirectory.get().asFile.resolve("licences/${from.name}"), overwrite = true)
     }
 }
 

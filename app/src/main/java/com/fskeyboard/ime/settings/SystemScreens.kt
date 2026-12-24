@@ -23,12 +23,23 @@ import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
 import java.io.File
 
-/** The version, and the check for a newer one. */
-internal class SystemScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+/** The version, the check for a newer one, and what the app says about itself. */
+internal class SystemScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    open: (SettingsPage) -> Unit,
+) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_system, s(R.string.menu_system), onBack)
 
     init {
         view.section(R.string.update_section) { card { version() } }
+        view.section(R.string.about_section) {
+            card {
+                link(R.id.privacy_row, 0, R.string.privacy_title) { open(SettingsPage.PRIVACY) }.summary = s(R.string.privacy_row)
+                link(R.id.licences_row, 0, R.string.licences_title) { open(SettingsPage.LICENCES) }.summary = s(R.string.licences_row)
+            }
+        }
     }
 
     /** A check from here does not wait for the interval the keyboard keeps. */

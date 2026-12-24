@@ -4,6 +4,8 @@ Android 台灣注音輸入法。Kotlin `InputMethodService` 負責鍵盤與候�
 
 程式授權是 Apache-2.0，第三方的程式、資料和字型各有自己的授權，見 `NOTICE.md`。注音詞庫和模型的來源和授權見 `docs/feixue.md`。
 
+哪些資料留在手機、哪些會傳出去，見 `docs/privacy.md`。App 裡的「版本與更新」有隱私說明和授權兩頁。
+
 ## 資料流
 
 ```

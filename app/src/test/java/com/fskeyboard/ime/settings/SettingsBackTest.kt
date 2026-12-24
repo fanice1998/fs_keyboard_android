@@ -27,6 +27,7 @@ class SettingsBackTest {
         assertNull(SettingsPage.ROOT.parent)
         assertEquals(SettingsPage.PEN, SettingsPage.GESTURES.parent)
         assertEquals(SettingsPage.KEYBOARD, SettingsPage.DIRECTIONS.parent)
+        assertEquals(SettingsPage.LICENCES, SettingsPage.LICENCE_TEXT.parent)
         for (page in SettingsPage.values()) {
             var at: SettingsPage = page
             var steps = 0
@@ -39,7 +40,8 @@ class SettingsBackTest {
             assertEquals(
                 when (page) {
                     SettingsPage.ROOT -> 0
-                    SettingsPage.GESTURES, SettingsPage.DIRECTIONS -> 2
+                    SettingsPage.GESTURES, SettingsPage.DIRECTIONS, SettingsPage.PRIVACY, SettingsPage.LICENCES -> 2
+                    SettingsPage.LICENCE_TEXT -> 3
                     else -> 1
                 },
                 steps,

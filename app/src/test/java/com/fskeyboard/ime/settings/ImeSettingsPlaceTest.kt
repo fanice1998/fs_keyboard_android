@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.widget.ListView
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
@@ -148,5 +149,26 @@ class ImeSettingsPlaceTest {
         activity.onBackPressed()
         settle()
         assertTrue(shown(R.id.settings_menu))
+    }
+
+    @Test
+    fun turningThePhoneKeepsTheLicenceThatIsOpen() {
+        tap(R.id.menu_system)
+        tap(R.id.licences_row)
+        tap(R.id.licence_fonts_row)
+        turn()
+        assertTrue(shown(R.id.page_licence_text))
+        assertEquals(
+            activity.getString(R.string.licence_text_fonts),
+            activity.findViewById<SettingsPageView>(R.id.page_licence_text).title,
+        )
+        val list = activity.findViewById<ListView>(R.id.licence_text_list)
+        val end = System.nanoTime() + 10_000_000_000
+        while (list.adapter.count == 0 && System.nanoTime() < end) {
+            Thread.sleep(10)
+            settle()
+        }
+        assertTrue("the text never came", list.adapter.count > 0)
+        assertTrue((0 until list.adapter.count).any { "SIL OPEN FONT LICENSE" in list.adapter.getItem(it).toString() })
     }
 }
