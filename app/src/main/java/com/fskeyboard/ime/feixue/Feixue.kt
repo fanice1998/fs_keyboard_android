@@ -1,0 +1,52 @@
+package com.fskeyboard.ime.feixue
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import com.fskeyboard.ime.decoder.DecoderLoader
+import com.fskeyboard.ime.decoder.FeixueDecoder
+import com.fskeyboard.ime.selection.Decoder
+import java.io.File
+import kotlin.concurrent.thread
+
+/** The word engine of this process, from the files in the APK. */
+internal object Feixue {
+    private const val TAG = "FsKeyboard"
+    private var shared: SharedDecoder? = null
+
+    /** The decoder of one service. [onReady] runs once words can be asked for, each time they are opened. */
+    fun attach(context: Context, onReady: () -> Unit): Decoder {
+        val app = context.applicationContext
+        val shared = shared ?: SharedDecoder { ready -> open(app, ready) }.also {
+            shared = it
+            removeOldPacks(app.filesDir)
+        }
+        return shared.attach(onReady)
+    }
+
+    fun load() {
+        shared?.load()
+    }
+
+    fun release() {
+        shared?.release()
+    }
+
+    private fun open(app: Context, onReady: () -> Unit): Decoder {
+        val main = Handler(Looper.getMainLooper())
+        val decoder = FeixueDecoder()
+        // Not enough memory, or a build without the files: typing goes on without Hanzi, or without the models.
+        val failed = { error: Throwable -> Log.w(TAG, "feixue did not open", error); Unit }
+        DecoderLoader(FeixueAssets(app.assets), { main.post(it) }, failed).load(decoder, onReady)
+        return decoder
+    }
+
+    /** Earlier versions unpacked their dictionaries here, some 300 MB. What the user taught them stays. */
+    private fun removeOldPacks(files: File) {
+        thread(name = "fs-old-packs", isDaemon = true) {
+            File(files, "lingxi").deleteRecursively()
+            File(files, "chiakey/ChiaKeySource.db").delete()
+        }
+    }
+}

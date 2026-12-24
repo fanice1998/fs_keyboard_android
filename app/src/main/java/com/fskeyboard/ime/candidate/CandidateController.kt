@@ -1923,10 +1923,10 @@ internal class CandidateController(
     }
 
     /**
-     * 靈犀 finished decoding. The key that arrived first still shows the literal
-     * bopomofo; ask for that row again so the Hanzi replaces it without another key.
+     * The word engine is open. A key that came before that still shows the bopomofo;
+     * ask for its row again so the Hanzi replaces it without another key.
      */
-    fun onLingxiResident() {
+    fun onDecoderReady() {
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
             if (zhuyin.hasComposition) zhuyin.reload()

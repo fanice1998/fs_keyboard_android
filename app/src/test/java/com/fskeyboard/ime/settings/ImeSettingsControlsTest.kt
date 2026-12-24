@@ -37,7 +37,6 @@ class ImeSettingsControlsTest {
 
     @Before
     fun openSettings() {
-        setUpQuietWorkManager(RuntimeEnvironment.getApplication())
         control = Robolectric.buildActivity(ImeSettingsActivity::class.java).setup()
         settle()
     }

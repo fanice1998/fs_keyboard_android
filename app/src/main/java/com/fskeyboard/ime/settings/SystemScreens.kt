@@ -10,9 +10,6 @@ import android.view.View
 import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
-import androidx.lifecycle.LiveData
-import androidx.lifecycle.Observer
-import androidx.work.WorkInfo
 import com.fskeyboard.ime.CrashLog
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.handwriting.GestureLog
@@ -20,85 +17,17 @@ import com.fskeyboard.ime.keyboard.DeleteLog
 import com.fskeyboard.ime.keyboard.SelectionLog
 import com.fskeyboard.ime.keyboard.TouchLog
 import com.fskeyboard.ime.latency.KeyLatency
-import com.fskeyboard.ime.lexicon.LexiconDownload
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
 import java.io.File
 
-/** The dictionary and the version. */
+/** The version, and the check for a newer one. */
 internal class SystemScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_system, s(R.string.menu_system), onBack)
 
-    private val lexiconButton = SettingsKit.textButton(activity, R.id.lexicon_download, s(R.string.lexicon_download))
-    private lateinit var lexiconStatus: TextView
-    private var lexiconWork: LiveData<List<WorkInfo>>? = null
-    private val lexiconObserver = Observer<List<WorkInfo>> { infos -> infos.firstOrNull()?.let { showWork(it) } }
-
     init {
-        view.section(R.string.lexicon_section) {
-            card { lexiconStatus = action(R.string.lexicon_name, R.id.lexicon_status, lexiconButton) }
-        }
         view.section(R.string.update_section) { card { version() } }
-        lexiconButton.setOnClickListener { downloadLexicon() }
-        showLexicon()
-        // The download goes on with the screen off and after this page is left. The activity is not a
-        // LifecycleOwner, so the observer is taken off in release().
-        lexiconWork = LexiconDownload.workInfoLiveData(activity).also { it.observeForever(lexiconObserver) }
-    }
-
-    override fun release() {
-        lexiconWork?.removeObserver(lexiconObserver)
-        lexiconWork = null
-    }
-
-    private fun offerDownload(status: Int) {
-        lexiconStatus.setText(status)
-        lexiconButton.visibility = View.VISIBLE
-        lexiconButton.isEnabled = true
-    }
-
-    private fun showLexicon() {
-        try {
-            if (LexiconDownload.missing(activity) && !LexiconDownload.isRunning(activity)) {
-                offerDownload(R.string.lexicon_missing)
-                return
-            }
-            lexiconStatus.setText(if (LexiconDownload.missing(activity)) R.string.lexicon_downloading_plain else R.string.lexicon_installed)
-            lexiconButton.visibility = View.GONE
-        } catch (_: Throwable) {
-            offerDownload(R.string.lexicon_failed)
-        }
-    }
-
-    private fun downloadLexicon() {
-        lexiconButton.isEnabled = false
-        try {
-            LexiconDownload.download(activity)
-            lexiconStatus.setText(R.string.lexicon_downloading_plain)
-        } catch (_: Throwable) {
-            offerDownload(R.string.lexicon_failed)
-        }
-    }
-
-    private fun showWork(info: WorkInfo) {
-        when (info.state) {
-            WorkInfo.State.RUNNING -> {
-                val percent = info.progress.getInt("percent", -1)
-                lexiconStatus.text = if (percent >= 0) s(R.string.lexicon_downloading, percent) else s(R.string.lexicon_downloading_plain)
-                lexiconButton.visibility = View.GONE
-            }
-            WorkInfo.State.SUCCEEDED -> {
-                lexiconStatus.setText(R.string.lexicon_done)
-                lexiconButton.visibility = View.GONE
-            }
-            WorkInfo.State.FAILED -> {
-                showLexicon()
-                lexiconStatus.setText(R.string.lexicon_failed)
-            }
-            WorkInfo.State.CANCELLED -> showLexicon()
-            else -> Unit
-        }
     }
 
     /** A check from here does not wait for the interval the keyboard keeps. */
