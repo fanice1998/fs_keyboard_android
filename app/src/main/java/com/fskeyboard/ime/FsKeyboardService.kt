@@ -78,6 +78,7 @@ import com.fskeyboard.ime.voice.VoiceShow
 import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
+import com.fskeyboard.ime.voice.voiceFailureDetail
 import com.fskeyboard.ime.voice.voiceFailureText
 import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.settings.KeyboardPreferences
