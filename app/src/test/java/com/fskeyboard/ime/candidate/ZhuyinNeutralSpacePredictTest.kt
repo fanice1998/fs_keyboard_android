@@ -1,21 +1,14 @@
 package com.fskeyboard.ime.candidate
 
-import com.fskeyboard.ime.lingxi.LingxiDecoder
-import com.fskeyboard.ime.selection.WordListDecoder
+import com.fskeyboard.ime.selection.DecoderContract.Word
+import com.fskeyboard.ime.selection.DecoderContract.Words
+import com.fskeyboard.ime.selection.feixueOf
 import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
 import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.lingxi.LingxiCensus
-import com.fskeyboard.ime.lingxi.LingxiEngine
-import com.fskeyboard.ime.lingxi.LingxiLm
-import com.fskeyboard.ime.lingxi.LingxiSlot
-import com.fskeyboard.ime.lingxi.LingxiTables
-import com.fskeyboard.ime.lingxi.LexiconRow
-import com.fskeyboard.ime.lingxi.decodeLexicon
-import com.fskeyboard.ime.lingxi.encodeLexicon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,8 +20,7 @@ import java.nio.ByteOrder
 /**
  * 空白鍵把未標調的音節設成無聲調（LEVEL），不是輕聲（NEUTRAL）；
  * 組字中也依 committedContext 去掉未完注音後，用 following 的下一詞做灰色預測片。
- * 夾具全部自製：FSLX 小表、PartialLexicon、encodeLexicon 的小 LingxiLexicon。
- * 這一輪斷言應通過。
+ * 夾具全部自製：FSLX 小表和只有幾個詞的飛雪詞庫。
  */
 class ZhuyinNeutralSpacePredictTest {
 
@@ -303,14 +295,12 @@ class ZhuyinNeutralSpacePredictTest {
         val controller: CandidateController,
     )
 
-    /** 全套夾具：FSLX 接續、PartialLexicon、小 LingxiEngine 掛進 LingxiSlot。 */
+    /** 全套夾具：FSLX 接續和小詞庫。[withLm] 加上「今天」後面接「曙光」的詞對。 */
     private fun rig(initialField: String = "", withLm: Boolean = false): Rig {
         val field = StringBuilder(initialField)
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val slot = LingxiSlot()
-        slot.engine = lingxiEngine(withLm)
-        val controller = controller(field, composing, states, partialLexicon(), continuations(), slot)
+        val controller = controller(field, composing, states, continuations(), words(withLm))
         return Rig(field, composing, states, controller)
     }
 
@@ -329,7 +319,7 @@ class ZhuyinNeutralSpacePredictTest {
         return states.last().candidates.candidates.filter { it.completion }.map { it.text }
     }
 
-    /** 接續只給空閒建議與下一詞，讀音只放在 Lingxi 小表裡。 */
+    /** 接續只給空閒建議與下一詞，讀音只放在小詞庫裡。 */
     private fun continuations(): WordContinuations {
         return WordContinuations.open(
             compiledPairs(
@@ -345,83 +335,22 @@ class ZhuyinNeutralSpacePredictTest {
         )!!
     }
 
-    /** 平聲晏（ㄚㄧㄢ）與輕聲呀（ㄚㄧㄢ˙）；ㄚ 不是詞典的完整音身，FSLX 的「啊→錯」留著抓誤用。 */
-    private fun partialLexicon(): PartialLexicon {
-        return PartialLexicon.index(
-            listOf(
-                UnigramRow.of("晏", listOf("ㄚㄧㄢ"), -1.0),
-                UnigramRow.of("呀", listOf("ㄚㄧㄢ˙"), -1.1),
-            ),
+    /** 平聲晏（ㄚㄧㄢ）與輕聲呀（ㄚㄧㄢ˙）；ㄚ 不是詞典的完整音節，FSLX 的「啊→錯」留著抓誤用。 */
+    private fun words(withLm: Boolean): Words {
+        val words = listOf(
+            Word("曙", "ㄕㄨˋ"),
+            Word("瀾", "ㄌㄢˊ"),
+            Word("翰", "ㄏㄢˋ"),
+            Word("澄", "ㄔㄥˊ"),
+            Word("沐", "ㄇㄨˋ"),
+            Word("曙光", "ㄕㄨˋ ㄍㄨㄤ"),
+            Word("晏", "ㄚㄧㄢ", prior = 0.95),
+            Word("呀", "ㄚㄧㄢ˙", prior = 0.85),
         )
-    }
-
-    private fun lingxiEngine(withLm: Boolean): LingxiEngine {
-        val rows = listOf(
-            row(0, "曙", 0.9f),
-            row(1, "瀾", 0.8f),
-            row(2, "翰", 0.7f),
-            row(3, "澄", 0.6f),
-            row(4, "沐", 0.5f),
-            row(intArrayOf(0, 5), "曙光", 0.4f),
-            row(6, "晏", 0.95f),
-            row(7, "呀", 0.85f),
-        )
-        val lexicon = decodeLexicon(encodeLexicon(SYLLABLES, rows))
-        val lm = if (withLm) {
-            lmOf(listOf("今天", "曙", "曙光"), listOf("今天" to "曙光"))
-        } else {
-            bareLm()
-        }
-        return LingxiEngine(LingxiTables(lexicon, lm, LingxiCensus(1, 1, 1, 1, 1, 1)), null)
-    }
-
-    private fun row(syllable: Int, surface: String, prw: Float): LexiconRow {
-        return LexiconRow(intArrayOf(syllable), surface, prw, 0)
-    }
-
-    private fun row(reading: IntArray, surface: String, prw: Float): LexiconRow {
-        return LexiconRow(reading, surface, prw, 0)
-    }
-
-    private fun bareLm(): LingxiLm {
-        return LingxiLm(byteArrayOf(), intArrayOf(0), floatArrayOf(), intArrayOf(0), byteArrayOf(), byteArrayOf())
-    }
-
-    private fun lmOf(words: List<String>, pairs: List<Pair<String, String>>): LingxiLm {
-        val ids = HashMap<String, Int>(words.size)
-        val blob = ArrayList<Byte>()
-        val off = ArrayList<Int>()
-        off += 0
-        for (word in words) {
-            ids[word] = ids.size
-            blob += word.toByteArray(Charsets.UTF_8).toList()
-            off += blob.size
-        }
-        val grouped = pairs.groupBy { ids.getValue(it.first) }
-        val leftStart = IntArray(words.size + 1)
-        val right = ArrayList<Byte>()
-        val quality = ArrayList<Byte>()
-        var cursor = 0
-        for (left in words.indices) {
-            leftStart[left] = cursor
-            val edges = grouped[left].orEmpty().sortedBy { ids.getValue(it.second) }
-            for (edge in edges) {
-                val rightId = ids.getValue(edge.second)
-                right += (rightId and 0xFF).toByte()
-                right += ((rightId ushr 8) and 0xFF).toByte()
-                right += ((rightId ushr 16) and 0xFF).toByte()
-                quality += 0
-                cursor += 1
-            }
-        }
-        leftStart[words.size] = cursor
-        return LingxiLm(
-            blob.toByteArray(),
-            off.toIntArray(),
-            FloatArray(words.size) { 1f },
-            leftStart,
-            right.toByteArray(),
-            quality.toByteArray(),
+        return Words(
+            words,
+            (words.map { it.text } + "今天").associateWith { 0.001 },
+            if (withLm) mapOf(("今天" to "曙光") to 0.5) else emptyMap(),
         )
     }
 
@@ -433,9 +362,8 @@ class ZhuyinNeutralSpacePredictTest {
         field: StringBuilder,
         composing: StringBuilder,
         states: MutableList<ImeUiState>,
-        partial: PartialLexicon,
         continuations: WordContinuations,
-        lingxi: LingxiSlot?,
+        words: Words,
     ): CandidateController {
         val connection = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
@@ -472,7 +400,7 @@ class ZhuyinNeutralSpacePredictTest {
             post = { it.run() },
             clipboard = { null },
             continuations = continuations,
-            decoder = lingxi?.let { LingxiDecoder(it) } ?: WordListDecoder(partial),
+            decoder = feixueOf(words),
         )
     }
 
@@ -521,10 +449,5 @@ class ZhuyinNeutralSpacePredictTest {
         buffer.put(pairBytes.array())
         buffer.put(stringBytes)
         return buffer.array()
-    }
-
-    private companion object {
-        // ㄚ 不是任何詞的完整音身，音節表不收單獨的「ㄚ」。
-        val SYLLABLES = listOf("ㄕㄨˋ", "ㄌㄢˊ", "ㄏㄢˋ", "ㄔㄥˊ", "ㄇㄨˋ", "ㄍㄨㄤ", "ㄚㄧㄢ", "ㄚㄧㄢ˙")
     }
 }

@@ -1,21 +1,15 @@
 package com.fskeyboard.ime
 
-import com.fskeyboard.ime.lingxi.LingxiDecoder
 import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.candidate.CandidateController
 import com.fskeyboard.ime.candidate.ImeUiState
+import com.fskeyboard.ime.decoder.FeixueDecoder
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
-import com.fskeyboard.ime.lingxi.LexiconRow
-import com.fskeyboard.ime.lingxi.LingxiCensus
-import com.fskeyboard.ime.lingxi.LingxiEngine
-import com.fskeyboard.ime.lingxi.LingxiLm
-import com.fskeyboard.ime.lingxi.LingxiSlot
-import com.fskeyboard.ime.lingxi.LingxiTables
-import com.fskeyboard.ime.lingxi.decodeLexicon
-import com.fskeyboard.ime.lingxi.encodeLexicon
+import com.fskeyboard.ime.selection.DecoderContract
+import com.fskeyboard.ime.selection.open
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,11 +19,11 @@ import java.lang.reflect.Proxy
 /** The engine loads after the keyboard opens. A syllable typed meanwhile gains its Hanzi then. */
 class ZhuyinCandidateStartupTest {
     @Test
-    fun zhuThroughTheControllerGainsHanziWhenLingxiPublishes() {
-        val slot = LingxiSlot()
+    fun zhuThroughTheControllerGainsHanziWhenTheEngineIsReady() {
+        val decoder = FeixueDecoder()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = controller(slot, field, states)
+        val controller = controller(decoder, field, states)
         try {
             controller.onStartInput(false)
             type(controller, "ㄓㄨ")
@@ -37,9 +31,8 @@ class ZhuyinCandidateStartupTest {
             assertEquals("ㄓㄨ", states.last().preview)
             assertTrue(before.none { !it.literal && !it.completion })
 
-            // Same order as LingxiRuntime: the engine is visible, then the service asks again.
-            slot.engine = zhuEngine()
-            controller.onLingxiResident()
+            decoder.open(DecoderContract.Words(listOf(DecoderContract.Word("豬", "ㄓㄨ")), mapOf("豬" to 0.01)))
+            controller.onDecoderReady()
             val after = states.last().candidates.candidates
             assertTrue(after.any { it.text == "豬" && !it.literal })
 
@@ -60,26 +53,8 @@ class ZhuyinCandidateStartupTest {
         }
     }
 
-    private fun zhuEngine(): LingxiEngine {
-        val lexicon = decodeLexicon(
-            encodeLexicon(
-                listOf("ㄓㄨ"),
-                listOf(LexiconRow(intArrayOf(0), "豬", 0.9f, 0)),
-            ),
-        )
-        val lm = LingxiLm(
-            byteArrayOf(),
-            intArrayOf(0),
-            floatArrayOf(),
-            intArrayOf(0),
-            byteArrayOf(),
-            byteArrayOf(),
-        )
-        return LingxiEngine(LingxiTables(lexicon, lm, LingxiCensus(1, 1, 1, 1, 1, 1)), null)
-    }
-
     private fun controller(
-        lingxi: LingxiSlot,
+        decoder: FeixueDecoder,
         field: StringBuilder,
         states: MutableList<ImeUiState>,
     ): CandidateController {
@@ -108,8 +83,7 @@ class ZhuyinCandidateStartupTest {
             editorInfo = { EditorInfo() },
             onUi = { states.add(it) },
             post = { it.run() },
-            // Merged pack: no ChiaKey session, so bopomofo is not swallowed.
-            decoder = LingxiDecoder(lingxi),
+            decoder = decoder,
         )
     }
 }

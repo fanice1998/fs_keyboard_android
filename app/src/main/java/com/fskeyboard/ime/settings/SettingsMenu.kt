@@ -6,7 +6,6 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.fskeyboard.ime.R
-import com.fskeyboard.ime.lexicon.LexiconDownload
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.appearanceDir
@@ -83,27 +82,13 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
                 else -> R.string.summary_all_off
             },
         )
-        SettingsCategory.SYSTEM -> system(lexiconMissing())
+        SettingsCategory.SYSTEM -> s(R.string.summary_version, AppUpdater(activity).installedVersion())
         SettingsCategory.LOG -> {
             val on = listOf(
                 prefs.touchLogEnabled(), prefs.selectionLogEnabled(), prefs.deleteLogEnabled(), prefs.gestureLogEnabled(),
             ).count { it }
             if (on == 0) s(R.string.summary_not_logging) else s(R.string.summary_logging, on)
         }
-    }
-
-    /** The version is always there, as this is where people look for it. */
-    fun system(lexiconMissing: Boolean): String = join(
-        listOfNotNull(
-            s(R.string.summary_version, AppUpdater(activity).installedVersion()),
-            if (lexiconMissing) s(R.string.summary_lexicon_missing) else null,
-        ),
-    )
-
-    private fun lexiconMissing(): Boolean = try {
-        LexiconDownload.missing(activity)
-    } catch (_: Throwable) {
-        false
     }
 }
 
