@@ -363,10 +363,49 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putInt(KEY_DELETE_LOG_CLEARS, deleteLogClearCount() + 1).apply()
     }
 
+    /** Handwriting is one of the keyboards to switch between. */
     fun handwritingEnabled(): Boolean = prefs.getBoolean(KEY_HANDWRITING, true)
 
     fun setHandwritingEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_HANDWRITING, enabled).apply()
+        // The pen used to follow this switch. Write down what it was before the two part.
+        val edit = prefs.edit().putBoolean(KEY_PEN_WRITING, penWritingEnabled()).putBoolean(KEY_HANDWRITING, enabled)
+        if (!enabled) edit.putBoolean(KEY_HANDWRITING_CHOSEN, false)
+        edit.apply()
+    }
+
+    /**
+     * Writing with the pen: straight into a text field, and the side button that opens the
+     * handwriting keyboard. Until it is set it has the value of the switch that covered both.
+     */
+    fun penWritingEnabled(): Boolean = prefs.getBoolean(KEY_PEN_WRITING, handwritingEnabled())
+
+    fun setPenWritingEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_PEN_WRITING, enabled).apply()
+    }
+
+    /** The keyboard the user switched to is handwriting, so the next field opens on it. */
+    fun handwritingChosen(): Boolean = prefs.getBoolean(KEY_HANDWRITING_CHOSEN, false)
+
+    fun setHandwritingChosen(chosen: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDWRITING_CHOSEN, chosen).apply()
+    }
+
+    /**
+     * An app update makes the system drop the handwriting entry and fall back to zhuyin. That is
+     * not the user's pick, so what we saw before the update no longer counts. True the first time
+     * after one.
+     */
+    fun noteAppUpdate(updatedAt: Long): Boolean {
+        if (prefs.getLong(KEY_HANDWRITING_APP_UPDATE, 0L) == updatedAt) return false
+        prefs.edit().putLong(KEY_HANDWRITING_APP_UPDATE, updatedAt).putBoolean(KEY_HANDWRITING_SUBTYPE_SEEN, false).apply()
+        return true
+    }
+
+    /** Whether the system's current subtype was handwriting when we last looked. */
+    fun handwritingSubtypeSeen(): Boolean = prefs.getBoolean(KEY_HANDWRITING_SUBTYPE_SEEN, false)
+
+    fun setHandwritingSubtypeSeen(seen: Boolean) {
+        prefs.edit().putBoolean(KEY_HANDWRITING_SUBTYPE_SEEN, seen).apply()
     }
 
     /** False after the user deleted the English model, so the panel does not fetch it again. */
@@ -443,6 +482,10 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_GESTURE_LOG_CLEARS = "gesture_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_HANDWRITING = "handwriting_enabled"
+        const val KEY_PEN_WRITING = "pen_writing_enabled"
+        const val KEY_HANDWRITING_CHOSEN = "handwriting_chosen"
+        const val KEY_HANDWRITING_SUBTYPE_SEEN = "handwriting_subtype_seen"
+        const val KEY_HANDWRITING_APP_UPDATE = "handwriting_app_update"
         const val KEY_HANDWRITING_ENGLISH = "handwriting_english_enabled"
         const val KEY_HANDWRITING_DEBUG = "handwriting_debug"
         const val KEY_PEN_AUTO_PANEL = "pen_auto_panel"

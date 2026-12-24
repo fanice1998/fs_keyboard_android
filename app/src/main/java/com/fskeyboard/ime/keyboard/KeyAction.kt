@@ -7,6 +7,8 @@ import com.fskeyboard.ime.ui.KeyLook
  * [ZHUYIN] and [LATIN] are letter keyboards. [SYMBOLS] is the 123 page and
  * [SYMBOLS_MORE] the #+= page; both return to the letter keyboard they were opened from.
  * [NUMBER] is the digit pad. A field opens it from its input class. No key switches to it.
+ * [HANDWRITING] stands beside the letter keyboards: the globe key and the system's keyboard
+ * picker reach it. Its symbol and emoji pages return to it.
  */
 internal enum class KeyboardMode {
     ZHUYIN,
@@ -51,8 +53,14 @@ internal sealed interface KeyAction {
     data object Shift : KeyAction
     data class SetMode(val mode: KeyboardMode) : KeyAction
 
-    /** Long-press on the language key: move to the next system keyboard. */
-    data object NextInputMethod : KeyAction
+    /** A tap on the globe key: the next of our keyboards, see [KeyboardSwitch]. */
+    data object NextKeyboard : KeyAction
+
+    /** A long press on the globe key: the list of our keyboards and the other input methods. */
+    data object KeyboardList : KeyAction
+
+    /** Wipes the strokes on the handwriting keyboard. */
+    data object ClearInk : KeyAction
 
     /**
      * A computer key from a tap or a swipe on an English letter.

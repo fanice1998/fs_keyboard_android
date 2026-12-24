@@ -1,8 +1,11 @@
 package com.fskeyboard.ime.voice
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognitionService
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
@@ -19,22 +22,24 @@ internal class SystemSpeech(private val context: Context) {
         fun onPartial(text: String)
         fun onEnd()
         fun onResults(text: String)
-        fun onError(kind: VoiceError)
+
+        /** [code] is the recognizer's own number. */
+        fun onError(code: Int)
     }
 
     private var recognizer: SpeechRecognizer? = null
 
     /** False when the recognizer could not be created or started. */
-    fun start(language: String, preferOffline: Boolean, listener: Listener): Boolean {
+    fun start(language: String, plan: VoicePlan, listener: Listener): Boolean {
         destroy()
-        val created = create() ?: return false
+        val created = create(plan.service) ?: return false
         recognizer = created
         created.setRecognitionListener(Bridge(created, listener))
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, language)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, preferOffline)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, plan.offline)
         }
         return try {
             created.startListening(intent)
@@ -69,10 +74,43 @@ internal class SystemSpeech(private val context: Context) {
         }
     }
 
-    private fun create(): SpeechRecognizer? {
-        if (!available(context)) return null
+    /** The ways to start for [language], the one that worked last time first. */
+    fun plans(language: String): List<VoicePlan> {
+        val installed = try {
+            context.packageManager
+                .queryIntentServices(Intent(RecognitionService.SERVICE_INTERFACE), 0)
+                .mapNotNull { it.serviceInfo }
+                .map { ComponentName(it.packageName, it.name).flattenToString() }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val default = try {
+            // Not a public key, so a phone may refuse to tell.
+            Settings.Secure.getString(context.contentResolver, "voice_recognition_service")?.ifBlank { null }
+        } catch (_: Exception) {
+            null
+        }
+        val all = VoicePlan.all(installed, default)
+        val last = VoicePlan.decode(store().getString(language, null))
+            ?.takeIf { it.service == null || it.service in installed }
+        return listOfNotNull(last) + all
+    }
+
+    /** [plan] really heard something in [language]. */
+    fun remember(language: String, plan: VoicePlan) {
+        val raw = plan.encode()
+        if (store().getString(language, null) != raw) store().edit().putString(language, raw).apply()
+    }
+
+    private fun store() = context.getSharedPreferences("voice_plans", Context.MODE_PRIVATE)
+
+    private fun create(service: String?): SpeechRecognizer? {
         return try {
-            SpeechRecognizer.createSpeechRecognizer(context)
+            if (service == null) {
+                if (available(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context, ComponentName.unflattenFromString(service))
+            }
         } catch (_: Exception) {
             null
         }
@@ -92,7 +130,11 @@ internal class SystemSpeech(private val context: Context) {
             if (current()) out.onReady()
         }
 
-        override fun onBeginningOfSpeech() = Unit
+        /** Some services skip the ready call. */
+        override fun onBeginningOfSpeech() {
+            if (current()) out.onReady()
+        }
+
         override fun onRmsChanged(rmsdB: Float) = Unit
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -112,28 +154,11 @@ internal class SystemSpeech(private val context: Context) {
         }
 
         override fun onError(error: Int) {
-            if (current()) out.onError(classify(error))
+            if (current()) out.onError(error)
         }
     }
 
     companion object {
-        /** These three codes arrived in API 31. The fields are absent on older devices. */
-        private const val ERROR_SERVER_DISCONNECTED = 11
-        private const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
-        private const val ERROR_LANGUAGE_UNAVAILABLE = 13
-
-        fun classify(error: Int): VoiceError = when (error) {
-            SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> VoiceError.NO_MATCH
-            SpeechRecognizer.ERROR_NETWORK,
-            SpeechRecognizer.ERROR_NETWORK_TIMEOUT,
-            SpeechRecognizer.ERROR_SERVER,
-            ERROR_SERVER_DISCONNECTED,
-            ERROR_LANGUAGE_NOT_SUPPORTED,
-            ERROR_LANGUAGE_UNAVAILABLE,
-            -> VoiceError.RETRY
-            else -> VoiceError.FAIL
-        }
-
         fun available(context: Context): Boolean {
             return try {
                 SpeechRecognizer.isRecognitionAvailable(context)

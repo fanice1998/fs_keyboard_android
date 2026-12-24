@@ -30,8 +30,9 @@ class EmojiKeyboardTest {
     fun returnKeyNamesTheLetterKeyboardItGoesBackTo() {
         assertEquals("ABC", emojiReturnLabel(KeyboardMode.LATIN))
         assertEquals("注", emojiReturnLabel(KeyboardMode.ZHUYIN))
+        assertEquals("返回", emojiReturnLabel(KeyboardMode.HANDWRITING))
         for (mode in KeyboardMode.values()) {
-            if (mode == KeyboardMode.LATIN) continue
+            if (mode == KeyboardMode.LATIN || mode == KeyboardMode.HANDWRITING) continue
             assertEquals(mode.name, "注", emojiReturnLabel(mode))
         }
     }

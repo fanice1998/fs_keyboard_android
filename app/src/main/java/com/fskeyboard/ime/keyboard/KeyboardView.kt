@@ -82,6 +82,12 @@ internal class KeyboardView(context: Context) : View(context) {
         return super.onGenericMotionEvent(event)
     }
 
+    /**
+     * True while a stroke is being drawn on the writing area above this view. A hand resting on
+     * the keys then types nothing.
+     */
+    var writing: () -> Boolean = { false }
+
     /** False when the last backspace changed nothing. A hold then stops. */
     var backspaceProgress: () -> Boolean = { true }
 
@@ -338,6 +344,7 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private var mode = KeyboardMode.ZHUYIN
     private var base = KeyboardMode.ZHUYIN
+    private var home = KeyboardMode.ZHUYIN
     private var numberPad = NumberPad.NONE
     private val shiftLock = ShiftLock()
     private var rows = KeyboardLayouts.rows(
@@ -512,6 +519,7 @@ internal class KeyboardView(context: Context) : View(context) {
     /** [base] is the letter keyboard that the symbol pages return to. */
     /** English dictation uses en-US. Zhuyin, and the symbol page opened from it, uses zh-TW. */
     fun voiceLanguageTag(): String {
+        if (mode == KeyboardMode.HANDWRITING || home == KeyboardMode.HANDWRITING) return "zh-TW"
         val letters = if (mode.isLetters) mode else base
         return if (letters == KeyboardMode.LATIN) "en-US" else "zh-TW"
     }
@@ -524,7 +532,7 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun splitMetrics(width: Float, rowCount: Int): SplitLayout.Metrics {
         val metrics = resources.displayMetrics
-        return SplitLayout.metrics(
+        val sized = SplitLayout.metrics(
             width,
             metrics.heightPixels.toFloat(),
             rowCount,
@@ -532,7 +540,79 @@ internal class KeyboardView(context: Context) : View(context) {
             centered = usesCenterCandidates(landscape = split, mode = mode),
             settingDp = landscapeRowDp.toFloat(),
         )
+        if (mode != KeyboardMode.HANDWRITING || rowCount <= 0) return sized
+        // The candidate bar stays above these rows, so together they are as tall as zhuyin.
+        val panel = SplitLayout.panelDp(metrics.heightPixels / metrics.density, landscapeRowDp.toFloat())
+        return sized.copy(rowHeight = panel * metrics.density / rowCount)
     }
+
+    /**
+     * Where the writing area goes in a view this size, in px. Null on every other keyboard.
+     * It is the blank the rows leave, minus the gap that keys keep between them.
+     */
+    fun writingArea(width: Int, height: Int): RectF? {
+        if (mode != KeyboardMode.HANDWRITING || rows.isEmpty() || width <= 0 || height <= 0) return null
+        val gapX = writingGap(paintResolved.gapXDp) / 2f
+        val gapY = writingGap(paintResolved.gapYDp) / 2f
+        val rowHeight = height.toFloat() / rows.size
+        // Grid keys draw their outer line inside their own edge. The area reaches over it, so both share one line.
+        val shared = if (paintResolved.layout == KeyLayout.GRID) writingBorderPx() else 0f
+        if (split) {
+            val (left, right) = SplitLayout.blank(rows, splitMetrics(width.toFloat(), rows.size)) ?: return null
+            return RectF(left + gapX - shared, gapY, right - gapX + shared, height - gapY)
+        }
+        val pad = dp(3).toFloat() + sideSpacePx()
+        val first = rows.first()
+        val units = first.keys.sumOf { it.weight.toDouble() }.toFloat() + first.leading
+        val right = pad + (width - 2f * pad) * first.leading / units
+        return RectF(pad + gapX, gapY, right - gapX + shared, KeyboardLayouts.WRITING_ROWS * rowHeight - gapY + shared)
+    }
+
+    private fun writingGap(dp: Int): Float {
+        // Grid keys touch, so the writing area is one more cell of the grid.
+        if (paintResolved.layout == KeyLayout.GRID) return 0f
+        val density = resources.displayMetrics.density
+        // Bare and joined keys may sit edge to edge. The writing area still needs an outline of its own.
+        return KeyLook.gapPx(dp, dp(6).toFloat(), density).coerceAtLeast(dp(3).toFloat())
+    }
+
+    private fun writingBorderPx(): Float = KeyShape.borderPx(paintResolved.borderDp, resources.displayMetrics.density)
+
+    /** How the writing area looks: a big key of the theme. Read while drawing. */
+    fun writingLook(): WritingLook {
+        val resolved = paintResolved
+        val corner = when (resolved.layout) {
+            KeyLayout.GRID -> 0f
+            KeyLayout.BARE -> KeyLook.BARE_CORNER_DP
+            else -> resolved.cornerDp.toFloat().coerceAtMost(MAX_WRITING_CORNER_DP)
+        }
+        val key = resolved.palette.key
+        return WritingLook(
+            // Bare keys have no face, so the area is only a faint one over the background, with a thin edge.
+            fill = if (resolved.layout == KeyLayout.BARE) {
+                (key and 0x00FFFFFF) or (KeyLook.bareFaceAlpha() shl 24)
+            } else {
+                key
+            },
+            ink = resolved.labelColor,
+            hint = resolved.palette.hint,
+            border = when {
+                resolved.drawBorder || resolved.layout == KeyLayout.GRID -> resolved.borderColor
+                resolved.layout == KeyLayout.BARE -> (resolved.palette.hint and 0x00FFFFFF) or (BARE_WRITING_EDGE_ALPHA shl 24)
+                else -> null
+            },
+            borderPx = if (resolved.drawBorder || resolved.layout == KeyLayout.GRID) {
+                writingBorderPx()
+            } else {
+                resources.displayMetrics.density
+            },
+            cornerPx = corner * resources.displayMetrics.density,
+        )
+    }
+
+    /** The globe key in this view, so its list can open above it. Null when there is none. */
+    fun globeFace(): RectF? =
+        boxes.firstOrNull { it.spec.action == KeyAction.NextKeyboard }?.let { RectF(it.face) }
 
     /**
      * The blank between the two key groups as (left bound, right bound) in px of this
@@ -546,9 +626,16 @@ internal class KeyboardView(context: Context) : View(context) {
         return SplitLayout.blank(rows, splitMetrics(widthPx.toFloat(), rows.size))
     }
 
-    fun setMode(mode: KeyboardMode, base: KeyboardMode = this.base, numberPad: NumberPad = NumberPad.NONE) {
+    /** [home] is where the symbol pages return to when that is not [base]. */
+    fun setMode(
+        mode: KeyboardMode,
+        base: KeyboardMode = this.base,
+        numberPad: NumberPad = NumberPad.NONE,
+        home: KeyboardMode = base,
+    ) {
         val pad = if (mode == KeyboardMode.NUMBER) numberPad else NumberPad.NONE
-        if (this.mode == mode && this.base == base && this.numberPad == pad) return
+        if (this.mode == mode && this.base == base && this.numberPad == pad && this.home == home) return
+        this.home = home
         this.mode = mode
         this.base = base
         this.numberPad = pad
@@ -801,6 +888,7 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && writing()) return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -1497,6 +1585,7 @@ internal class KeyboardView(context: Context) : View(context) {
             numberPad = numberPad,
             zhuyinComputerLayout = zhuyinComputerLayout,
             split = split,
+            home = home,
         )
         requestLayout()
         if (width > 0 && height > 0) {
@@ -2283,8 +2372,24 @@ internal class KeyboardView(context: Context) : View(context) {
         /** Icon size as a share of the key's short side, and the most an icon may take. */
         const val ICON_SCALE = 0.48f
         const val ICON_SCALE_MAX = 0.9f
+
+        /** A theme's round keys would cut deep into the corners of an area this large. */
+        const val MAX_WRITING_CORNER_DP = 18f
+
+        /** Bare keys are only their letters, but where the page ends has to be seen. */
+        const val BARE_WRITING_EDGE_ALPHA = 0x66
     }
 }
+
+/** Colors and shape of the writing area, taken from the keys around it. [border] null draws none. */
+internal class WritingLook(
+    val fill: Int,
+    val ink: Int,
+    val hint: Int,
+    val border: Int?,
+    val borderPx: Float,
+    val cornerPx: Float,
+)
 
 /** Half-open edges, matching a key rectangle. */
 internal fun pointInKeyRect(

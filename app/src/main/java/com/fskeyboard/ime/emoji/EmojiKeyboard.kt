@@ -17,11 +17,14 @@ internal fun emojiOpeningCategory(historyEmpty: Boolean, categoryCount: Int): In
 
 /**
  * Label of the key that leaves the emoji keyboard for [base].
- * English returns to ABC. Zhuyin, and every other base, returns to 注.
- * That matches `pending?.base ?: KeyboardMode.ZHUYIN`.
+ * English returns to ABC and handwriting to its page. Zhuyin, and every other base, returns to 注.
+ * That matches `pending?.home ?: KeyboardMode.ZHUYIN`.
  */
-internal fun emojiReturnLabel(base: KeyboardMode): String =
-    if (base == KeyboardMode.LATIN) "ABC" else "注"
+internal fun emojiReturnLabel(base: KeyboardMode): String = when (base) {
+    KeyboardMode.LATIN -> "ABC"
+    KeyboardMode.HANDWRITING -> "返回"
+    else -> "注"
+}
 
 /**
  * Pixel height of the emoji surface. Same helper and row count as the letter
@@ -37,7 +40,7 @@ internal fun emojiKeyboardHeightPx(rowDp: Int, density: Float): Int =
     )
 
 /**
- * Pixel height of the emoji and handwriting panels. Portrait keeps [emojiKeyboardHeightPx].
+ * Pixel height of the emoji panel. Portrait keeps [emojiKeyboardHeightPx].
  * Landscape follows the landscape zhuyin keys minus the candidate bar.
  */
 internal fun panelHeightPx(

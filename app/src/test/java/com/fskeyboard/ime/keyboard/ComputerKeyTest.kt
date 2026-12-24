@@ -289,8 +289,8 @@ class ComputerKeyTest {
         assertEquals(KeyAction.Computer(ComputerKey.CTRL), ctrl.action)
         assertEquals(ComputerKey.CTRL, ctrl.holdKey)
         val language = on.first { it.icon == KeyIcon.GLOBE }
-        assertEquals(KeyAction.SetMode(KeyboardMode.ZHUYIN), language.action)
-        assertEquals(KeyAction.NextInputMethod, language.secondary)
+        assertEquals(KeyAction.NextKeyboard, language.action)
+        assertEquals(KeyAction.KeyboardList, language.secondary)
         assertEquals(null, language.holdKey)
         assertEquals(ComputerKey.ALT, language.swipes[SwipeDirection.UP_LEFT])
         assertEquals(ComputerKey.FN, language.swipes[SwipeDirection.DOWN_RIGHT])

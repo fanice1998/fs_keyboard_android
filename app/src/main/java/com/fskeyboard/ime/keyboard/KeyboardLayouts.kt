@@ -3,7 +3,8 @@ package com.fskeyboard.ime.keyboard
 internal object KeyboardLayouts {
     /**
      * [base] is the letter keyboard the symbol pages were opened from.
-     * [fullWidth] picks the Chinese symbol pages when that keyboard is zhuyin.
+     * [home] is [KeyboardMode.HANDWRITING] when they were opened from there, and [base] otherwise.
+     * [fullWidth] picks the Chinese symbol pages when that keyboard is zhuyin or handwriting.
      */
     fun rows(
         mode: KeyboardMode,
@@ -18,6 +19,7 @@ internal object KeyboardLayouts {
         numberPad: NumberPad = NumberPad.NONE,
         zhuyinComputerLayout: Boolean = false,
         split: Boolean = false,
+        home: KeyboardMode = base,
     ): List<KeyRow> = when (mode) {
         KeyboardMode.ZHUYIN -> when {
             !split -> if (zhuyinComputerLayout) zhuyinComputer(enter) else zhuyin(enter)
@@ -29,11 +31,11 @@ internal object KeyboardLayouts {
         } else {
             latin(shifted, capsLock, enter, latinTopNumberRow, computerKeys, computerMap)
         }
-        KeyboardMode.SYMBOLS -> symbols(base, more = false, fullWidth, enter, split)
-        KeyboardMode.SYMBOLS_MORE -> symbols(base, more = true, fullWidth, enter, split)
+        KeyboardMode.SYMBOLS -> symbols(base, home, more = false, fullWidth, enter, split)
+        KeyboardMode.SYMBOLS_MORE -> symbols(base, home, more = true, fullWidth, enter, split)
         KeyboardMode.NUMBER -> number(enter, numberPad)
         KeyboardMode.EMOJI -> emptyList() // emoji grid is rendered by EmojiKeyboardView, not rows
-        KeyboardMode.HANDWRITING -> emptyList() // drawn by HandwritingView
+        KeyboardMode.HANDWRITING -> if (split) handwritingSplit(enter) else handwriting(enter)
     }
 
     fun letterKeys(mode: KeyboardMode, shifted: Boolean = false): Set<Char> {
@@ -74,9 +76,9 @@ internal object KeyboardLayouts {
                 iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1.45f),
                 iconKey(
                     icon = KeyIcon.GLOBE,
-                    action = KeyAction.SetMode(KeyboardMode.LATIN),
+                    action = KeyAction.NextKeyboard,
                     weight = 1.15f,
-                    secondary = KeyAction.NextInputMethod,
+                    secondary = KeyAction.KeyboardList,
                 ),
                 // Labelled as a space bar; while composing it marks 平聲.
                 KeySpec("空格", KeyAction.Space, weight = 4.6f, role = KeyRole.SPACE),
@@ -102,9 +104,9 @@ internal object KeyboardLayouts {
                 KeySpec(",", KeyAction.Punctuation(","), weight = 0.9f, role = KeyRole.ACTION),
                 iconKey(
                     icon = KeyIcon.GLOBE,
-                    action = KeyAction.SetMode(KeyboardMode.LATIN),
+                    action = KeyAction.NextKeyboard,
                     weight = 1.05f,
-                    secondary = KeyAction.NextInputMethod,
+                    secondary = KeyAction.KeyboardList,
                 ),
                 KeySpec("注音", KeyAction.Space, weight = 3.2f, role = KeyRole.SPACE),
                 bopomofoKey(er, 0.95f),
@@ -148,9 +150,9 @@ internal object KeyboardLayouts {
             iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
             iconKey(
                 icon = KeyIcon.GLOBE,
-                action = KeyAction.SetMode(KeyboardMode.LATIN),
+                action = KeyAction.NextKeyboard,
                 weight = 1f,
-                secondary = KeyAction.NextInputMethod,
+                secondary = KeyAction.KeyboardList,
             ),
             KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
         )
@@ -181,9 +183,9 @@ internal object KeyboardLayouts {
             KeySpec(",", KeyAction.Punctuation(","), role = KeyRole.ACTION),
             iconKey(
                 icon = KeyIcon.GLOBE,
-                action = KeyAction.SetMode(KeyboardMode.LATIN),
+                action = KeyAction.NextKeyboard,
                 weight = 1f,
-                secondary = KeyAction.NextInputMethod,
+                secondary = KeyAction.KeyboardList,
             ),
             KeySpec("注音", KeyAction.Space, role = KeyRole.SPACE),
         )
@@ -235,9 +237,9 @@ internal object KeyboardLayouts {
                 iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f),
                 iconKey(
                     icon = KeyIcon.GLOBE,
-                    action = KeyAction.SetMode(KeyboardMode.ZHUYIN),
+                    action = KeyAction.NextKeyboard,
                     weight = 1f,
-                    secondary = KeyAction.NextInputMethod,
+                    secondary = KeyAction.KeyboardList,
                 ),
             )
         }
@@ -284,9 +286,9 @@ internal object KeyboardLayouts {
                 iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1.35f),
                 iconKey(
                     icon = KeyIcon.GLOBE,
-                    action = KeyAction.SetMode(KeyboardMode.ZHUYIN),
+                    action = KeyAction.NextKeyboard,
                     weight = 1.15f,
-                    secondary = KeyAction.NextInputMethod,
+                    secondary = KeyAction.KeyboardList,
                 ),
             )
         }
@@ -295,19 +297,21 @@ internal object KeyboardLayouts {
     }
 
     /**
-     * iOS 123 and #+= pages. From zhuyin with [fullWidth] they are the iOS zhuyin
-     * pages with full-width Chinese punctuation; otherwise they are the ASCII pages.
-     * Either way they return to the letter keyboard they were opened from.
+     * iOS 123 and #+= pages. From zhuyin or handwriting with [fullWidth] they are the iOS
+     * zhuyin pages with full-width Chinese punctuation; otherwise they are the ASCII pages.
+     * Either way they return to the keyboard they were opened from.
      * On row three the keys between the page key and delete share seven key widths.
      */
     private fun symbols(
         base: KeyboardMode,
+        home: KeyboardMode,
         more: Boolean,
         fullWidth: Boolean,
         enter: EnterChoice,
         split: Boolean = false,
     ): List<KeyRow> {
-        val chinese = base == KeyboardMode.ZHUYIN && fullWidth
+        val written = home == KeyboardMode.HANDWRITING
+        val chinese = (written || base == KeyboardMode.ZHUYIN) && fullWidth
         val (first, second, third) = when {
             !more && !chinese -> Triple(split("1234567890"), split("-/:;()$&@\""), split(".,?!'"))
             !more -> Triple(split("1234567890"), split("-/：；（）$@「」"), split("。，、？！."))
@@ -323,17 +327,19 @@ internal object KeyboardLayouts {
         } else {
             modeKey("#+=", KeyboardMode.SYMBOLS_MORE, 1.5f)
         }
-        val zhuyin = base == KeyboardMode.ZHUYIN
-        val letters = if (zhuyin) KeyboardMode.ZHUYIN else KeyboardMode.LATIN
-        val other = if (zhuyin) KeyboardMode.LATIN else KeyboardMode.ZHUYIN
+        val back = when {
+            written -> modeKey("返回", KeyboardMode.HANDWRITING, 1.45f)
+            base == KeyboardMode.ZHUYIN -> modeKey("注音", KeyboardMode.ZHUYIN, 1.45f)
+            else -> modeKey("ABC", KeyboardMode.LATIN, 1.45f)
+        }
         val wide = 7f / third.size
         val bottomLead = listOf(
-            modeKey(if (zhuyin) "注音" else "ABC", letters, 1.45f),
+            back,
             iconKey(
                 icon = KeyIcon.GLOBE,
-                action = KeyAction.SetMode(other),
+                action = KeyAction.NextKeyboard,
                 weight = 1.15f,
-                secondary = KeyAction.NextInputMethod,
+                secondary = KeyAction.KeyboardList,
             ),
         )
         if (!split) {
@@ -343,8 +349,7 @@ internal object KeyboardLayouts {
                 KeyRow(listOf(page) + symbolKeys(third).map { it.copy(weight = wide) } + deleteKey()),
                 KeyRow(
                     bottomLead +
-                        modeKey("手寫", KeyboardMode.HANDWRITING, 1.15f) +
-                        KeySpec("空格", KeyAction.Space, weight = 3.45f, role = KeyRole.SPACE) +
+                        KeySpec("空格", KeyAction.Space, weight = 4.6f, role = KeyRole.SPACE) +
                         enterKey(enter, 1.85f),
                 ),
             )
@@ -374,6 +379,76 @@ internal object KeyboardLayouts {
             ),
         )
     }
+
+    /**
+     * The handwriting keyboard. The upper rows leave [WRITING_UNITS] blank on the left for the
+     * writing area, which [com.fskeyboard.ime.handwriting.HandwritingView] draws, and keep the
+     * punctuation on the right. Symbols, globe, delete and Enter sit where zhuyin has them,
+     * and there are as many rows, so switching neither moves them nor changes the height.
+     */
+    private fun handwriting(enter: EnterChoice): List<KeyRow> {
+        val half = (ZHUYIN_DELETE_ROW_UNITS - WRITING_UNITS) / 2f
+        val marks = listOf("，。", "？！", "、：").map { pair ->
+            KeyRow(symbolKeys(split(pair)).map { it.copy(weight = half) }, leading = WRITING_UNITS)
+        }
+        return marks +
+            KeyRow(listOf(deleteKey().copy(weight = 2f * half)), leading = WRITING_UNITS) +
+            KeyRow(
+                listOf(
+                    iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1.45f),
+                    globeKey(1.15f),
+                    clearKey(1.3f),
+                    KeySpec("空格", KeyAction.Space, weight = 3.3f, role = KeyRole.SPACE),
+                    enterKey(enter, 1.85f),
+                ),
+            )
+    }
+
+    /**
+     * Landscape handwriting: keys for both thumbs at the sides, the writing area between them.
+     * Symbols, globe, delete and Enter sit where landscape zhuyin has them. The candidates are
+     * in the bar above, so there are four rows.
+     */
+    private fun handwritingSplit(enter: EnterChoice): List<KeyRow> {
+        fun marks(left: String, right: String) = splitRow(
+            symbolKeys(split(left)),
+            symbolKeys(split(right)),
+            wide = false,
+            rightWidths = listOf(1.75f, 1.75f),
+        )
+        return listOf(
+            marks("、：", "，。"),
+            marks("「」", "？！"),
+            splitRow(
+                listOf(clearKey(1f)),
+                listOf(KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE)),
+                wide = false,
+                leftWidths = listOf(2f),
+                rightWidths = listOf(3.5f),
+            ),
+            splitRow(
+                listOf(iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1f), globeKey(1f)),
+                listOf(deleteKey(), enterKey(enter, 1f)),
+                wide = false,
+                rightWidths = listOf(2f, 1.5f),
+            ),
+        )
+    }
+
+    private fun globeKey(weight: Float) =
+        iconKey(KeyIcon.GLOBE, KeyAction.NextKeyboard, weight, secondary = KeyAction.KeyboardList)
+
+    private fun clearKey(weight: Float) =
+        KeySpec("清除", KeyAction.ClearInk, weight = weight, role = KeyRole.MODIFIER)
+
+    /** Rows of the handwriting keyboard beside the writing area in portrait. The last row is under it. */
+    const val WRITING_ROWS = 4
+
+    /** Key widths in the zhuyin row that ends with delete: ten keys and a delete of 1.5. */
+    private const val ZHUYIN_DELETE_ROW_UNITS = 11.5f
+
+    /** How many of those the writing area takes. */
+    const val WRITING_UNITS = 9.1f
 
     private const val LATIN_CELLS = 5f
 
@@ -479,16 +554,16 @@ internal object KeyboardLayouts {
     )
 
     /**
-     * The language key. A tap switches to zhuyin. Fn is the down-right swipe,
+     * The language key. A tap goes to the next keyboard. Fn is the down-right swipe,
      * and holding that swipe locks it the way Alt locks from the up-left swipe.
      */
     private fun latinLanguageKey() = KeySpec(
         label = "",
-        action = KeyAction.SetMode(KeyboardMode.ZHUYIN),
+        action = KeyAction.NextKeyboard,
         weight = 1.15f,
         role = KeyRole.ACTION,
         icon = KeyIcon.GLOBE,
-        secondary = KeyAction.NextInputMethod,
+        secondary = KeyAction.KeyboardList,
         swipes = mapOf(
             SwipeDirection.UP_LEFT to ComputerKey.ALT,
             SwipeDirection.DOWN_RIGHT to ComputerKey.FN,
