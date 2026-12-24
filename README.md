@@ -29,6 +29,7 @@ app/src/main/java/com/fskeyboard/ime/
   compose/                      組字狀態
   selection/                    選字，和引擎要符合的介面 Decoder
   lingxi/                       靈犀詞庫、語言模型、選字模型
+  decoder/                      飛雪自己的選字引擎，還沒接上鍵盤
   lexicon/                      下一個詞、使用者詞、詞庫下載
   handwriting/、ink/、pen/      手寫
   voice/                        語音輸入
@@ -67,6 +68,8 @@ data/lexicon/                   lexicon.bin 的來源
 - `app/src/main/assets/lexicon/english.tsv`：英文詞頻，從 Leipzig 英文新聞（CC BY）統計，`tools/build-english.sh` 可重算。
 
 `tools/build-lexicon.sh` 把前三項編成 `assets/lexicon/lexicon.bin`。
+
+飛雪的詞庫檔由 `decoder/tool/PackTool.kt` 從三張文字表（詞和讀音、詞頻、詞與詞相鄰的機率）編成，欄位寫在那個檔的開頭。
 
 注音詞庫不進 git。放在 `data/lingxi/`，或加 `-PbundleLingxi=false` 建出不附詞庫的版本。
 
