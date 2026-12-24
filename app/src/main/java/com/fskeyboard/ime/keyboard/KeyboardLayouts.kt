@@ -642,6 +642,17 @@ internal object KeyboardLayouts {
         secondary = secondary,
     )
 
+    /**
+     * The row under the emoji: back to [home], space, delete and Enter. It is as wide as the zhuyin
+     * bottom row and its Enter is in the same place.
+     */
+    fun emojiRow(home: KeyboardMode, back: String, enter: EnterChoice): List<KeySpec> = listOf(
+        modeKey(back, home, 1.45f),
+        spaceKey(4.25f),
+        deleteKey(),
+        enterKey(enter, 1.85f),
+    )
+
     /** Every space bar. A theme may put its own words in place of the icon. */
     private fun spaceKey(weight: Float = 1f) =
         KeySpec("空格", KeyAction.Space, weight = weight, role = KeyRole.SPACE, icon = KeyIcon.SPACE)

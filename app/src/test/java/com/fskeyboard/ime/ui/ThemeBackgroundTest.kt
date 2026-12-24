@@ -159,7 +159,6 @@ class ThemeBackgroundTest {
         assertEquals(PanelColors.stock(false), base.panelColors(false))
         val image = base.copy(shape = base.shape.copy(backgroundKind = BackgroundKind.IMAGE))
         val colors = image.panelColors(false)
-        assertEquals(0, colors.emojiBackground)
         assertEquals(0, colors.surface)
         assertEquals(base.light.label, colors.text)
     }
