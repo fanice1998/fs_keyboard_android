@@ -251,6 +251,131 @@ internal object ThemeViews {
         return column
     }
 
+    /**
+     * One cell for each font, each written in its own typeface. A real button with a name and a
+     * selected state. [faces] has a typeface for each cell, null for the system font.
+     */
+    fun fontRow(
+        context: Context,
+        names: List<String>,
+        sample: String,
+        faces: List<android.graphics.Typeface?>,
+        selected: Int,
+        onSelect: (Int) -> Unit,
+    ): View {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        names.forEachIndexed { index, name ->
+            val on = index == selected
+            val cell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                minimumHeight = context.dp(MIN_TARGET_DP)
+                minimumWidth = context.dp(MIN_TARGET_DP)
+                setPadding(context.dp(6), context.dp(6), context.dp(6), context.dp(6))
+                background = selectedFill(context, on, 12)
+                isSelected = on
+                isClickable = true
+                isFocusable = true
+                contentDescription = name
+                if (Build.VERSION.SDK_INT >= 30) {
+                    stateDescription = if (on) context.getString(R.string.theme_selected) else null
+                }
+                setOnClickListener { onSelect(index) }
+            }
+            cell.addView(
+                TextView(context).apply {
+                    text = sample
+                    textSize = 20f
+                    typeface = faces[index]
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+            )
+            cell.addView(
+                TextView(context).apply {
+                    text = name
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+            )
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            params.setMargins(0, 0, if (index == names.lastIndex) 0 else context.dp(6), 0)
+            row.addView(cell, params)
+        }
+        return row
+    }
+
+    /**
+     * A line of text to edit, with a button that goes back to the default. [onCommit] runs when
+     * the user finishes (the keyboard's done key, or leaving the box). [maxChars] counts characters.
+     */
+    fun textRow(
+        context: Context,
+        label: String,
+        value: String,
+        maxChars: Int,
+        resetLabel: String,
+        onCommit: (String) -> Unit,
+        onReset: () -> Unit,
+    ): View {
+        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(
+            TextView(context).apply {
+                text = label
+                textSize = 16f
+                setPadding(0, context.dp(8), 0, 0)
+            },
+        )
+        val edit = android.widget.EditText(context).apply {
+            setText(value)
+            setSingleLine(true)
+            minimumHeight = context.dp(MIN_TARGET_DP)
+            contentDescription = label
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            filters = arrayOf(
+                android.text.InputFilter { source, start, end, dest, dstart, dend ->
+                    // Counts characters, not UTF-16 units, so one emoji is one.
+                    val keep = maxChars - (dest.toString().codePointCount(0, dest.length) -
+                        dest.toString().codePointCount(dstart, dend))
+                    if (keep <= 0) {
+                        ""
+                    } else {
+                        val piece = source.subSequence(start, end).toString()
+                        if (piece.codePointCount(0, piece.length) <= keep) {
+                            null
+                        } else {
+                            piece.substring(0, piece.offsetByCodePoints(0, keep))
+                        }
+                    }
+                },
+            )
+        }
+        var shown = value
+        fun commit() {
+            val now = edit.text.toString()
+            if (now == shown) return
+            shown = now
+            onCommit(now)
+        }
+        edit.setOnEditorActionListener { _, _, _ ->
+            commit()
+            true
+        }
+        edit.setOnFocusChangeListener { _, focused -> if (!focused) commit() }
+        column.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(
+            button(context, resetLabel) {
+                // The box is about to be rebuilt. What was typed must not be saved over the reset.
+                shown = edit.text.toString()
+                onReset()
+            },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                .apply { setMargins(0, context.dp(8), 0, 0) },
+        )
+        return column
+    }
+
     fun button(context: Context, text: String, onClick: () -> Unit): TextView = chip(context, text, false, onClick).apply {
         background = selectedFill(context, false, radiusDp = 8)
     }

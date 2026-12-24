@@ -23,7 +23,13 @@ import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CornerKind
+import com.fskeyboard.ime.ui.KeyFonts
+import com.fskeyboard.ime.ui.KeyText
+import com.fskeyboard.ime.ui.LabelAlign
+import com.fskeyboard.ime.ui.LabelBacking
+import com.fskeyboard.ime.ui.LabelFont
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyLook
@@ -174,6 +180,8 @@ internal class ThemeEditorPage(
 
     /** The page was left. */
     fun onHidden() {
+        // Saves a text that is still being typed.
+        activity.currentFocus?.clearFocus()
         active = false
         onPaused()
     }
@@ -390,7 +398,10 @@ internal class ThemeEditorPage(
             ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
             ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
             ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
+            ThemeSection.TEXT_FONT -> R.string.theme_section_font
+            ThemeSection.TEXT_SIZE -> R.string.theme_section_size
             ThemeSection.TEXT_ZONES -> R.string.theme_section_zones
+            ThemeSection.TEXT_HINTS -> R.string.theme_section_hints
             ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
             ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
             ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
@@ -736,6 +747,100 @@ internal class ThemeEditorPage(
             ThemeItem.ZONE_TONE -> addColor(R.string.theme_zone_tone, side().zoneTone) { spec, c ->
                 ThemeEdits.zoneColor(spec, night, 3, c)
             }
+            ThemeItem.LABEL_FONT -> {
+                val fonts = LabelFont.values().toList()
+                val names = listOf(
+                    s(R.string.theme_font_sans),
+                    s(R.string.theme_font_round),
+                    s(R.string.theme_font_soft),
+                    s(R.string.theme_font_kai),
+                    s(R.string.theme_font_serif),
+                )
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_label_font)))
+                list.addView(
+                    ThemeViews.fontRow(
+                        activity,
+                        names,
+                        "ㄅㄆˇ",
+                        fonts.map { KeyFonts.of(activity, KeyText.pick(it, shape.labelWeight)) },
+                        fonts.indexOf(shape.labelFont),
+                    ) { index -> edit { ThemeEdits.labelFont(it, fonts[index]) } },
+                )
+            }
+            ThemeItem.LABEL_WEIGHT -> {
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_label_weight)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_weight_regular), s(R.string.theme_weight_medium), s(R.string.theme_weight_bold)),
+                        KeyText.WEIGHTS.indexOf(shape.labelWeight),
+                    ) { index -> edit { ThemeEdits.labelWeight(it, KeyText.WEIGHTS[index]) } },
+                )
+            }
+            ThemeItem.LABEL_BACKING -> {
+                val backings = LabelBacking.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_label_backing)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_backing_none), s(R.string.theme_backing_shadow), s(R.string.theme_backing_outline)),
+                        backings.indexOf(shape.labelBacking),
+                    ) { index -> edit { ThemeEdits.labelBacking(it, backings[index]) } },
+                )
+            }
+            ThemeItem.LABEL_SP -> addSlider(R.string.theme_label_sp, KeyText.LABEL_SP_MIN, KeyText.LABEL_SP_MAX, shape.labelSp, " sp") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(labelSp = v) }
+            }
+            ThemeItem.TONE_SP -> addSlider(
+                R.string.theme_tone_sp,
+                KeyText.TONE_SP_MIN,
+                KeyText.TONE_SP_MAX,
+                if (shape.toneSp == KeyText.TONE_UNSET) KeyText.TONE_SP_SHOWN else shape.toneSp,
+                " sp",
+            ) { spec, v -> ThemeEdits.withShape(spec) { it.copy(toneSp = v) } }
+            ThemeItem.ICON_DP -> addSlider(
+                R.string.theme_icon_dp,
+                KeyText.ICON_DP_MIN,
+                KeyText.ICON_DP_MAX,
+                if (shape.iconDp == KeyText.ICON_UNSET) KeyText.ICON_DP_SHOWN else shape.iconDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.withShape(spec) { it.copy(iconDp = v) } }
+            ThemeItem.LABEL_ALIGN -> {
+                val aligns = LabelAlign.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_label_align)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_align_center), s(R.string.theme_align_top), s(R.string.theme_align_top_left)),
+                        aligns.indexOf(shape.labelAlign),
+                    ) { index -> edit { ThemeEdits.labelAlign(it, aligns[index]) } },
+                )
+            }
+            ThemeItem.CORNER_HINT -> {
+                val hints = CornerHint.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_corner_hint)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_hint_none), s(R.string.theme_hint_qwerty)),
+                        hints.indexOf(shape.cornerHint),
+                    ) { index -> edit { ThemeEdits.cornerHint(it, hints[index]) } },
+                )
+            }
+            ThemeItem.SPACE_TEXT -> list.addView(
+                ThemeViews.textRow(
+                    activity,
+                    s(R.string.theme_space_text),
+                    shape.spaceText ?: SPACE_DEFAULT_TEXT,
+                    KeyText.SPACE_TEXT_MAX,
+                    s(R.string.theme_space_text_reset),
+                    // Leaving the box can happen while the list is being rebuilt, so this must not rebuild it.
+                    onCommit = { text ->
+                        edit(rebuildList = false) { ThemeEdits.spaceText(it, KeyText.cleanSpaceText(text)) }
+                    },
+                    onReset = { edit { ThemeEdits.spaceText(it, null) } },
+                ),
+            )
             ThemeItem.KEY_ANIMATION -> {
                 val animations = listOf(
                     KeyAnimation.NONE,
@@ -1152,5 +1257,8 @@ internal class ThemeEditorPage(
         const val TILE_DP = 72
         const val PREVIEW_SHARE = 0.3f
         const val THUMB_EDGE = 160
+
+        /** What the space key says until the user types something else. */
+        const val SPACE_DEFAULT_TEXT = "空格"
     }
 }

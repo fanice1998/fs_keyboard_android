@@ -32,6 +32,12 @@ import com.fskeyboard.ime.ui.JoinCell
 import com.fskeyboard.ime.ui.JoinFlags
 import com.fskeyboard.ime.ui.KeyBounds
 import com.fskeyboard.ime.ui.KeyColoring
+import com.fskeyboard.ime.ui.CornerHint
+import com.fskeyboard.ime.ui.KeyFonts
+import com.fskeyboard.ime.ui.KeyText
+import com.fskeyboard.ime.ui.LabelAlign
+import com.fskeyboard.ime.ui.LabelBacking
+import com.fskeyboard.ime.ui.QwertyHints
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyKind
 import com.fskeyboard.ime.ui.KeyLayout
@@ -360,6 +366,9 @@ internal class KeyboardView(context: Context) : View(context) {
     private val secondaryLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.RIGHT
     }
+    private val cornerHintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textAlign = Paint.Align.RIGHT
+    }
     private val swipeLabel = Paint(Paint.ANTI_ALIAS_FLAG)
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -646,29 +655,33 @@ internal class KeyboardView(context: Context) : View(context) {
                     else -> resolved.labelColor
                 }
                 val iconInk = if (ownInk != KeyColoring.NONE) ownInk else resolved.labelColor
+                val style = resolved.text
+                label.typeface = d.typeface
+                label.isFakeBoldText = d.fakeBold
                 if (icon != null) {
                     val halo = if (colorsMatch(iconInk, face)) haloColor(face) else null
-                    KeyIcons.draw(canvas, icon, draw, iconInk, iconPaint, halo = halo)
+                    val iconScale = if (style.iconDp == KeyText.ICON_UNSET) {
+                        ICON_SCALE
+                    } else {
+                        (dp(style.iconDp).toFloat() / minOf(draw.width(), draw.height())).coerceIn(0.1f, ICON_SCALE_MAX)
+                    }
+                    KeyIcons.draw(canvas, icon, draw, iconInk, iconPaint, scale = iconScale, halo = halo)
                 } else if (box.spec.diagonal != null) {
                     drawDiagonalKey(canvas, box.spec.diagonal!!, draw, ink, palette, face)
-                } else if (box.spec.label.isNotEmpty()) {
-                    val hasSwipes = box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty()
-                    label.textSize = when {
-                        box.spec.label.length >= 6 -> sp(11f)
-                        box.spec.label.length >= 4 -> sp(13f)
-                        box.spec.label.length > 1 -> sp(15f)
-                        hasSwipes -> sp(16f)
-                        split && draw.height() < dp(28) -> draw.height() * 0.6f
-                        else -> sp(20f)
+                } else if (d.text.isNotEmpty()) {
+                    drawMainLabel(canvas, box, d, draw, ink, face, style, density)
+                    val hintText = d.cornerHint
+                    if (hintText != null) {
+                        cornerHintPaint.typeface = null
+                        cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
+                        cornerHintPaint.color = ink
+                        canvas.drawText(
+                            hintText,
+                            draw.right - dp(4),
+                            draw.top - cornerHintPaint.ascent() + dp(2),
+                            cornerHintPaint,
+                        )
                     }
-                    val baseline = if (split && box.spec.role == KeyRole.TONE) {
-                        // Tone marks sit at the edge of the em box, so center the glyph itself.
-                        label.getTextBounds(box.spec.label, 0, box.spec.label.length, textBounds)
-                        draw.centerY() - (textBounds.top + textBounds.bottom) / 2f
-                    } else {
-                        draw.centerY() - (label.ascent() + label.descent()) / 2f
-                    }
-                    drawHaloText(canvas, box.spec.label, draw.centerX(), baseline, label, ink, face, density)
                     val secondary = box.spec.secondary
                     if (secondary is KeyAction.Character) {
                         secondaryLabel.textAlign = Paint.Align.RIGHT
@@ -1305,8 +1318,104 @@ internal class KeyboardView(context: Context) : View(context) {
         return if (linger > 0) linger.toLong() else KeyPreview.LINGER_MS
     }
 
+    /**
+     * The key's own text: size from the theme (shrunk to fit the face), place, font and backing.
+     * Nothing here creates an object, so it can run for every key on every frame.
+     */
+    private fun drawMainLabel(
+        canvas: Canvas,
+        box: KeyBox,
+        d: KeyDraw,
+        draw: RectF,
+        ink: Int,
+        face: Int,
+        style: com.fskeyboard.ime.ui.KeyTextStyle,
+        density: Float,
+    ) {
+        val text = d.text
+        val hasSwipes = box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty()
+        val tone = box.spec.role == KeyRole.TONE
+        val shortKey = split && draw.height() < dp(28)
+        val single = text.length == 1 && !hasSwipes
+        val stock = when {
+            text.length >= 6 -> sp(11f)
+            text.length >= 4 -> sp(13f)
+            text.length > 1 -> sp(15f)
+            hasSwipes -> sp(16f)
+            shortKey -> draw.height() * 0.6f
+            else -> sp(20f)
+        }
+        val toneChosen = tone && single && style.toneSp != KeyText.TONE_UNSET
+        val wanted = when {
+            toneChosen -> sp(style.toneSp.toFloat())
+            single && shortKey -> stock
+            else -> KeyText.scaled(stock, style.labelSp)
+        }
+        val align = style.align
+        val hint = d.cornerHint
+        label.textAlign = if (KeyText.leftAligned(align)) Paint.Align.LEFT else Paint.Align.CENTER
+        label.textSize = wanted
+        val needFit = wanted > stock || align != LabelAlign.CENTER || hint != null
+        if (needFit) {
+            var hintW = 0f
+            var hintBottom = 0f
+            if (hint != null) {
+                cornerHintPaint.typeface = null
+                cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
+                hintW = cornerHintPaint.measureText(hint) + dp(4)
+                hintBottom = dp(2) + cornerHintPaint.descent() - cornerHintPaint.ascent()
+            }
+            val fitted = KeyText.fit(
+                size = wanted,
+                textWidth = label.measureText(text),
+                glyphHeight = label.descent() - label.ascent(),
+                faceW = draw.width(),
+                faceH = draw.height(),
+                sideMargin = dpf(KeyText.SIDE_MARGIN_DP),
+                align = align,
+                hintW = hintW,
+                hintBottom = hintBottom,
+                leftPad = dpf(KeyText.LEFT_PAD_DP),
+            )
+            // A text that already did not fit in the stock size is not made smaller than it was.
+            label.textSize = if (wanted > stock) maxOf(fitted, minOf(stock, wanted)) else fitted
+        }
+        val byGlyph = tone && (style.toneSp != KeyText.TONE_UNSET || split) && align == LabelAlign.CENTER
+        val baseline = if (byGlyph) {
+            // Tone marks sit at the edge of the em box, so center the glyph itself.
+            label.getTextBounds(text, 0, text.length, textBounds)
+            draw.centerY() - (textBounds.top + textBounds.bottom) / 2f
+        } else {
+            KeyText.baseline(align, draw.top, draw.centerY(), label.ascent(), label.descent(), dpf(KeyText.TOP_PAD_DP))
+        }
+        val x = KeyText.anchorX(align, draw.left, draw.centerX(), dpf(KeyText.LEFT_PAD_DP))
+        when (style.backing) {
+            LabelBacking.NONE -> Unit
+            LabelBacking.SHADOW -> {
+                label.style = Paint.Style.FILL
+                label.color = (style.backingColor and 0x00FFFFFF) or (KeyText.OUTLINE_ALPHA_PERCENT * 255 / 100 shl 24)
+                canvas.drawText(text, x, baseline + dpf(KeyText.SHADOW_DP), label)
+            }
+            LabelBacking.OUTLINE -> {
+                label.style = Paint.Style.STROKE
+                label.strokeJoin = Paint.Join.ROUND
+                label.strokeWidth = dpf(KeyText.OUTLINE_DP)
+                label.color = (style.backingColor and 0x00FFFFFF) or (KeyText.OUTLINE_ALPHA_PERCENT * 255 / 100 shl 24)
+                canvas.drawText(text, x, baseline, label)
+                label.style = Paint.Style.FILL
+                label.strokeWidth = 0f
+            }
+        }
+        drawHaloText(canvas, text, x, baseline, label, ink, face, density)
+        label.textAlign = Paint.Align.CENTER
+    }
+
+    private fun dpf(value: Float): Float = value * resources.displayMetrics.density
+
     private fun showKeyPreview(label: String, face: RectF) {
         keyPreview.palette = paintResolved.palette.copy(text = paintResolved.labelColor)
+        val textStyle = paintResolved.text
+        keyPreview.typeface = if (textStyle.isStock) null else KeyFonts.forText(context, textStyle, label)
         keyPreview.show(label, face, width)
     }
 
@@ -1430,6 +1539,16 @@ internal class KeyboardView(context: Context) : View(context) {
         var gloss: Shader? = null
         var kind: KeyKind = KeyKind.FUNCTION
         var group: KeyGroup = KeyGroup.LETTER
+
+        /** What the key says: its label, or the space text of the theme. */
+        var text: String = ""
+
+        /** The typeface of [text], loaded when laying out. Null is the system default. */
+        var typeface: android.graphics.Typeface? = null
+        var fakeBold = false
+
+        /** The English key printed in the corner, or null. */
+        var cornerHint: String? = null
     }
 
     /** What casts one shadow: a key with its cap side, or a whole run of joined keys. */
@@ -1529,6 +1648,18 @@ internal class KeyboardView(context: Context) : View(context) {
             val d = KeyDraw()
             d.kind = box.spec.keyKind()
             d.group = KeyGroup.of(d.kind, box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER)
+            val textStyle = resolved.text
+            val spaceText = textStyle.spaceText
+            d.text = if (box.spec.role == KeyRole.SPACE && spaceText != null) spaceText else box.spec.label
+            val sample = box.spec.diagonal?.let { it.first + it.second } ?: d.text
+            val keyFace = if (textStyle.isStock) null else KeyFonts.forText(context, textStyle, sample)
+            d.typeface = keyFace
+            d.fakeBold = keyFace != null && KeyFonts.fakeBold(textStyle, keyFace, context)
+            d.cornerHint = if (textStyle.cornerHint == CornerHint.QWERTY && box.spec.action is KeyAction.Bopomofo) {
+                QwertyHints.of(box.spec.label)
+            } else {
+                null
+            }
             d.face.set(layers.face.left, layers.face.top, layers.face.right, layers.face.bottom)
             d.radius = layers.radius
             if (!plain) {
@@ -1969,6 +2100,10 @@ internal class KeyboardView(context: Context) : View(context) {
         const val NO_POINTER = -1
         /** Fraction of a full click. The slider's 60% mark. */
         const val DEFAULT_TAP_SCALE = 0.6f
+
+        /** Icon size as a share of the key's short side, and the most an icon may take. */
+        const val ICON_SCALE = 0.48f
+        const val ICON_SCALE_MAX = 0.9f
     }
 }
 
