@@ -205,6 +205,7 @@ internal fun resolveKeyboard(
         cornerDp = theme.cornerDp,
         previewLingerMs = theme.pressMs,
         capDarken = if (night) KeyLook.CAP_DARKEN_NIGHT else KeyLook.CAP_DARKEN_DAY,
+        text = KeyTextStyle(backingColor = KeyText.backingColor(night)),
     )
 }
 

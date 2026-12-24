@@ -365,7 +365,11 @@ internal object ThemeViews {
         edit.setOnFocusChangeListener { _, focused -> if (!focused) commit() }
         column.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         column.addView(
-            button(context, resetLabel) { onReset() },
+            button(context, resetLabel) {
+                // The box is about to be rebuilt. What was typed must not be saved over the reset.
+                shown = edit.text.toString()
+                onReset()
+            },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
                 .apply { setMargins(0, context.dp(8), 0, 0) },
         )

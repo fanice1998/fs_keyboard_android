@@ -180,6 +180,8 @@ internal class ThemeEditorPage(
 
     /** The page was left. */
     fun onHidden() {
+        // Saves a text that is still being typed.
+        activity.currentFocus?.clearFocus()
         active = false
         onPaused()
     }
@@ -832,7 +834,10 @@ internal class ThemeEditorPage(
                     shape.spaceText ?: SPACE_DEFAULT_TEXT,
                     KeyText.SPACE_TEXT_MAX,
                     s(R.string.theme_space_text_reset),
-                    onCommit = { text -> edit { ThemeEdits.spaceText(it, KeyText.cleanSpaceText(text)) } },
+                    // Leaving the box can happen while the list is being rebuilt, so this must not rebuild it.
+                    onCommit = { text ->
+                        edit(rebuildList = false) { ThemeEdits.spaceText(it, KeyText.cleanSpaceText(text)) }
+                    },
                     onReset = { edit { ThemeEdits.spaceText(it, null) } },
                 ),
             )
