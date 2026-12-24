@@ -110,9 +110,17 @@ internal class ThemeImagePositionScreen(
 
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(activity.dp(16), activity.dp(8), activity.dp(16), activity.dp(16))
+            setPadding(0, 0, 0, activity.dp(12))
+            setBackgroundResource(R.drawable.settings_card)
         }
-        val controls = ScrollView(activity).apply { addView(column) }
+        val controls = ScrollView(activity).apply {
+            val holder = FrameLayout(activity).apply {
+                val edge = activity.dp(SettingsKit.EDGE_DP)
+                setPadding(edge, activity.dp(10), edge, activity.dp(24))
+                addView(column)
+            }
+            addView(holder)
+        }
         val controlParams = if (deviceLandscape) {
             LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
         } else {
@@ -134,7 +142,7 @@ internal class ThemeImagePositionScreen(
         }
         buttons.addView(done, gap())
         buttons.addView(center, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(buttons)
+        column.addView(buttons, ThemeViews.inset(activity, top = 2, bottom = 0))
 
         val orientationRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         portraitChip = ThemeViews.chip(activity, activity.getString(R.string.theme_position_portrait), !landscape) { setLandscape(false) }
@@ -142,7 +150,7 @@ internal class ThemeImagePositionScreen(
         orientationRow.addView(portraitChip, gap())
         orientationRow.addView(landscapeChip)
         column.addView(ThemeViews.heading(activity, activity.getString(R.string.theme_position_orientation)))
-        column.addView(orientationRow)
+        column.addView(orientationRow, ThemeViews.inset(activity, bottom = 4))
 
         zoomCaption = caption()
         zoomBar = bar(ZOOM_MIN, ZOOM_MAX, activity.getString(R.string.theme_position_zoom))
@@ -186,12 +194,11 @@ internal class ThemeImagePositionScreen(
         return root
     }
 
-    private fun caption(): TextView = TextView(activity).apply {
-        textSize = 16f
-        setPadding(0, activity.dp(8), 0, 0)
+    private fun caption(): TextView = SettingsKit.name(activity, "").apply {
+        setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(SettingsKit.ROW_PAD_DP), 0)
     }
 
-    private fun bar(low: Int, high: Int, label: String): SeekBar = SeekBar(activity).apply {
+    private fun bar(low: Int, high: Int, label: String): SeekBar = SettingsSeekBar(activity, null).apply {
         min = low
         max = high
         minimumHeight = activity.dp(48)
@@ -230,10 +237,8 @@ internal class ThemeImagePositionScreen(
     private fun setLandscape(value: Boolean) {
         if (landscape == value) return
         landscape = value
-        portraitChip.background = ThemeViews.selectedFill(activity, !landscape)
-        landscapeChip.background = ThemeViews.selectedFill(activity, landscape)
-        portraitChip.isSelected = !landscape
-        landscapeChip.isSelected = landscape
+        ThemeViews.markChip(portraitChip, !landscape)
+        ThemeViews.markChip(landscapeChip, landscape)
         refresh()
     }
 

@@ -13,11 +13,11 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
-import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.BackgroundPattern
@@ -64,7 +64,8 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * The theme editor: a preview that stays put, and settings under it that scroll. Everything reads
+ * The theme editor: a preview that stays put, and settings under it that scroll. It opens on its
+ * home, a list of what can be changed, and each entry is a page of its own. Everything reads
  * and writes one [ThemeSpec]. A change shows in the preview and is saved at once; the keyboard
  * picks it up the next time it opens, as it did before.
  */
@@ -73,7 +74,10 @@ internal class ThemeEditorPage(
     private val prefs: KeyboardPreferences,
     private val content: FrameLayout,
     private val undoButton: View,
+    /** The end of the page's header, for the choices that belong to the preview. */
+    private val tools: LinearLayout,
     private val photoRequestCode: Int,
+    private val onTitle: (Int) -> Unit = {},
 ) : ThemePositionHost {
     private var current: ThemeSpec = loadThemeSpec(activity)
     private var night: Boolean = activity.isNightMode()
@@ -92,11 +96,22 @@ internal class ThemeEditorPage(
         activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val preview = ThemePreview(activity)
     private val editorRoot = LinearLayout(activity)
-    private val toggles = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-    private val tabRow = FrameLayout(activity)
+    private val previewBox = FrameLayout(activity)
     private val sectionRow = FrameLayout(activity)
+
+    /** What slides when a page of the editor opens or closes. The preview stays where it is. */
+    private val moving = SettingsKit.column(activity)
     private val legibilityBox = LinearLayout(activity)
-    private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val page = SettingsKit.column(activity)
+
+    /** Where the rows of the item being built go. Each item has its own part of a card. */
+    private var list = SettingsKit.column(activity)
+
+    /** Only the feel rows, and back leaves the editor. */
+    private var feelOnly = false
+
+    /** How far the home was scrolled when one of its pages was opened. */
+    private var homeScroll = 0
     private val listScroll = ScrollView(activity)
     private val legibilityText = TextView(activity)
     private val legibilityFix: TextView
@@ -130,6 +145,7 @@ internal class ThemeEditorPage(
     init {
         legibilityText.apply {
             textSize = 15f
+            setTextColor(activity.getColor(R.color.settings_text))
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         legibilityFix = ThemeViews.button(activity, activity.getString(R.string.theme_legibility_fix)) { fixLegibility() }
@@ -156,36 +172,47 @@ internal class ThemeEditorPage(
         preview.contentDescription = activity.getString(R.string.theme_preview_description)
         preview.onTapTarget = { target, group -> onPreviewTapped(target, group) }
 
-        val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        toggles.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
-        left.addView(toggles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-
-        val right = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
-        tabRow.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
-        right.addView(tabRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        sectionRow.setPadding(activity.dp(12), 0, activity.dp(12), activity.dp(4))
-        right.addView(sectionRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        list.setPadding(activity.dp(16), 0, activity.dp(16), activity.dp(16))
-        listScroll.addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
-        right.addView(listScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
-        val legibility = legibilityBox.apply {
+        previewBox.apply {
+            setBackgroundResource(R.drawable.settings_card)
+            clipToOutline = true
+            addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        val edge = activity.dp(SettingsKit.EDGE_DP)
+        moving.addView(
+            sectionRow,
+            SettingsKit.fullWidth().apply { setMargins(edge, 0, edge, activity.dp(10)) },
+        )
+        page.setPadding(0, activity.dp(2), 0, activity.dp(32))
+        listScroll.addView(page, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        moving.addView(listScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        legibilityBox.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = activity.dp(56)
-            setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(4))
+            minimumHeight = activity.dp(SettingsKit.ROW_DP)
+            setBackgroundResource(R.drawable.settings_card)
+            setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(12), activity.dp(8))
+            addView(legibilityText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            addView(
+                legibilityFix,
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                    .apply { marginStart = activity.dp(8) },
+            )
         }
-        legibility.addView(legibilityText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        legibility.addView(legibilityFix, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        right.addView(legibility, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val right = SettingsKit.column(activity)
+        right.addView(moving, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        right.addView(legibilityBox, SettingsKit.fullWidth().apply { setMargins(edge, activity.dp(8), edge, activity.dp(10)) })
 
         if (deviceLandscape) {
             // The preview on the left stays whole. The settings on the right scroll by themselves.
-            val leftScroll = ScrollView(activity).apply { addView(left) }
+            val holder = FrameLayout(activity).apply {
+                setPadding(edge, activity.dp(4), 0, activity.dp(16))
+                addView(previewBox, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            }
+            val leftScroll = ScrollView(activity).apply { addView(holder) }
             editorRoot.addView(leftScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
             editorRoot.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
         } else {
-            editorRoot.addView(left, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            editorRoot.addView(previewBox, SettingsKit.fullWidth().apply { setMargins(edge, 0, edge, activity.dp(10)) })
             editorRoot.addView(right, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         content.addView(editorRoot, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
@@ -211,8 +238,10 @@ internal class ThemeEditorPage(
         undo.clear()
         closePosition()
         val place = ThemeEditorPlace.decode(state)
-        // The feel page is this editor on its feel tab. The theme page goes on with the tab used last there.
-        if (tab != null) nav.selectTab(tab) else if (nav.tab == ThemeTab.FEEL) nav.selectTab(ThemeTab.THEME)
+        // The feel page is this editor with only its feel rows. The theme page starts on its home.
+        feelOnly = tab == ThemeTab.FEEL
+        if (tab != null) nav.selectTab(tab) else nav.goHome()
+        homeScroll = 0
         if (place != null) {
             nav.restore(place)
             night = place.night
@@ -225,7 +254,10 @@ internal class ThemeEditorPage(
         }
         refreshAll()
         preview.setActive(true)
-        if (place == null) return
+        if (place == null) {
+            startAtTop()
+            return
+        }
         listScroll.post { listScroll.scrollTo(0, place.scroll) }
         if (place.positionOpen && imageAvailable(current.image(night), dir(), night)) openPosition()
     }
@@ -240,6 +272,7 @@ internal class ThemeEditorPage(
         expanded = expanded,
         scroll = listScroll.scrollY,
         positionOpen = positionScreen != null,
+        home = nav.home,
     ).encode()
 
     private class KeptSteps(val undo: ThemeUndoStack, val photos: Map<ThemeSpec, String>)
@@ -273,10 +306,21 @@ internal class ThemeEditorPage(
         if (screen != null) screen.setActive(true) else preview.setActive(true)
     }
 
-    /** True when the back key was used to close the position screen. */
+    /** True when back was used here: to close the position screen, or to return to the editor's home. */
     fun onBack(): Boolean {
-        if (positionScreen == null) return false
-        closePosition()
+        if (positionScreen != null) {
+            closePosition()
+            return true
+        }
+        if (feelOnly || nav.home) return false
+        // Saves a text that is still being typed.
+        activity.currentFocus?.clearFocus()
+        nav.goHome()
+        refreshAll()
+        val back = homeScroll
+        listScroll.scrollTo(0, back)
+        listScroll.post { listScroll.scrollTo(0, back) }
+        SettingsKit.slideIn(moving, entering = false)
         return true
     }
 
@@ -312,7 +356,7 @@ internal class ThemeEditorPage(
         refreshPreview()
         refreshLegibility()
         if (rebuildList) {
-            rebuildTabs()
+            rebuildSections()
             rebuildList()
         }
         updateUndo()
@@ -395,8 +439,8 @@ internal class ThemeEditorPage(
     private fun previewPanel(): PreviewPanel = if (nav.tab == ThemeTab.CANDIDATES) PreviewPanel.CANDIDATES else panelChoice
 
     private fun refreshAll() {
-        rebuildToggles()
-        rebuildTabs()
+        rebuildTools()
+        rebuildSections()
         rebuildList()
         refreshPreview()
         refreshLegibility()
@@ -410,119 +454,124 @@ internal class ThemeEditorPage(
         preview.bind(current, night, deviceLandscape, previewPanel(), expanded, dir(), idle)
     }
 
-    private fun rebuildToggles() {
-        toggles.removeAllViews()
-        toggles.addView(
-            ThemeViews.chipRow(
-                activity,
-                listOf(activity.getString(R.string.theme_side_light), activity.getString(R.string.theme_side_dark)),
-                if (night) 1 else 0,
-            ) { index ->
-                night = index == 1
-                refreshAll()
-            },
-        )
-        val second = if (nav.tab == ThemeTab.CANDIDATES) {
-            ThemeViews.chipRow(
-                activity,
-                listOf(activity.getString(R.string.theme_panel_collapse), activity.getString(R.string.theme_panel_expand)),
-                if (expanded) 1 else 0,
-            ) { index ->
-                expanded = index == 1
-                rebuildToggles()
-                refreshPreview()
-            }
-        } else {
-            val panels = listOf(
-                PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.NUMBER, PreviewPanel.SYMBOLS,
-                PreviewPanel.EMOJI, PreviewPanel.HANDWRITING, PreviewPanel.VOICE,
-            )
-            ThemeViews.chipRow(
-                activity,
-                listOf(
-                    activity.getString(R.string.theme_panel_zhuyin),
-                    activity.getString(R.string.theme_panel_english),
-                    activity.getString(R.string.theme_panel_number),
-                    activity.getString(R.string.theme_panel_symbols),
-                    activity.getString(R.string.theme_panel_emoji),
-                    activity.getString(R.string.theme_panel_handwriting),
-                    activity.getString(R.string.theme_panel_voice),
-                ),
-                panels.indexOf(panelChoice),
-            ) { index ->
-                panelChoice = panels[index]
-                rebuildToggles()
-                refreshPreview()
-            }
-        }
-        toggles.addView(second)
+    private val panels = listOf(
+        PreviewPanel.ZHUYIN to R.string.theme_panel_zhuyin,
+        PreviewPanel.ENGLISH to R.string.theme_panel_english,
+        PreviewPanel.NUMBER to R.string.theme_panel_number,
+        PreviewPanel.SYMBOLS to R.string.theme_panel_symbols,
+        PreviewPanel.EMOJI to R.string.theme_panel_emoji,
+        PreviewPanel.HANDWRITING to R.string.theme_panel_handwriting,
+        PreviewPanel.VOICE to R.string.theme_panel_voice,
+    )
+
+    private fun showPanel(index: Int) {
+        panelChoice = panels[index].first
+        rebuildTools()
+        if (nav.home) rebuildList()
+        refreshPreview()
     }
 
-    private fun tabName(tab: ThemeTab): String = s(
-        when (tab) {
-            ThemeTab.THEME -> R.string.theme_tab_theme
-            ThemeTab.BACKGROUND -> R.string.theme_tab_background
-            ThemeTab.KEYS -> R.string.theme_tab_keys
-            ThemeTab.TEXT -> R.string.theme_tab_text
-            ThemeTab.CANDIDATES -> R.string.theme_tab_candidates
-            ThemeTab.FEEL -> R.string.theme_tab_feel
-        },
-    )
-
-    private fun sectionName(section: ThemeSection): String = s(
-        when (section) {
-            ThemeSection.THEME_SHELF -> R.string.theme_section_shelf
-            ThemeSection.THEME_QUICK -> R.string.theme_section_quick
-            ThemeSection.THEME_SHARE -> R.string.theme_section_share
-            ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
-            ThemeSection.BACKGROUND_PATTERN -> R.string.theme_section_pattern
-            ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
-            ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
-            ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
-            ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
-            ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
-            ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
-            ThemeSection.TEXT_FONT -> R.string.theme_section_font
-            ThemeSection.TEXT_SIZE -> R.string.theme_section_size
-            ThemeSection.TEXT_ZONES -> R.string.theme_section_zones
-            ThemeSection.TEXT_HINTS -> R.string.theme_section_hints
-            ThemeSection.CANDIDATES_STYLE -> R.string.theme_section_cand_style
-            ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
-            ThemeSection.CANDIDATES_READING -> R.string.theme_section_cand_reading
-            ThemeSection.CANDIDATES_TOOLS -> R.string.theme_section_cand_tools
-            ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
-            ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
-            ThemeSection.FEEL_SOUND -> R.string.theme_section_sound
-        },
-    )
-
-    private fun rebuildTabs() {
-        nav.fixTab(current.shape)
-        tabRow.removeAllViews()
-        val tabs = ThemeEditorRules.tabs(current.shape)
-        tabRow.addView(
-            ThemeViews.tabBar(activity, tabs.map { tabName(it) }, tabs.indexOf(nav.tab)) { index ->
-                nav.selectTab(tabs[index])
-                showCategory()
+    /** The title, and beside it which keyboard the preview shows and which side is edited. */
+    private fun rebuildTools() {
+        onTitle(
+            when {
+                nav.home -> R.string.menu_appearance
+                nav.tab == ThemeTab.THEME -> sectionName(nav.section(current.shape) ?: ThemeSection.THEME_SHELF)
+                else -> tabName(nav.tab)
             },
         )
-        rebuildSections()
+        tools.removeAllViews()
+        // The home has the keyboards as a row of their own, and the candidate bar is on all of them.
+        if (!nav.home && nav.tab != ThemeTab.CANDIDATES) {
+            val size = activity.dp(SettingsKit.TARGET_DP)
+            val shown = s(panels.first { it.first == panelChoice }.second)
+            val pick = SettingsKit.iconButton(
+                activity, R.id.theme_panel_pick, R.drawable.settings_ic_keyboard, activity.getString(R.string.theme_panel_pick, shown),
+            )
+            pick.setOnClickListener { openPanels(pick) }
+            tools.addView(pick, LinearLayout.LayoutParams(size, size))
+        }
+        val full = listOf(s(R.string.theme_side_light), s(R.string.theme_side_dark))
+        // Large text leaves no room for both words beside the title.
+        val short = activity.resources.configuration.fontScale > LARGE_TEXT
+        val sides = ThemeViews.segment(activity, if (short) full.map { it.take(1) } else full, if (night) 1 else 0, full) { index ->
+            night = index == 1
+            refreshAll()
+        }
+        tools.addView(sides, LinearLayout.LayoutParams(activity.dp(SIDES_DP), ViewGroup.LayoutParams.WRAP_CONTENT))
+    }
+
+    private fun openPanels(anchor: View) {
+        PopupMenu(activity, anchor).apply {
+            panels.forEachIndexed { index, (panel, name) ->
+                menu.add(0, index, index, name).isChecked = panel == panelChoice
+            }
+            menu.setGroupCheckable(0, true, true)
+            menu.findItem(panels.indexOfFirst { it.first == panelChoice })?.isChecked = true
+            setOnMenuItemClickListener { item ->
+                showPanel(item.itemId)
+                true
+            }
+            show()
+        }
+    }
+
+    private fun tabName(tab: ThemeTab): Int = when (tab) {
+        ThemeTab.THEME -> R.string.theme_tab_theme
+        ThemeTab.BACKGROUND -> R.string.theme_tab_background
+        ThemeTab.KEYS -> R.string.theme_tab_keys
+        ThemeTab.TEXT -> R.string.theme_tab_text
+        ThemeTab.CANDIDATES -> R.string.theme_tab_candidates
+        ThemeTab.FEEL -> R.string.menu_feel
+    }
+
+    private fun sectionName(section: ThemeSection): Int = when (section) {
+        ThemeSection.THEME_SHELF -> R.string.theme_section_shelf
+        ThemeSection.THEME_QUICK -> R.string.theme_section_quick
+        ThemeSection.THEME_SHARE -> R.string.theme_section_share
+        ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
+        ThemeSection.BACKGROUND_PATTERN -> R.string.theme_section_pattern
+        ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
+        ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
+        ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
+        ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
+        ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
+        ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
+        ThemeSection.TEXT_FONT -> R.string.theme_section_font
+        ThemeSection.TEXT_SIZE -> R.string.theme_section_size
+        ThemeSection.TEXT_ZONES -> R.string.theme_section_zones
+        ThemeSection.TEXT_HINTS -> R.string.theme_section_hints
+        ThemeSection.CANDIDATES_STYLE -> R.string.theme_section_cand_style
+        ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
+        ThemeSection.CANDIDATES_READING -> R.string.theme_section_cand_reading
+        ThemeSection.CANDIDATES_TOOLS -> R.string.theme_section_cand_tools
+        ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
+        ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
+        ThemeSection.FEEL_SOUND -> R.string.theme_section_sound
     }
 
     private fun rebuildSections() {
-        val rows = ChipScroller.places(sectionRow)
+        nav.fixTab(current.shape)
         sectionRow.removeAllViews()
         val sections = ThemeEditorRules.sections(nav.tab, current.shape)
-        // One small category needs no row of its own.
-        sectionRow.visibility = if (sections.size > 1 && !typing) View.VISIBLE else View.GONE
-        if (sections.size <= 1) return
+        // Each part of the theme tab is a page of its own, and the feel rows are all on one page.
+        val show = !nav.home && nav.tab != ThemeTab.THEME && nav.tab != ThemeTab.FEEL && sections.size > 1 && !typing
+        sectionRow.visibility = if (show) View.VISIBLE else View.GONE
+        if (!show) return
         sectionRow.addView(
-            ThemeViews.chipRow(activity, sections.map { sectionName(it) }, sections.indexOf(nav.section(current.shape))) { index ->
+            ThemeViews.tabBar(activity, sections.map { s(sectionName(it)) }, sections.indexOf(nav.section(current.shape))) { index ->
                 nav.select(sections[index])
-                showCategory(sameTab = true)
+                rebuildSections()
+                rebuildList()
+                refreshPreview()
+                startAtTop()
             },
         )
-        ChipScroller.restore(sectionRow, rows)
+    }
+
+    private fun startAtTop() {
+        listScroll.scrollTo(0, 0)
+        listScroll.post { listScroll.scrollTo(0, 0) }
     }
 
     /**
@@ -532,12 +581,9 @@ internal class ThemeEditorPage(
     fun setTyping(on: Boolean) {
         if (typing == on || released) return
         typing = on
-        val rest = if (on) View.GONE else View.VISIBLE
-        toggles.visibility = rest
-        tabRow.visibility = rest
         rebuildSections()
         // The space key's text shows on the preview. A theme code does not.
-        if (!deviceLandscape) preview.visibility = if (on && nav.tab == ThemeTab.THEME) View.GONE else View.VISIBLE
+        if (!deviceLandscape) previewBox.visibility = if (on && nav.tab == ThemeTab.THEME) View.GONE else View.VISIBLE
         if (!on) return
         listScroll.post {
             val box = activity.currentFocus ?: return@post
@@ -545,38 +591,138 @@ internal class ThemeEditorPage(
         }
     }
 
-    /** The tab or small category changed: the list starts again from the top. */
-    private fun showCategory(sameTab: Boolean = false) {
-        if (!sameTab) rebuildToggles()
-        rebuildTabs()
-        rebuildList()
-        refreshPreview()
-        listScroll.post { listScroll.scrollTo(0, 0) }
+    /** Opens one page of the editor from its home, or another page from the preview. */
+    private fun openPage(section: ThemeSection? = null, tab: ThemeTab? = null) {
+        val before = nav.tab
+        if (nav.home) homeScroll = listScroll.scrollY
+        val slide = nav.home || before != (section?.tab ?: tab)
+        if (section != null) nav.select(section) else if (tab != null) nav.selectTab(tab)
+        refreshAll()
+        startAtTop()
+        if (slide) SettingsKit.slideIn(moving, entering = true)
     }
 
     private fun onPreviewTapped(target: PreviewTarget, group: KeyGroup?) {
+        if (feelOnly) return
         val section = PreviewJump.section(target, nav.tab) ?: return
         // The tapped kind of key is chosen too, so the colors on show are the ones that were tapped.
         val picked = PreviewJump.keyGroup(target, group)
         val groupChanged = picked != null && picked != nav.keyGroup
         if (picked != null) nav.keyGroup = picked
-        if (!groupChanged && nav.tab == section.tab && nav.section(current.shape) == section) return
-        nav.select(section)
-        showCategory()
+        if (!groupChanged && !nav.home && nav.tab == section.tab && nav.section(current.shape) == section) return
+        openPage(section)
     }
 
     private fun rebuildList() {
         val keep = listScroll.scrollY
-        val rows = ChipScroller.places(list)
-        list.removeAllViews()
+        val rows = ChipScroller.places(page)
+        page.removeAllViews()
         pickTile = null
         val section = nav.section(current.shape)
-        if (section != null) {
-            for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) addItem(item)
+        when {
+            nav.home -> addHome()
+            nav.tab == ThemeTab.FEEL ->
+                for (part in ThemeEditorRules.sections(ThemeTab.FEEL, current.shape)) addSection(part, sectionName(part))
+            section != null -> addSection(section, 0)
         }
-        ChipScroller.restore(list, rows)
+        ChipScroller.restore(page, rows)
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
+
+    /** What the editor opens on: whole themes to pick from, and the parts that can be changed. */
+    private fun addHome() {
+        page.addView(
+            ThemeViews.chipStrip(activity, panels.map { s(it.second) }, panels.indexOfFirst { it.first == panelChoice }) { showPanel(it) },
+            SettingsKit.fullWidth().apply { bottomMargin = activity.dp(14) },
+        )
+        shelf.addStrip(page)
+        val shape = current.shape
+        addGroup(R.string.theme_home_own, gap = 8) {
+            link(R.id.theme_open_background, 0, R.string.theme_tab_background) { openPage(tab = ThemeTab.BACKGROUND) }.summary = s(
+                when (shape.backgroundKind) {
+                    BackgroundKind.IMAGE -> R.string.theme_kind_image
+                    BackgroundKind.SOLID -> R.string.theme_kind_solid
+                    BackgroundKind.GRADIENT -> R.string.theme_kind_gradient
+                },
+            )
+            link(R.id.theme_open_keys, 0, R.string.theme_tab_keys) { openPage(tab = ThemeTab.KEYS) }.summary = layoutNames()[KeyLayout.values().indexOf(shape.keyLayout)]
+            link(R.id.theme_open_text, 0, R.string.theme_tab_text) { openPage(tab = ThemeTab.TEXT) }.summary = fontNames()[LabelFont.values().indexOf(shape.labelFont)]
+            link(R.id.theme_open_candidates, 0, R.string.theme_tab_candidates) { openPage(tab = ThemeTab.CANDIDATES) }.summary =
+                candidateNames()[CandidateStyle.values().indexOf(shape.candidateStyle)]
+        }
+        addGroup(R.string.theme_home_whole, gap = SettingsKit.SECTION_GAP_DP) {
+            link(R.id.theme_open_shelf, 0, R.string.theme_section_shelf) { openPage(ThemeSection.THEME_SHELF) }.summary = s(R.string.theme_home_shelf_note)
+            link(R.id.theme_open_quick, 0, R.string.theme_section_quick) { openPage(ThemeSection.THEME_QUICK) }.summary = s(R.string.theme_home_quick_note)
+            link(R.id.theme_open_share, 0, R.string.theme_section_share) { openPage(ThemeSection.THEME_SHARE) }.summary = s(R.string.theme_home_share_note)
+            val reset = SettingsKit.textButton(activity, R.id.theme_reset, s(R.string.theme_reset), danger = true).apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.START
+                textSize = SettingsKit.NAME_SP
+                minimumHeight = activity.dp(56)
+                setPadding(activity.dp(SettingsKit.ROW_PAD_DP), 0, activity.dp(SettingsKit.ROW_PAD_DP), 0)
+                setBackgroundResource(R.drawable.settings_row)
+                setOnClickListener { confirmReset() }
+            }
+            addView(reset, SettingsKit.fullWidth())
+        }
+    }
+
+    private fun addGroup(name: Int, gap: Int, build: SettingsCard.() -> Unit) {
+        val group = SettingsSection(activity, name)
+        group.card(build)
+        val edge = activity.dp(SettingsKit.EDGE_DP)
+        page.addView(group, SettingsKit.fullWidth().apply { setMargins(edge, activity.dp(gap), edge, 0) })
+    }
+
+    /** The rows of [section] on one card, under [name] when the page has more than one section. */
+    private fun addSection(section: ThemeSection, name: Int) {
+        addGroup(name, gap = if (page.childCount == 0) 0 else SettingsKit.SECTION_GAP_DP) {
+            if (section.tab == ThemeTab.CANDIDATES) addView(expandRow(), SettingsKit.fullWidth())
+            for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) {
+                list = SettingsKit.column(activity)
+                addView(list, SettingsKit.fullWidth())
+                addItem(item)
+            }
+        }
+    }
+
+    /** Whether the preview shows the candidates closed or open. */
+    private fun expandRow(): View = SettingsKit.column(activity).apply {
+        addView(ThemeViews.heading(activity, s(R.string.theme_cand_preview)))
+        addView(
+            ThemeViews.chipRow(
+                activity,
+                listOf(s(R.string.theme_panel_collapse), s(R.string.theme_panel_expand)),
+                if (expanded) 1 else 0,
+            ) { index ->
+                expanded = index == 1
+                rebuildList()
+                refreshPreview()
+            },
+        )
+    }
+
+    private fun layoutNames(): List<String> = listOf(
+        s(R.string.theme_layout_split),
+        s(R.string.theme_layout_joined),
+        s(R.string.theme_layout_grid),
+        s(R.string.theme_layout_cap),
+        s(R.string.theme_layout_bare),
+    )
+
+    private fun fontNames(): List<String> = listOf(
+        s(R.string.theme_font_sans),
+        s(R.string.theme_font_round),
+        s(R.string.theme_font_soft),
+        s(R.string.theme_font_kai),
+        s(R.string.theme_font_serif),
+    )
+
+    private fun candidateNames(): List<String> = listOf(
+        s(R.string.theme_cand_style_chip),
+        s(R.string.theme_cand_style_line),
+        s(R.string.theme_cand_style_divider),
+        s(R.string.theme_cand_style_plain),
+    )
 
     // ---------------------------------------------------------------
     // Rows
@@ -606,7 +752,7 @@ internal class ThemeEditorPage(
             ThemeItem.BACKGROUND_THUMBS -> addThumbnails()
             ThemeItem.BACKGROUND_ADJUST -> list.addView(
                 ThemeViews.button(activity, s(R.string.theme_adjust_position)) { openPosition() },
-                wrap(top = 8),
+                ThemeViews.inset(activity),
             )
             ThemeItem.BACKGROUND_COLOR -> addColor(R.string.theme_bg_color, side().background) { spec, c ->
                 ThemeEdits.solidColor(spec, night, c)
@@ -718,7 +864,6 @@ internal class ThemeEditorPage(
                 ThemeEdits.frameColor(spec, night, c)
             }
 
-            ThemeItem.ROW_HEIGHT -> addRowHeight()
             ThemeItem.KEY_PREVIEW_SWITCH -> list.addView(
                 ThemeViews.switchRow(activity, s(R.string.key_preview_switch), prefs.keyPreviewEnabled()) { on ->
                     prefs.setKeyPreviewEnabled(on)
@@ -762,13 +907,7 @@ internal class ThemeEditorPage(
             }
             ThemeItem.KEY_LAYOUT -> {
                 val layouts = KeyLayout.values().toList()
-                val names = listOf(
-                    s(R.string.theme_layout_split),
-                    s(R.string.theme_layout_joined),
-                    s(R.string.theme_layout_grid),
-                    s(R.string.theme_layout_cap),
-                    s(R.string.theme_layout_bare),
-                )
+                val names = layoutNames()
                 list.addView(ThemeViews.heading(activity, s(R.string.theme_key_layout)))
                 list.addView(
                     ThemeViews.layoutPicker(activity, layouts, names, layouts.indexOf(shape.keyLayout), side()) { index ->
@@ -935,13 +1074,7 @@ internal class ThemeEditorPage(
             }
             ThemeItem.LABEL_FONT -> {
                 val fonts = LabelFont.values().toList()
-                val names = listOf(
-                    s(R.string.theme_font_sans),
-                    s(R.string.theme_font_round),
-                    s(R.string.theme_font_soft),
-                    s(R.string.theme_font_kai),
-                    s(R.string.theme_font_serif),
-                )
+                val names = fontNames()
                 list.addView(ThemeViews.heading(activity, s(R.string.theme_label_font)))
                 list.addView(
                     ThemeViews.fontRow(
@@ -1133,12 +1266,7 @@ internal class ThemeEditorPage(
                 list.addView(
                     ThemeViews.chipRow(
                         activity,
-                        listOf(
-                            s(R.string.theme_cand_style_chip),
-                            s(R.string.theme_cand_style_line),
-                            s(R.string.theme_cand_style_divider),
-                            s(R.string.theme_cand_style_plain),
-                        ),
+                        candidateNames(),
                         styles.indexOf(shape.candidateStyle),
                     ) { index -> edit { ThemeEdits.candidateStyle(it, styles[index]) } },
                 )
@@ -1208,47 +1336,6 @@ internal class ThemeEditorPage(
             }
         }
     }
-
-    /**
-     * The keyboard height, from the same preferences as the settings page. It is not part of the
-     * theme, so it is not undone. The portrait or landscape value follows the screen.
-     */
-    private fun addRowHeight() {
-        val min = if (deviceLandscape) KeyboardHeight.MIN_LANDSCAPE_ROW_DP else KeyboardHeight.MIN_ROW_DP
-        val max = if (deviceLandscape) KeyboardHeight.MAX_LANDSCAPE_ROW_DP else KeyboardHeight.MAX_ROW_DP
-        val value = if (deviceLandscape) prefs.landscapeRowHeightDp() else prefs.rowHeightDp()
-        list.addView(
-            ThemeViews.slider(
-                activity,
-                s(R.string.keyboard_height_label),
-                min,
-                max,
-                value,
-                describe = { "$it dp" },
-                begin = {},
-                change = { v -> applyRowHeight(v, flush = false) },
-                end = {
-                    applyRowHeight(if (deviceLandscape) prefs.landscapeRowHeightDp() else prefs.rowHeightDp(), flush = true)
-                },
-            ),
-        )
-    }
-
-    private fun applyRowHeight(rowDp: Int, flush: Boolean) {
-        if (deviceLandscape) {
-            prefs.setLandscapeRowHeightDp(rowDp, flush)
-            preview.landscapeRowDp = prefs.landscapeRowHeightDp()
-        } else {
-            prefs.setRowHeightDp(rowDp, flush)
-            preview.rowDp = prefs.rowHeightDp()
-        }
-        refreshPreview()
-    }
-
-    private fun wrap(top: Int = 0) = LinearLayout.LayoutParams(
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-        ViewGroup.LayoutParams.WRAP_CONTENT,
-    ).apply { setMargins(0, activity.dp(top), 0, 0) }
 
     private fun addColor(label: Int, color: Int, apply: (ThemeSpec, Int) -> ThemeSpec) {
         val name = s(label)
@@ -1325,19 +1412,12 @@ internal class ThemeEditorPage(
             val place = chosen.indexOf(tool)
             if (place >= 0) "${place + 1}. ${names[i]}" else names[i]
         }
-        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = FlowRow(activity)
         IdleTool.values().forEachIndexed { index, tool ->
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            params.setMargins(0, 0, activity.dp(8), 0)
             // Chosen tools are selected chips, so a screen reader says so.
-            row.addView(
-                ThemeViews.chip(activity, labels[index], tool in chosen) {
-                    edit { ThemeEdits.toggleIdleTool(it, tool) }
-                },
-                params,
-            )
+            row.addView(ThemeViews.chip(activity, labels[index], tool in chosen) { edit { ThemeEdits.toggleIdleTool(it, tool) } })
         }
-        list.addView(ChipScroller(activity, "tools").apply { addView(row) })
+        list.addView(row, ThemeViews.inset(activity, ViewGroup.LayoutParams.MATCH_PARENT))
     }
 
     private fun idleToolName(tool: IdleTool): Int = when (tool) {
@@ -1387,7 +1467,10 @@ internal class ThemeEditorPage(
 
     private fun addThumbnails() {
         list.addView(ThemeViews.heading(activity, s(R.string.theme_bg_photos)))
-        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(10), activity.dp(8), activity.dp(14))
+        }
         val chosen = current.image(night).presetId
         val names = mapOf(
             "snow" to s(R.string.theme_preset_snow),
@@ -1404,15 +1487,13 @@ internal class ThemeEditorPage(
             text = s(R.string.theme_preset_own)
             textSize = 14f
             gravity = Gravity.CENTER
-            background = ThemeViews.selectedFill(activity, chosen == null, radiusDp = 8)
-            isSelected = chosen == null
+            setTextColor(activity.getColor(R.color.settings_text))
+            background = ThemeViews.selectedFill(activity, chosen == null)
+            ThemeViews.markSelected(this, chosen == null)
             isClickable = true
             isFocusable = true
             isEnabled = AppearancePipeline.isIdle()
             contentDescription = s(R.string.theme_preset_own)
-            if (Build.VERSION.SDK_INT >= 30) {
-                stateDescription = if (chosen == null) s(R.string.theme_selected) else null
-            }
             setOnClickListener { pickPhoto() }
         }
         pickTile = own
@@ -1426,15 +1507,13 @@ internal class ThemeEditorPage(
 
     private fun thumbnailTile(id: String, name: String, selected: Boolean): View {
         val frame = FrameLayout(activity).apply {
-            background = ThemeViews.selectedFill(activity, selected, radiusDp = 8)
-            setPadding(activity.dp(3), activity.dp(3), activity.dp(3), activity.dp(3))
-            isSelected = selected
+            background = ThemeViews.selectedFill(activity, selected)
+            clipToOutline = true
+            foreground = if (selected) ThemeViews.ring(activity) else null
+            ThemeViews.markSelected(this, selected)
             isClickable = true
             isFocusable = true
             contentDescription = name
-            if (Build.VERSION.SDK_INT >= 30) {
-                stateDescription = if (selected) s(R.string.theme_selected) else null
-            }
             setOnClickListener { edit { ThemePresets.apply(it, id) } }
         }
         val image = ImageView(activity).apply {
@@ -1623,7 +1702,9 @@ internal class ThemeEditorPage(
     }
 
     private companion object {
-        const val TILE_DP = 72
+        const val TILE_DP = 76
+        const val SIDES_DP = 104
+        const val LARGE_TEXT = 1.15f
         const val PREVIEW_SHARE = 0.3f
         const val THUMB_EDGE = 160
 

@@ -12,7 +12,6 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.AppearancePipeline
-import com.fskeyboard.ime.ui.dp
 
 /**
  * The settings: a menu of categories, and a page for each. This class moves between the pages and
@@ -139,19 +138,7 @@ class ImeSettingsActivity : Activity() {
         sideMenus[page]?.refresh(page)
         if (next === editor) editor.feelOnly = page == SettingsPage.FEEL
         next.onShown()
-        if (moving && opened) slideIn(next.view, entering)
-    }
-
-    /** A page comes from the right, and going back from the left. With animations off in the phone it is just there. */
-    private fun slideIn(view: View, entering: Boolean) {
-        val from = dp(SLIDE_DP).toFloat() * if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
-        view.animate().cancel()
-        view.translationX = if (entering) from else -from
-        view.alpha = 0f
-        view.animate().translationX(0f).alpha(1f).setDuration(SLIDE_MS).withEndAction {
-            view.translationX = 0f
-            view.alpha = 1f
-        }
+        if (moving && opened) SettingsKit.slideIn(next.view, entering)
     }
 
     /**
@@ -307,8 +294,6 @@ class ImeSettingsActivity : Activity() {
         const val STATE_EDITOR = "theme_editor"
         const val REQUEST_BACKGROUND = 41
         const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
-        const val SLIDE_DP = 48
-        const val SLIDE_MS = 220L
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(

@@ -14,6 +14,7 @@ import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.Button
@@ -43,6 +44,8 @@ internal object SettingsKit {
 
     const val NAME_SP = 17f
     const val NOTE_SP = 14f
+    private const val SLIDE_DP = 48
+    private const val SLIDE_MS = 220L
     private const val MEDIUM = "sans-serif-medium"
 
     fun isLandscape(context: Context): Boolean =
@@ -187,10 +190,72 @@ internal object SettingsKit {
         marginEnd = context.dp(14)
     }
 
+    /** A page comes from the right, and going back from the left. With animations off in the phone it is just there. */
+    fun slideIn(view: View, entering: Boolean) {
+        val from = view.context.dp(SLIDE_DP).toFloat() * if (view.layoutDirection == View.LAYOUT_DIRECTION_RTL) -1f else 1f
+        view.animate().cancel()
+        view.translationX = if (entering) from else -from
+        view.alpha = 0f
+        view.animate().translationX(0f).alpha(1f).setDuration(SLIDE_MS).withEndAction {
+            view.translationX = 0f
+            view.alpha = 1f
+        }
+    }
+
     fun chevron(context: Context): ImageView = ImageView(context).apply {
         setImageResource(R.drawable.settings_ic_chevron)
         imageTintList = context.getColorStateList(R.color.settings_text_soft)
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+}
+
+/**
+ * Children side by side, and on the next line when there is no more room. With [columns] they all
+ * have the same width. Nothing is hidden off the side of the screen.
+ */
+internal class FlowRow(context: Context, private val columns: Int = 0) : ViewGroup(context) {
+    private val gap = context.dp(8)
+
+    private fun shown(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
+
+    /** Puts the children on lines and answers how tall that is. [place] gets each child with its left and top. */
+    private fun arrange(width: Int, place: (View, Int, Int) -> Unit): Int {
+        var x = 0
+        var y = 0
+        var tallest = 0
+        var count = 0
+        for (child in shown()) {
+            if (count > 0 && (x + child.measuredWidth > width || count == columns)) {
+                y += tallest + gap
+                x = 0
+                tallest = 0
+                count = 0
+            }
+            place(child, x, y)
+            x += child.measuredWidth + gap
+            tallest = maxOf(tallest, child.measuredHeight)
+            count++
+        }
+        return y + tallest
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val spec = if (columns > 0) {
+            MeasureSpec.makeMeasureSpec((width - gap * (columns - 1)) / columns, MeasureSpec.EXACTLY)
+        } else {
+            MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
+        }
+        for (child in shown()) child.measure(spec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+        setMeasuredDimension(width, arrange(width) { _, _, _ -> })
+    }
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        arrange(width) { child, x, y ->
+            val left = if (rtl) width - x - child.measuredWidth else x
+            child.layout(left, y, left + child.measuredWidth, y + child.measuredHeight)
+        }
     }
 }
 
@@ -307,11 +372,12 @@ internal class SettingsSlider(
     name: String,
     note: String,
     range: IntRange,
-    default: Int,
+    default: Int?,
     value: Int,
     private val describe: (Int) -> String,
     onMove: (Int) -> Unit,
     onDone: (Int) -> Unit,
+    onStart: () -> Unit = {},
 ) : LinearLayout(context) {
     private val shown = SettingsKit.name(context, "").apply {
         textSize = 16f
@@ -360,13 +426,15 @@ internal class SettingsSlider(
             override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
                 tell(progress)
                 if (!fromUser) return
+                // A key press or a screen reader moves it without a touch, so that move is a whole step.
+                if (!touching) onStart()
                 onMove(progress)
-                // A key press or a screen reader moves it without a touch, so nothing follows the move.
                 if (!touching) onDone(progress)
             }
 
             override fun onStartTrackingTouch(seekBar: SeekBar) {
                 touching = true
+                onStart()
             }
 
             override fun onStopTrackingTouch(seekBar: SeekBar) {

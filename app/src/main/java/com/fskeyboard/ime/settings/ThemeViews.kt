@@ -4,41 +4,45 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.os.Build
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.contrastRatio
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.dp
-import com.fskeyboard.ime.ui.haloColor
 
 /** Small view builders for the theme editor. Every tap target is at least 48 dp. */
 internal object ThemeViews {
     private const val MIN_TARGET_DP = 48
+    private const val PAD_DP = SettingsKit.ROW_PAD_DP
 
-    fun heading(context: Context, text: String): TextView = TextView(context).apply {
-        this.text = text
-        textSize = 16f
-        setPadding(0, context.dp(16), 0, context.dp(4))
-        accessibilityHeading(this)
+    /** Choices this short fit side by side in one bar. Longer ones become pills that wrap. */
+    private const val SEGMENT_CHARS = 14
+    private const val SEGMENT_MAX = 4
+
+    /** The name of a choice. The choice itself comes under it. Both line up with the other rows of a card. */
+    fun heading(context: Context, text: String): TextView = SettingsKit.name(context, text).apply {
+        setPadding(context.dp(PAD_DP), context.dp(14), context.dp(PAD_DP), 0)
+        SettingsKit.markHeading(this)
     }
 
-    private fun accessibilityHeading(view: View) {
-        if (Build.VERSION.SDK_INT >= 28) view.isAccessibilityHeading = true
+    fun note(context: Context, text: String): TextView = SettingsKit.note(context, text).apply {
+        setPadding(context.dp(PAD_DP), context.dp(8), context.dp(PAD_DP), context.dp(8))
     }
 
-    fun note(context: Context, text: String): TextView = TextView(context).apply {
-        this.text = text
-        textSize = 14f
-        setPadding(0, context.dp(4), 0, context.dp(4))
-    }
+    /** Where a control sits in a card: [top] under what is above it, and in line with the text. */
+    fun inset(context: Context, width: Int = ViewGroup.LayoutParams.WRAP_CONTENT, top: Int = 10, bottom: Int = 14) =
+        LinearLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            setMargins(context.dp(PAD_DP), context.dp(top), context.dp(PAD_DP), context.dp(bottom))
+        }
 
     /** The page's main text color. */
     fun pageText(context: Context): Int {
@@ -50,55 +54,123 @@ internal object ThemeViews {
         }
     }
 
-    /**
-     * True when the page is drawn light on dark. The settings theme is dark whatever the phone is
-     * set to, so the phone's own light or dark mode does not answer this.
-     */
+    /** True when the page is drawn light on dark. */
     fun pageIsDark(context: Context): Boolean = contrastRatio(pageText(context), 0xFF000000.toInt()) >
         contrastRatio(pageText(context), 0xFFFFFFFF.toInt())
 
-    fun selectedFill(context: Context, selected: Boolean, radiusDp: Int = 24): GradientDrawable {
-        val night = pageIsDark(context)
-        return GradientDrawable().apply {
-            cornerRadius = context.dp(radiusDp).toFloat()
-            if (selected) {
-                setColor(if (night) 0xFF2E4A7D.toInt() else 0xFFD6E6FA.toInt())
-                setStroke(context.dp(2), if (night) 0xFF8AB4F8.toInt() else 0xFF1A73E8.toInt())
-            } else {
-                setColor(0x00000000)
-                setStroke(context.dp(1), if (night) 0xFF8E8E93.toInt() else 0xFF8E8E93.toInt())
-            }
+    /** The frame of a picture that can be chosen. */
+    fun selectedFill(context: Context, selected: Boolean, radiusDp: Int = 14): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = context.dp(radiusDp).toFloat()
+        setColor(context.getColor(if (selected) R.color.settings_tonal else R.color.settings_fill))
+        if (selected) setStroke(context.dp(3), context.getColor(R.color.settings_accent))
+    }
+
+    /** The frame alone, to lie over a picture that fills its tile. */
+    fun ring(context: Context): GradientDrawable = GradientDrawable().apply {
+        cornerRadius = context.dp(14).toFloat()
+        setStroke(context.dp(3), context.getColor(R.color.settings_accent))
+    }
+
+    private fun plainFill(context: Context, color: Int, radiusDp: Int = 14) = GradientDrawable().apply {
+        cornerRadius = context.dp(radiusDp).toFloat()
+        setColor(context.getColor(color))
+    }
+
+    /** Shows [chip] as chosen or not, in its look and for a screen reader. */
+    fun markChip(chip: TextView, selected: Boolean, idle: Int = R.color.settings_fill) {
+        val context = chip.context
+        chip.background = plainFill(context, if (selected) R.color.settings_accent else idle)
+        chip.setTextColor(context.getColor(if (selected) R.color.settings_on_accent else R.color.settings_text))
+        chip.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        markSelected(chip, selected)
+    }
+
+    fun markSelected(view: View, selected: Boolean) {
+        view.isSelected = selected
+        if (Build.VERSION.SDK_INT >= 30) {
+            view.stateDescription = if (selected) view.context.getString(R.string.theme_selected) else null
         }
     }
 
     /** A pill that can be selected. The selected state is real state, so a screen reader says it. */
-    fun chip(context: Context, text: String, selected: Boolean, onClick: () -> Unit): TextView =
+    fun chip(context: Context, text: String, selected: Boolean, idle: Int = R.color.settings_fill, onClick: () -> Unit): TextView =
         TextView(context).apply {
             this.text = text
             textSize = 15f
-            setTextColor(pageText(context))
             gravity = Gravity.CENTER
             minHeight = context.dp(MIN_TARGET_DP)
             minWidth = context.dp(MIN_TARGET_DP)
             setPadding(context.dp(14), context.dp(6), context.dp(14), context.dp(6))
-            background = selectedFill(context, selected)
-            isSelected = selected
+            markChip(this, selected, idle)
             isClickable = true
             isFocusable = true
             contentDescription = text
-            if (Build.VERSION.SDK_INT >= 30) {
-                stateDescription = if (selected) context.getString(R.string.theme_selected) else null
-            }
             setOnClickListener { onClick() }
         }
 
-    /** A row of chips that scrolls sideways when it does not fit. */
+    /** One of a few. All choices show at once: side by side when they are short, else on as many lines as they need. */
     fun chipRow(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val room = (SEGMENT_CHARS / context.resources.configuration.fontScale).toInt()
+        val row = if (labels.size <= SEGMENT_MAX && labels.sumOf { it.length } <= room) {
+            segment(context, labels, selected, onSelect = onSelect)
+        } else {
+            FlowRow(context).apply {
+                labels.forEachIndexed { index, label -> addView(chip(context, label, index == selected) { onSelect(index) }) }
+            }
+        }
+        row.layoutParams = inset(context, ViewGroup.LayoutParams.MATCH_PARENT)
+        return row
+    }
+
+    /** A bar with a part for each choice. [said] is what a screen reader says for each. */
+    fun segment(
+        context: Context,
+        labels: List<String>,
+        selected: Int,
+        said: List<String> = labels,
+        onSelect: (Int) -> Unit,
+    ): LinearLayout {
+        val bar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = plainFill(context, R.color.settings_fill, 16)
+        }
         labels.forEachIndexed { index, label ->
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            params.setMargins(0, 0, context.dp(8), 0)
-            row.addView(chip(context, label, index == selected) { onSelect(index) }, params)
+            val on = index == selected
+            val part = TextView(context).apply {
+                text = label
+                textSize = 15f
+                gravity = Gravity.CENTER
+                minHeight = context.dp(MIN_TARGET_DP)
+                minWidth = context.dp(MIN_TARGET_DP)
+                setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+                // The mark is smaller than the part, so the whole height still takes a tap.
+                background = if (on) InsetDrawable(plainFill(context, R.color.settings_tonal, 12), context.dp(4)) else null
+                setTextColor(context.getColor(if (on) R.color.settings_on_tonal else R.color.settings_text_soft))
+                typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                markSelected(this, on)
+                isClickable = true
+                isFocusable = true
+                contentDescription = said[index]
+                setOnClickListener { onSelect(index) }
+            }
+            bar.addView(part, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        }
+        return bar
+    }
+
+    /** Pills on one line that scrolls sideways, straight on the page. */
+    fun chipStrip(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): ChipScroller {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(context.dp(SettingsKit.EDGE_DP), 0, context.dp(SettingsKit.EDGE_DP - 8), 0)
+        }
+        labels.forEachIndexed { index, label ->
+            row.addView(
+                chip(context, label, index == selected, R.color.settings_card) { onSelect(index) },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = context.dp(8)
+                },
+            )
         }
         return ChipScroller(context, labels.joinToString("|")).apply { addView(row) }
     }
@@ -115,53 +187,48 @@ internal object ThemeViews {
         side: ThemeSide,
         onSelect: (Int) -> Unit,
     ): View {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val row = FlowRow(context, columns = 3)
         layouts.forEachIndexed { index, layout ->
             val on = index == selected
             val cell = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_HORIZONTAL
                 minimumHeight = context.dp(MIN_TARGET_DP)
-                setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
-                background = selectedFill(context, on, 12)
-                isSelected = on
+                setPadding(context.dp(7), context.dp(7), context.dp(7), context.dp(6))
+                background = selectedFill(context, on)
+                markSelected(this, on)
                 isClickable = true
                 isFocusable = true
                 contentDescription = names[index]
-                if (Build.VERSION.SDK_INT >= 30) {
-                    stateDescription = if (on) context.getString(R.string.theme_selected) else null
-                }
                 setOnClickListener { onSelect(index) }
             }
-            cell.addView(KeyLayoutThumb(context, layout, side), LinearLayout.LayoutParams(context.dp(64), context.dp(44)))
+            cell.addView(KeyLayoutThumb(context, layout, side), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(60)))
             cell.addView(
                 TextView(context).apply {
                     text = names[index]
-                    textSize = 12f
+                    textSize = 13f
                     setTextColor(pageText(context))
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
             )
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-            params.setMargins(0, 0, context.dp(8), 0)
-            row.addView(cell, params)
+            row.addView(cell)
         }
-        return ChipScroller(context, names.joinToString("|")).apply { addView(row) }
+        row.layoutParams = inset(context, ViewGroup.LayoutParams.MATCH_PARENT)
+        return row
     }
 
     /** Tabs that share one row equally, so all of them fit on a narrow screen. */
     fun tabBar(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         labels.forEachIndexed { index, label ->
-            val tab = chip(context, label, index == selected) { onSelect(index) }.apply {
-                textSize = 14f
+            val tab = chip(context, label, index == selected, R.color.settings_card) { onSelect(index) }.apply {
                 setPadding(context.dp(2), context.dp(6), context.dp(2), context.dp(6))
                 minWidth = 0
-                maxLines = 1
+                maxLines = 2
             }
             val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-            params.setMargins(0, 0, if (index == labels.lastIndex) 0 else context.dp(4), 0)
+            params.setMargins(0, 0, if (index == labels.lastIndex) 0 else context.dp(6), 0)
             row.addView(tab, params)
         }
         return row
@@ -169,41 +236,25 @@ internal object ThemeViews {
 
     /** A labelled on/off row. The switch is real state, so a screen reader says it. */
     fun switchRow(context: Context, label: String, checked: Boolean, onChange: (Boolean) -> Unit): View =
-        android.widget.Switch(context).apply {
-            text = label
-            textSize = 16f
-            isChecked = checked
-            minimumHeight = context.dp(MIN_TARGET_DP)
-            setOnCheckedChangeListener { _, on -> onChange(on) }
-        }
+        SettingsKit.switchRow(context, View.NO_ID, label, "", checked, onChange)
 
     /** A labelled color square. Shows the opaque color of the theme side. */
     fun colorRow(context: Context, label: String, color: Int, onClick: () -> Unit): View {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            minimumHeight = context.dp(MIN_TARGET_DP)
+            minimumHeight = context.dp(SettingsKit.ROW_DP)
+            setPadding(context.dp(PAD_DP), context.dp(8), context.dp(PAD_DP), context.dp(8))
+            setBackgroundResource(R.drawable.settings_row)
             isClickable = true
             isFocusable = true
             contentDescription = context.getString(R.string.theme_color_row, label, hexOf(color))
             setOnClickListener { onClick() }
         }
-        row.addView(
-            TextView(context).apply {
-                text = label
-                textSize = 16f
-            },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f),
-        )
-        val swatch = TextView(context).apply {
-            text = hexOf(color)
-            textSize = 12f
-            gravity = Gravity.CENTER
-            setTextColor(haloColor(color))
-            background = ThemeSwatch.drawable(context, color)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }
-        row.addView(swatch, LinearLayout.LayoutParams(context.dp(88), context.dp(36)))
+        row.addView(SettingsKit.name(context, label), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(SettingsKit.note(context, hexOf(color)), LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        val swatch = View(context).apply { background = ThemeSwatch.drawable(context, color) }
+        row.addView(swatch, LinearLayout.LayoutParams(context.dp(52), context.dp(36)).apply { marginStart = context.dp(12) })
         return row
     }
 
@@ -221,47 +272,10 @@ internal object ThemeViews {
         begin: () -> Unit,
         change: (Int) -> Unit,
         end: () -> Unit,
-    ): View {
-        val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val caption = TextView(context).apply {
-            text = context.getString(R.string.theme_slider_caption, label, describe(value))
-            textSize = 16f
-            setPadding(0, context.dp(8), 0, 0)
-        }
-        column.addView(caption)
-        val seek = SeekBar(context).apply {
-            this.min = min
-            this.max = max
-            progress = value.coerceIn(min, max)
-            minimumHeight = context.dp(MIN_TARGET_DP)
-            contentDescription = label
-            if (Build.VERSION.SDK_INT >= 30) stateDescription = describe(value)
-        }
-        // A key press or a screen reader moves the slider without a touch, so that move is its own step.
-        var tracking = false
-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                caption.text = context.getString(R.string.theme_slider_caption, label, describe(progress))
-                if (Build.VERSION.SDK_INT >= 30) seekBar.stateDescription = describe(progress)
-                if (!fromUser) return
-                if (!tracking) begin()
-                change(progress)
-                if (!tracking) end()
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                tracking = true
-                begin()
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                tracking = false
-                end()
-            }
-        })
-        column.addView(seek, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        return column
-    }
+    ): View = SettingsSlider(
+        context, View.NO_ID, label, "", min..max, null, value.coerceIn(min, max), describe,
+        onMove = change, onDone = { end() }, onStart = begin,
+    )
 
     /**
      * One cell for each font, each written in its own typeface. A real button with a name and a
@@ -284,14 +298,11 @@ internal object ThemeViews {
                 minimumHeight = context.dp(MIN_TARGET_DP)
                 minimumWidth = context.dp(MIN_TARGET_DP)
                 setPadding(context.dp(6), context.dp(6), context.dp(6), context.dp(6))
-                background = selectedFill(context, on, 12)
-                isSelected = on
+                background = selectedFill(context, on)
+                markSelected(this, on)
                 isClickable = true
                 isFocusable = true
                 contentDescription = name
-                if (Build.VERSION.SDK_INT >= 30) {
-                    stateDescription = if (on) context.getString(R.string.theme_selected) else null
-                }
                 setOnClickListener { onSelect(index) }
             }
             cell.addView(
@@ -311,7 +322,7 @@ internal object ThemeViews {
             cell.addView(
                 TextView(context).apply {
                     text = name
-                    textSize = 12f
+                    textSize = 13f
                     setTextColor(pageText(context))
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -321,6 +332,7 @@ internal object ThemeViews {
             params.setMargins(0, 0, if (index == names.lastIndex) 0 else context.dp(6), 0)
             row.addView(cell, params)
         }
+        row.layoutParams = inset(context, ViewGroup.LayoutParams.MATCH_PARENT)
         return row
     }
 
@@ -338,14 +350,9 @@ internal object ThemeViews {
         onReset: () -> Unit,
     ): View {
         val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(
-            TextView(context).apply {
-                text = label
-                textSize = 16f
-                setPadding(0, context.dp(8), 0, 0)
-            },
-        )
+        column.addView(heading(context, label))
         val edit = android.widget.EditText(context).apply {
+            dressBox(this)
             setText(value)
             setSingleLine(true)
             minimumHeight = context.dp(MIN_TARGET_DP)
@@ -381,22 +388,32 @@ internal object ThemeViews {
             true
         }
         edit.setOnFocusChangeListener { _, focused -> if (!focused) commit() }
-        column.addView(edit, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        column.addView(edit, inset(context, ViewGroup.LayoutParams.MATCH_PARENT, bottom = 0))
         column.addView(
             button(context, resetLabel) {
                 // The box is about to be rebuilt. What was typed must not be saved over the reset.
                 shown = edit.text.toString()
                 onReset()
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { setMargins(0, context.dp(8), 0, 0) },
+            inset(context),
         )
         return column
     }
 
-    fun button(context: Context, text: String, onClick: () -> Unit): TextView = chip(context, text, false, onClick).apply {
-        background = selectedFill(context, false, radiusDp = 8)
+    /** A box to type in, with an edge that shows on the card. */
+    fun dressBox(edit: android.widget.EditText) {
+        val context = edit.context
+        edit.background = GradientDrawable().apply {
+            cornerRadius = context.dp(14).toFloat()
+            setColor(context.getColor(R.color.settings_fill))
+            setStroke(context.dp(1), context.getColor(R.color.settings_switch_off))
+        }
+        edit.setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
+        edit.textSize = 16f
     }
+
+    fun button(context: Context, text: String, onClick: () -> Unit): TextView =
+        SettingsKit.tonalButton(context, View.NO_ID, text).apply { setOnClickListener { onClick() } }
 }
 
 internal object ThemeSwatch {
@@ -404,7 +421,7 @@ internal object ThemeSwatch {
         val night = ThemeViews.pageIsDark(context)
         return GradientDrawable().apply {
             setColor(color or 0xFF000000.toInt())
-            cornerRadius = context.dp(6).toFloat()
+            cornerRadius = context.dp(11).toFloat()
             setStroke(context.dp(1), if (night) 0xFFC7C7CC.toInt() else 0xFF3A3A3C.toInt())
         }
     }

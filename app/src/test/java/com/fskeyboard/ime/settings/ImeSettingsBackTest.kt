@@ -127,6 +127,7 @@ class ImeSettingsBackTest {
     private fun button(view: View, label: String): View? {
         if (view.visibility != View.VISIBLE) return null
         if (view is TextView && view.isClickable && view.text.toString() == label) return view
+        if (view is SettingsLink && view.name == label) return view
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) button(view.getChildAt(i), label)?.let { return it }
         }
@@ -139,6 +140,24 @@ class ImeSettingsBackTest {
         assertNotNull(name, found)
         found!!.performClick()
         settle()
+    }
+
+    /** The feel rows have no home above them, and opening the look again starts on its home. */
+    @Test
+    fun theFeelPageLeavesStraightToTheMenu() {
+        tap(R.id.menu_appearance)
+        tap(R.id.theme_open_keys)
+        back()
+        back()
+        tap(R.id.menu_feel)
+        val page = activity.findViewById<SettingsPageView>(R.id.page_appearance)
+        assertEquals(activity.getString(R.string.menu_feel), page.title)
+        assertEquals(null, activity.findViewById<View>(R.id.theme_open_keys))
+        back()
+        assertShows(R.id.settings_menu)
+        tap(R.id.menu_appearance)
+        assertEquals(activity.getString(R.string.menu_appearance), page.title)
+        assertNotNull(activity.findViewById<View>(R.id.theme_open_keys))
     }
 
     @Test
@@ -154,6 +173,11 @@ class ImeSettingsBackTest {
         back()
         assertShows(R.id.page_appearance)
         assertNotNull(button(host, activity.getString(R.string.theme_adjust_position)))
+        // From a page of the editor to its home first, and only then to the menu.
+        back()
+        assertShows(R.id.page_appearance)
+        assertNotNull(activity.findViewById<View>(R.id.theme_open_background))
+        assertEquals(activity.getString(R.string.menu_appearance), activity.findViewById<SettingsPageView>(R.id.page_appearance).title)
         back()
         assertShows(R.id.settings_menu)
     }

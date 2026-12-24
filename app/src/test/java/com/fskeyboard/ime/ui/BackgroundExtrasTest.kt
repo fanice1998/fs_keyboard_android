@@ -234,7 +234,7 @@ class BackgroundExtrasTest {
     @Test
     fun spacingRowsAreInTheSpacingSection() {
         val items = ThemeEditorRules.items(ThemeSection.BACKGROUND_SPACING, paper.shape)
-        assertTrue(items.containsAll(listOf(ThemeItem.ROW_HEIGHT, ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)))
+        assertTrue(items.containsAll(listOf(ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)))
         val spec = ThemeEdits.bottomPadding(ThemeEdits.sidePadding(paper, 10), 20)
         assertEquals(10, spec.shape.sidePaddingDp)
         assertEquals(20, spec.shape.bottomPaddingDp)
