@@ -1,0 +1,91 @@
+# Measures other engines than ONNX Runtime on an arm64 machine. Only for the branch below.
+name: experiment-nn
+on:
+  push:
+    branches: [experiment/onnx-alternatives]
+permissions:
+  contents: read
+concurrency:
+  group: experiment-nn
+  cancel-in-progress: true
+jobs:
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      W: /tmp/w
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Models
+        run: |
+          mkdir -p $W/data $W/own $W/mnn $W/et $W/dl/sjtl && cp -r experiment/py $W/bench && cp -r experiment/inputs $W/set
+          eval "$(grep -E '^(DATA|HUIYI)_(URL|SHA)=' tools/fetch-feixue.sh)"
+          curl -fsSL --retry 5 -o $W/d.zip "$DATA_URL" && echo "$DATA_SHA  $W/d.zip" | sha256sum -c
+          unzip -oq $W/d.zip model.onnx vocab.json -d $W/data
+          curl -fsSL --retry 5 -o $W/dl/sjtl/tinylm.sjtl "$HUIYI_URL" && echo "$HUIYI_SHA  $W/dl/sjtl/tinylm.sjtl" | sha256sum -c
+          python3 -m venv $W/v && $W/v/bin/pip -q install numpy onnx onnxruntime==1.32.0 MNN==3.6.2
+          $W/v/bin/python tools/convert-huiyi.py $W/dl/sjtl/tinylm.sjtl $W/data
+          cat > $W/bench/full.py <<'P'
+          import importlib.util, onnx
+          s = importlib.util.spec_from_file_location("c", "tools/convert-huiyi.py"); c = importlib.util.module_from_spec(s); s.loader.exec_module(c)
+          onnx.save(c.build(c.Weights(open("/tmp/w/dl/sjtl/tinylm.sjtl", "rb").read())), "/tmp/w/data/tinylm-f32.onnx")
+          P
+          $W/v/bin/python $W/bench/full.py
+          $W/v/bin/python -I $W/bench/quant.py int8
+          for k in f32 i8; do $W/v/bin/python -I $W/bench/towown.py $k $W/own/model.$k; done
+          for m in model tinylm-f32; do $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/$m.onnx --MNNModel $W/mnn/$m.mnn --bizCode fs | tail -1; done
+          $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/model.onnx --MNNModel $W/mnn/model-i8.mnn --weightQuantBits 8 --bizCode fs | tail -1
+          $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/tinylm-f32.onnx --MNNModel $W/mnn/tinylm-i8.mnn --weightQuantBits 8 --bizCode fs | tail -1
+      - name: Build
+        working-directory: experiment/nn
+        run: |
+          cargo build --release --features rten --bin rten-run
+          cargo build --release --features own --bin own-run
+          ls -la target/release/*-run
+      - name: ExecuTorch
+        continue-on-error: true
+        run: |
+          python3 -m venv $W/et-v && $W/et-v/bin/pip -q install executorch onnx numpy
+          $W/v/bin/python -I $W/bench/ref.py $W/data $W/set write r
+          $W/et-v/bin/python $W/bench/et.py 2>&1 | tail -3
+      - name: Measure
+        run: |
+          T=experiment/nn/target/release; O=$GITHUB_STEP_SUMMARY; P=$W/v/bin/python
+          lscpu | grep -E "Model name|Flags" | tee -a $O
+          $P -I $W/bench/ref.py $W/data $W/set write r; $P -I $W/bench/ref.py $W/data $W/set write t
+          {
+          for turn in 1 2; do
+            $P -I $W/bench/ref.py $W/data $W/set time r; $P -I $W/bench/ref.py $W/data-int8 $W/set time r; $P -I $W/bench/ref.py $W/data $W/set time t
+            $T/rten-run bench $W/data/model.onnx $W/set r; $T/rten-run bench $W/data-int8/model.onnx $W/set r; $T/rten-run bench $W/data/tinylm.onnx $W/set t
+            PREPACK=1 $T/rten-run bench $W/data/model.onnx $W/set r
+            $T/own-run bench $W/own/model.f32 $W/set r; $T/own-run bench $W/own/model.i8 $W/set r; $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t
+            NOI8MM=1 $T/own-run bench $W/own/model.i8 $W/set r; NOI8MM=1 $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t
+          done
+          timeout 300 $P $W/bench/mnnb.py $W/mnn/model.mnn r $W/set || true
+          timeout 200 $P $W/bench/mnnb.py $W/mnn/model-i8.mnn r $W/set normal low || true
+          timeout 200 $P $W/bench/mnnb.py $W/mnn/model.mnn r $W/set low || true
+          timeout 200 $P $W/bench/mnnb.py $W/mnn/tinylm-i8.mnn t $W/set normal low || true
+          timeout 200 $W/et-v/bin/python $W/bench/etb.py $W/et/select.pte $W/set || true
+          } 2>&1 | tee -a $O
+          ls -la $W/mnn $W/own $W/et | tee -a $O
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - name: Sizes for Android
+        run: |
+          B=$(ls -d ${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin)
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$B/aarch64-linux-android26-clang CC_aarch64_linux_android=$B/aarch64-linux-android26-clang AR_aarch64_linux_android=$B/llvm-ar
+          cd experiment/nn
+          for e in own rten; do cargo build --release --target aarch64-linux-android --features $e --bin $e-run; done
+          ls -la target/aarch64-linux-android/release/*-run | tee -a $GITHUB_STEP_SUMMARY
+          mkdir a; cd a
+          for u in org/pytorch/executorch-android/1.7.0/executorch-android-1.7.0 com/microsoft/onnxruntime/onnxruntime-android/1.31.0/onnxruntime-android-1.31.0; do
+            curl -sSfL -o x.aar https://repo1.maven.org/maven2/$u.aar && unzip -lv x.aar | grep arm64 | tee -a $GITHUB_STEP_SUMMARY || true
+            unzip -qo x.aar -d x && for s in $(find x -path '*arm64*' -name '*.so'); do strings -n 8 $s | grep -oE 'https?://[a-zA-Z0-9./_-]+' | sort -u | head -20; done | tee -a $GITHUB_STEP_SUMMARY; rm -rf x x.aar
+          done
