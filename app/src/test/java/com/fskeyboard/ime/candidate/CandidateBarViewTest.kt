@@ -7,6 +7,7 @@ import android.view.View
 import android.widget.HorizontalScrollView
 import org.robolectric.RuntimeEnvironment
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.IdleTool
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -122,9 +123,9 @@ class CandidateBarViewTest {
         assertTrue(scroll.scrollX > 0)
     }
 
-    private fun measured(mic: Boolean, candidates: List<Candidate>): Int {
+    private fun measured(mic: Boolean, candidates: List<Candidate>, idle: List<IdleTool> = emptyList()): Int {
         val bar = CandidateBarView(context)
-        bar.render(CandidateUiState(candidates = candidates), chrome, mic = mic)
+        bar.render(CandidateUiState(candidates = candidates), chrome, idle = idle, mic = mic)
         bar.measure(
             View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST),
@@ -136,6 +137,8 @@ class CandidateBarViewTest {
     fun microphoneDoesNotChangeBarHeight() {
         assertEquals(measured(false, emptyList()), measured(true, emptyList()))
         assertEquals(measured(false, words.take(3)), measured(true, words.take(3)))
+        val voiceOnly = listOf(IdleTool.VOICE)
+        assertEquals(measured(false, words.take(3), voiceOnly), measured(true, emptyList(), voiceOnly))
     }
 
     private fun micBar(shown: Boolean, onMic: () -> Unit): CandidateBarView {

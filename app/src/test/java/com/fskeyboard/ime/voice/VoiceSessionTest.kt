@@ -33,7 +33,7 @@ class VoiceSessionTest {
         s.partial(r, "你")
         val stop = s.finish()
         assertTrue(stop.stopRecognizer)
-        assertTrue(stop.armTimeout)
+        assertEquals(VoiceSession.DONE_WAIT_MS, stop.timeoutMs)
         assertNull(stop.commit)
         assertEquals("你好", s.results(r, "你好").commit)
     }
@@ -118,6 +118,29 @@ class VoiceSessionTest {
         val second = s.error(r, VoiceError.RETRY)
         assertEquals(VoiceShow.FAILED, second.show)
         assertNull(second.startOffline)
+    }
+
+    @Test
+    fun endOfSpeechStopsInvitingSpeechAndNeverHangs() {
+        val (s, r) = started()
+        s.ready(r)
+        s.partial(r, "你好")
+        val end = s.endOfSpeech(r)
+        assertEquals(VoiceShow.WORKING, end.show)
+        assertEquals(VoiceSession.RESULT_WAIT_MS, end.timeoutMs)
+        assertEquals("你好", s.timeout(r).commit)
+    }
+
+    @Test
+    fun errorAfterSomethingWasHeardSendsIt() {
+        for (kind in listOf(VoiceError.RETRY, VoiceError.FAIL)) {
+            val (s, r) = started()
+            s.ready(r)
+            s.partial(r, "明天見")
+            val step = s.error(r, kind)
+            assertEquals("明天見", step.commit)
+            assertNull(step.startOffline)
+        }
     }
 
     @Test

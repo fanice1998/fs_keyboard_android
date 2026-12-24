@@ -157,7 +157,6 @@ class FsKeyboardService : InputMethodService() {
     private var voiceView: VoiceInputView? = null
     private var speech: SystemSpeech? = null
     private val voice = VoiceSession()
-    private val voiceFinishMs = 3000L
     private var voiceTimeoutRound = 0
     private val voiceTimeout = Runnable { applyVoice(voice.timeout(voiceTimeoutRound)) }
     private val voiceHaptics by lazy { TapHaptics(this) }
@@ -508,6 +507,9 @@ class FsKeyboardService : InputMethodService() {
 
     override fun onCreateInputView(): View {
         configureWindow()
+        // The old screen goes away with its views, so its round must not report to the new one.
+        voiceView?.removeCallbacks(voiceTimeout)
+        voice.cancel()
         destroySpeech()
         voiceOpen = false
         panelOpen = false
@@ -1723,9 +1725,16 @@ class FsKeyboardService : InputMethodService() {
         applyVoice(voice.begin())
     }
 
-    /** The permission page answered while the voice screen was still up. */
+    /**
+     * The permission page answered. It is still in front, and leaving it usually restarts the input
+     * view, which resumes by itself. This covers the voice screen that stayed up the whole time.
+     */
     private fun onVoicePermissionGranted() {
-        if (!voiceOpen) return
+        voiceView?.postDelayed({ resumeOpenVoice() }, 500L)
+    }
+
+    private fun resumeOpenVoice() {
+        if (!voiceOpen || !isInputViewShown) return
         val granted = VoiceGrantHub.resume.take(
             fieldOf(currentInputEditorInfo),
             SystemClock.elapsedRealtime(),
@@ -1750,6 +1759,10 @@ class FsKeyboardService : InputMethodService() {
                 view.message = getString(R.string.voice_speak)
                 buzzVoice()
             }
+            VoiceShow.WORKING -> {
+                view.ready = false
+                view.message = getString(R.string.voice_working)
+            }
             VoiceShow.NO_SPEECH -> showVoiceIdle(getString(R.string.voice_no_speech))
             VoiceShow.FAILED -> showVoiceIdle(getString(R.string.voice_failed))
             null -> Unit
@@ -1757,10 +1770,10 @@ class FsKeyboardService : InputMethodService() {
         if (step.cancelRecognizer) speech?.cancel()
         if (step.stopRecognizer) speech?.stop()
         step.startOffline?.let { startRecognizer(it) }
-        if (step.armTimeout) {
+        step.timeoutMs?.let { wait ->
             voiceTimeoutRound = voice.round
             view.removeCallbacks(voiceTimeout)
-            view.postDelayed(voiceTimeout, voiceFinishMs)
+            view.postDelayed(voiceTimeout, wait)
         }
         val text = step.commit
         if (text != null && ::controller.isInitialized) controller.commitVoice(text)

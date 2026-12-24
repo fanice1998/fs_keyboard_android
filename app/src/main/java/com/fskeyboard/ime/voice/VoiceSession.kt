@@ -1,7 +1,7 @@
 package com.fskeyboard.ime.voice
 
 /** What the screen says. */
-internal enum class VoiceShow { PREPARING, SPEAK, NO_SPEECH, FAILED }
+internal enum class VoiceShow { PREPARING, SPEAK, WORKING, NO_SPEECH, FAILED }
 
 /** How a recognizer error should be treated. */
 internal enum class VoiceError {
@@ -19,7 +19,8 @@ internal enum class VoicePhase { IDLE, PREPARING, LISTENING, FINISHING, DONE }
 
 /**
  * What the owner must do after an event. A null field means "leave it".
- * [startOffline] starts a recognizer, offline or not. [commit] is sent once, then [close] leaves the screen.
+ * [startOffline] starts a recognizer, offline or not. [timeoutMs] is how long to wait for the final
+ * result before [VoiceSession.timeout]. [commit] is sent once, then [close] leaves the screen.
  */
 internal data class VoiceStep(
     val show: VoiceShow? = null,
@@ -27,7 +28,7 @@ internal data class VoiceStep(
     val startOffline: Boolean? = null,
     val stopRecognizer: Boolean = false,
     val cancelRecognizer: Boolean = false,
-    val armTimeout: Boolean = false,
+    val timeoutMs: Long? = null,
     val commit: String? = null,
     val close: Boolean = false,
 ) {
@@ -80,9 +81,11 @@ internal class VoiceSession {
     }
 
     fun endOfSpeech(round: Int): VoiceStep {
-        if (!live(round)) return VoiceStep.NONE
-        if (phase == VoicePhase.LISTENING) phase = VoicePhase.FINISHING
-        return VoiceStep.NONE
+        if (!live(round) || phase != VoicePhase.LISTENING) return VoiceStep.NONE
+        phase = VoicePhase.FINISHING
+        // The microphone is closed now, so the screen must not go on inviting speech. A service
+        // that never sends the final result must not leave the screen waiting either.
+        return VoiceStep(show = VoiceShow.WORKING, timeoutMs = RESULT_WAIT_MS)
     }
 
     fun results(round: Int, text: String): VoiceStep {
@@ -97,7 +100,7 @@ internal class VoiceSession {
             VoicePhase.PREPARING -> deliver(partial).copy(cancelRecognizer = true)
             VoicePhase.LISTENING, VoicePhase.FINISHING -> {
                 phase = VoicePhase.FINISHING
-                VoiceStep(stopRecognizer = true, armTimeout = true)
+                VoiceStep(show = VoiceShow.WORKING, stopRecognizer = true, timeoutMs = DONE_WAIT_MS)
             }
             else -> VoiceStep.NONE
         }
@@ -121,16 +124,14 @@ internal class VoiceSession {
     fun error(round: Int, kind: VoiceError): VoiceStep {
         if (!live(round)) return VoiceStep.NONE
         return when {
-            kind == VoiceError.NO_MATCH -> deliver(partial)
-            kind == VoiceError.RETRY && offline && !retried &&
-                !(phase == VoicePhase.FINISHING && partial.isNotBlank()) -> {
+            // What was already heard is worth more than an error message or a second start.
+            kind == VoiceError.NO_MATCH || partial.isNotBlank() -> deliver(partial)
+            kind == VoiceError.RETRY && offline && !retried -> {
                 retried = true
                 offline = false
                 phase = VoicePhase.PREPARING
                 VoiceStep(show = VoiceShow.PREPARING, startOffline = false)
             }
-            // The user already asked to stop, so what was heard is still worth sending.
-            phase == VoicePhase.FINISHING && partial.isNotBlank() -> deliver(partial)
             else -> {
                 phase = VoicePhase.IDLE
                 VoiceStep(show = VoiceShow.FAILED, cancelRecognizer = true)
@@ -151,5 +152,13 @@ internal class VoiceSession {
         sent = true
         phase = VoicePhase.DONE
         return VoiceStep(commit = trimmed, close = true)
+    }
+
+    companion object {
+        /** After the user pressed done. */
+        const val DONE_WAIT_MS = 3_000L
+
+        /** After the recognizer heard the end by itself. An online result can take longer. */
+        const val RESULT_WAIT_MS = 8_000L
     }
 }

@@ -18,6 +18,7 @@
     <string name="voice_keyboard">回到鍵盤</string>
     <string name="voice_preparing">準備中…</string>
     <string name="voice_speak">請說，停下來就會送出</string>
+    <string name="voice_working">正在轉成文字…</string>
     <string name="voice_no_speech">沒聽到聲音，按麥克風再說一次</string>
     <string name="voice_done">說完了</string>
     <string name="ime_settings_title">FsKeyboard 設定</string>
