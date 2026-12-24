@@ -292,6 +292,28 @@ internal class SettingsCard(context: Context) : LinearLayout(context) {
         context, id, text(name), if (note == 0) "" else text(note), range, default, value, describe, onMove, onDone,
     ).also { row(it) }
 
+    /** One of a few, all in view under the name. The mark moves in place, so a screen reader keeps its spot. */
+    fun choice(id: Int, name: Int, note: Int, labels: List<String>, chosen: Int, onChoose: (Int) -> Unit): ViewGroup {
+        val group = SettingsKit.column(context)
+        val said = SettingsKit.nameAndNote(context, text(name), text(note))
+        val words = SettingsKit.name(context, "").apply {
+            text = said
+            typeface = Typeface.DEFAULT
+            setLineSpacing(0f, 1.1f)
+            setPadding(context.dp(SettingsKit.ROW_PAD_DP), context.dp(12), context.dp(SettingsKit.ROW_PAD_DP), 0)
+        }
+        group.addView(words, SettingsKit.fullWidth())
+        lateinit var parts: ViewGroup
+        parts = ThemeViews.chipRow(context, labels, chosen) { index ->
+            ThemeViews.markChosen(parts, index)
+            onChoose(index)
+        }
+        parts.id = id
+        group.addView(parts)
+        row(group)
+        return parts
+    }
+
     /** A row that opens another page. The note says how things stand now. */
     fun link(id: Int, icon: Int, name: Int, onClick: () -> Unit): SettingsLink =
         SettingsLink(context, id, icon, text(name), onClick).also { row(it) }

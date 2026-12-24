@@ -71,6 +71,11 @@ internal class CandidateController(
     private val clipboard: () -> ClipOffer? = { readClipboard(context) },
     /** Whether the OTP chip is offered. Read from KeyboardPreferences by the service. */
     private val otpEnabled: () -> Boolean = { true },
+    /** How long after a copy the clipboard chip is offered, or null for no limit. Read from KeyboardPreferences by the service. */
+    clipShowMillis: () -> Long? = { null },
+    /** Takes the clipboard chip away when its time is up while the keyboard is open. */
+    clipTimer: DelayedJob? = null,
+    now: () -> Long = System::currentTimeMillis,
     /** Whether a mistyped bopomofo key is repaired. Read from KeyboardPreferences by the service. */
     private val correctionEnabled: () -> Boolean = { true },
     continuations: WordContinuations? = null,
@@ -340,6 +345,7 @@ internal class CandidateController(
     /** Clipboard read for this field. Cleared from the row once the user types. */
     private var clipOffer: ClipOffer? = null
     private var clipVisible = false
+    private val clipChipTime = ClipChipTime(clipShowMillis, clipTimer, now, onExpired = { hideClipboard() })
 
     /**
      * One-time passcode extracted from the clipboard, or null. Set by
@@ -460,6 +466,7 @@ internal class CandidateController(
 
     fun close() {
         closed = true
+        clipChipTime.cancel()
         selection.close()
         endCursor()
         if (startupFilesQueued && !startupApplied) {
@@ -483,7 +490,7 @@ internal class CandidateController(
         }
         cancelComposition()
         clearModifiers()
-        refreshClipboard()
+        refreshClipboard(restarting)
         applySavedLetterMode()
         numberPad = NumberPad.NONE
         openedFromHandwriting = false
@@ -553,6 +560,7 @@ internal class CandidateController(
 
     fun onFinishInput() {
         dropDeletePress()
+        clipChipTime.cancel()
         zhuyin.dropFixable()
         endCursor()
         english.finish(trailing = "", takePrediction = false)
@@ -1343,8 +1351,8 @@ internal class CandidateController(
     }
 
     /**
-     * Drops the clipboard chip once the user types. Deleting back to an empty field
-     * does not bring it back; the next time the keyboard opens reads the clip again.
+     * Drops the clipboard chip once the user types, or once its time is up. Deleting back to an
+     * empty field does not bring it back; the next time the keyboard opens reads the clip again.
      * A tap on the chip does not come through here, so the chip stays for another paste.
      * The OTP chip stays: it ends when used, expired, replaced or the field ends.
      */
@@ -1367,10 +1375,13 @@ internal class CandidateController(
     private fun pasteClipboard() {
         val offer = clipOffer ?: return
         if (!editor.hasField()) return
-        pasteClip(editor, offer, editorInfo())
+        if (pasteClip(editor, offer, editorInfo())) clipChipTime.notePasted(offer)
     }
 
-    /** The clipboard button of the idle bar: reads the clip now and pastes it. Changes no chip state. */
+    /**
+     * The clipboard button of the idle bar: reads the clip now and pastes it, however old it is.
+     * Changes no chip state.
+     */
     fun pasteFromTool() {
         val offer = try {
             clipboard()
@@ -1381,13 +1392,14 @@ internal class CandidateController(
         pasteClip(editor, offer, editorInfo())
     }
 
-    private fun refreshClipboard() {
+    private fun refreshClipboard(restarting: Boolean) {
+        val stillUp = restarting && clipVisible
         clipOffer = try {
             clipboard()
         } catch (_: Exception) {
             null
         }
-        clipVisible = clipOffer != null
+        clipVisible = clipOffer?.let { clipChipTime.open(it, stillUp) } ?: false
         refreshOtp()
     }
 

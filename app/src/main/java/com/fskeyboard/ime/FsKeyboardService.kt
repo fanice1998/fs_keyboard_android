@@ -79,6 +79,7 @@ import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
 import com.fskeyboard.ime.voice.voiceFailureText
+import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.AppearancePipeline
@@ -236,6 +237,10 @@ class FsKeyboardService : InputMethodService() {
             onUi = ::render,
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
+            clipShowMillis = { KeyboardPreferences(this).clipShowMillis() },
+            clipTimer = Handler(Looper.getMainLooper()).let { handler ->
+                DelayedJob({ job, ms -> handler.postDelayed(job, ms) }, { job -> handler.removeCallbacks(job) })
+            },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
             decoder = Feixue.attach(this) { if (::controller.isInitialized) controller.onDecoderReady() },
             touchLearning = learning,

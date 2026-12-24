@@ -7,6 +7,8 @@ import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
+import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
 import com.fskeyboard.ime.switching.HandwritingSubtype
@@ -40,8 +42,18 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
                 switch(R.id.otp_switch, R.string.otp_switch, R.string.otp_summary, prefs.otpDetectionEnabled()) {
                     prefs.setOtpDetectionEnabled(it)
                 }
+                choice(
+                    R.id.clip_show_choice, R.string.clip_show_label, R.string.clip_show_summary,
+                    CLIP_SHOW_CHOICES.map(::clipTime), CLIP_SHOW_CHOICES.indexOf(prefs.clipShowSeconds()),
+                ) { prefs.setClipShowSeconds(CLIP_SHOW_CHOICES[it]) }
             }
         }
+    }
+
+    private fun clipTime(seconds: Int): String = when {
+        seconds == CLIP_SHOW_ALWAYS -> s(R.string.clip_show_always)
+        seconds < 60 -> s(R.string.clip_show_seconds, seconds)
+        else -> s(R.string.clip_show_minutes, seconds / 60)
     }
 }
 
