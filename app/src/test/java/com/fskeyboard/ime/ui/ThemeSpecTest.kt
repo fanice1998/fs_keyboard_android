@@ -148,7 +148,10 @@ class ThemeSpecTest {
                     val before = resolveKeyboard(theme, night, overrides, dir)
                     val after = spec.resolved(night, dir)
                     assertEquals(before, after)
-                    assertEquals(CandidateChrome.resolve(night, overrides), spec.candidateChrome(night))
+                    // Only the fill of the bar view changes, and only over a picture: it lets the picture through.
+                    val chrome = CandidateChrome.resolve(night, overrides)
+                    val clear = spec.shape.backgroundKind == BackgroundKind.IMAGE && !spec.shape.candidateBarOwn
+                    assertEquals(chrome.copy(barFill = if (clear) 0 else chrome.bar), spec.candidateChrome(night))
                 }
             }
         }

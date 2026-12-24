@@ -114,6 +114,9 @@ class ThemeBackgroundTest {
         assertEquals(ThemeImage.preset("snow"), spec.lightImage)
         assertEquals(spec, ThemeSpec.decode(spec.encode()))
         assertEquals(base, ThemePresets.apply(base, "missing"))
+        // The ink theme carries its own bar color. The picture still runs through the bar.
+        val ink = ThemePresets.apply(ThemeSpec.of(KeyboardTheme.ink()), "snow")
+        assertEquals(0, ink.candidateChrome(false).barFill)
     }
 
     @Test

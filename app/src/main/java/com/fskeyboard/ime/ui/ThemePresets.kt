@@ -99,6 +99,8 @@ internal object ThemePresets {
             dark = side(id, true, spec.dark),
             shape = spec.shape.copy(
                 backgroundKind = BackgroundKind.IMAGE,
+                // A bar color left from the old theme would cut the picture.
+                candidateBarOwn = false,
                 keyThroughPercent = 26,
                 candidateThroughPercent = 14,
                 keyBorderStyle = KeyBorderStyle.FULL,
