@@ -24,7 +24,14 @@ package com.fskeyboard.ime.otp
  * 3. Never return a run longer than [OTP_MAX_DIGITS] or shorter than [OTP_MIN_DIGITS].
  *    Runs of 9+ digits are not OTPs (likely IDs/amounts).
  *
- * 4. [OtpCode.source] is the full input [text]; [OtpCode.foundAt] is the given
+ *    A run inside a token of capitals and digits ("AB1234") is part of a code with letters,
+ *    so its digits alone are never returned.
+ *
+ * 4. With `letters`, for a text field that asks for a code: when there is no digits code, a
+ *    token of 4..8 capitals and digits, holding both, is the code. It has to be the whole
+ *    text, or the only such token after a keyword.
+ *
+ * 5. [OtpCode.source] is the full input [text]; [OtpCode.foundAt] is the given
  *    [extractOtp] `foundAt` (when the text was copied); [OtpCode.matchedKeyword]
  *    is the keyword that anchored the match, or "" for a digits-only text.
  */
@@ -39,6 +46,10 @@ internal object OtpExtractor {
         "one-time", "otp", "passcode", "code", "pin",
     )
 
+    /** 4..8 capitals and digits, at least one of each, not glued to other letters or digits. */
+    private val MIXED_TOKEN =
+        Regex("(?<![A-Za-z0-9])(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*[0-9])[A-Z0-9]{4,8}(?![A-Za-z0-9])")
+
     private data class DigitRun(val start: Int, val digits: String)
 
     private data class KeywordHit(val keyword: String, val index: Int)
@@ -46,11 +57,13 @@ internal object OtpExtractor {
     /**
      * [lenient] is for a field known to be an OTP field: besides the strict rules, a text
      * holding exactly one standalone 4..8 digit run counts too (matchedKeyword is "").
+     * [letters] adds rule 4.
      */
     fun extractOtp(
         text: String?,
         foundAt: Long = System.currentTimeMillis(),
         lenient: Boolean = false,
+        letters: Boolean = false,
     ): OtpCode? {
         if (text.isNullOrBlank()) return null
         val lowered = text.lowercase()
@@ -61,12 +74,15 @@ internal object OtpExtractor {
         if (hit != null) {
             val run = firstValidRun(text, hit.index + hit.keyword.length)
             if (run != null) return OtpCode(run.digits, text, foundAt, hit.keyword)
+            val mixed = if (letters) MIXED_TOKEN.findAll(text, hit.index + hit.keyword.length).singleOrNull() else null
+            if (mixed != null) return OtpCode(mixed.value, text, foundAt, hit.keyword)
             return if (lenient) soleRun(text, foundAt) else null
         }
 
         // Rule 2: the whole text is the digits.
         val digits = wholeTextDigits(text.trim())
         if (digits != null) return OtpCode(digits, text, foundAt, "")
+        if (letters && MIXED_TOKEN.matches(text.trim())) return OtpCode(text.trim(), text, foundAt, "")
         return if (lenient) soleRun(text, foundAt) else null
     }
 
@@ -82,7 +98,7 @@ internal object OtpExtractor {
             var end = i
             while (end < text.length && isDigit(text[end])) end++
             if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end) &&
-                !looksLikeAmount(text, i, end)
+                !looksLikeAmount(text, i, end) && !insideMixedToken(text, i)
             ) {
                 if (found != null) return null
                 found = DigitRun(i, text.substring(i, end))
@@ -146,7 +162,7 @@ internal object OtpExtractor {
             var end = i
             while (end < text.length && isDigit(text[end])) end++
             if (end - i in OTP_MIN_DIGITS..OTP_MAX_DIGITS && isStandalone(text, i, end) &&
-                !looksLikeAmount(text, i, end)
+                !looksLikeAmount(text, i, end) && !insideMixedToken(text, i, from)
             ) {
                 return DigitRun(i, text.substring(i, end))
             }
@@ -161,6 +177,10 @@ internal object OtpExtractor {
         if (end < text.length && (text[end] == '元' || text[end] == '塊')) return true
         return false
     }
+
+    /** Whether [index] is in a mixed token that starts at or after [from], so "PIN1234" is still 1234. */
+    private fun insideMixedToken(text: String, index: Int, from: Int = 0): Boolean =
+        MIXED_TOKEN.findAll(text, from).any { index in it.range }
 
     /**
      * A run is standalone when, ignoring spaces/hyphens on both sides, the next

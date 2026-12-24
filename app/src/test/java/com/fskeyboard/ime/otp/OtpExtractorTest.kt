@@ -191,6 +191,47 @@ class OtpExtractorTest {
         assertNull(OtpExtractor.extractOtp("只有 123 這個數字"))
     }
 
+    // ---- Codes with letters ----
+
+    private fun code(text: String, letters: Boolean) =
+        OtpExtractor.extractOtp(text, 0L, lenient = true, letters = letters)?.code
+
+    @Test
+    fun `a code with capitals is taken only when letters are allowed`() {
+        for (text in listOf("7K3QX9", " 7K3QX9\n", "您的驗證碼是 7K3QX9，請勿告訴他人", "Your code: 7K3QX9.")) {
+            assertEquals(text, "7K3QX9", code(text, letters = true))
+            assertNull(text, code(text, letters = false))
+        }
+    }
+
+    @Test
+    fun `the digits of a code with letters are never offered alone`() {
+        assertNull(code("驗證碼 AB1234", letters = false))
+        assertEquals("AB1234", code("驗證碼 AB1234", letters = true))
+        assertNull(OtpExtractor.extractOtp("code AB1234"))
+    }
+
+    @Test
+    fun `a digits code wins over a token with letters`() {
+        assertEquals("482913", code("驗證碼（訂單 AB1234）是 482913", letters = true))
+        assertEquals("482913", code("G-482913 is your verification code", letters = true))
+    }
+
+    @Test
+    fun `digits glued to a keyword or a word are still the code`() {
+        assertEquals("1234", OtpExtractor.extractOtp("PIN1234")!!.code)
+        assertEquals("482913", OtpExtractor.extractOtp("OTP482913")!!.code)
+        assertEquals("482913", OtpExtractor.extractOtp("code 482913Valid for 5 minutes")!!.code)
+    }
+
+    @Test
+    fun `words and unclear tokens are not codes with letters`() {
+        for (text in listOf("HELLO", "iPhone15", "a1b2c3", "A4", "7K3QX9 AB1234", "買 7K3QX9")) {
+            assertNull(text, code(text, letters = true))
+        }
+        assertNull(code("驗證碼 7K3QX9 或 AB1234", letters = true))
+    }
+
     // ---- OtpCode metadata ----
 
     @Test

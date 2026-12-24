@@ -26,12 +26,17 @@ internal data class ClipOffer(
     val imageMime: String? = null,
     /** When the system says the clip was copied, or null when unknown. */
     val copiedAt: Long? = null,
+    /** The app that copied it marked it sensitive, as apps do for codes and passwords. */
+    val sensitive: Boolean = false,
 )
 
 /** Code points kept on the chip before the ellipsis. The paste is never cut. */
 internal const val CLIP_LABEL_LIMIT = 18
 
 internal const val IMAGE_LABEL = "圖片"
+
+/** ClipDescription.EXTRA_IS_SENSITIVE, which has this value before Android 13 too. */
+private const val EXTRA_SENSITIVE = "android.content.extra.IS_SENSITIVE"
 
 /** A wide picture stays a thumbnail: at most this many times the row height. */
 internal const val CLIP_PREVIEW_WIDTH_RATIO = 4f
@@ -155,7 +160,7 @@ internal fun readClipboard(context: Context): ClipOffer? {
             imageMime = image,
             coerced = coerced,
             copiedAt = clip.description?.timestamp,
-        )
+        )?.copy(sensitive = clip.description?.extras?.getBoolean(EXTRA_SENSITIVE) == true)
     } catch (_: Exception) {
         null
     }
