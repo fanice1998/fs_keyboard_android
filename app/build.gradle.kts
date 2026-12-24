@@ -107,6 +107,7 @@ android {
 
     testOptions {
         unitTests.isIncludeAndroidResources = true
+        unitTests.all { it.testLogging.showStandardStreams = it.name.contains("Debug") }
     }
 
     externalNativeBuild {
