@@ -166,8 +166,18 @@ if (bundleFeixue) {
     }
 }
 
+/** A task on the files that tools/fetch-feixue.sh downloads. */
+abstract class FeixueTask : DefaultTask() {
+    protected fun requireFetched(files: Iterable<File>) {
+        val missing = files.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            error("Missing ${missing.joinToString { it.name }} in data/feixue. Run tools/fetch-feixue.sh, or build with -PbundleFeixue=false.")
+        }
+    }
+}
+
 /** Compiles the word tables with the engine's own PackTool. */
-abstract class PackWordsTask : DefaultTask() {
+abstract class PackWordsTask : FeixueTask() {
     @get:InputFiles
     abstract val tables: ConfigurableFileCollection
 
@@ -200,7 +210,7 @@ abstract class PackWordsTask : DefaultTask() {
 }
 
 /** Puts the files of 飛雪 into the folder `feixue` of the APK's assets. */
-abstract class FeixueAssetsTask : DefaultTask() {
+abstract class FeixueAssetsTask : FeixueTask() {
     @get:InputFiles
     abstract val files: ConfigurableFileCollection
 
@@ -212,13 +222,6 @@ abstract class FeixueAssetsTask : DefaultTask() {
         requireFetched(files)
         val folder = outputDirectory.get().asFile.resolve("feixue")
         for (file in files) file.copyTo(folder.resolve(file.name), overwrite = true)
-    }
-}
-
-private fun requireFetched(files: ConfigurableFileCollection) {
-    val missing = files.filterNot { it.isFile }
-    if (missing.isNotEmpty()) {
-        error("Missing ${missing.joinToString { it.name }} in data/feixue. Run tools/fetch-feixue.sh, or build with -PbundleFeixue=false.")
     }
 }
 
