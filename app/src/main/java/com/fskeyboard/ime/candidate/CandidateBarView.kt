@@ -213,32 +213,30 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         if (list != toolsBuilt) {
             toolsBuilt = list
             tools.removeAllViews()
-            // New buttons start in the system's text color, so they are colored below even when the theme is the same.
+            // New buttons have no color yet, so they are colored below even when the theme is the same.
             toolColor = 0
             for (tool in list) tools.addView(toolButton(tool), LayoutParams(dp(IdleTools.MIN_WIDTH_DP), dp(IdleTools.MIN_HEIGHT_DP)))
         }
         if (toolColor != chrome.text) {
             toolColor = chrome.text
-            for (i in 0 until tools.childCount) (tools.getChildAt(i) as? TextView)?.setTextColor(chrome.text)
+            for (i in 0 until tools.childCount) (tools.getChildAt(i) as? ToolButton)?.color = chrome.text
         }
         // GONE on the tool row and the strip are swapped in one pass, so the bar keeps its height.
         tools.visibility = if (visible) VISIBLE else GONE
     }
 
-    private fun toolButton(tool: IdleTool): TextView = TextView(context).apply {
-        text = when (tool) {
-            IdleTool.EMOJI -> "😀"
-            IdleTool.HANDWRITING -> "✍"
-            IdleTool.VOICE -> "🎤"
-            IdleTool.CLIPBOARD -> "📋"
-            IdleTool.SETTINGS -> "⚙"
-            IdleTool.HIDE -> "⌄"
-            IdleTool.SWITCH_THEME -> "🎨"
-        }
-        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-        gravity = Gravity.CENTER
-        minWidth = dp(IdleTools.MIN_WIDTH_DP)
-        minHeight = dp(IdleTools.MIN_HEIGHT_DP)
+    private fun toolButton(tool: IdleTool): View = ToolButton(
+        context,
+        when (tool) {
+            IdleTool.EMOJI -> KeyIcon.SMILE
+            IdleTool.HANDWRITING -> KeyIcon.PEN
+            IdleTool.VOICE -> KeyIcon.MICROPHONE
+            IdleTool.CLIPBOARD -> KeyIcon.CLIPBOARD
+            IdleTool.SETTINGS -> KeyIcon.GEAR
+            IdleTool.HIDE -> KeyIcon.HIDE_KEYBOARD
+            IdleTool.SWITCH_THEME -> KeyIcon.PALETTE
+        },
+    ).apply {
         contentDescription = context.getString(
             when (tool) {
                 IdleTool.EMOJI -> R.string.idle_tool_emoji
@@ -338,6 +336,23 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         )
     }
 
+    /** One tool, a line icon in the color of the candidates. */
+    private class ToolButton(context: Context, private val icon: KeyIcon) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val box = RectF()
+
+        var color = 0
+            set(value) {
+                field = value
+                invalidate()
+            }
+
+        override fun onDraw(canvas: Canvas) {
+            box.set(0f, 0f, width.toFloat(), height.toFloat())
+            KeyIcons.draw(canvas, icon, box, color, paint, scale = TOOL_ICON_DP / IdleTools.MIN_HEIGHT_DP)
+        }
+    }
+
     /**
      * The microphone, drawn here. A finger counts only if it went down at least [BarMic.GUARD_MS]
      * after the button appeared. A screen reader's click goes straight to [performClick].
@@ -417,6 +432,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     }
 
     private companion object {
+        const val TOOL_ICON_DP = 24f
         const val MIC_WIDTH_DP = 48
         const val MIC_INSET_DP = 2
     }

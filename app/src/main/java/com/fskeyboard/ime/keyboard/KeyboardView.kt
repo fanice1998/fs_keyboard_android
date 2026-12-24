@@ -874,13 +874,13 @@ internal class KeyboardView(context: Context) : View(context) {
                 drawShape(canvas, draw, radius, d.facePath, stroke)
             }
             if (!trackpad) {
-                val icon = box.spec.icon
+                val icon = d.icon
                 val ink = when {
                     ownInk != KeyColoring.NONE -> ownInk
                     box.spec.role == KeyRole.SPACE && !resolved.labelOverridden -> palette.hint
                     else -> resolved.labelColor
                 }
-                val iconInk = if (ownInk != KeyColoring.NONE) ownInk else resolved.labelColor
+                val iconInk = if (box.spec.role == KeyRole.SPACE || ownInk != KeyColoring.NONE) ink else resolved.labelColor
                 val style = resolved.text
                 label.typeface = d.typeface
                 label.isFakeBoldText = d.fakeBold
@@ -1787,8 +1787,9 @@ internal class KeyboardView(context: Context) : View(context) {
         var kind: KeyKind = KeyKind.FUNCTION
         var group: KeyGroup = KeyGroup.LETTER
 
-        /** What the key says: its label, or the space text of the theme. */
+        /** What the key says: its label, or the space text of the theme. Not drawn beside an [icon]. */
         var text: String = ""
+        var icon: KeyIcon? = null
 
         /** The typeface of [text], loaded when laying out. Null is the system default. */
         var typeface: android.graphics.Typeface? = null
@@ -1902,7 +1903,10 @@ internal class KeyboardView(context: Context) : View(context) {
             d.group = KeyGroup.of(d.kind, box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER)
             val textStyle = resolved.text
             val spaceText = textStyle.spaceText
-            d.text = if (box.spec.role == KeyRole.SPACE && spaceText != null) spaceText else box.spec.label
+            // The theme's own words take the place of the space icon, and no words at all leave it blank.
+            val ownText = if (box.spec.role == KeyRole.SPACE) spaceText else null
+            d.text = ownText ?: box.spec.label
+            d.icon = if (ownText != null) null else box.spec.icon
             val sample = box.spec.diagonal?.let { it.first + it.second } ?: d.text
             val keyFace = if (textStyle.isStock) null else KeyFonts.forText(context, textStyle, sample)
             d.typeface = keyFace

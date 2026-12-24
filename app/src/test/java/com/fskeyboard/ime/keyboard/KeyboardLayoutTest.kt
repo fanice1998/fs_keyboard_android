@@ -132,7 +132,7 @@ class KeyboardLayoutTest {
         assertTrue(phonetic.none { it.action == KeyAction.Backspace })
         assertTrue(phonetic.all { it.secondary == null && it.holdKey == null && it.swipes.isEmpty() })
         val bottom = rows.last().keys
-        assertEquals(listOf("?123", ",", "", "注音", "ㄦ", "", ""), bottom.map { it.label })
+        assertEquals(listOf("?123", ",", "", "表情", "空格", "ㄦ", "", ""), bottom.map { it.label })
         assertEquals(KeyAction.SetMode(KeyboardMode.SYMBOLS), bottom[0].action)
         assertEquals(null, bottom[0].icon)
         assertEquals(KeyAction.Punctuation(","), bottom[1].action)
@@ -141,11 +141,12 @@ class KeyboardLayoutTest {
         assertEquals(KeyAction.NextKeyboard, bottom[2].action)
         assertEquals(KeyAction.KeyboardList, bottom[2].secondary)
         assertTrue(bottom[2].swipes.isEmpty())
-        assertEquals(KeyAction.Space, bottom[3].action)
-        assertEquals(KeyAction.Bopomofo("ㄦ", '-'), bottom[4].action)
-        assertEquals(KeyIcon.DELETE, bottom[5].icon)
-        assertEquals(KeyAction.Backspace, bottom[5].action)
-        assertEquals(KeyIcon.RETURN, bottom[6].icon)
+        assertEquals(KeyAction.SetMode(KeyboardMode.EMOJI), bottom[3].action)
+        assertEquals(KeyAction.Space, bottom[4].action)
+        assertEquals(KeyAction.Bopomofo("ㄦ", '-'), bottom[5].action)
+        assertEquals(KeyIcon.DELETE, bottom[6].icon)
+        assertEquals(KeyAction.Backspace, bottom[6].action)
+        assertEquals(KeyIcon.RETURN, bottom[7].icon)
         val bopomofo = rows.flatMap { it.keys }.mapNotNull { it.action as? KeyAction.Bopomofo }
         assertEquals(ZhuyinLayout.keys.size, bopomofo.size)
         assertEquals(
@@ -388,7 +389,7 @@ class KeyboardLayoutTest {
     @Test
     fun landscapeBottomRowsFollowTheCellSpec() {
         val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, split = true).last()
-        assertEquals(listOf(1f, 1f, 4f, 1.5f, 2f, 1.5f), zhuyin.splitW)
+        assertEquals(listOf(1f, 1f, 1f, 3f, 1.5f, 2f, 1.5f), zhuyin.splitW)
         assertEquals(1f, zhuyin.splitScale, 0f)
         val computer = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, zhuyinComputerLayout = true, split = true).last()
         assertEquals(listOf(1f, 1f, 1f, 2f, 1.5f, 1f, 1.5f, 1f), computer.splitW)
@@ -445,10 +446,42 @@ class KeyboardLayoutTest {
         for (split in listOf(false, true)) {
             val bottom = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split).last().keys
             val emoji = bottom.first { it.action == KeyAction.SetMode(KeyboardMode.EMOJI) }
-            assertEquals("😀", emoji.label)
+            assertEquals(KeyIcon.SMILE, emoji.icon)
+            assertEquals("表情", emoji.label)
             assertTrue(emoji.swipes.isEmpty())
             assertTrue(emoji.extraSwipes.isEmpty())
             assertFalse(bottom.any { it.action == KeyAction.Character(',') })
+        }
+    }
+
+    @Test
+    fun zhuyinHasTheEmojiKeyRightAfterTheGlobe() {
+        for (computer in listOf(false, true)) for (split in listOf(false, true)) {
+            val rows = KeyboardLayouts.rows(KeyboardMode.ZHUYIN, zhuyinComputerLayout = computer, split = split)
+            val bottom = rows.last().keys
+            val globe = bottom.indexOfFirst { it.action == KeyAction.NextKeyboard }
+            if (computer && split) {
+                // The left space bar would be one cell wide.
+                assertTrue(rows.flatMap { it.keys }.none { it.action == KeyAction.SetMode(KeyboardMode.EMOJI) })
+                continue
+            }
+            assertEquals(KeyAction.SetMode(KeyboardMode.EMOJI), bottom[globe + 1].action)
+            assertEquals(KeyIcon.SMILE, bottom[globe + 1].icon)
+            assertEquals(KeyAction.Space, bottom[globe + 2].action)
+        }
+        // The space bar gave the room, so Enter stays where the symbol pages have it.
+        fun width(mode: KeyboardMode) = KeyboardLayouts.rows(mode).last().keys.sumOf { it.weight.toDouble() }
+        assertEquals(width(KeyboardMode.SYMBOLS), width(KeyboardMode.ZHUYIN), 0.001)
+    }
+
+    @Test
+    fun everySpaceBarShowsTheSameIconAndIsNamed() {
+        for (mode in KeyboardMode.values()) for (split in listOf(false, true)) for (computer in listOf(false, true)) {
+            val keys = KeyboardLayouts.rows(mode, split = split, zhuyinComputerLayout = computer, computerKeys = computer).flatMap { it.keys }
+            for (key in keys.filter { it.action == KeyAction.Space }) {
+                assertEquals("$mode", KeyIcon.SPACE, key.icon)
+                assertEquals("$mode", "空格", key.label)
+            }
         }
     }
 

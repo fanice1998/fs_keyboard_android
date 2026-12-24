@@ -36,6 +36,37 @@ class ZhuyinTypingTest {
         assertEquals("", states.last().preview)
     }
 
+    /** The emoji key sits on the zhuyin keyboard, so it can be pressed in the middle of a word. */
+    @Test
+    fun theEmojiKeyWritesWhatWasTypedAndComesBackToZhuyin() {
+        val field = StringBuilder()
+        val composing = StringBuilder()
+        val states = mutableListOf<ImeUiState>()
+        val controller = typingController(field, composing, states)
+        controller.onStartInput(false)
+        type(controller, "ㄋㄧˇㄏㄠ")
+        controller.onKey(KeyAction.SetMode(KeyboardMode.EMOJI))
+        assertEquals("ㄋㄧˇㄏㄠ", field.toString())
+        assertEquals("", composing.toString())
+        assertEquals(KeyboardMode.EMOJI, states.last().mode)
+        assertEquals(KeyboardMode.ZHUYIN, states.last().home)
+        controller.onKey(KeyAction.SetMode(states.last().home))
+        assertEquals(KeyboardMode.ZHUYIN, states.last().mode)
+        assertEquals("ㄋㄧˇㄏㄠ", field.toString())
+    }
+
+    @Test
+    fun theEmojiKeyWritesTheFirstCandidate() {
+        val field = StringBuilder()
+        val states = mutableListOf<ImeUiState>()
+        val controller = typingController(field, StringBuilder(), states, partial = levelToneLexicon())
+        controller.onStartInput(false)
+        type(controller, "ㄊㄧㄢ")
+        val first = states.last().candidates.candidates.first().text
+        controller.onKey(KeyAction.SetMode(KeyboardMode.EMOJI))
+        assertEquals(first, field.toString())
+    }
+
     @Test
     fun spaceMarksLevelToneWithoutSelecting() {
         val field = StringBuilder()
