@@ -13,5 +13,10 @@ internal enum class SettingsPage {
     PEN,
     GESTURES,
     SYSTEM,
+    PRIVACY,
+    LICENCES,
+
+    /** One licence in full, picked on [LICENCES]. */
+    LICENCE_TEXT,
     LOG,
 }

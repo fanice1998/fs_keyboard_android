@@ -11,6 +11,18 @@
     <item name="page_gestures" type="id" />
     <item name="page_system" type="id" />
     <item name="page_log" type="id" />
+    <item name="page_privacy" type="id" />
+    <item name="page_licences" type="id" />
+    <item name="page_licence_text" type="id" />
+    <item name="privacy_row" type="id" />
+    <item name="licences_row" type="id" />
+    <item name="licence_text_list" type="id" />
+    <item name="licence_app_row" type="id" />
+    <item name="licence_apache_row" type="id" />
+    <item name="licence_words_row" type="id" />
+    <item name="licence_fonts_row" type="id" />
+    <item name="licence_onnx_row" type="id" />
+    <item name="licence_google_row" type="id" />
     <item name="page_back" type="id" />
     <item name="menu_appearance" type="id" />
     <item name="menu_keyboard" type="id" />

@@ -12,6 +12,8 @@ internal val SettingsPage.parent: SettingsPage?
         SettingsPage.ROOT -> null
         SettingsPage.GESTURES -> SettingsPage.PEN
         SettingsPage.DIRECTIONS -> SettingsPage.KEYBOARD
+        SettingsPage.PRIVACY, SettingsPage.LICENCES -> SettingsPage.SYSTEM
+        SettingsPage.LICENCE_TEXT -> SettingsPage.LICENCES
         SettingsPage.APPEARANCE,
         SettingsPage.KEYBOARD,
         SettingsPage.FEEL,

@@ -23,6 +23,7 @@ class ImeSettingsActivity : Activity() {
     private lateinit var summaries: SettingsSummaries
     private lateinit var logs: LogScreen
     private lateinit var editor: ThemeScreen
+    private lateinit var licenceText: LicenceTextScreen
     private val screens = LinkedHashMap<SettingsPage, SettingsScreen>()
 
     /** The menu on the left of the pages that have no preview there. Landscape only. */
@@ -53,6 +54,7 @@ class ImeSettingsActivity : Activity() {
             editor.savedState = savedInstanceState.getString(STATE_EDITOR)
             @Suppress("DEPRECATION")
             editor.savedSteps = lastNonConfigurationInstance
+            licenceText.shown = LicenceText.values().firstOrNull { it.name == savedInstanceState.getString(STATE_LICENCE) } ?: LicenceText.APP
             showPage(saved, entering = false, moving = false)
         } else {
             showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT, moving = false)
@@ -73,7 +75,14 @@ class ImeSettingsActivity : Activity() {
         screens[SettingsPage.INPUT] = TypingScreen(this, prefs, back)
         screens[SettingsPage.PEN] = PenScreen(this, prefs, back) { showPage(SettingsPage.GESTURES) }
         screens[SettingsPage.GESTURES] = GesturesScreen(this, prefs, back)
-        screens[SettingsPage.SYSTEM] = SystemScreen(this, prefs, back)
+        screens[SettingsPage.SYSTEM] = SystemScreen(this, prefs, back, open)
+        screens[SettingsPage.PRIVACY] = PrivacyScreen(this, prefs, back)
+        licenceText = LicenceTextScreen(this, prefs, back)
+        screens[SettingsPage.LICENCES] = LicencesScreen(this, prefs, back) { text ->
+            licenceText.shown = text
+            showPage(SettingsPage.LICENCE_TEXT)
+        }
+        screens[SettingsPage.LICENCE_TEXT] = licenceText
         screens[SettingsPage.LOG] = logs
         if (SettingsKit.isLandscape(this)) {
             for (page in WITH_SIDE_MENU) {
@@ -104,6 +113,7 @@ class ImeSettingsActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putString(STATE_PAGE, currentPage.name)
         if (inEditor()) outState.putString(STATE_EDITOR, editor.saveState())
+        outState.putString(STATE_LICENCE, licenceText.shown.name)
     }
 
     /** The undo steps of the theme editor outlive a turn of the phone too. */
@@ -292,12 +302,14 @@ class ImeSettingsActivity : Activity() {
     private companion object {
         const val STATE_PAGE = "settings_page"
         const val STATE_EDITOR = "theme_editor"
+        const val STATE_LICENCE = "licence"
         const val REQUEST_BACKGROUND = 41
         const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
-            SettingsPage.INPUT, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.SYSTEM, SettingsPage.LOG,
+            SettingsPage.INPUT, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.SYSTEM, SettingsPage.PRIVACY,
+            SettingsPage.LICENCES, SettingsPage.LOG,
         )
     }
 }

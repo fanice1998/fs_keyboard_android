@@ -318,6 +318,19 @@ internal class SettingsCard(context: Context) : LinearLayout(context) {
     fun link(id: Int, icon: Int, name: Int, onClick: () -> Unit): SettingsLink =
         SettingsLink(context, id, icon, text(name), onClick).also { row(it) }
 
+    /** A row to read: a name, and what there is to say about it. */
+    fun text(name: Int, note: Int) {
+        val pad = context.dp(SettingsKit.ROW_PAD_DP)
+        row(
+            SettingsKit.name(context, "").apply {
+                text = SettingsKit.nameAndNote(context, text(name), text(note))
+                typeface = Typeface.DEFAULT
+                setLineSpacing(0f, 1.15f)
+                setPadding(pad, context.dp(14), pad, context.dp(14))
+            },
+        )
+    }
+
     /** A row with a name, a line on how things stand, and buttons beside it. */
     fun action(name: Int, noteId: Int, vararg buttons: Button): TextView = action(text(name), noteId, *buttons)
 
