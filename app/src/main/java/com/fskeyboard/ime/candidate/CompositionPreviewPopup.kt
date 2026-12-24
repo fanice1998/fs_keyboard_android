@@ -36,6 +36,14 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             bubble.colors = value
             bubble.invalidate()
         }
+    /** How far a rounded keyboard corner pushes the bubble to the right, in pixels. */
+    var cornerInsetPx: Int = 0
+        set(value) {
+            val next = value.coerceAtLeast(0)
+            if (field == next) return
+            field = next
+            if (text.isNotEmpty() && window.isShowing) place()
+        }
     private var text: String = ""
     private var hint: String = ""
     private var placedText: String = ""
@@ -139,6 +147,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             boundsLeft = rootAt[0],
             boundsRight = rootAt[0] + root.width,
             margin = margin,
+            cornerInset = cornerInsetPx,
         )
         if (frame.width < 1 || frame.height < 1) return
         val samePlace = window.isShowing &&

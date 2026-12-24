@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.Rect
 import android.graphics.RectF
@@ -38,6 +39,8 @@ internal data class BackdropParams(
     val blur: Int,
     val source: BackdropSource?,
     val position: ImagePosition,
+    /** Radius of the two top corners in pixels. 0 keeps the square edge. */
+    val cornerPx: Float = 0f,
 )
 
 /**
@@ -55,6 +58,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     private val fillPaint = Paint()
     private val dst = Rect()
     private val saveBounds = RectF()
+    private val clip = Path()
 
     private var params: BackdropParams? = null
     private var bitmap: Bitmap? = null
@@ -75,12 +79,14 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     fun configure(next: BackdropParams) {
         if (next == params) return
         params = next
+        rebuildClip()
         invalidateSelf()
         queue()
     }
 
     override fun onBoundsChange(bounds: Rect) {
         gradient = null
+        rebuildClip()
         queue()
     }
 
@@ -94,6 +100,11 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         params = null
         requested = null
         if (old != null) retire(old)
+    }
+
+    /** Built when the size or the corner changes, never while drawing. */
+    private fun rebuildClip() {
+        ThemeFrame.clipPath(clip, bounds.width(), bounds.height(), params?.cornerPx ?: 0f)
     }
 
     private fun queue() {
@@ -157,6 +168,13 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         val now = params ?: return
         if (bounds.isEmpty) return
         val layered = windowAlpha < 255
+        val rounded = now.cornerPx > 0f && !clip.isEmpty
+        val clipSave = if (rounded) canvas.save() else 0
+        if (rounded) {
+            canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+            canvas.clipPath(clip)
+            canvas.translate(-bounds.left.toFloat(), -bounds.top.toFloat())
+        }
         if (layered) {
             saveBounds.set(bounds)
             canvas.saveLayerAlpha(saveBounds, windowAlpha)
@@ -168,6 +186,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
             canvas.drawBitmap(shown, null, dst, paint)
         }
         if (layered) canvas.restore()
+        if (rounded) canvas.restoreToCount(clipSave)
     }
 
     private fun drawBase(canvas: Canvas, now: BackdropParams) {
