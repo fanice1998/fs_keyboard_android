@@ -126,6 +126,16 @@
     <string name="appearance_animation_ripple">波紋</string>
     <string name="appearance_animation_flash">閃白</string>
     <string name="appearance_animation_sink">下沉</string>
+    <string name="appearance_animation_snow">飄雪</string>
+    <string name="appearance_animation_glow">光暈</string>
+    <string name="theme_effect_color">動畫顏色</string>
+    <string name="theme_effect_speed">動畫速度</string>
+    <string name="theme_key_sound">按鍵聲</string>
+    <string name="theme_key_sound_volume">按鍵聲音量</string>
+    <string name="theme_sound_none">無</string>
+    <string name="theme_sound_wood">木頭</string>
+    <string name="theme_sound_drop">水滴</string>
+    <string name="theme_sound_typewriter">打字機</string>
     <string name="appearance_candidate_bar">組字區背景</string>
     <string name="appearance_candidate_selected">組字區選中方塊</string>
     <string name="appearance_candidate_unselected">組字區未選中方塊</string>
@@ -164,6 +174,7 @@
     <string name="theme_section_cand_colors">顏色</string>
     <string name="theme_section_animation">動畫</string>
     <string name="theme_section_vibration">震動</string>
+    <string name="theme_section_sound">聲音</string>
     <string name="theme_bg_kind">種類</string>
     <string name="theme_kind_image">圖片</string>
     <string name="theme_kind_solid">純色</string>

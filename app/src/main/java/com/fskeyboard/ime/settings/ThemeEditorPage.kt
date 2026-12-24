@@ -27,6 +27,8 @@ import com.fskeyboard.ime.ui.CandidateStyle
 import com.fskeyboard.ime.ui.IdleTool
 import com.fskeyboard.ime.ui.ReadingPlace
 import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeyEffects
+import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CornerKind
@@ -414,6 +416,7 @@ internal class ThemeEditorPage(
             ThemeSection.CANDIDATES_TOOLS -> R.string.theme_section_cand_tools
             ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
             ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
+            ThemeSection.FEEL_SOUND -> R.string.theme_section_sound
         },
     )
 
@@ -857,6 +860,8 @@ internal class ThemeEditorPage(
                     KeyAnimation.RIPPLE,
                     KeyAnimation.FLASH,
                     KeyAnimation.SINK,
+                    KeyAnimation.SNOW,
+                    KeyAnimation.GLOW,
                 )
                 list.addView(ThemeViews.heading(activity, s(R.string.appearance_animation_label)))
                 list.addView(
@@ -868,6 +873,8 @@ internal class ThemeEditorPage(
                             s(R.string.appearance_animation_ripple),
                             s(R.string.appearance_animation_flash),
                             s(R.string.appearance_animation_sink),
+                            s(R.string.appearance_animation_snow),
+                            s(R.string.appearance_animation_glow),
                         ),
                         animations.indexOf(shape.animation),
                     ) { index ->
@@ -876,6 +883,53 @@ internal class ThemeEditorPage(
                     },
                 )
             }
+            ThemeItem.EFFECT_COLOR -> {
+                val name = s(R.string.theme_effect_color)
+                val color = side().effectColor
+                list.addView(
+                    ThemeViews.colorRow(activity, name, color) {
+                        ThemeColorPicker.show(activity, name, color, themeColors()) { picked ->
+                            edit { ThemeEdits.effectColor(it, night, picked) }
+                            preview.post { preview.playAnimationSample() }
+                        }
+                    },
+                )
+            }
+            ThemeItem.EFFECT_SPEED -> addSlider(
+                R.string.theme_effect_speed,
+                KeyEffects.SPEED_MIN,
+                KeyEffects.SPEED_MAX,
+                shape.effectSpeedPercent,
+                "%",
+                onDone = { preview.post { preview.playAnimationSample() } },
+            ) { spec, v -> ThemeEdits.effectSpeed(spec, v) }
+            ThemeItem.KEY_SOUND -> {
+                val sounds = KeySound.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_key_sound)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_sound_none),
+                            s(R.string.theme_sound_wood),
+                            s(R.string.theme_sound_drop),
+                            s(R.string.theme_sound_typewriter),
+                        ),
+                        sounds.indexOf(shape.keySound),
+                    ) { index ->
+                        edit { ThemeEdits.keySound(it, sounds[index]) }
+                        preview.post { preview.playSoundSample() }
+                    },
+                )
+            }
+            ThemeItem.KEY_SOUND_VOLUME -> addSlider(
+                R.string.theme_key_sound_volume,
+                KeyEffects.VOLUME_MIN,
+                KeyEffects.VOLUME_MAX,
+                shape.keySoundVolume,
+                "%",
+                onDone = { preview.post { preview.playSoundSample() } },
+            ) { spec, v -> ThemeEdits.keySoundVolume(spec, v) }
 
             ThemeItem.CANDIDATE_BAR_MODE -> {
                 list.addView(ThemeViews.heading(activity, s(R.string.theme_cand_bar)))
@@ -1045,7 +1099,15 @@ internal class ThemeEditorPage(
         )
     }
 
-    private fun addSlider(label: Int, min: Int, max: Int, value: Int, unit: String, apply: (ThemeSpec, Int) -> ThemeSpec) {
+    private fun addSlider(
+        label: Int,
+        min: Int,
+        max: Int,
+        value: Int,
+        unit: String,
+        onDone: (() -> Unit)? = null,
+        apply: (ThemeSpec, Int) -> ThemeSpec,
+    ) {
         list.addView(
             ThemeViews.slider(
                 activity,
@@ -1065,6 +1127,7 @@ internal class ThemeEditorPage(
                     undo.end(current)
                     persist(flush = true)
                     updateUndo()
+                    onDone?.invoke()
                 },
             ),
         )

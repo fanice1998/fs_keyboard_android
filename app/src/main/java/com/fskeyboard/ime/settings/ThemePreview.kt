@@ -234,6 +234,11 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         keyboard.playAnimationSample()
     }
 
+    /** One sound at the volume the theme says, even if the sound is off in the ringer. */
+    fun playSoundSample() {
+        keyboard.playSoundSample()
+    }
+
     /** Call when the page is left for good. */
     fun release() {
         if (released) return

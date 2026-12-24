@@ -4,7 +4,9 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
+import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -163,6 +165,8 @@ class ThemeEditorModelTest {
                             candidateBarOwn = on,
                             keyBorderStyle = border,
                             keyLayout = layout,
+                            animation = if (on) KeyAnimation.SNOW else KeyAnimation.NONE,
+                            keySound = if (on) KeySound.WOOD else KeySound.NONE,
                         )
                     }
                 }
@@ -224,7 +228,7 @@ class ThemeEditorModelTest {
             ThemeEditorRules.sections(ThemeTab.CANDIDATES, paper.shape),
         )
         assertEquals(
-            listOf(ThemeSection.FEEL_ANIMATION, ThemeSection.FEEL_VIBRATION),
+            listOf(ThemeSection.FEEL_ANIMATION, ThemeSection.FEEL_VIBRATION, ThemeSection.FEEL_SOUND),
             ThemeEditorRules.sections(ThemeTab.FEEL, paper.shape),
         )
     }
