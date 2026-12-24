@@ -26,7 +26,7 @@ import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
 import java.io.File
 
-/** The dictionary and the version. */
+/** The version, and the dictionary. */
 internal class SystemScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_system, s(R.string.menu_system), onBack)
 
@@ -36,10 +36,10 @@ internal class SystemScreen(activity: Activity, prefs: KeyboardPreferences, onBa
     private val lexiconObserver = Observer<List<WorkInfo>> { infos -> infos.firstOrNull()?.let { showWork(it) } }
 
     init {
+        view.section(R.string.update_section) { card { version() } }
         view.section(R.string.lexicon_section) {
             card { lexiconStatus = action(R.string.lexicon_name, R.id.lexicon_status, lexiconButton) }
         }
-        view.section(R.string.update_section) { card { version() } }
         lexiconButton.setOnClickListener { downloadLexicon() }
         showLexicon()
         // The download goes on with the screen off and after this page is left. The activity is not a
