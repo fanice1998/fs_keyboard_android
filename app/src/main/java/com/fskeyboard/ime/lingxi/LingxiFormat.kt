@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.keyboard.isAbbreviated
 import java.io.File
 import java.util.zip.CRC32
 import kotlin.math.ln

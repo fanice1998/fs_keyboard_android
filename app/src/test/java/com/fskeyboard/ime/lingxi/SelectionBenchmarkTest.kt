@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.SyllableAlt
 import java.io.File
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue

@@ -1,4 +1,4 @@
-package com.fskeyboard.ime.lingxi
+package com.fskeyboard.ime.selection
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -6,16 +6,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class LingxiPickMemoryTest {
+class PickMemoryTest {
     private var clock = 1_000_000L
-    private fun memory(maxKeys: Int = 5000) = LingxiPickMemory(maxKeys) { clock }
+    private fun memory(maxKeys: Int = 5000) = PickMemory(maxKeys) { clock }
 
     @Test
     fun onePickIsRecalledThenFadesAfterAFewHalfLives() {
         val m = memory()
         m.pick("ㄓㄨㄥ", "中", "")
         assertEquals("中", m.recall("ㄓㄨㄥ", ""))
-        clock += LingxiPickMemory.HALF_LIFE_MS * 2
+        clock += PickMemory.HALF_LIFE_MS * 2
         assertNull(m.recall("ㄓㄨㄥ", ""))
     }
 

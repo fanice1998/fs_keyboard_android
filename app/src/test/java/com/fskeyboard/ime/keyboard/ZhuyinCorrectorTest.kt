@@ -1,16 +1,14 @@
 package com.fskeyboard.ime.keyboard
 
+import com.fskeyboard.ime.selection.ZhuyinSelection
+import com.fskeyboard.ime.selection.ScriptedDecoder
 import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
-import com.fskeyboard.ime.lexicon.Lexicon
 import com.fskeyboard.ime.readProjectFile
-import com.fskeyboard.ime.selection.SelectionResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -143,25 +141,13 @@ class ZhuyinCorrectorTest {
         override fun savePreference() = Unit
         override fun createdMatching(reading: String): List<Candidate> = emptyList()
         override fun refreshIdleSuggestions() = Unit
-        override fun propose(
-            frame: ChiaKeyFrame,
-            reading: List<SyllableReading>,
-            rankLocked: Boolean,
-        ): SelectionResult {
-            lastReading = reading
-            return SelectionResult(candidates = emptyList(), rankLocked = rankLocked)
-        }
 
-        var lastReading: List<SyllableReading> = emptyList()
-    }
-
-    private object NoLexicon : Lexicon {
-        override fun following(before: String): List<String> = emptyList()
-        override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
+        val decoder = ScriptedDecoder { emptyList() }
+        val lastReading get() = decoder.queries.last().reading
     }
 
     private fun session(enabled: () -> Boolean = { true }, host: Host = Host()) = ZhuyinCompositionSession(
-        UnavailableZhuyinEngine(ready = true), NoLexicon, host,
+        { emptyList() }, host, ZhuyinSelection(host.decoder), host.decoder,
         corrector = corrector, correctionEnabled = enabled,
     )
 

@@ -1,12 +1,9 @@
 package com.fskeyboard.ime.selection
 
+import com.fskeyboard.ime.lingxi.LingxiDecoder
 import com.fskeyboard.ime.candidate.Candidate
-import com.fskeyboard.ime.candidate.CandidatePreference
-import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.lingxi.LINGXI_KEY_BUDGET_NS
 import com.fskeyboard.ime.lingxi.LexiconRow
 import com.fskeyboard.ime.lingxi.LingxiCensus
 import com.fskeyboard.ime.lingxi.LingxiEngine
@@ -15,7 +12,6 @@ import com.fskeyboard.ime.lingxi.LingxiManifest
 import com.fskeyboard.ime.lingxi.LingxiScorer
 import com.fskeyboard.ime.lingxi.LingxiSlot
 import com.fskeyboard.ime.lingxi.LingxiTables
-import com.fskeyboard.ime.lingxi.SyllableAlt
 import com.fskeyboard.ime.lingxi.decodeLexicon
 import com.fskeyboard.ime.lingxi.encodeLexicon
 import java.util.concurrent.LinkedBlockingQueue
@@ -56,26 +52,18 @@ class LongSentenceLimitTest {
 
     private fun syllables(count: Int, from: List<Int> = typed): List<String> = from.take(count).map { symbols[it] }
 
-    private fun context(reading: List<SyllableReading>) =
-        SelectionContext(reading, "", CandidatePreference(), null, false)
-
-    private val frame = ChiaKeyFrame("", "", "", false, emptyList())
+    private fun request(reading: List<SyllableReading>, startedNs: Long = 0L) =
+        SelectionRequest(reading, startedNs = startedNs)
 
     private fun selection(
         engine: LingxiEngine,
         alternatives: ((List<SyllableReading>) -> List<List<SyllableAlt>>?)? = null,
         post: ((Runnable) -> Unit)? = null,
         onDeferred: (SelectionResult) -> Unit = {},
-    ): ChiaKeySelectionEngine {
+    ): ZhuyinSelection {
         val slot = LingxiSlot()
         slot.engine = engine
-        return ChiaKeySelectionEngine(
-            partial = { PartialLexicon.EMPTY },
-            lingxi = slot,
-            post = post,
-            onDeferred = onDeferred,
-            alternatives = alternatives,
-        )
+        return ZhuyinSelection(LingxiDecoder(slot, post), neighbours = alternatives).also { it.onUpdate = onDeferred }
     }
 
     private fun sentences(candidates: List<Candidate>, span: Int): List<Candidate> =
@@ -86,13 +74,13 @@ class LongSentenceLimitTest {
         val engine = engine()
         val expected = engine.select(syllables(4), "", null, useModel = false).candidates
         assertTrue(expected.toString(), expected.size >= 5)
-        val result = selection(engine).propose(frame, context(readings(4)))
+        val result = selection(engine).select(request(readings(4)))
         assertEquals(expected.take(3), sentences(result.candidates, 4).map { it.text })
     }
 
     @Test
     fun shortWordsSingleCharsAndTheReadingStayWithTheShortList() {
-        val result = selection(engine()).propose(frame, context(readings(4)))
+        val result = selection(engine()).select(request(readings(4)))
         val texts = result.candidates.map { it.text }
         assertTrue(texts.toString(), "天地" in texts)
         assertTrue(texts.toString(), "天" in texts)
@@ -105,7 +93,7 @@ class LongSentenceLimitTest {
         val engine = engine()
         val expected = engine.select(syllables(3), "", null, useModel = false).candidates
         assertTrue(expected.toString(), expected.size >= 5)
-        val result = selection(engine).propose(frame, context(readings(3)))
+        val result = selection(engine).select(request(readings(3)))
         assertEquals(expected, sentences(result.candidates, 3).map { it.text })
     }
 
@@ -126,7 +114,7 @@ class LongSentenceLimitTest {
         val raw = engine.select(syllables(4), "", null, useModel = false, alternatives = alts(readings(4)))
         assertTrue(raw.altReadings.toString(), raw.altReadings.isNotEmpty())
         assertTrue(raw.candidates.first() !in fourSyllable)
-        val result = selection(engine, alternatives = alts).propose(frame, context(readings(4)))
+        val result = selection(engine, alternatives = alts).select(request(readings(4)))
         val kept = sentences(result.candidates, 4)
         assertEquals(3, kept.size)
         assertTrue(kept.map { it.text }.toString(), "天地玄黃" in kept.map { it.text })
@@ -158,7 +146,7 @@ class LongSentenceLimitTest {
     }
 
     private val posted = LinkedBlockingQueue<Runnable>()
-    private var selectionToClose: ChiaKeySelectionEngine? = null
+    private var selectionToClose: ZhuyinSelection? = null
 
     @After
     fun tearDown() {
@@ -175,8 +163,7 @@ class LongSentenceLimitTest {
         val selection = selection(engine, post = { posted.add(it) }, onDeferred = { published += it })
         selectionToClose = selection
         // The key budget is gone already, so the model runs in the background.
-        selection.noteKeyStarted(System.nanoTime() - LINGXI_KEY_BUDGET_NS * 10)
-        val first = selection.propose(frame, context(readings(4)))
+        val first = selection.select(request(readings(4), startedNs = System.nanoTime() - KEY_BUDGET_NS * 10))
         assertEquals(statistical.take(3), sentences(first.candidates, 4).map { it.text })
         val run = posted.poll(5, TimeUnit.SECONDS)
         assertNotNull(run)

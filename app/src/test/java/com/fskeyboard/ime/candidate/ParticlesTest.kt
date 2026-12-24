@@ -37,7 +37,7 @@ class ParticlesTest {
 
     @Test
     fun promoteMovesFittingParticlesToTheFront() {
-        val typed = listOf("阿", "啊", "呀", "吧").map { Candidate(it, engineIndex = -1) }
+        val typed = listOf("阿", "啊", "呀", "吧").map { Candidate(it) }
         assertEquals(listOf("啊", "呀", "阿", "吧"), Particles.promote(typed, "你在哪").map { it.text })
         assertEquals(typed, Particles.promote(typed, ""))
     }

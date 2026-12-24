@@ -1,10 +1,9 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.keyboard.LONE_INITIALS
+import com.fskeyboard.ime.keyboard.isLoneInitial
 import java.util.Arrays
 import kotlin.math.ln
-
-/** 聲母 that are not a syllable by themselves. Typed alone they stand for any syllable that starts with them. */
-private const val LONE_INITIALS = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒ"
 
 /**
  * Glyphs that are a whole syllable (ㄕ 是, ㄧ 一) and also start longer ones (ㄕ 上, ㄧ 有, ㄨ 我).
@@ -15,23 +14,12 @@ private const val SYLLABIC_HEADS = "ㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩ"
 /** Every glyph a syllable can start with. The index plus one is the 6-bit code in [LingxiAbbreviation]. */
 private const val HEADS = LONE_INITIALS + SYLLABIC_HEADS + "ㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦ"
 
-private fun bodyOf(syllable: String): String = syllable.trimEnd('ˊ', 'ˇ', 'ˋ', '˙')
-
-/** True for ㄅ, ㄋ, ㄏ … typed with nothing after it. ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ are whole syllables and are not. */
-internal fun isLoneInitial(syllable: String): Boolean {
-    val body = bodyOf(syllable)
-    return body.length == 1 && body[0] in LONE_INITIALS
-}
-
 /**
  * True when [syllable] is one glyph standing for any syllable that starts with it. ㄕ, ㄧ and the other
  * [SYLLABIC_HEADS] do so only while their tone is open; 平聲 marked with the space key means 詩 and 一 themselves.
  */
 internal fun standsForSyllable(syllable: String, openTone: Boolean): Boolean =
     isLoneInitial(syllable) || (openTone && syllable.length == 1 && syllable[0] in SYLLABIC_HEADS)
-
-/** A reading with at least one [isLoneInitial] syllable: some words were typed by their 聲母 only. */
-internal fun isAbbreviated(syllables: List<String>): Boolean = syllables.any { isLoneInitial(it) }
 
 /**
  * Lexicon words by the first glyph of each syllable, for readings where a word is typed by its 聲母 only.

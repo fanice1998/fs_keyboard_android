@@ -23,12 +23,15 @@ internal data class SyllableReading(
         this.nearby = nearby
     }
 
+    /** As typed: the glyphs, then the tone mark. */
+    val marked: String get() = body + tone.mark
+
     /** Like [copy], but [nearby] is kept. */
     fun withBody(body: String): SyllableReading = SyllableReading(body, tone, nearby)
 }
 
 /**
- * Bopomofo for a sentence that has not been given to the engine syllable by syllable.
+ * The bopomofo typed and not converted yet.
  * A key that cannot extend the open syllable starts the next one, so ㄋㄧㄏㄠ
  * stays two syllables instead of the second initial replacing the first.
  */

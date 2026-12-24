@@ -1,10 +1,10 @@
 package com.fskeyboard.ime.candidate
 
+import com.fskeyboard.ime.lingxi.LingxiDecoder
+import com.fskeyboard.ime.selection.WordListDecoder
 import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import com.fskeyboard.ime.engine.ChiaKeyFrame
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
 import com.fskeyboard.ime.keyboard.ZhuyinTone
@@ -100,8 +100,6 @@ class ZhuyinNeutralSpacePredictTest {
         assertEquals(listOf("晏"), after.map { it.text })
         assertEquals("候選 reading 是ㄚㄧㄢ不含˙", "ㄚㄧㄢ", after.single().reading)
         assertFalse(after.single().reading.contains("˙"))
-        assertFalse("空白不進 handleAscii", rig.engine.asciiLog.toString().contains(' '))
-        assertTrue("空白不選第一個候選", rig.engine.selects.isEmpty())
         assertEquals("", rig.field.toString())
     }
 
@@ -122,8 +120,6 @@ class ZhuyinNeutralSpacePredictTest {
         type(rig.controller, "ㄚㄧㄢˊ")
         rig.controller.onKey(KeyAction.Space)
         assertEquals("ㄚㄧㄢˊ", rig.states.last().preview)
-        assertTrue(rig.engine.selects.isEmpty())
-        assertFalse(rig.engine.asciiLog.toString().contains(' '))
     }
 
     @Test
@@ -301,7 +297,6 @@ class ZhuyinNeutralSpacePredictTest {
     // ---- 夾具 ----
 
     private class Rig(
-        val engine: ScriptedEngine,
         val field: StringBuilder,
         val composing: StringBuilder,
         val states: MutableList<ImeUiState>,
@@ -310,14 +305,13 @@ class ZhuyinNeutralSpacePredictTest {
 
     /** 全套夾具：FSLX 接續、PartialLexicon、小 LingxiEngine 掛進 LingxiSlot。 */
     private fun rig(initialField: String = "", withLm: Boolean = false): Rig {
-        val engine = ScriptedEngine()
         val field = StringBuilder(initialField)
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         val slot = LingxiSlot()
         slot.engine = lingxiEngine(withLm)
-        val controller = controller(engine, field, composing, states, partialLexicon(), continuations(), slot)
-        return Rig(engine, field, composing, states, controller)
+        val controller = controller(field, composing, states, partialLexicon(), continuations(), slot)
+        return Rig(field, composing, states, controller)
     }
 
     private fun type(controller: CandidateController, glyphs: String) {
@@ -431,37 +425,11 @@ class ZhuyinNeutralSpacePredictTest {
         )
     }
 
-    /** 只記錄有沒有把鍵送進引擎；組字全走 chain。 */
-    private class ScriptedEngine : ZhuyinEngine {
-        val asciiLog = StringBuilder()
-        val selects = mutableListOf<Int>()
-        private val idle = ChiaKeyFrame.parse("")
-
-        override val ready: Boolean = true
-
-        override fun handleAscii(key: Char): ChiaKeyFrame {
-            asciiLog.append(key)
-            return idle
-        }
-
-        override fun handleKey(code: Int): ChiaKeyFrame = idle
-
-        override fun select(index: Int): ChiaKeyFrame {
-            selects += index
-            return idle
-        }
-
-        override fun acknowledge() = Unit
-
-        override fun reset() = Unit
-    }
-
     /**
      * 最小控制器夾具。getTextBeforeCursor 回傳欄位加組字底線，
      * 像真實編輯器一樣 caret 在底線裡，所以 committedContext() 會帶未完注音。
      */
     private fun controller(
-        engine: ZhuyinEngine,
         field: StringBuilder,
         composing: StringBuilder,
         states: MutableList<ImeUiState>,
@@ -504,9 +472,7 @@ class ZhuyinNeutralSpacePredictTest {
             post = { it.run() },
             clipboard = { null },
             continuations = continuations,
-            zhuyinEngine = engine,
-            partialLexicon = partial,
-            lingxi = lingxi,
+            decoder = lingxi?.let { LingxiDecoder(it) } ?: WordListDecoder(partial),
         )
     }
 

@@ -68,7 +68,7 @@ class TouchLearningTest {
         assertNotNull(built)
         val found = built!!.single()
         assertEquals(listOf("ㄊㄧㄢ"), found.map { it.syllable })
-        assertTrue(found[0].log > com.fskeyboard.ime.lingxi.ALT_MIN_LOG && found[0].log < 0.0)
+        assertTrue(found[0].log > ALT_MIN_LOG && found[0].log < 0.0)
 
         // ㄣ is not a neighbour and ㄊㄧㄣ is not a syllable: nothing to offer.
         val far = SyllableReading(

@@ -5,8 +5,6 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.ExtractedText
 import android.view.inputmethod.InputConnection
-import com.fskeyboard.ime.engine.ChiaKeyFrame
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import org.junit.Assert.assertEquals
@@ -308,15 +306,6 @@ class EnglishPrefixComposeTest {
         lexicon.load(lines.toList())
     }
 
-    private class ReadyEngine : ZhuyinEngine {
-        override val ready = true
-        override fun handleAscii(key: Char) = ChiaKeyFrame.parse("")
-        override fun handleKey(code: Int) = ChiaKeyFrame.parse("")
-        override fun select(index: Int) = ChiaKeyFrame.parse("")
-        override fun acknowledge() = Unit
-        override fun reset() = Unit
-    }
-
     private fun controller(
         field: CaretField,
         imeOptions: Int,
@@ -342,7 +331,6 @@ class EnglishPrefixComposeTest {
             editorInfo = { info },
             onUi = { states.add(it) },
             post = { it.run() },
-            zhuyinEngine = ReadyEngine(),
         )
     }
 

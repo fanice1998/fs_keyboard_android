@@ -15,10 +15,7 @@ import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.keyboard.SyllableTable
 import com.fskeyboard.ime.keyboard.ZhuyinCorrector
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.ComputerKey
 import com.fskeyboard.ime.keyboard.ComputerModifiers
 import com.fskeyboard.ime.keyboard.CursorMotion
@@ -43,11 +40,10 @@ import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
-import com.fskeyboard.ime.lingxi.LingxiPickMemory
-import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionEngine
-import com.fskeyboard.ime.selection.SelectionResult
+import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.DelayedJob
+import com.fskeyboard.ime.selection.PickMemory
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.session.EditorSession
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.state.CompositionLeave
@@ -77,11 +73,9 @@ internal class CandidateController(
     /** Whether a mistyped bopomofo key is repaired. Read from KeyboardPreferences by the service. */
     private val correctionEnabled: () -> Boolean = { true },
     continuations: WordContinuations? = null,
-    zhuyinEngine: ZhuyinEngine = UnavailableZhuyinEngine(),
-    partialLexicon: PartialLexicon = PartialLexicon.EMPTY,
     private val userLexicon: FsLexicon? = null,
-    private val lingxi: com.fskeyboard.ime.lingxi.LingxiSlot? = null,
-    selectionEngine: SelectionEngine? = null,
+    /** Turns bopomofo into words. Null offers only the bopomofo. */
+    decoder: Decoder? = null,
     /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
     private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
@@ -154,18 +148,29 @@ internal class CandidateController(
         post = post,
         worker = englishWorker,
         continuations = continuations,
-        partial = partialLexicon,
     )
-    private val selection: SelectionEngine = selectionEngine ?: ChiaKeySelectionEngine(
-        partial = { lexiconStore.currentPartial() },
-        lingxi = lingxi,
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val picks = PickMemory()
+    private val selection = ZhuyinSelection(
+        decoder = decoder,
+        picks = picks,
         onLearned = { savePickMemory() },
-        post = post,
-        onDeferred = { result -> if (!closed) zhuyin.applyDeferred(result) },
-        alternatives = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
+        neighbours = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
+        textBefore = {
+            try {
+                editor.textBefore(64)?.toString().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        },
+        later = DelayedJob(
+            postDelayed = { job, ms -> mainHandler.postDelayed(job, ms) },
+            removeCallbacks = { job -> mainHandler.removeCallbacks(job) },
+        ).takeIf { touchLearning != null || holdSentenceFront },
+        holdFront = holdSentenceFront,
+        deleteKeyDown = { deleteDown },
     )
     private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
-    private val pickMemory: LingxiPickMemory? get() = (selection as? ChiaKeySelectionEngine)?.pickMemory
     private val presenter = CandidatePresenter(
         preference = preference,
         closed = { closed },
@@ -179,31 +184,14 @@ internal class CandidateController(
         null
     }
     private val zhuyin = ZhuyinCompositionSession(
-        engine = zhuyinEngine,
-        lexicon = lexiconStore,
-        lingxi = lingxi,
+        following = lexiconStore::following,
+        selection = selection,
+        decoder = decoder,
         corrector = syllableTable?.let { ZhuyinCorrector(it) },
         correctionEnabled = correctionEnabled,
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         touchLog = touchLearning?.log,
         selectionLog = selectionLog,
-        settle = touchLearning?.let {
-            val handler by lazy { Handler(Looper.getMainLooper()) }
-            com.fskeyboard.ime.compose.DeleteSettle(
-                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
-                removeCallbacks = { job -> handler.removeCallbacks(job) },
-            )
-        },
-        pause = if (!holdSentenceFront) {
-            null
-        } else {
-            val handler by lazy { Handler(Looper.getMainLooper()) }
-            com.fskeyboard.ime.compose.DeleteSettle(
-                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
-                removeCallbacks = { job -> handler.removeCallbacks(job) },
-                delayMs = com.fskeyboard.ime.selection.FRONT_PAUSE_MS,
-            )
-        },
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -217,47 +205,10 @@ internal class CandidateController(
             override fun savePreference() = this@CandidateController.savePreference()
             override fun createdMatching(reading: String): List<Candidate> = preference.createdMatching(reading)
             override fun refreshIdleSuggestions() = this@CandidateController.refreshIdleSuggestions()
-            override fun committedContext(): String {
-                return try {
-                    editor.textBefore(64)?.toString().orEmpty()
-                } catch (_: Exception) {
-                    ""
-                }
-            }
             override fun recentCommitted(): String = recent.toString()
-            override fun lingxiLine(message: String) {
-                if (message.startsWith("lingxi key-to-row ms=")) Log.i("FsKeyboard", message)
+            override fun slowKey(millis: Long, reorder: String) {
+                Log.i(TAG, "key-to-row ms=$millis reorder=$reorder")
             }
-
-            override fun propose(
-                frame: ChiaKeyFrame,
-                reading: List<SyllableReading>,
-                rankLocked: Boolean,
-            ): SelectionResult {
-                return proposeSelection(frame, reading, rankLocked)
-            }
-
-            override fun noteKeyStarted(nanos: Long) {
-                (selection as? ChiaKeySelectionEngine)?.noteKeyStarted(nanos)
-            }
-
-            override fun rememberSelection(candidate: Candidate) {
-                (selection as? ChiaKeySelectionEngine)?.remember(candidate)
-            }
-
-            override fun resetSelection() {
-                (selection as? ChiaKeySelectionEngine)?.resetHint()
-            }
-
-            override fun invalidateSelection() {
-                (selection as? ChiaKeySelectionEngine)?.invalidate()
-            }
-
-            override fun noteDeleting() {
-                (selection as? ChiaKeySelectionEngine)?.noteDeleting()
-            }
-
-            override fun deleteKeyDown(): Boolean = deleteDown
         },
     )
     private val englishHost = object : EnglishHost {
@@ -477,7 +428,7 @@ internal class CandidateController(
         try {
             englishWorker.execute {
                 // Merges into the table, so a pick made before this ran is kept.
-                readNamedFile { pickMemoryFile }?.let { lines -> pickMemory?.load(lines) }
+                readNamedFile { pickMemoryFile }?.let { lines -> picks.load(lines) }
                 val snapshot = try {
                     readStartupSnapshot()
                 } catch (error: Throwable) {
@@ -507,8 +458,7 @@ internal class CandidateController(
 
     fun close() {
         closed = true
-        zhuyin.cancelSettle()
-        (selection as? ChiaKeySelectionEngine)?.close()
+        selection.close()
         endCursor()
         if (startupFilesQueued && !startupApplied) {
             // The startup post still has to merge the files and write what was learned.
@@ -522,7 +472,6 @@ internal class CandidateController(
         dropDeletePress()
         editor.startInput()
         zhuyin.dropFixable()
-        zhuyin.resetEngine()
         val info = editorInfo()
         otpFieldKind = otpFieldKind(info)
         selStart = info?.initialSelStart ?: -1
@@ -531,7 +480,6 @@ internal class CandidateController(
             recent.setLength(0)
         }
         cancelComposition()
-        zhuyin.clearFrame()
         clearModifiers()
         refreshClipboard()
         applySavedLetterMode()
@@ -604,7 +552,6 @@ internal class CandidateController(
     fun onFinishInput() {
         dropDeletePress()
         zhuyin.dropFixable()
-        zhuyin.cancelSettle()
         endCursor()
         english.finish(trailing = "", takePrediction = false)
         cancelComposition()
@@ -637,12 +584,12 @@ internal class CandidateController(
             return true
         }
         if (zhuyin.hasComposition) {
-            val pending = zhuyin.pendingText()
-            glideText = pending
-            glideOrigin = zhuyin.pendingCaret().coerceIn(0, pending.length)
-            glideVisualOffset = zhuyin.chosenTextLength()
-            glideBase = compositionAnchor(glideVisualOffset + glideOrigin)
-            rememberOwnedSpan(glideBase, zhuyin.compositionLength())
+            // Open bopomofo has no caret of its own. The glide is taken and moves nothing.
+            glideText = ""
+            glideOrigin = 0
+            glideVisualOffset = 0
+            glideBase = compositionAnchor(0)
+            rememberOwnedSpan(glideBase, 0)
             composingGlide = true
             cursorSession = null
             return true
@@ -727,7 +674,7 @@ internal class CandidateController(
     fun showHandwritingCandidates(texts: List<String>) {
         if (closed || mode != KeyboardMode.HANDWRITING) return
         val list = texts.mapIndexed { index, text ->
-            Candidate(text = text, engineIndex = -(index + 1), source = CandidateSource.SUGGESTION, span = 0)
+            Candidate(text = text, source = CandidateSource.SUGGESTION, span = 0)
         }
         presenter.show(list)
         presenter.publish(EngineSnapshot(candidates = list), mode, base)
@@ -1081,7 +1028,7 @@ internal class CandidateController(
     fun endDeletePress() {
         deleteDown = false
         if (!deleteHeld) {
-            if (!closed) zhuyin.deleteReleased()
+            if (!closed) selection.deleteReleased()
             return
         }
         deleteHeld = false
@@ -1217,7 +1164,6 @@ internal class CandidateController(
     private fun idleSuggestion(text: String, index: Int): Candidate {
         return Candidate(
             text = text,
-            engineIndex = -index,
             source = CandidateSource.SUGGESTION,
             span = 0,
         )
@@ -1240,7 +1186,6 @@ internal class CandidateController(
         return Candidate(
             text = "⬇ 更新 ${update.version}",
             // Not an engine row and not a ranked suggestion, so no path reads this index.
-            engineIndex = -1000,
             source = CandidateSource.UPDATE,
             span = 0,
         )
@@ -1307,36 +1252,6 @@ internal class CandidateController(
         }
     }
 
-    /**
-     * Zhuyin asks for a row here, then [apply] publishes it.
-     * Glide, edit depth, and selection updates stay on this controller.
-     */
-    private fun proposeSelection(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
-        val recentText = if (reading.isNotEmpty() && lingxi?.engine != null) {
-            try {
-                editor.textBefore(64)?.toString().orEmpty()
-            } catch (_: Exception) {
-                ""
-            }
-        } else {
-            recent.toString()
-        }
-        return selection.propose(
-            frame,
-            SelectionContext(
-                reading = reading,
-                recentText = recentText,
-                userPreference = preference,
-                continuations = lexiconStore.currentContinuations(),
-                rankLocked = rankLocked,
-            ),
-        )
-    }
-
     private fun apply(snapshot: EngineSnapshot) {
         val inline = snapshot.composingPreview.ifEmpty { snapshot.preedit }
         presenter.publish(snapshot, mode, base)
@@ -1389,14 +1304,9 @@ internal class CandidateController(
 
     private fun moveComposingCaret(dxPx: Float, dyPx: Float): Boolean {
         val next = CursorMotion.nearest(glideText, glideOrigin, dxPx, dyPx, ::textWidth, lineHeight())
-        val englishCaret = english.caretTarget()
-        val current = englishCaret?.caret ?: zhuyin.pendingCaret()
-        if (next == current) return false
-        if (englishCaret != null) {
-            english.moveCaret(next)
-        } else {
-            zhuyin.movePendingCaret(next)
-        }
+        val target = english.caretTarget() ?: return false
+        if (next == target.caret) return false
+        english.moveCaret(next)
         val anchor = glideBase
         if (anchor >= 0) {
             try {
@@ -1508,7 +1418,6 @@ internal class CandidateController(
         val candidates = domains.mapIndexed { index, text ->
             Candidate(
                 text = text,
-                engineIndex = -(index + 1),
                 source = CandidateSource.SUGGESTION,
                 span = 0,
             )
@@ -1593,7 +1502,6 @@ internal class CandidateController(
                 Candidate(
                     // Hardcoded label: the string resource lands with the settings agent.
                     text = "驗證碼 ${otp.code}",
-                    engineIndex = -1,
                     source = CandidateSource.OTP,
                     span = 0,
                 ),
@@ -1605,7 +1513,6 @@ internal class CandidateController(
             chips.add(
                 Candidate(
                     text = offer.label,
-                    engineIndex = -1,
                     source = CandidateSource.CLIPBOARD,
                     span = 0,
                     clipboardImageUri = offer.imageUri,
@@ -1801,7 +1708,7 @@ internal class CandidateController(
      */
     fun canForgetCandidate(candidate: Candidate): Boolean {
         if (adjustsEnglish(candidate)) return true
-        if ((selection as? ChiaKeySelectionEngine)?.remembers(candidate) == true) return true
+        if (selection.remembers(candidate)) return true
         return preference.isCreated(candidate)
     }
 
@@ -1820,7 +1727,7 @@ internal class CandidateController(
             }
             CandidateWeight.HIDE -> {
                 // Also drops what was learned from picks, under every context.
-                (selection as? ChiaKeySelectionEngine)?.forget(candidate)
+                selection.forget(candidate)
                 if (englishWord) {
                     englishLexicon.forget(candidate.text)
                     preference.hide(candidate)
@@ -1953,8 +1860,7 @@ internal class CandidateController(
      */
     private fun savePickMemory() {
         saveOnWorker("picked words", { pickMemoryFile }) { file ->
-            val memory = pickMemory ?: return@saveOnWorker
-            val lines = memory.serialize()
+            val lines = picks.serialize()
             file.writeText(if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n"))
         }
     }
@@ -2016,16 +1922,6 @@ internal class CandidateController(
         }
     }
 
-    /** Replaces sentence guesses after the ChiaKey unigram index is published. */
-    fun publishPartialLexicon(next: PartialLexicon) {
-        post {
-            if (closed) return@post
-            lexiconStore.replacePartial(next)
-            if (mode != KeyboardMode.ZHUYIN) return@post
-            zhuyin.afterPartialLexicon()
-        }
-    }
-
     /**
      * 靈犀 finished decoding. The key that arrived first still shows the literal
      * bopomofo; ask for that row again so the Hanzi replaces it without another key.
@@ -2033,7 +1929,7 @@ internal class CandidateController(
     fun onLingxiResident() {
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
-            zhuyin.afterPartialLexicon()
+            if (zhuyin.hasComposition) zhuyin.reload()
         }
     }
 

@@ -105,5 +105,5 @@ class CandidatePreferenceTest {
         assertTrue(held.serialize().any { it.startsWith("ㄋㄧˇ\t你\t") })
     }
 
-    private fun word(text: String, reading: String = "") = Candidate(text = text, engineIndex = 0, reading = reading)
+    private fun word(text: String, reading: String = "") = Candidate(text = text, reading = reading)
 }

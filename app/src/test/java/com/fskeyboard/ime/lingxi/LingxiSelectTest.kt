@@ -1,5 +1,8 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.PickMemory
+import com.fskeyboard.ime.selection.withoutOpenReading
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
@@ -9,21 +12,13 @@ import com.fskeyboard.ime.candidate.coversOpenSyllables
 import com.fskeyboard.ime.candidate.visibleLabel
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.TouchModel
 import com.fskeyboard.ime.keyboard.ZhuyinClass
 import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.keyboard.portraitZhuyinAreas
-import com.fskeyboard.ime.candidate.CandidatePreference
-import com.fskeyboard.ime.candidate.PartialLexicon
-import com.fskeyboard.ime.lexicon.Lexicon
-import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionResult
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -324,12 +319,7 @@ class LingxiSelectTest {
         assertEquals(row.indexOf(homophones.first()), accentIndex(row, session.openSyllables))
         assertFalse(preedit.contains(session.previewHint))
         // Only a slow key writes a line, and it never holds what was typed.
-        for (line in host.lines) {
-            assertTrue(line.startsWith("lingxi key-to-row ms="))
-            assertTrue(line.contains(" reorder="))
-            assertFalse(line.contains("ㄋ"))
-            assertFalse(line.contains("你"))
-        }
+        assertTrue(host.lines.toString(), host.lines.all { it in setOf("ok", "miss", "skip", "sure") })
         val expected = engine.select(
             listOf("ㄋㄧˇ"),
             "請問",
@@ -379,7 +369,6 @@ class LingxiSelectTest {
         madeHost.created = listOf(
             Candidate(
                 text = "自造",
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = 1,
                 reading = "ㄋㄧˇ",
@@ -647,10 +636,8 @@ class LingxiSelectTest {
     private fun session(host: RecordingHost): ZhuyinCompositionSession {
         val slot = LingxiSlot()
         slot.engine = engine
-        host.attach(
-            ChiaKeySelectionEngine(partial = { PartialLexicon.EMPTY }, lingxi = slot, keyBudgetNs = 60_000_000_000L),
-        )
-        return ZhuyinCompositionSession(IdleZhuyinEngine, NoLexicon, host, slot)
+        val decoder = LingxiDecoder(slot)
+        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks, textBefore = { host.context }, keyBudgetNs = 60_000_000_000L), decoder)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -679,33 +666,14 @@ class LingxiSelectTest {
     }
 }
 
-private object IdleZhuyinEngine : ZhuyinEngine {
-    private val idle = ChiaKeyFrame.parse("")
-    override val ready = true
-    override fun handleAscii(key: Char) = idle
-    override fun handleKey(code: Int) = idle
-    override fun select(index: Int) = idle
-    override fun acknowledge() = Unit
-    override fun reset() = Unit
-}
-
-private object NoLexicon : Lexicon {
-    override fun following(before: String): List<String> = emptyList()
-    override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
-}
-
-private class RecordingHost(private val context: String) : ZhuyinHost {
+private class RecordingHost(val context: String) : ZhuyinHost {
     val commits = ArrayList<String>()
     val snapshots = ArrayList<EngineSnapshot>()
     val lines = ArrayList<String>()
     var created: List<Candidate> = emptyList()
-    private lateinit var selection: ChiaKeySelectionEngine
+    val picks = PickMemory()
 
-    fun attach(engine: ChiaKeySelectionEngine) {
-        selection = engine
-    }
-
-    fun knows(reading: String, word: String) = selection.pickMemory.knows(reading, word)
+    fun knows(reading: String, word: String) = picks.knows(reading, word)
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) { commits += text }
@@ -716,25 +684,5 @@ private class RecordingHost(private val context: String) : ZhuyinHost {
     override fun savePreference() = Unit
     override fun createdMatching(reading: String): List<Candidate> = created
     override fun refreshIdleSuggestions() = Unit
-    override fun committedContext(): String = context
-    override fun lingxiLine(message: String) { lines += message }
-    override fun propose(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
-        return selection.propose(
-            frame,
-            SelectionContext(
-                reading = reading,
-                recentText = context,
-                userPreference = CandidatePreference(),
-                continuations = null,
-                rankLocked = rankLocked,
-            ),
-        )
-    }
-    override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
-    override fun rememberSelection(candidate: Candidate) = selection.remember(candidate)
-    override fun resetSelection() = selection.resetHint()
+    override fun slowKey(millis: Long, reorder: String) { lines += reorder }
 }

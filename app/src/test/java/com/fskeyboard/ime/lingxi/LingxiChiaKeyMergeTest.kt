@@ -1,22 +1,16 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.PickMemory
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.BopomofoOrder
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.candidate.CandidatePreference
-import com.fskeyboard.ime.candidate.PartialLexicon
-import com.fskeyboard.ime.lexicon.Lexicon
-import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionResult
 import java.io.File
 import kotlin.math.exp
 import kotlin.math.ln
@@ -336,7 +330,6 @@ class LingxiChiaKeyMergeTest {
         host.created = listOf(
             Candidate(
                 text = "自造",
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = 2,
                 reading = "ㄋㄧˇㄏㄠˇ",
@@ -440,8 +433,8 @@ class LingxiChiaKeyMergeTest {
     private fun session(host: MergeHost, engine: LingxiEngine): ZhuyinCompositionSession {
         val slot = LingxiSlot()
         slot.engine = engine
-        host.attach(ChiaKeySelectionEngine(partial = { PartialLexicon.EMPTY }, lingxi = slot))
-        return ZhuyinCompositionSession(MergeReadyEngine, MergeNoLexicon, host, slot)
+        val decoder = LingxiDecoder(slot)
+        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks, textBefore = { host.context }), decoder)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -496,30 +489,11 @@ class LingxiChiaKeyMergeTest {
     }
 }
 
-private object MergeReadyEngine : ZhuyinEngine {
-    private val idle = ChiaKeyFrame.parse("")
-    override val ready = true
-    override fun handleAscii(key: Char) = idle
-    override fun handleKey(code: Int) = idle
-    override fun select(index: Int) = idle
-    override fun acknowledge() = Unit
-    override fun reset() = Unit
-}
-
-private object MergeNoLexicon : Lexicon {
-    override fun following(before: String): List<String> = emptyList()
-    override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
-}
-
-private class MergeHost(private val context: String) : ZhuyinHost {
+private class MergeHost(val context: String) : ZhuyinHost {
     val commits = ArrayList<String>()
     val snapshots = ArrayList<EngineSnapshot>()
     var created: List<Candidate> = emptyList()
-    private lateinit var selection: ChiaKeySelectionEngine
-
-    fun attach(engine: ChiaKeySelectionEngine) {
-        selection = engine
-    }
+    val picks = PickMemory()
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) { commits += text }
@@ -532,25 +506,4 @@ private class MergeHost(private val context: String) : ZhuyinHost {
         return created.filter { it.reading == reading }
     }
     override fun refreshIdleSuggestions() = Unit
-    override fun committedContext(): String = context
-    override fun lingxiLine(message: String) = Unit
-    override fun propose(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
-        return selection.propose(
-            frame,
-            SelectionContext(
-                reading = reading,
-                recentText = context,
-                userPreference = CandidatePreference(),
-                continuations = null,
-                rankLocked = rankLocked,
-            ),
-        )
-    }
-    override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
-    override fun rememberSelection(candidate: Candidate) = selection.remember(candidate)
-    override fun resetSelection() = selection.resetHint()
 }

@@ -116,7 +116,6 @@ internal class CandidatePreference {
             if (text.isEmpty()) continue
             out += Candidate(
                 text = text,
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 reading = reading,
             )
