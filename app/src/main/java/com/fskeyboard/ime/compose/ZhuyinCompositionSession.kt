@@ -9,10 +9,7 @@ import com.fskeyboard.ime.lingxi.LingxiSlot
 import com.fskeyboard.ime.lingxi.withoutOpenReading
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.candidate.ZhuyinComposition
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinClass
@@ -24,7 +21,6 @@ import com.fskeyboard.ime.lexicon.Lexicon
 import com.fskeyboard.ime.selection.SelectionResult
 import com.fskeyboard.ime.selection.StableFront
 
-private const val ZHUYIN_SUPPLEMENT_LIMIT = 8
 
 /** One composition. A key that is not bopomofo returns false and the controller continues. */
 internal interface Composer {
@@ -52,15 +48,8 @@ internal interface ZhuyinHost {
     /** Device log for the key-to-row clock. Tests leave this empty. */
     fun lingxiLine(message: String) {}
 
-    /**
-     * The row for [reading], or the ChiaKey frame rows when [reading] is empty.
-     * The controller calls [com.fskeyboard.ime.selection.SelectionEngine.propose] and returns it.
-     */
-    fun propose(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult
+    /** The row for [reading], from [com.fskeyboard.ime.selection.SelectionEngine.propose]. */
+    fun propose(reading: List<SyllableReading>): SelectionResult
 
     /** The bopomofo key clock, so a 靈犀 deadline still starts where the key started. */
     fun noteKeyStarted(nanos: Long) {}
@@ -83,11 +72,9 @@ internal interface ZhuyinHost {
 
 /**
  * Bopomofo composition for one field.
- * [com.fskeyboard.ime.keyboard.ZhuyinComposer] is the syllable buffer, not this type.
  * English composition stays on the controller.
  */
 internal class ZhuyinCompositionSession(
-    private val engine: ZhuyinEngine,
     private val lexicon: Lexicon,
     private val host: ZhuyinHost,
     private val lingxi: LingxiSlot? = null,
@@ -117,30 +104,14 @@ internal class ZhuyinCompositionSession(
 
     /** The [settle] time passed while the finger was still down. [deleteReleased] redoes this reading. */
     private var redoOwed: List<SyllableReading>? = null
-    private val composition = ZhuyinComposition()
-    private var frame = ChiaKeyFrame.parse("")
 
     /**
-     * Syllables typed without a tone between them.
-     * While [holdingSentence] is set, this chain is the whole reading and the engine
-     * no longer owns those keys. One open syllable still goes to the engine, so the
-     * next initial continues in that walker.
-     * A finished one-syllable tone is copied into [pendingTone] before its chain is
-     * released. The next syllable keeps that tone on [enginePrefix] until the whole
-     * composition is held. [mirrored] is the open chain's engine keys.
-     * [enginePrefixKeys] counts keys already in the engine for [enginePrefix].
-     * [chosenPrefix] is Hanzi already tapped while bopomofo is still open. It stays
-     * in front of [chain]. A tap that leaves only Hanzi writes them at once.
+     * The bopomofo still open. A composition is this chain plus [chosenPrefix], the Hanzi
+     * already tapped in front of it. A tap that leaves only Hanzi writes them at once.
      * [chosenSpans] records the bopomofo that produced each of those Hanzi, latest last,
      * so backspace can put that reading back in front of whatever is still open.
      */
     private val chain = BopomofoChain()
-    private var holdingSentence = false
-    private var mirrored = 0
-    private val enginePrefix = ArrayList<SyllableReading>()
-    private var enginePrefixKeys = 0
-    private var pendingTone: List<SyllableReading> = emptyList()
-    private var pendingToneText = ""
     private val chosenPrefix = StringBuilder()
     private val chosenSpans = ArrayList<ChosenSpan>()
 
@@ -184,8 +155,7 @@ internal class ZhuyinCompositionSession(
     private var ownCommit = false
 
     val hasComposition: Boolean
-        get() = frame.active || holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty() ||
-            chosenPrefix.isNotEmpty()
+        get() = !chain.isEmpty || chosenPrefix.isNotEmpty()
 
     /**
      * How likely each zhuyin key is next, from the syllable still open in the chain.
@@ -193,34 +163,13 @@ internal class ZhuyinCompositionSession(
      */
     fun nextKeyPrior(): Map<String, Float>? = keyPrior?.weights(chain.openBody())
 
-    fun pendingText(): String = composition.pending.text
-
-    fun pendingCaret(): Int = composition.pending.caret
-
-    fun chosenTextLength(): Int = composition.chosenText.length
-
-    fun compositionLength(): Int = composition.text.length
-
-    fun movePendingCaret(next: Int) {
-        composition.pending.moveCaret(next)
-    }
-
-    fun resetEngine() {
-        engine.reset()
-    }
-
-    fun clearFrame() {
-        frame = ChiaKeyFrame.parse("")
-    }
-
-    /** Drops the chain and the unused syllable buffer. The engine frame stays. */
     fun cancelSettle() {
         settle?.cancel()
         pause?.cancel()
     }
 
+    /** Forgets the composition without writing it. */
     fun dropChain() {
-        composition.clear()
         clearChain()
     }
 
@@ -228,7 +177,6 @@ internal class ZhuyinCompositionSession(
         if (action !is KeyAction.Bopomofo) return false
         settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN) return false
-        if (!engine.ready) return true
         keyStartedNs = System.nanoTime()
         if (selectionLog?.recording == true && recordContext == null) recordContext = host.recentCommitted()
         val glyph = action.label.firstOrNull() ?: return true
@@ -240,7 +188,6 @@ internal class ZhuyinCompositionSession(
         restoreTypedKeys()
         val held = chain.append(glyph, action.nearby)
         if (held) {
-            holdingSentence = true
             mergeChainSyllables()
             correctChain(closeLast = ZhuyinPhonology.classify(glyph) == ZhuyinClass.TONE)
             dropStaleCorrection(priorSize)
@@ -261,19 +208,15 @@ internal class ZhuyinCompositionSession(
     fun onSpace(): Boolean {
         settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return false
-        if (chosenPrefix.isNotEmpty() && !openZhuyinSyllable()) {
+        if (chain.isEmpty) {
             commitChosenPrefix(trailing = " ")
             host.refreshIdleSuggestions()
             return true
         }
-        if (!holdingSentence && !chain.isEmpty && !chain.lastToneChosen()) {
-            holdComposition(mirrored)
-        }
-        if (holdingSentence) {
-            chain.markLevel()
-            correctChain(closeLast = true)
-            showHeld()
-        }
+        // A syllable is still open, so space marks 平聲 instead of committing.
+        chain.markLevel()
+        correctChain(closeLast = true)
+        showHeld()
         return true
     }
 
@@ -304,7 +247,7 @@ internal class ZhuyinCompositionSession(
                 fix.clear()
             }
         }
-        if (!repeat && consumed && holdingSentence && !chain.isEmpty && settle != null) {
+        if (!repeat && consumed && !chain.isEmpty && settle != null) {
             val typed = chain.readings()
             settle.arm {
                 // A hold is about to start. The full lookup now would only delay its first repeat.
@@ -335,7 +278,7 @@ internal class ZhuyinCompositionSession(
      * and redraw only when it differs. Does nothing if anything else touched the reading since.
      */
     private fun redoAfterDelete(typed: List<SyllableReading>) {
-        if (host.mode() != KeyboardMode.ZHUYIN || !holdingSentence || chain.isEmpty) return
+        if (host.mode() != KeyboardMode.ZHUYIN || chain.isEmpty) return
         if (chain.readings() != typed) return
         keyStartedNs = 0L
         val found = offer(typed)
@@ -357,56 +300,33 @@ internal class ZhuyinCompositionSession(
             restoreLatestChosen()
             return true
         }
-        if (holdingSentence) {
+        if (!chain.isEmpty) {
             touchLog?.markDeleted()
             chain.backspace()
-            if (chain.isEmpty) {
-                holdingSentence = false
-                if (chosenPrefix.isNotEmpty()) commitChosenPrefix() else showFrame()
-            } else {
-                showHeld()
+            when {
+                !chain.isEmpty -> showHeld()
+                chosenPrefix.isNotEmpty() -> commitChosenPrefix()
+                else -> showNothing()
             }
             return true
         }
-        if (frame.active) {
-            frame = engine.handleKey(8)
-            clearPendingTone()
-            if (chain.isEmpty) {
-                enginePrefix.clear()
-                enginePrefixKeys = 0
-            } else {
-                touchLog?.markDeleted()
-                chain.backspace()
-            }
-            mirrored = chain.text.length
-            showFrame()
-            return true
-        }
-        if (pendingTone.isNotEmpty()) {
-            clearPendingTone()
-            mirrored = 0
-            showFrame()
-            return true
-        }
-        if (chosenPrefix.isNotEmpty() && chain.isEmpty && !frame.active) {
+        if (chosenPrefix.isNotEmpty()) {
             chosenPrefix.deleteCharAt(chosenPrefix.lastIndex)
             if (chosenPrefix.isEmpty()) {
                 clearChain()
-                frame = ChiaKeyFrame.parse("")
                 host.apply(EngineSnapshot())
             } else {
                 host.edit { presentComposition("", emptyList()) }
             }
             return true
         }
-        if (hasComposition) return true
         return false
     }
 
     /**
      * True when Enter committed the open composition instead of the editor action.
-     * With 靈犀, open bopomofo becomes the first Hanzi that covers every typed syllable.
-     * The partial lexicon keeps the typed letters. The prediction stays on its own chip.
+     * Open bopomofo becomes the first Hanzi that covers every typed syllable once the
+     * lexicon is resident. The prediction stays on its own chip.
      */
     fun onEnter(): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return false
@@ -415,32 +335,16 @@ internal class ZhuyinCompositionSession(
     }
 
     /**
-     * A partial phrase or an engine row. Clipboard and the lexicon chip are not handled here.
-     * False when this candidate belongs to English or an idle suggestion.
+     * Takes a row of the open composition. False when this candidate belongs to English,
+     * the clipboard or an idle suggestion.
      */
     fun acceptCandidate(candidate: Candidate): Boolean {
         settle?.cancel()
         host.invalidateSelection()
         forgetFront()
-        if (candidate.source == CandidateSource.SYNTHETIC &&
-            (holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty())
-        ) {
-            acceptPartial(candidate)
-            return true
-        }
-        if (frame.active && candidate.engineIndex >= 0) {
-            frame = engine.select(candidate.engineIndex)
-            // The chain still holds the syllable select just consumed.
-            enginePrefix.clear()
-            enginePrefixKeys = 0
-            chain.clear()
-            mirrored = 0
-            holdingSentence = false
-            clearPendingTone()
-            showFrame()
-            return true
-        }
-        return false
+        if (candidate.source != CandidateSource.SYNTHETIC || chain.isEmpty) return false
+        acceptPartial(candidate)
+        return true
     }
 
     /** Commits the segment on screen. Punctuation and leaving zhuyin use the same conversion as Enter. */
@@ -450,16 +354,16 @@ internal class ZhuyinCompositionSession(
 
     /**
      * Writes the open composition.
-     * 靈犀 replaces the bopomofo with a covering Hanzi. The partial lexicon keeps the letters.
+     * The first row that covers the bopomofo replaces it. Without a lexicon the letters stay.
      * [acceptPartial] edits on its own, so this does not wrap that call in [ZhuyinHost.edit].
      */
     private fun commitComposition() {
         settle?.cancel()
-        if (holdingSentence && correctChain(closeLast = true)) showHeld()
+        if (!chain.isEmpty && correctChain(closeLast = true)) showHeld()
         refreshAfterHold()
-        val reading = if (!chain.isEmpty) chain.text else pendingToneText
+        val reading = chain.text
         if (reading.isNotEmpty() && lingxi?.engine != null) {
-            val target = shownCandidates.firstOrNull { it.coversOpenSyllables(openSyllableCount()) }
+            val target = shownCandidates.firstOrNull { it.coversOpenSyllables(chain.size) }
             if (target != null) {
                 acceptPartial(target, manual = false)
                 return
@@ -468,90 +372,27 @@ internal class ZhuyinCompositionSession(
         val text = chosenPrefix.toString() + reading
         host.edit {
             clearChain()
-            frame = ChiaKeyFrame.parse("")
             if (text.isNotEmpty()) host.commit(text)
-            engine.reset()
             host.apply(EngineSnapshot())
         }
     }
 
-    private fun openSyllableCount(): Int {
-        return when {
-            !chain.isEmpty -> chain.size
-            pendingTone.isNotEmpty() -> pendingTone.size
-            else -> 0
-        }
-    }
-
+    /** Looks the open reading up again: the lexicon arrived, or a word's rank changed. */
     fun reload() {
-        if (holdingSentence || !chain.isEmpty) showHeld() else showFrame()
+        if (chain.isEmpty) showNothing() else showHeld()
     }
 
-    fun afterPartialLexicon() {
-        when {
-            holdingSentence -> showHeld()
-            !chain.isEmpty && !chain.lastToneChosen() -> showFrame()
-            pendingTone.isNotEmpty() -> showFrame()
-        }
-    }
-
-    private fun showFrame() {
-        if (frame.committed.isNotEmpty()) {
-            val text = frame.committed
-            frame = ChiaKeyFrame.parse("")
-            clearChain()
-            host.commit(text)
-            engine.acknowledge()
-            host.apply(EngineSnapshot())
-            return
-        }
-        val typedReading = when {
-            !chain.isEmpty -> chain.text
-            pendingToneText.isNotEmpty() -> pendingToneText
-            else -> ""
-        }
-        if (typedReading.isNotEmpty() || chosenPrefix.isNotEmpty()) {
-            if (frame.composing.isNotEmpty()) frame = frame.copy(composing = "")
-            val readings = if (!chain.isEmpty) chain.readings() else pendingTone
-            val offered = if (readings.isEmpty()) emptyList() else offer(readings)
-            presentComposition(typedReading, offered)
-            return
-        }
-        val engineCandidates = host.propose(frame, emptyList(), rankLocked = false).candidates
-        val toneOffer = engineCandidates.isEmpty() && pendingTone.isNotEmpty()
-        val candidates = when {
-            engineCandidates.isNotEmpty() -> engineCandidates
-            toneOffer -> offer(pendingTone)
-            !chain.isEmpty && !chain.lastToneChosen() -> offer(chain.readings())
-            else -> emptyList()
-        }
+    /** No bopomofo is open. Chosen Hanzi, if any, stay. */
+    private fun showNothing() {
         if (chosenPrefix.isNotEmpty()) {
-            if (frame.composing.isNotEmpty()) frame = frame.copy(composing = "")
-            val reading = when {
-                !chain.isEmpty -> chain.text
-                toneOffer -> pendingToneText
-                else -> ""
-            }
-            presentComposition(reading, if (reading.isEmpty()) emptyList() else candidates)
+            presentComposition("", emptyList())
             return
         }
-        val inline = if (toneOffer && frame.composing.isEmpty()) pendingToneText else frame.display
-        val bubbleReading = when {
-            !chain.isEmpty -> chain.text
-            toneOffer && frame.composing.isEmpty() -> pendingToneText
-            else -> frame.reading
-        }
-        previewComposing = frame.composing
-        previewReading = bubbleReading
+        previewComposing = ""
+        previewReading = ""
         previewHint = ""
-        noteShown(candidates)
-        host.apply(
-            EngineSnapshot(
-                preedit = inline,
-                composingPreview = inline,
-                candidates = candidates,
-            ),
-        )
+        noteShown(emptyList())
+        host.apply(EngineSnapshot())
     }
 
     /**
@@ -647,23 +488,18 @@ internal class ZhuyinCompositionSession(
 
     /**
      * The held reading, underlined in the editor and shown in the bubble.
-     * Engine composing text is a prediction, not the bopomofo still open.
      * Chosen Hanzi stays in front of that reading.
      */
     private fun showHeld() {
-        if (frame.composing.isNotEmpty()) frame = frame.copy(composing = "")
         val readings = chain.readings()
         val lookupStart = System.nanoTime()
         val found = offer(readings)
         val lookupNanos = System.nanoTime() - lookupStart
         KeyStages.noteLookup(lookupNanos)
-        // Null in production. The phase 0 harness reads the same interval noteLookup just stored.
         presentComposition(chain.text, found)
     }
 
-    /**
-     * Chosen Hanzi, then the bopomofo still open. [frame.composing] is not part of it.
-     */
+    /** Chosen Hanzi, then the bopomofo still open. */
     private fun presentComposition(reading: String, candidates: List<Candidate>) {
         val hanzi = chosenPrefix.toString()
         val shown = hanzi + reading
@@ -755,9 +591,7 @@ internal class ZhuyinCompositionSession(
     }
 
     /**
-     * 靈犀 rows when the pack is resident. Otherwise the partial lexicon.
-     * An unfinished next syllable keeps the previous row, so the bar does not blank mid-word.
-     * The controller's [ZhuyinHost.propose] owns that lookup.
+     * The row for [readings]. The controller's [ZhuyinHost.propose] owns the lookup.
      */
     private fun offer(readings: List<SyllableReading>): List<Candidate> {
         pause?.cancel()
@@ -777,7 +611,7 @@ internal class ZhuyinCompositionSession(
         host.noteKeyStarted(keyStartedNs)
         if (deleting) host.noteDeleting()
         val asked = readingForLookup(readings)
-        val proposed = host.propose(frame, asked, rankLocked = false)
+        val proposed = host.propose(asked)
         val result = stable?.typed(asked, proposed) ?: proposed
         // A delete is followed by [redoAfterDelete], which asks the engine again and shows that.
         if (!deleting || settle == null) pause?.arm { showOwnSentence() }
@@ -787,39 +621,10 @@ internal class ZhuyinCompositionSession(
         return result.candidates
     }
 
-    private fun appendSupplements(
-        rows: ArrayList<Candidate>,
-        syllables: List<String>,
-        openTone: BooleanArray,
-    ) {
-        val engine = lingxi?.engine ?: return
-        val seen = ArrayList<String>()
-        for (row in rows) {
-            if (!row.completion) seen += row.text
-        }
-        val ranked = try {
-            engine.topSupplements(syllables, openTone, seen, ZHUYIN_SUPPLEMENT_LIMIT)
-        } catch (_: Exception) {
-            return
-        }
-        val reading = buildString(syllables.sumOf { it.length }) {
-            for (syllable in syllables) append(syllable)
-        }
-        for (hit in ranked) {
-            rows += Candidate(
-                text = hit.surface,
-                engineIndex = LINGXI_CANDIDATE,
-                source = CandidateSource.SYNTHETIC,
-                span = syllables.size,
-                reading = reading,
-            )
-        }
-    }
-
     /** The row on screen, and how many syllables of it Enter must cover. */
     private fun noteShown(rows: List<Candidate>) {
         shownCandidates = rows
-        openSyllables = openSyllableCount()
+        openSyllables = chain.size
         rowOwed = held
     }
 
@@ -895,23 +700,8 @@ internal class ZhuyinCompositionSession(
         }
         if (manual) recordPicks++
         val span = candidate.span.coerceAtLeast(1)
-        val covered = when {
-            !chain.isEmpty -> chain.readings().take(span.coerceAtMost(chain.size))
-            else -> pendingTone.take(span.coerceAtMost(pendingTone.size))
-        }
-        if (!holdingSentence) {
-            repeat(mirrored + enginePrefixKeys) { frame = engine.handleKey(8) }
-            mirrored = 0
-            enginePrefix.clear()
-            enginePrefixKeys = 0
-            clearPendingTone()
-            if (frame.reading.isEmpty()) frame = ChiaKeyFrame.parse("")
-        }
+        val covered = chain.readings().take(span)
         chain.dropFront(span.coerceAtMost(chain.size))
-        if (chain.isEmpty) {
-            holdingSentence = false
-            if (frame.reading.isEmpty()) frame = ChiaKeyFrame.parse("")
-        }
         if (candidate.engineIndex == LINGXI_CANDIDATE && candidate.reading.isNotEmpty()) {
             host.rememberSelection(candidate)
         }
@@ -925,12 +715,10 @@ internal class ZhuyinCompositionSession(
             host.promote(candidate)
             host.savePreference()
         }
-        if (chain.isEmpty && pendingTone.isEmpty() && frame.reading.isEmpty()) {
+        if (chain.isEmpty) {
             commitChosenPrefix()
-            return
-        }
-        host.edit {
-            if (!chain.isEmpty) showHeld() else presentComposition("", emptyList())
+        } else {
+            host.edit { showHeld() }
         }
     }
 
@@ -941,8 +729,6 @@ internal class ZhuyinCompositionSession(
         rememberAssembledPhrase()
         host.edit {
             clearChain()
-            frame = ChiaKeyFrame.parse("")
-            engine.reset()
             if (text.isNotEmpty()) {
                 ownCommit = true
                 try {
@@ -1019,31 +805,7 @@ internal class ZhuyinCompositionSession(
             chain.insertFront(span.reading)
         }
         forgetFront()
-        holdingSentence = true
         host.edit { showHeld() }
-    }
-
-    /** A syllable is still open, so space marks 平聲 instead of committing. */
-    private fun openZhuyinSyllable(): Boolean {
-        return holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty() || frame.active
-    }
-
-    /**
-     * The engine frame is no longer the source of the open reading. The chain is.
-     * [count] is the number of keys the engine already has for the open chain.
-     */
-    private fun holdComposition(count: Int) {
-        holdingSentence = true
-        mirrored = count
-        if (count > 0) {
-            repeat(count) { frame = engine.handleKey(8) }
-        }
-        if (frame.reading.isEmpty()) frame = ChiaKeyFrame.parse("")
-    }
-
-    private fun clearPendingTone() {
-        pendingTone = emptyList()
-        pendingToneText = ""
     }
 
     private fun clearChain() {
@@ -1054,11 +816,6 @@ internal class ZhuyinCompositionSession(
         chain.clear()
         correction = null
         declined = false
-        holdingSentence = false
-        mirrored = 0
-        enginePrefix.clear()
-        enginePrefixKeys = 0
-        clearPendingTone()
         chosenPrefix.setLength(0)
         chosenSpans.clear()
         recordContext = null

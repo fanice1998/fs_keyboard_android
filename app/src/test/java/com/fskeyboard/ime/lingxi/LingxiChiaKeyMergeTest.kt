@@ -6,9 +6,7 @@ import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.candidate.CandidatePreference
@@ -441,7 +439,7 @@ class LingxiChiaKeyMergeTest {
         val slot = LingxiSlot()
         slot.engine = engine
         host.attach(ChiaKeySelectionEngine(partial = { PartialLexicon.EMPTY }, lingxi = slot))
-        return ZhuyinCompositionSession(MergeReadyEngine, MergeNoLexicon, host, slot)
+        return ZhuyinCompositionSession(MergeNoLexicon, host, slot)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -496,16 +494,6 @@ class LingxiChiaKeyMergeTest {
     }
 }
 
-private object MergeReadyEngine : ZhuyinEngine {
-    private val idle = ChiaKeyFrame.parse("")
-    override val ready = true
-    override fun handleAscii(key: Char) = idle
-    override fun handleKey(code: Int) = idle
-    override fun select(index: Int) = idle
-    override fun acknowledge() = Unit
-    override fun reset() = Unit
-}
-
 private object MergeNoLexicon : Lexicon {
     override fun following(before: String): List<String> = emptyList()
     override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
@@ -534,19 +522,13 @@ private class MergeHost(private val context: String) : ZhuyinHost {
     override fun refreshIdleSuggestions() = Unit
     override fun committedContext(): String = context
     override fun lingxiLine(message: String) = Unit
-    override fun propose(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
+    override fun propose(reading: List<SyllableReading>): SelectionResult {
         return selection.propose(
-            frame,
             SelectionContext(
                 reading = reading,
                 recentText = context,
                 userPreference = CandidatePreference(),
                 continuations = null,
-                rankLocked = rankLocked,
             ),
         )
     }

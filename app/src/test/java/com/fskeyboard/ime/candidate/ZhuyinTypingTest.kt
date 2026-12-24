@@ -4,8 +4,6 @@ import android.content.ContextWrapper
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import com.fskeyboard.ime.engine.ChiaKeyFrame
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
@@ -18,21 +16,18 @@ import org.junit.Test
 import java.io.File
 import java.lang.reflect.Proxy
 
-class ChiaKeyTypingTest {
+class ZhuyinTypingTest {
     @Test
     fun aTonedReadingStaysBopomofoUntilEnterWritesIt() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, composing, states)
+        val controller = typingController(field, composing, states)
         controller.onStartInput(false)
         type(controller, "ㄋㄧˇㄏㄠˇ")
-        assertEquals("", engine.asciiLog.toString())
         assertEquals("ㄋㄧˇㄏㄠˇ", composing.toString())
         assertEquals("ㄋㄧˇㄏㄠˇ", states.last().preview)
         controller.onKey(KeyAction.Enter)
-        assertEquals(emptyList<Int>(), engine.codes)
         assertEquals("ㄋㄧˇㄏㄠˇ", field.toString())
         assertEquals("", composing.toString())
         assertEquals("", states.last().preview)
@@ -40,11 +35,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun spaceMarksLevelToneWithoutSelecting() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -62,7 +55,6 @@ class ChiaKeyTypingTest {
         val marked = states.last().candidates.candidates.map { it.text }
         assertTrue(marked.contains("天"))
         assertFalse(marked.contains("甜"))
-        assertFalse(engine.asciiLog.toString().contains(' '))
         type(controller, "ㄚ")
         assertEquals("ㄊㄧㄢㄚ", states.last().preview)
         assertEquals("", field.toString())
@@ -70,22 +62,19 @@ class ChiaKeyTypingTest {
 
     @Test
     fun spaceOnATonedSyllableIsNotSentToTheEngine() {
-        val engine = ScriptedEngine()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, StringBuilder(), StringBuilder(), states)
+        val controller = typingController(StringBuilder(), StringBuilder(), states)
         controller.onStartInput(false)
         type(controller, "ㄋㄧˇ")
         controller.onKey(KeyAction.Space)
-        assertEquals("", engine.asciiLog.toString())
         assertTrue(states.last().preview.endsWith("ㄋㄧˇ"))
     }
 
     @Test
     fun spaceWithNoCompositionInsertsASpace() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, StringBuilder(), states)
+        val controller = typingController(field, StringBuilder(), states)
         controller.onStartInput(false)
         controller.onKey(KeyAction.Space)
         assertEquals(" ", field.toString())
@@ -95,18 +84,14 @@ class ChiaKeyTypingTest {
     @Test
     fun spaceAfterATonedPrefixHoldsTheWholeReading() {
         val reading = "ㄋㄧˇㄊㄧㄢ"
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, StringBuilder(), states)
+        val controller = typingController(field, StringBuilder(), states)
         controller.onStartInput(false)
         type(controller, reading)
         controller.onKey(KeyAction.Space)
         assertEquals("", field.toString())
         assertEquals(reading, states.last().preview)
-        val log = engine.asciiLog.toString()
-        assertFalse(log.contains(' '))
-        assertEquals("", log)
         // 平聲 has no glyph, and the third tone does. Each clears before its symbol.
         var guards = 0
         while (states.last().preview.isNotEmpty() && guards < reading.length + 2) {
@@ -121,59 +106,25 @@ class ChiaKeyTypingTest {
     @Test
     fun spaceAfterAnAnsweredToneHoldsTheWholeReading() {
         val reading = "ㄋㄧˇㄊㄧㄢ"
-        val engine = ScriptedEngine(answered = setOf("su3"))
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, StringBuilder(), states)
+        val controller = typingController(field, StringBuilder(), states)
         controller.onStartInput(false)
         type(controller, reading)
         controller.onKey(KeyAction.Space)
         assertEquals("", field.toString())
         assertEquals(reading, states.last().preview)
-        val log = engine.asciiLog.toString()
-        assertFalse(log.contains(' '))
-        assertFalse(log.endsWith("su3"))
-    }
-
-    @Test
-    fun spaceDropsAPredictionStuckOnHeldBopomofo() {
-        val reading = "ㄋㄧㄏㄠ"
-        val engine = ScriptedEngine(stickyComposing = "預測")
-        val field = StringBuilder()
-        val composing = StringBuilder()
-        val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
-            field,
-            composing,
-            states,
-            partial = sampleLexicon(),
-        )
-        controller.onStartInput(false)
-        type(controller, reading)
-        controller.onKey(KeyAction.Space)
-        assertEquals("", field.toString())
-        assertEquals(reading, states.last().preview)
-        assertEquals(reading, composing.toString())
-        assertFalse(states.last().preview.contains("預測"))
-        assertFalse(states.last().candidates.candidates.any { it.text == "預測" })
-        type(controller, "ㄉ")
-        assertEquals("", field.toString())
-        assertEquals(reading + "ㄉ", states.last().preview)
-        assertFalse(states.last().preview.startsWith("預測"))
     }
 
     @Test
     fun backspaceDeletesABopomofoSymbolFromThePreview() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, composing, states)
+        val controller = typingController(field, composing, states)
         controller.onStartInput(false)
         type(controller, "ㄋㄧ")
         controller.onKey(KeyAction.Backspace)
-        assertEquals(emptyList<Int>(), engine.codes)
         assertEquals("ㄋ", states.last().preview)
         assertEquals("ㄋ", composing.toString())
         assertEquals("", field.toString())
@@ -181,12 +132,10 @@ class ChiaKeyTypingTest {
 
     @Test
     fun tappingNiHaoWritesItWithoutAskingTheEngine() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             composing,
             states,
@@ -197,84 +146,36 @@ class ChiaKeyTypingTest {
         assertEquals("ㄋㄧˇㄏㄠˇ", states.last().preview)
         val chip = states.last().candidates.candidates.first { it.text == "你好" }
         controller.onCandidate(chip)
-        assertEquals(emptyList<Int>(), engine.selects)
         assertEquals("你好", field.toString())
         assertEquals("", composing.toString())
         assertEquals("", states.last().preview)
     }
 
     @Test
-    fun anUnpickedReadingStaysBopomofoInsteadOfAnEngineGuess() {
-        val glyphs = "ㄋㄧˇㄍ"
-        val engine = ScriptedEngine(
-            answered = setOf(ZhuyinSpelling.keysOf("ㄋㄧˇ")),
-            openOffer = OpenOffer(
-                ascii = ZhuyinSpelling.keysOf(glyphs),
-                reading = "ㄍ",
-                composing = "你",
-                candidates = listOf("功能"),
-                selected = "功能",
-            ),
-        )
-        val composing = StringBuilder()
-        val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, StringBuilder(), composing, states)
-        controller.onStartInput(false)
-        type(controller, glyphs)
-        assertEquals("ㄋㄧˇㄍ", states.last().preview)
-        assertEquals("ㄋㄧˇㄍ", composing.toString())
-        assertEquals(emptyList<Int>(), engine.selects)
-        assertFalse(states.last().preview.contains("你"))
-    }
-
-    @Test
     fun punctuationIsNotAnEngineKey() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
-        val controller = chiakeyController(engine, field, StringBuilder(), mutableListOf())
+        val controller = typingController(field, StringBuilder(), mutableListOf())
         controller.onStartInput(false)
         type(controller, "ㄋㄧˇㄏㄠˇ")
         controller.onKey(KeyAction.Punctuation("。"))
-        assertEquals("", engine.asciiLog.toString())
-        assertEquals(emptyList<Int>(), engine.codes)
         assertEquals("ㄋㄧˇㄏㄠˇ。", field.toString())
     }
 
     @Test
-    fun aMissingLexiconDoesNotInsertLetters() {
-        val engine = ScriptedEngine(ready = false)
-        val field = StringBuilder()
-        val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, field, StringBuilder(), states)
-        controller.onStartInput(false)
-        assertEquals("", states.last().candidates.message)
-        type(controller, "ㄋ")
-        assertEquals("", field.toString())
-        assertEquals("", engine.asciiLog.toString())
-        assertTrue(states.all { state ->
-            state.candidates.candidates.none { it.text.contains("下載") }
-        })
-    }
-
-    @Test
     fun englishStillTypesWithoutALexicon() {
-        val engine = ScriptedEngine(ready = false)
         val field = StringBuilder()
-        val controller = chiakeyController(engine, field, StringBuilder(), mutableListOf())
+        val controller = typingController(field, StringBuilder(), mutableListOf())
         controller.onStartInput(false)
         controller.onKey(KeyAction.Character('a'))
         assertEquals("a", field.toString())
-        assertEquals("", engine.asciiLog.toString())
     }
 
     @Test
     fun anUntonedSentenceStaysSeveralSyllablesAndTheFirstGuessCommits() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             composing,
             states,
@@ -282,27 +183,22 @@ class ChiaKeyTypingTest {
         )
         controller.onStartInput(false)
         type(controller, "ㄋㄧㄏㄠ")
-        assertEquals("", engine.asciiLog.toString())
-        assertEquals(emptyList<Int>(), engine.codes)
         assertEquals("ㄋㄧㄏㄠ", composing.toString())
         assertEquals("ㄋㄧㄏㄠ", states.last().preview)
         assertEquals("你好", states.last().candidates.candidates.first().text)
         controller.onKey(KeyAction.Enter)
         assertEquals("ㄋㄧㄏㄠ", field.toString())
         assertEquals("", composing.toString())
-        assertTrue(engine.codes.none { it == 13 })
     }
 
     @Test
     fun aToneStillGoesToTheEngineBeforeTheNextSyllable() {
-        val engine = ScriptedEngine()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(engine, StringBuilder(), StringBuilder(), states)
+        val controller = typingController(StringBuilder(), StringBuilder(), states)
         controller.onStartInput(false)
         type(controller, "ㄋㄧ")
         assertEquals("ㄋㄧ", states.last().preview)
         type(controller, "ˇㄏㄠˇ")
-        assertEquals("", engine.asciiLog.toString())
         assertEquals("ㄋㄧˇㄏㄠˇ", states.last().preview)
     }
 
@@ -315,12 +211,10 @@ class ChiaKeyTypingTest {
             "ㄌㄨㄢˋ" to "亂",
         )
         for ((reading, hanzi) in cases) {
-            val engine = ScriptedEngine()
             val field = StringBuilder()
             val composing = StringBuilder()
             val states = mutableListOf<ImeUiState>()
-            val controller = chiakeyController(
-                engine,
+            val controller = typingController(
                 field,
                 composing,
                 states,
@@ -328,7 +222,6 @@ class ChiaKeyTypingTest {
             )
             controller.onStartInput(false)
             type(controller, reading)
-            assertEquals("$reading must not be answered by the engine", emptyList<String>(), engine.candidatesOfLastFrame())
             val offered = states.last().candidates.candidates
             val chip = offered.find { it.text == hanzi }
             assertTrue(
@@ -336,14 +229,11 @@ class ChiaKeyTypingTest {
                 chip != null && chip.source == CandidateSource.SYNTHETIC && chip.engineIndex < 0,
             )
             controller.onCandidate(chip!!)
-            assertEquals(emptyList<Int>(), engine.selects)
             assertEquals(hanzi, field.toString())
             assertEquals("", states.last().preview)
             assertEquals("", composing.toString())
             assertTrue(states.last().candidates.candidates.isEmpty())
             assertFalse(states.last().hasUnconfirmedText)
-            assertEquals("", engine.asciiLog.toString())
-            assertTrue(engine.codes.none { it == 13 })
         }
     }
 
@@ -358,7 +248,6 @@ class ChiaKeyTypingTest {
         assertEquals(reading, full.field.toString())
         assertEquals("", full.composing.toString())
         assertEquals("", full.states.last().preview)
-        assertTrue(full.engine.codes.none { it == 13 })
 
         val prefix = openSentence()
         type(prefix.controller, reading)
@@ -383,13 +272,11 @@ class ChiaKeyTypingTest {
     @Test
     fun selectingAPrefixKeepsTheTonedTailSelectable() {
         val reading = "ㄋㄧㄘㄞㄏㄨㄟㄗㄠㄊㄧㄢㄑㄧㄢˇ"
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         lateinit var controller: CandidateController
-        controller = chiakeyController(
-            engine,
+        controller = typingController(
             field,
             composing,
             states,
@@ -424,20 +311,17 @@ class ChiaKeyTypingTest {
         assertEquals("", states.last().preview)
         assertEquals("", composing.toString())
         assertTrue(states.last().candidates.candidates.isEmpty())
-        assertTrue(engine.codes.none { it == 13 })
     }
 
     @Test
     fun spaceAfterAChosenPrefixDoesNotGlueItToTheTail() {
         val reading = "ㄋㄧㄘㄞㄏㄨㄟㄗㄠㄊㄧㄢㄑㄧㄢˇ"
         val tail = "ㄏㄨㄟㄗㄠㄊㄧㄢㄑㄧㄢˇ"
-        val engine = ScriptedEngine(stickyComposing = "你才")
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         lateinit var controller: CandidateController
-        controller = chiakeyController(
-            engine,
+        controller = typingController(
             field,
             composing,
             states,
@@ -463,7 +347,6 @@ class ChiaKeyTypingTest {
         assertEquals("", field.toString())
         assertEquals("你才$tail", states.last().preview)
         assertEquals("你才$tail", composing.toString())
-        assertFalse(engine.asciiLog.toString().contains(' '))
         type(controller, "ㄉ")
         assertEquals("", field.toString())
         assertEquals("你才${tail}ㄉ", states.last().preview)
@@ -472,12 +355,10 @@ class ChiaKeyTypingTest {
 
     @Test
     fun movingTheCaretAwayDropsAHeldTail() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         lateinit var controller: CandidateController
-        controller = chiakeyController(
-            engine,
+        controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -504,11 +385,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun choosingTianThenAhStaysInTypedOrder() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -527,16 +406,13 @@ class ChiaKeyTypingTest {
         assertEquals("天啊", field.toString())
         assertEquals("", states.last().preview)
         assertTrue(states.last().candidates.candidates.isEmpty())
-        assertTrue(engine.codes.none { it == 13 })
     }
 
     @Test
     fun choosingTianWritesItBeforeTheNextSyllableStarts() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -557,11 +433,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun aFinishedChoiceWritesBeforeTheNextTonedSyllable() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -579,17 +453,14 @@ class ChiaKeyTypingTest {
         controller.onKey(KeyAction.Enter)
         assertEquals("天ㄚˇ", field.toString())
         assertEquals("", states.last().preview)
-        assertTrue(engine.codes.none { it == 13 })
     }
 
     @Test
     fun aTonedPrefixStaysBopomofoAheadOfTheNextSyllable() {
-        val engine = ScriptedEngine(answered = setOf("su3"))
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             composing,
             states,
@@ -600,8 +471,6 @@ class ChiaKeyTypingTest {
         assertEquals("ㄋㄧˇㄊㄧㄢ", states.last().preview)
         assertEquals("ㄋㄧˇㄊㄧㄢ", composing.toString())
         assertEquals("", field.toString())
-        assertEquals("", engine.asciiLog.toString())
-        assertEquals(emptyList<Int>(), engine.codes)
         assertTrue(states.last().candidates.candidates.none { it.engineIndex >= 0 })
         assertFalse(states.last().preview.contains("你"))
     }
@@ -609,11 +478,9 @@ class ChiaKeyTypingTest {
     @Test
     fun aChosenPrefixStaysAheadOfTheTail() {
         val reading = "ㄋㄧㄘㄞㄏㄨㄟㄗㄠㄊㄧㄢㄑㄧㄢˇ"
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -627,16 +494,13 @@ class ChiaKeyTypingTest {
         assertTrue(states.last().candidates.candidates.any { it.text == "會" })
         controller.onKey(KeyAction.Space)
         assertEquals("你才ㄏㄨㄟㄗㄠㄊㄧㄢㄑㄧㄢˇ", states.last().preview)
-        assertFalse(engine.asciiLog.toString().contains(' '))
     }
 
     @Test
     fun spaceAfterAFinishedChoiceCommitsItAndInsertsASpace() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -655,11 +519,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun punctuationCommitsAFinishedChoice() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -678,11 +540,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun punctuationKeepsTheReadingStillOnScreen() {
-        val parked = ScriptedEngine()
         val parkedField = StringBuilder()
         val parkedStates = mutableListOf<ImeUiState>()
-        val parkedController = chiakeyController(
-            parked,
+        val parkedController = typingController(
             parkedField,
             StringBuilder(),
             parkedStates,
@@ -694,13 +554,10 @@ class ChiaKeyTypingTest {
         parkedController.onKey(KeyAction.Punctuation("。"))
         val parkedText = parkedField.toString()
         assertTrue(parkedText, parkedText == "ㄇㄨˋ。" || parkedText == "木。")
-        assertEquals(emptyList<Int>(), parked.codes)
 
-        val tail = ScriptedEngine()
         val tailField = StringBuilder()
         val tailStates = mutableListOf<ImeUiState>()
-        val tailController = chiakeyController(
-            tail,
+        val tailController = typingController(
             tailField,
             StringBuilder(),
             tailStates,
@@ -720,11 +577,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun enterAfterLevelToneSelectsThePartialWithoutSendingKey13() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -737,18 +592,14 @@ class ChiaKeyTypingTest {
         assertEquals("ㄊㄧㄢ", field.toString())
         assertEquals("", states.last().preview)
         assertFalse(field.toString().contains("天"))
-        assertTrue(engine.codes.none { it == 13 })
-        assertFalse(engine.asciiLog.toString().contains(' '))
     }
 
     @Test
     fun enterOnAnUnansweredToneCommitsThePartialWithoutSendingKey13() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             composing,
             states,
@@ -762,16 +613,13 @@ class ChiaKeyTypingTest {
         assertEquals("ㄇㄨˋ", field.toString())
         assertEquals("", composing.toString())
         assertEquals("", states.last().preview)
-        assertTrue(engine.codes.none { it == 13 })
     }
 
     @Test
     fun anUnpickedReadingStaysBopomofoWithHanziOnlyInTheRow() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -788,11 +636,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun aPartialPickPredictsTheTailSentenceThenWordThenCharacter() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -822,8 +668,7 @@ class ChiaKeyTypingTest {
     @Test
     fun aPromotedCharacterDoesNotPassNiHao() {
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            ScriptedEngine(),
+        val controller = typingController(
             StringBuilder(),
             StringBuilder(),
             states,
@@ -842,11 +687,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun enterOnHanziAndBopomofoWritesThePreview() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -867,11 +710,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun backspaceRestoresTheLatestHanziToItsBopomofo() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -893,11 +734,9 @@ class ChiaKeyTypingTest {
 
     @Test
     fun anAssembledPhraseCanBeForgottenAndABaseWordCannot() {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             StringBuilder(),
             states,
@@ -936,10 +775,8 @@ class ChiaKeyTypingTest {
         assertFalse(after.contains("你好"))
         assertTrue(after.contains("你"))
 
-        val baseEngine = ScriptedEngine()
         val baseStates = mutableListOf<ImeUiState>()
-        val base = chiakeyController(
-            baseEngine,
+        val base = typingController(
             StringBuilder(),
             StringBuilder(),
             baseStates,
@@ -963,8 +800,7 @@ class ChiaKeyTypingTest {
         }
         val lexicon = FsLexicon(File(dir, "fslexicon.txt"))
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            ScriptedEngine(),
+        val controller = typingController(
             StringBuilder(),
             StringBuilder(),
             states,
@@ -983,8 +819,7 @@ class ChiaKeyTypingTest {
     fun hidingAnEnglishWordRemovesItFromLaterSuggestions() {
         val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            ScriptedEngine(),
+        val controller = typingController(
             StringBuilder(),
             StringBuilder(),
             states,
@@ -1006,23 +841,20 @@ class ChiaKeyTypingTest {
     }
 
     private fun openSentence(): Sentence {
-        val engine = ScriptedEngine()
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
-        val controller = chiakeyController(
-            engine,
+        val controller = typingController(
             field,
             composing,
             states,
             partial = sentenceLexicon(),
         )
         controller.onStartInput(false)
-        return Sentence(engine, field, composing, states, controller)
+        return Sentence(field, composing, states, controller)
     }
 
     private class Sentence(
-        val engine: ScriptedEngine,
         val field: StringBuilder,
         val composing: StringBuilder,
         val states: MutableList<ImeUiState>,
@@ -1122,71 +954,7 @@ private fun sentenceLexicon(): PartialLexicon = PartialLexicon.index(
     ),
 )
 
-private data class OpenOffer(
-    val ascii: String,
-    val reading: String,
-    val composing: String,
-    val candidates: List<String>,
-    val selected: String,
-)
-
-private class ScriptedEngine(
-    override val ready: Boolean = true,
-    private val stickyComposing: String = "",
-    private val answered: Set<String> = emptySet(),
-    private val openOffer: OpenOffer? = null,
-) : ZhuyinEngine {
-    val asciiLog = StringBuilder()
-    val codes = mutableListOf<Int>()
-    val selects = mutableListOf<Int>()
-    var acks = 0
-    private var lastCandidates: List<String> = emptyList()
-
-    /** What the engine itself last published. Empty unless the scripted phrase is `su3cl3`. */
-    fun candidatesOfLastFrame(): List<String> = lastCandidates
-
-    override fun handleAscii(key: Char): ChiaKeyFrame {
-        asciiLog.append(key)
-        val typed = asciiLog.toString()
-        val offer = openOffer
-        val frame = when {
-            offer != null && typed == offer.ascii ->
-                ChiaKeyFrame(offer.reading, offer.composing, "", true, offer.candidates)
-            typed == "su3cl3" -> ChiaKeyFrame("", "你好", "", true, listOf("你好", "妳好"))
-            typed in answered -> ChiaKeyFrame("", "你", "", true, listOf("你"))
-            else -> ChiaKeyFrame(typed, stickyComposing, "", false, emptyList())
-        }
-        lastCandidates = frame.candidates
-        return frame
-    }
-
-    override fun handleKey(code: Int): ChiaKeyFrame {
-        codes += code
-        if (code == 8 && asciiLog.isNotEmpty()) asciiLog.deleteAt(asciiLog.lastIndex)
-        if (code == 13 && asciiLog.toString() == "su3cl3") {
-            return ChiaKeyFrame("", "", "你好", false, emptyList())
-        }
-        return ChiaKeyFrame(asciiLog.toString(), stickyComposing, "", asciiLog.isNotEmpty(), emptyList())
-    }
-
-    override fun select(index: Int): ChiaKeyFrame {
-        selects += index
-        val offer = openOffer
-        if (offer != null && asciiLog.toString() == offer.ascii) {
-            return ChiaKeyFrame("", offer.selected, "", false, emptyList())
-        }
-        return ChiaKeyFrame("", "妳好", "", false, emptyList())
-    }
-
-    override fun acknowledge() {
-        acks += 1
-    }
-
-    override fun reset() = Unit
-}
-
-private fun chiakeyController(
-    engine: ZhuyinEngine,
+private fun typingController(
     field: StringBuilder,
     composing: StringBuilder,
     states: MutableList<ImeUiState>,
@@ -1253,7 +1021,6 @@ private fun chiakeyController(
         editorInfo = editorInfo,
         onUi = { states.add(it) },
         post = { it.run() },
-        zhuyinEngine = engine,
         partialLexicon = partial,
         userLexicon = userLexicon,
     )

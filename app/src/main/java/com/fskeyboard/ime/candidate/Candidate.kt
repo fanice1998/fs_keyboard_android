@@ -33,10 +33,8 @@ internal enum class CandidateSource {
 }
 
 /**
- * [engineIndex] is the zhuyin engine's index before reranking.
- * A candidate keeps that index so [com.fskeyboard.ime.engine.ZhuyinEngine.select]
- * can apply the choice.
- * A candidate invented by a reranker uses a negative index and [CandidateSource.SYNTHETIC].
+ * [engineIndex] is negative for every zhuyin row. [com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE]
+ * marks a row whose pick is learned under [reading].
  * [span] is how many syllables, from the front of the composition, the candidate uses.
  * [reading] is the lexicon reading it was found under; empty for one the lexicon did not give.
  * [clipboardImageUri] is set only for an image clipboard chip, so the row can draw a preview.

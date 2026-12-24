@@ -7,9 +7,7 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.DeleteSettle
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.lexicon.Lexicon
@@ -58,7 +56,7 @@ class DeleteSettleTest {
                 postDelayed = { job, _ -> queued = job },
                 removeCallbacks = { job -> if (queued === job) queued = null },
             )
-            session = ZhuyinCompositionSession(SettleReadyEngine, SettleNoLexicon, host, slot, settle = settle)
+            session = ZhuyinCompositionSession(SettleNoLexicon, host, slot, settle = settle)
         }
 
         fun type(glyphs: String) {
@@ -206,20 +204,14 @@ private class SettleHost : ZhuyinHost {
     override fun savePreference() = Unit
     override fun createdMatching(reading: String): List<Candidate> = emptyList()
     override fun refreshIdleSuggestions() = Unit
-    override fun propose(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
+    override fun propose(reading: List<SyllableReading>): SelectionResult {
         proposed += 1
         return selection.propose(
-            frame,
             SelectionContext(
                 reading = reading,
                 recentText = "",
                 userPreference = CandidatePreference(),
                 continuations = null,
-                rankLocked = rankLocked,
             ),
         )
     }
@@ -232,16 +224,6 @@ private class SettleHost : ZhuyinHost {
     }
     override fun noteDeleting() = selection.noteDeleting()
     override fun deleteKeyDown(): Boolean = keyDown
-}
-
-private object SettleReadyEngine : ZhuyinEngine {
-    private val idle = ChiaKeyFrame.parse("")
-    override val ready = true
-    override fun handleAscii(key: Char) = idle
-    override fun handleKey(code: Int) = idle
-    override fun select(index: Int) = idle
-    override fun acknowledge() = Unit
-    override fun reset() = Unit
 }
 
 private object SettleNoLexicon : Lexicon {

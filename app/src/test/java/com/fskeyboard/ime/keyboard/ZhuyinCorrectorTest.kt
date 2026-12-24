@@ -5,9 +5,7 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.lexicon.Lexicon
 import com.fskeyboard.ime.readProjectFile
 import com.fskeyboard.ime.selection.SelectionResult
@@ -143,13 +141,9 @@ class ZhuyinCorrectorTest {
         override fun savePreference() = Unit
         override fun createdMatching(reading: String): List<Candidate> = emptyList()
         override fun refreshIdleSuggestions() = Unit
-        override fun propose(
-            frame: ChiaKeyFrame,
-            reading: List<SyllableReading>,
-            rankLocked: Boolean,
-        ): SelectionResult {
+        override fun propose(reading: List<SyllableReading>): SelectionResult {
             lastReading = reading
-            return SelectionResult(candidates = emptyList(), rankLocked = rankLocked)
+            return SelectionResult(candidates = emptyList(), rankLocked = false)
         }
 
         var lastReading: List<SyllableReading> = emptyList()
@@ -161,7 +155,7 @@ class ZhuyinCorrectorTest {
     }
 
     private fun session(enabled: () -> Boolean = { true }, host: Host = Host()) = ZhuyinCompositionSession(
-        UnavailableZhuyinEngine(ready = true), NoLexicon, host,
+        NoLexicon, host,
         corrector = corrector, correctionEnabled = enabled,
     )
 

@@ -5,7 +5,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.candidate.CandidateController
 import com.fskeyboard.ime.candidate.ImeUiState
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
 import com.fskeyboard.ime.lingxi.LexiconRow
@@ -109,7 +108,6 @@ class ZhuyinCandidateStartupTest {
             onUi = { states.add(it) },
             post = { it.run() },
             // Merged pack: no ChiaKey session, so bopomofo is not swallowed.
-            zhuyinEngine = UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
         )
     }

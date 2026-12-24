@@ -15,10 +15,7 @@ import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.keyboard.SyllableTable
 import com.fskeyboard.ime.keyboard.ZhuyinCorrector
 import com.fskeyboard.ime.compose.ZhuyinHost
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.ComputerKey
 import com.fskeyboard.ime.keyboard.ComputerModifiers
 import com.fskeyboard.ime.keyboard.CursorMotion
@@ -77,7 +74,6 @@ internal class CandidateController(
     /** Whether a mistyped bopomofo key is repaired. Read from KeyboardPreferences by the service. */
     private val correctionEnabled: () -> Boolean = { true },
     continuations: WordContinuations? = null,
-    zhuyinEngine: ZhuyinEngine = UnavailableZhuyinEngine(),
     partialLexicon: PartialLexicon = PartialLexicon.EMPTY,
     private val userLexicon: FsLexicon? = null,
     private val lingxi: com.fskeyboard.ime.lingxi.LingxiSlot? = null,
@@ -179,7 +175,6 @@ internal class CandidateController(
         null
     }
     private val zhuyin = ZhuyinCompositionSession(
-        engine = zhuyinEngine,
         lexicon = lexiconStore,
         lingxi = lingxi,
         corrector = syllableTable?.let { ZhuyinCorrector(it) },
@@ -229,13 +224,7 @@ internal class CandidateController(
                 if (message.startsWith("lingxi key-to-row ms=")) Log.i("FsKeyboard", message)
             }
 
-            override fun propose(
-                frame: ChiaKeyFrame,
-                reading: List<SyllableReading>,
-                rankLocked: Boolean,
-            ): SelectionResult {
-                return proposeSelection(frame, reading, rankLocked)
-            }
+            override fun propose(reading: List<SyllableReading>): SelectionResult = proposeSelection(reading)
 
             override fun noteKeyStarted(nanos: Long) {
                 (selection as? ChiaKeySelectionEngine)?.noteKeyStarted(nanos)
@@ -522,7 +511,6 @@ internal class CandidateController(
         dropDeletePress()
         editor.startInput()
         zhuyin.dropFixable()
-        zhuyin.resetEngine()
         val info = editorInfo()
         otpFieldKind = otpFieldKind(info)
         selStart = info?.initialSelStart ?: -1
@@ -531,7 +519,6 @@ internal class CandidateController(
             recent.setLength(0)
         }
         cancelComposition()
-        zhuyin.clearFrame()
         clearModifiers()
         refreshClipboard()
         applySavedLetterMode()
@@ -637,12 +624,12 @@ internal class CandidateController(
             return true
         }
         if (zhuyin.hasComposition) {
-            val pending = zhuyin.pendingText()
-            glideText = pending
-            glideOrigin = zhuyin.pendingCaret().coerceIn(0, pending.length)
-            glideVisualOffset = zhuyin.chosenTextLength()
-            glideBase = compositionAnchor(glideVisualOffset + glideOrigin)
-            rememberOwnedSpan(glideBase, zhuyin.compositionLength())
+            // Open bopomofo has no caret of its own. The glide is taken and moves nothing.
+            glideText = ""
+            glideOrigin = 0
+            glideVisualOffset = 0
+            glideBase = compositionAnchor(0)
+            rememberOwnedSpan(glideBase, 0)
             composingGlide = true
             cursorSession = null
             return true
@@ -1311,11 +1298,7 @@ internal class CandidateController(
      * Zhuyin asks for a row here, then [apply] publishes it.
      * Glide, edit depth, and selection updates stay on this controller.
      */
-    private fun proposeSelection(
-        frame: ChiaKeyFrame,
-        reading: List<SyllableReading>,
-        rankLocked: Boolean,
-    ): SelectionResult {
+    private fun proposeSelection(reading: List<SyllableReading>): SelectionResult {
         val recentText = if (reading.isNotEmpty() && lingxi?.engine != null) {
             try {
                 editor.textBefore(64)?.toString().orEmpty()
@@ -1326,13 +1309,11 @@ internal class CandidateController(
             recent.toString()
         }
         return selection.propose(
-            frame,
             SelectionContext(
                 reading = reading,
                 recentText = recentText,
                 userPreference = preference,
                 continuations = lexiconStore.currentContinuations(),
-                rankLocked = rankLocked,
             ),
         )
     }
@@ -1389,14 +1370,9 @@ internal class CandidateController(
 
     private fun moveComposingCaret(dxPx: Float, dyPx: Float): Boolean {
         val next = CursorMotion.nearest(glideText, glideOrigin, dxPx, dyPx, ::textWidth, lineHeight())
-        val englishCaret = english.caretTarget()
-        val current = englishCaret?.caret ?: zhuyin.pendingCaret()
-        if (next == current) return false
-        if (englishCaret != null) {
-            english.moveCaret(next)
-        } else {
-            zhuyin.movePendingCaret(next)
-        }
+        val target = english.caretTarget() ?: return false
+        if (next == target.caret) return false
+        english.moveCaret(next)
         val anchor = glideBase
         if (anchor >= 0) {
             try {
@@ -2022,7 +1998,7 @@ internal class CandidateController(
             if (closed) return@post
             lexiconStore.replacePartial(next)
             if (mode != KeyboardMode.ZHUYIN) return@post
-            zhuyin.afterPartialLexicon()
+            if (zhuyin.hasComposition) zhuyin.reload()
         }
     }
 
@@ -2033,7 +2009,7 @@ internal class CandidateController(
     fun onLingxiResident() {
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
-            zhuyin.afterPartialLexicon()
+            if (zhuyin.hasComposition) zhuyin.reload()
         }
     }
 

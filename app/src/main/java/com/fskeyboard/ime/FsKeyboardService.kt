@@ -52,7 +52,6 @@ import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import java.io.File
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
@@ -242,7 +241,6 @@ class FsKeyboardService : InputMethodService() {
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
-            zhuyinEngine = UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
             touchLearning = learning,
             selectionLog = selectionLog,

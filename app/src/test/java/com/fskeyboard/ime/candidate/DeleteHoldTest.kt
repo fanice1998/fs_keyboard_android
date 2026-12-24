@@ -4,8 +4,6 @@ import android.content.ContextWrapper
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
-import com.fskeyboard.ime.engine.ChiaKeyFrame
-import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.selection.SelectionContext
@@ -23,7 +21,7 @@ class DeleteHoldTest {
     private class Selection : SelectionEngine {
         val asked = ArrayList<String>()
 
-        override fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult {
+        override fun propose(context: SelectionContext): SelectionResult {
             if (context.reading.isEmpty()) return SelectionResult(emptyList(), rankLocked = false)
             val reading = context.reading.joinToString("") { it.body + it.tone.mark }
             asked += reading
@@ -71,7 +69,6 @@ class DeleteHoldTest {
             letterMode = { letters },
             clipboard = { null },
             continuations = nextWords(),
-            zhuyinEngine = UnavailableZhuyinEngine(ready = true),
             selectionEngine = selection,
         )
 

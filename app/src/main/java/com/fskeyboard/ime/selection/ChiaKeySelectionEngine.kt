@@ -4,7 +4,6 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
 import com.fskeyboard.ime.lingxi.LINGXI_KEY_BUDGET_NS
 import com.fskeyboard.ime.lingxi.LingxiDeferredRerank
@@ -27,10 +26,9 @@ private const val LONG_SENTENCE_LIMIT = 3
 
 /**
  * The zhuyin row that [com.fskeyboard.ime.compose.ZhuyinCompositionSession] used to build
- * inside `offer`: ChiaKey frame rows, then 靈犀 or [PartialLexicon], then the raw bopomofo.
+ * inside `offer`: 靈犀 or [PartialLexicon], then the raw bopomofo.
  *
- * Frame rows keep [Candidate.engineIndex] so select still addresses the engine.
- * Partial-lexicon and 靈犀 rows stay synthetic and use a negative index.
+ * Every row is synthetic and uses a negative [Candidate.engineIndex].
  * Preference rank steps and length bands stay on the presenter, so this method
  * returns the same order `offer` returned. [SelectionContext.userPreference] is the
  * live preference object; created phrases are still inserted by the session, which
@@ -108,12 +106,12 @@ internal class ChiaKeySelectionEngine(
         rerank?.close()
     }
 
-    override fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult {
+    override fun propose(context: SelectionContext): SelectionResult {
         if (context.reading.isEmpty()) {
             skipAlternatives = false
             return SelectionResult(
-                candidates = frameRows(frame),
-                rankLocked = context.rankLocked,
+                candidates = emptyList(),
+                rankLocked = false,
             )
         }
         rerank?.bump()
@@ -123,24 +121,17 @@ internal class ChiaKeySelectionEngine(
             offeredHint = previousHint
             return SelectionResult(
                 candidates = emptyList(),
-                rankLocked = context.rankLocked || served,
+                rankLocked = served,
                 hint = offeredHint,
                 reorder = reorder,
             )
         }
         return SelectionResult(
             candidates = withLiteral(context.reading, rows),
-            rankLocked = context.rankLocked || served,
+            rankLocked = served,
             hint = offeredHint,
             reorder = reorder,
         )
-    }
-
-    /** ChiaKey order, index by index. Select uses that index and no other. */
-    private fun frameRows(frame: ChiaKeyFrame): List<Candidate> {
-        return frame.candidates.mapIndexed { index, text ->
-            Candidate(text = text, engineIndex = index, source = CandidateSource.RIME)
-        }
     }
 
     /**

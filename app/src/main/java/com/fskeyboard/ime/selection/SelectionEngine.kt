@@ -4,7 +4,6 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidatePreference
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.candidate.WordContinuations
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 
 /**
  * Replaceable zhuyin row proposal.
@@ -12,7 +11,7 @@ import com.fskeyboard.ime.engine.ChiaKeyFrame
  * A later ranker can replace [ChiaKeySelectionEngine] without owning the editor.
  */
 internal interface SelectionEngine {
-    fun propose(frame: ChiaKeyFrame, context: SelectionContext): SelectionResult
+    fun propose(context: SelectionContext): SelectionResult
 }
 
 /**
@@ -22,21 +21,17 @@ internal interface SelectionEngine {
  * [userPreference] is the same object publish uses for rank steps. [propose] does not
  * apply those steps: [com.fskeyboard.ime.candidate.CandidatePresenter] does, after this
  * returns, so a locked row is not sorted twice.
- * [rankLocked] asks the engine to leave its own order alone. 靈犀 also locks the result.
  */
 internal data class SelectionContext(
     val reading: List<SyllableReading>,
     val recentText: String,
     val userPreference: CandidatePreference,
     val continuations: WordContinuations?,
-    val rankLocked: Boolean,
 )
 
 /**
  * The row [propose] wants published.
- * [engineIndex] on each [Candidate] is unchanged from the source that produced it:
- * a ChiaKey frame row keeps its index for [com.fskeyboard.ime.engine.ZhuyinEngine.select],
- * and a synthetic row keeps a negative index.
+ * [rankLocked] says the engine ranked the row itself, so preference and length leave it alone.
  * [hint] is the untyped tail the bubble draws. [reorder] is set only when 靈犀 ran.
  */
 internal data class SelectionResult(

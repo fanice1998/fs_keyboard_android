@@ -1,16 +1,15 @@
 package com.fskeyboard.ime.candidate
 
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.KeyPolicy
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** The order the bar shows, and that a reordered candidate still selects its own engine row. */
+/** The order the bar shows. */
 class CandidatePresenterTest {
     @Test
-    fun preferenceThenLengthOrderTheRowAndKeepTheEngineIndex() {
+    fun preferenceThenLengthOrderTheRowAndKeepTheObjects() {
         val preference = CandidatePreference()
         preference.load(listOf("ㄘˋㄕˋ\t詞語\t1\t0", "ㄗˋ\t字\t0\t1"))
         val items = listOf(
@@ -25,17 +24,15 @@ class CandidatePresenterTest {
     }
 
     @Test
-    fun aLongerWordMovesAheadAndStillSelectsItsOwnRow() {
+    fun aLongerWordMovesAhead() {
         val items = listOf(
-            Candidate("字", engineIndex = 0, span = 1),
-            Candidate("詞語", engineIndex = 1, span = 2),
-            Candidate("造句", engineIndex = -1, source = CandidateSource.SYNTHETIC, span = 2),
+            Candidate("字", engineIndex = -1, span = 1),
+            Candidate("詞語", engineIndex = -1, span = 2),
+            Candidate("造句", engineIndex = -1, span = 2),
         )
         val shown = present(items)
-        assertEquals(listOf(1, -1, 0), shown.map { it.engineIndex })
-        assertEquals(SelectionPolicy.Decision.SelectEngine(1), SelectionPolicy.decide(shown[0]))
-        assertEquals(SelectionPolicy.Decision.CommitSynthetic("造句"), SelectionPolicy.decide(shown[1]))
-        assertEquals(SelectionPolicy.Decision.SelectEngine(0), SelectionPolicy.decide(shown[2]))
+        assertEquals(listOf("詞語", "造句", "字"), shown.map { it.text })
+        assertSame(items[1], shown[0])
     }
 
     @Test
@@ -53,13 +50,6 @@ class CandidatePresenterTest {
         presenter(CandidatePreference(), rows, closed = true)
             .publish(EngineSnapshot(candidates = listOf(Candidate("字", engineIndex = 0))), KeyboardMode.ZHUYIN, KeyboardMode.ZHUYIN)
         assertEquals(emptyList<List<Candidate>>(), rows)
-    }
-
-    @Test
-    fun spaceMarksLevelToneAndDoesNotSelectACandidate() {
-        assertEquals(KeyPolicy.Space.MarkLevelTone, KeyPolicy.space(KeyboardMode.ZHUYIN, composing = true))
-        assertEquals(KeyPolicy.Space.CommitSpace, KeyPolicy.space(KeyboardMode.ZHUYIN, composing = false))
-        assertEquals(KeyPolicy.Space.CommitSpace, KeyPolicy.space(KeyboardMode.LATIN, composing = true))
     }
 
     private fun present(

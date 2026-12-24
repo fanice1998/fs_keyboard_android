@@ -5,8 +5,6 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.compose.EnglishCompositionSession
-import com.fskeyboard.ime.engine.ChiaKeyFrame
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.ComputerKey
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
@@ -160,7 +158,7 @@ class EnglishCompositionControllerTest {
     @Test
     fun anEnglishCaretAtZeroDoesNotStopBackspace() {
         val field = Field().apply { text.append("xyz") }
-        val controller = controller(field, engine = ReadyEngine())
+        val controller = controller(field)
         openLatinWord(controller, "ab")
         parkCaret(controller, 0)
         field.cursor = 3
@@ -493,7 +491,6 @@ class EnglishCompositionControllerTest {
             editorInfo = { info },
             onUi = { states.add(it) },
             post = { it.run() },
-            zhuyinEngine = ReadyEngine(),
         )
     }
 
@@ -554,19 +551,9 @@ class EnglishCompositionControllerTest {
         }
     }
 
-    private class ReadyEngine : ZhuyinEngine {
-        override val ready = true
-        override fun handleAscii(key: Char) = ChiaKeyFrame.parse("")
-        override fun handleKey(code: Int) = ChiaKeyFrame.parse("")
-        override fun select(index: Int) = ChiaKeyFrame.parse("")
-        override fun acknowledge() = Unit
-        override fun reset() = Unit
-    }
-
     private fun controller(
         field: Field,
         states: MutableList<ImeUiState> = mutableListOf(),
-        engine: ZhuyinEngine = ReadyEngine(),
     ): CandidateController {
         val connection = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
@@ -580,7 +567,6 @@ class EnglishCompositionControllerTest {
             editorInfo = { info },
             onUi = { states.add(it) },
             post = { it.run() },
-            zhuyinEngine = engine,
         )
     }
 }

@@ -3,9 +3,7 @@ package com.fskeyboard.ime.compose
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.EngineSnapshot
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.lexicon.Lexicon
@@ -33,7 +31,7 @@ class StableFrontSessionTest {
         override fun savePreference() = Unit
         override fun createdMatching(reading: String): List<Candidate> = emptyList()
         override fun refreshIdleSuggestions() = Unit
-        override fun propose(frame: ChiaKeyFrame, reading: List<SyllableReading>, rankLocked: Boolean): SelectionResult {
+        override fun propose(reading: List<SyllableReading>): SelectionResult {
             asked += 1
             return result(reading.joinToString("") { it.body + it.tone.mark }, reading.size)
         }
@@ -80,7 +78,7 @@ class StableFrontSessionTest {
     private val settle = Timer()
 
     private fun session(withPause: Boolean = true) = ZhuyinCompositionSession(
-        Ready, NoLexicon, host, settle = settle.settle, pause = if (withPause) pause.settle else null,
+        NoLexicon, host, settle = settle.settle, pause = if (withPause) pause.settle else null,
     )
 
     private fun ZhuyinCompositionSession.type(glyphs: String) {
@@ -170,16 +168,6 @@ class StableFrontSessionTest {
         assertEquals("它在公寓", host.shown[0])
         session.type("ㄢ")
         assertEquals("它在公園", host.shown[0])
-    }
-
-    private object Ready : ZhuyinEngine {
-        private val idle = ChiaKeyFrame.parse("")
-        override val ready = true
-        override fun handleAscii(key: Char) = idle
-        override fun handleKey(code: Int) = idle
-        override fun select(index: Int) = idle
-        override fun acknowledge() = Unit
-        override fun reset() = Unit
     }
 
     private object NoLexicon : Lexicon {
