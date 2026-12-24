@@ -219,7 +219,9 @@ internal object LingxiRuntime {
         marker.parentFile?.mkdirs()
         marker.writeText("1")
         try {
-            val user = File(app.filesDir, "chiakey/writable/SmartMandarinUserData.db")
+            // Earlier versions kept an 80 MB database there. Nothing opens it any more.
+            File(app.filesDir, "chiakey/ChiaKeySource.db").delete()
+            val user = File(app.filesDir, com.fskeyboard.ime.lexicon.OldUserWords.FILE)
             val engine = loadLingxiEngine(installed, user, log, bundledRules(app, log))
             com.fskeyboard.ime.lexicon.LexiconFiles.noteLingxiOpenFinished(root)
             engine

@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.latency
 
-import com.fskeyboard.ime.engine.ChiaKeyRuntime
 import java.util.Locale
 
 /**
@@ -16,7 +15,6 @@ internal class KeyStageStats(private val capacity: Int = DEFAULT_CAPACITY) {
     private val composing = LongArray(capacity)
     private val gap = LongArray(capacity)
     private val draw = LongArray(capacity)
-    private val indexDone = BooleanArray(capacity)
     private var next = 0
     private var size = 0
 
@@ -33,7 +31,6 @@ internal class KeyStageStats(private val capacity: Int = DEFAULT_CAPACITY) {
         composingNanos: Long,
         gapNanos: Long,
         drawNanos: Long,
-        indexDone: Boolean,
     ) {
         if (drawNanos < 0 || touchNanos < 0 || composeNanos < 0 || lookupNanos < 0 ||
             rankNanos < 0 || renderNanos < 0 || composingNanos < 0 || gapNanos < 0
@@ -48,7 +45,6 @@ internal class KeyStageStats(private val capacity: Int = DEFAULT_CAPACITY) {
         composing[next] = composingNanos
         gap[next] = gapNanos
         draw[next] = drawNanos
-        this.indexDone[next] = indexDone
         next = (next + 1) % capacity
         if (size < capacity) size += 1
     }
@@ -56,11 +52,8 @@ internal class KeyStageStats(private val capacity: Int = DEFAULT_CAPACITY) {
     /** p95 of each stage. Null before the first sample. */
     fun summary(): KeyStageSummary? {
         if (size == 0) return null
-        var done = 0
-        for (index in 0 until size) if (indexDone[index]) done += 1
         return KeyStageSummary(
             count = size,
-            indexDone = done,
             touchP95 = percentile(touch),
             composeP95 = percentile(compose),
             lookupP95 = percentile(lookup),
@@ -85,7 +78,6 @@ internal class KeyStageStats(private val capacity: Int = DEFAULT_CAPACITY) {
 
 internal data class KeyStageSummary(
     val count: Int,
-    val indexDone: Int,
     val touchP95: Double,
     val composeP95: Double,
     val lookupP95: Double,
@@ -97,11 +89,10 @@ internal data class KeyStageSummary(
 ) {
     fun describe(): String = String.format(
         Locale.ROOT,
-        "key stages n=%d indexDone=%d touch p95=%.1fms compose p95=%.1fms " +
+        "key stages n=%d touch p95=%.1fms compose p95=%.1fms " +
             "lookup p95=%.1fms rank p95=%.1fms render p95=%.1fms composing p95=%.1fms " +
             "gap p95=%.1fms draw p95=%.1fms",
         count,
-        indexDone,
         touchP95,
         composeP95,
         lookupP95,
@@ -141,7 +132,6 @@ internal object KeyStages {
     private var gap = 0L
     private var routerAt = 0L
     private var returnedAt = 0L
-    private var indexDone = false
 
     /** Starts the touch clock. Drops a letter whose frame never arrived. */
     fun begin(now: Long) {
@@ -157,7 +147,6 @@ internal object KeyStages {
         routerAt = 0L
         returnedAt = 0L
         drawLatched = false
-        indexDone = ChiaKeyRuntime.indexDone()
     }
 
     /** Touch ends as onKey is entered. The router gap starts here. */
@@ -239,7 +228,7 @@ internal object KeyStages {
         phase = IDLE
         drawLatched = false
         if (drawNanos < 0L) return
-        stats.add(touch, compose, lookup, rank, render, composing, gap, drawNanos, indexDone)
+        stats.add(touch, compose, lookup, rank, render, composing, gap, drawNanos)
         recorded += 1
         if (recorded % LOG_EVERY == 0) {
             stats.summary()?.let { logger(it.describe()) }

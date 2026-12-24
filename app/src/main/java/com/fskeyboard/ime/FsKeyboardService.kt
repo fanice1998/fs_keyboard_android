@@ -41,7 +41,6 @@ import android.widget.LinearLayout
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateBarView
 import com.fskeyboard.ime.candidate.CompositionPreviewPopup
-import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.CandidateController
 import com.fskeyboard.ime.candidate.CandidatePanelView
 import com.fskeyboard.ime.candidate.CandidateSource
@@ -53,13 +52,8 @@ import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
-import com.fskeyboard.ime.engine.BundledChiaKeyLexicon
-import com.fskeyboard.ime.engine.ChiaKeyRuntime
-import com.fskeyboard.ime.engine.ChiaKeySession
 import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
-import com.fskeyboard.ime.engine.ZhuyinEngine
 import java.io.File
-import com.fskeyboard.ime.lexicon.buildChiaKeyIndex
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
@@ -115,7 +109,6 @@ import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.ui.resolveKeyboard
 
 class FsKeyboardService : InputMethodService() {
-    private var chiakey: ChiaKeySession? = null
     /** 靈犀 pickup after a settings-page download. Null for a merged pack. */
     private var lingxiPickup: (() -> Unit)? = null
     private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
@@ -127,7 +120,6 @@ class FsKeyboardService : InputMethodService() {
     private var seenSelectionClear = -1
     private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
-    private var lexiconListener: ((PartialLexicon) -> Unit)? = null
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
     private var emojiView: EmojiKeyboardView? = null
@@ -212,11 +204,6 @@ class FsKeyboardService : InputMethodService() {
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
-        val engines = zhuyinEnginesFor(lingxiMergedPackaged())
-        val root = File(filesDir, "chiakey")
-        // A merged lexicon already holds the unigrams, and the database is not packaged.
-        val session = if (engines.openChiaKey) ChiaKeyRuntime.session(root) else null
-        chiakey = session
         val lingxi = com.fskeyboard.ime.lingxi.LingxiSlot()
         lingxiSlot = lingxi
         // Layer 3: the touch record stays in this app's private files and is never sent anywhere.
@@ -255,8 +242,7 @@ class FsKeyboardService : InputMethodService() {
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
-            // A not-ready engine swallows bopomofo before 靈犀 is published.
-            zhuyinEngine = session ?: UnavailableZhuyinEngine(ready = true),
+            zhuyinEngine = UnavailableZhuyinEngine(ready = true),
             lingxi = lingxi,
             touchLearning = learning,
             selectionLog = selectionLog,
@@ -272,26 +258,17 @@ class FsKeyboardService : InputMethodService() {
         }
         listHandwriting()
         controller.onInstallUpdate = { offer -> updater.install(offer) }
-        // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
-        if (engines.startLingxi) startLingxi(lingxi)
+        startLingxi(lingxi)
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
         // Live clipboard monitoring: a copied OTP shows up in the candidate bar at once.
         clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
-        if (session != null) {
-            val listener = { lexicon: PartialLexicon -> controller.publishPartialLexicon(lexicon) }
-            lexiconListener = listener
-            ChiaKeyRuntime.attach(listener)
-            startChiaKey(root, session)
-        }
-        if (engines.openChiaKey) {
-            lingxiPickup = {
-                if (lingxi.engine == null &&
-                    com.fskeyboard.ime.lexicon.LexiconDownload.lingxiInstalled(this)
-                ) {
-                    startLingxi(lingxi)
-                }
+        lingxiPickup = {
+            if (lingxi.engine == null &&
+                com.fskeyboard.ime.lexicon.LexiconDownload.lingxiInstalled(this)
+            ) {
+                startLingxi(lingxi)
             }
         }
     }
@@ -318,11 +295,6 @@ class FsKeyboardService : InputMethodService() {
         window?.window?.decorView?.viewTreeObserver?.let { observer ->
             if (observer.isAlive) observer.removeOnGlobalLayoutListener(relayoutInsets)
         }
-        // The native runtime and the unigram index stay in this process.
-        // Closing them here deadlocks the next open against the scan, and
-        // building the index a second time exhausts the heap.
-        lexiconListener?.let { ChiaKeyRuntime.detach(it) }
-        lexiconListener = null
         if (::controller.isInitialized) {
             controller.close()
         }
@@ -334,89 +306,13 @@ class FsKeyboardService : InputMethodService() {
 
     /**
      * Gives back the Lingxi session when the process is under real pressure
-     * and the keyboard is not on screen. ChiaKey stays: closing it makes the
-     * next open scan the lexicon again. A later [onStartInputView] loads Lingxi again.
+     * and the keyboard is not on screen. A later [onStartInputView] loads Lingxi again.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (!shouldReleaseLingxi(level, isInputViewShown)) return
         com.fskeyboard.ime.lingxi.LingxiRuntime.release()
         Log.i(TAG, "lingxi released trim=$level")
-    }
-
-    private fun lingxiMergedPackaged(): Boolean {
-        return try {
-            assets.open("lingxi/lexicon.merged").close()
-            true
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    /**
-     * Opens the engine off the main thread, then builds the unigram index.
-     * The scan is one pass and stays for the next time this process shows the keyboard.
-     */
-    private fun startChiaKey(root: File, session: ChiaKeySession) {
-        if (session.ready) {
-            startChiaKeyIndex(root)
-            return
-        }
-        if (!ChiaKeyRuntime.claimOpen()) return
-        Thread({
-            try {
-                com.fskeyboard.ime.lexicon.LexiconFiles.recoverChiaKey(session.database, filesDir)
-                val copyStart = System.nanoTime()
-                val copiedFromAsset = BundledChiaKeyLexicon.install(
-                    openAsset = { assets.open(BundledChiaKeyLexicon.ASSET) },
-                    destination = session.database,
-                )
-                copyNanos = System.nanoTime() - copyStart
-                Log.i(TAG, "chiakey copy ${copyNanos / 1_000_000L}ms")
-                if (!copiedFromAsset && session.database.isFile &&
-                    !com.fskeyboard.ime.lexicon.LexiconFiles.chiaKeyTrusted(session.database)
-                ) {
-                    session.database.delete()
-                    com.fskeyboard.ime.CrashLog.appendNote(
-                        filesDir,
-                        "chiakey file failed checksum; deleted",
-                    )
-                }
-                val openStart = System.nanoTime()
-                session.open()
-                Log.i(TAG, "chiakey open ${millisSince(openStart)}ms")
-            } catch (error: Throwable) {
-                Log.w(TAG, "chiakey open failed ${error.javaClass.simpleName}")
-            } finally {
-                ChiaKeyRuntime.finishOpen()
-            }
-            if (session.ready) startChiaKeyIndex(root)
-        }, "fskeyboard-chiakey-open").start()
-    }
-
-    private fun startChiaKeyIndex(root: File) {
-        if (!ChiaKeyRuntime.claimScan()) return
-        Thread({
-            try {
-                if (!File(root, "ChiaKeySource.db").isFile) return@Thread
-                val slices = buildChiaKeyIndex(root)
-                for (slice in slices) {
-                    Log.i(
-                        TAG,
-                        "chiakey scan ${slice.scanNanos / 1_000_000L}ms " +
-                            "build ${slice.buildNanos / 1_000_000L}ms words=${slice.lexicon.wordCount}",
-                    )
-                }
-                val index = slices.lastOrNull()?.lexicon ?: return@Thread
-                Log.i(TAG, "chiakey unigram index ready: ${index.wordCount} words")
-                Log.i(TAG, "chiakey ready ${readyMs()}ms")
-                ChiaKeyRuntime.offer(index, done = true)
-            } catch (error: Throwable) {
-                Log.w(TAG, "chiakey unigram index failed", error)
-            } finally {
-                ChiaKeyRuntime.finishScan()
-            }
-        }, "fskeyboard-chiakey-index").start()
     }
 
     /**
@@ -473,23 +369,10 @@ class FsKeyboardService : InputMethodService() {
         }
     }
 
-    /**
-     * Opens the engines for a lexicon the settings page downloaded after this
-     * process was already running. The checks are cheap; the heavy work runs on
-     * the engines' own threads, and repeated calls are idempotent.
-     */
+    /** Opens the engine for a lexicon the settings page downloaded while this process was running. */
     private fun pickupDownloadedLexicon() {
-        val session = chiakey
-        if (session != null && !session.ready && session.database.isFile) {
-            startChiaKey(File(filesDir, "chiakey"), session)
-        }
         lingxiPickup?.invoke()
     }
-
-    private fun millisSince(startNanos: Long): Long = (System.nanoTime() - startNanos) / 1_000_000L
-
-    /** onCreate to the sentence offer, without the database copy. */
-    private fun readyMs(): Long = (System.nanoTime() - coldStartNanos - copyNanos) / 1_000_000L
 
     override fun onCreateInputView(): View {
         configureWindow()

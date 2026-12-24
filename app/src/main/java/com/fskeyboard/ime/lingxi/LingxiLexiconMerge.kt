@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
 import com.fskeyboard.ime.candidate.BopomofoOrder
-import java.io.File
 import kotlin.math.exp
 
 internal class ChiaUnigram(
@@ -128,42 +127,4 @@ private fun rowKey(surface: String, reading: IntArray): String {
     out.append(surface).append('\u0000')
     for (id in reading) out.append((id and 0xFFFF).toChar())
     return out.toString()
-}
-
-/** `sqlite3 .mode ascii` rows: fields split by 0x1F, records by 0x1E. */
-internal fun chiaRowsFromAscii(bytes: ByteArray): List<ChiaUnigram> {
-    if (bytes.isEmpty()) return emptyList()
-    val records = bytes.toString(Charsets.UTF_8).split('\u001e')
-    val out = ArrayList<ChiaUnigram>(records.size)
-    for (record in records) {
-        if (record.isEmpty()) continue
-        val fields = record.split('\u001f')
-        if (fields.size < 3) continue
-        val probability = fields[2].toDoubleOrNull() ?: continue
-        out += ChiaUnigram(fields[0], fields[1], probability)
-    }
-    return out
-}
-
-/** An optional fifth argument is a marker file whose supplement bit the merge keeps (飛雪's). */
-fun main(args: Array<String>) {
-    require(args.size == 4 || args.size == 5) {
-        "usage: LingxiLexiconMerge lexicon rows lexiconOut markerOut [inputMarker]"
-    }
-    val lexicon = File(args[0]).readBytes()
-    val rows = chiaRowsFromAscii(File(args[1]).readBytes())
-    val keep = if (args.size == 5) supplementMaskOf(File(args[4])) else null
-    val merged = mergeChiaUnigrams(lexicon, rows, keep)
-    val lexiconOut = File(args[2])
-    val markerOut = File(args[3])
-    lexiconOut.parentFile?.mkdirs()
-    markerOut.parentFile?.mkdirs()
-    val partial = File(lexiconOut.parentFile, "${lexiconOut.name}.partial")
-    partial.writeBytes(merged.bytes)
-    if (!partial.renameTo(lexiconOut)) {
-        partial.copyTo(lexiconOut, overwrite = true)
-        partial.delete()
-    }
-    markerOut.writeText("${merged.supplementMask}\n")
-    println("lingxi merge added=${merged.added} mask=${merged.supplementMask} bytes=${merged.bytes.size}")
 }

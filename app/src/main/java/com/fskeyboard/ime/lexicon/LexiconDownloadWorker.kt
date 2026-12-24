@@ -44,37 +44,6 @@ internal class LexiconDownloadWorker(
         setForegroundAsync(foregroundInfo(0, null))
 
         return try {
-            var overall = 0
-            val totalSteps = (if (!LexiconDownload.chiaKeyInstalled(app)) 1 else 0) +
-                (if (!LexiconDownload.lingxiInstalled(app)) 1 else 0)
-            if (totalSteps == 0) {
-                postDoneNotification(true)
-                return Result.success()
-            }
-
-            if (!LexiconDownload.chiaKeyInstalled(app)) {
-                val dest = File(app.filesDir, LexiconDownload.CHIAKEY_DB)
-                fetchVerified(
-                    url = LexiconDownload.CHIAKEY_URL,
-                    dest = dest,
-                    label = "ChiaKeySource.db",
-                    expectedBytes = LexiconFiles.CHIAKEY_BYTES,
-                    accept = { file ->
-                        LexiconFiles.chiaKeyVerified(
-                            file,
-                            LexiconFiles.CHIAKEY_BYTES,
-                            LexiconFiles.CHIAKEY_SHA256,
-                        )
-                    },
-                ) { filePercent ->
-                    val p = if (totalSteps == 2) (overall + filePercent / 2) else filePercent
-                    reportProgress(p, "ChiaKeySource.db")
-                }
-                LexiconFiles.rememberChiaKey(dest)
-                LexiconFiles.clearChiaKeyBlock(dest)
-                overall = 50
-            }
-
             if (!LexiconDownload.lingxiInstalled(app)) {
                 val zip = File(app.cacheDir, "lingxi-pack.zip")
                 val packDir = File(app.filesDir, LexiconDownload.PACK_DIR)
@@ -92,8 +61,7 @@ internal class LexiconDownloadWorker(
                         )
                     },
                 ) { filePercent ->
-                    val p = if (totalSteps == 2) overall + filePercent / 2 else filePercent
-                    reportProgress(p, "lingxi-pack.zip")
+                    reportProgress(filePercent, "lingxi-pack.zip")
                 }
                 zip.inputStream().use { input -> LexiconDownload.extractPack(input, packDir) }
                 zip.delete()

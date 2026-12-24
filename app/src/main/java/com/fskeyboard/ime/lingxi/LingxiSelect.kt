@@ -1,6 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
-import com.fskeyboard.ime.engine.ChiaKeyUnigramScan
+import com.fskeyboard.ime.lexicon.OldUserWords
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -782,11 +782,11 @@ private fun codePoints(text: String): IntArray {
     return out
 }
 
-/** Absent file is not an error. The native engine is not opened. */
+/** Absent file is not an error. */
 internal fun readUserUnigramRows(file: File): List<ChiaUnigram> {
     if (!file.isFile) return emptyList()
     val out = ArrayList<ChiaUnigram>()
-    ChiaKeyUnigramScan.readUserFile(file) { qstring, text, probability ->
+    OldUserWords.read(file) { qstring, text, probability ->
         out += ChiaUnigram(qstring, text, probability)
     }
     return out
