@@ -110,7 +110,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
 
     override fun onDraw(canvas: Canvas) {
         val palette = colors
-        canvas.drawColor(palette.background)
+        canvas.drawColor(palette.surface)
         placeMic()
         if (message.isNotEmpty()) {
             messagePaint.color = palette.hint

@@ -11,6 +11,7 @@ import com.fskeyboard.ime.ui.readStoredAlpha
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.pressedFill
@@ -190,7 +191,9 @@ internal class KeyboardPreferences(context: Context) {
         if (key !in APPEARANCE_COLOR_KEYS) return
         val color = argb or 0xFF000000.toInt()
         editThemeSpec(flush) { spec ->
-            spec.copy(light = recolor(spec.light, key, color), dark = recolor(spec.dark, key, color))
+            val next = spec.copy(light = recolor(spec.light, key, color), dark = recolor(spec.dark, key, color))
+            // Without this the picked bar color would stay hidden behind a transparent bar.
+            if (key == KEY_CANDIDATE_BAR) next.copy(shape = next.shape.copy(candidateBarOwn = true)) else next
         }
     }
 
@@ -224,7 +227,13 @@ internal class KeyboardPreferences(context: Context) {
                 spec.shape.backgroundKind == BackgroundKind.IMAGE -> BackgroundKind.SOLID
                 else -> spec.shape.backgroundKind
             }
-            spec.copy(shape = spec.shape.copy(backgroundKind = kind))
+            // The picked photo is the shared one, so both sides draw it. Colors stay as they are.
+            val own = if (accepted != null) ThemeImage() else null
+            spec.copy(
+                shape = spec.shape.copy(backgroundKind = kind),
+                lightImage = own ?: spec.lightImage,
+                darkImage = own ?: spec.darkImage,
+            )
         }
     }
 

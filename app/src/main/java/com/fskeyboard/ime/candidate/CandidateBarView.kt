@@ -84,7 +84,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     }
 
     fun render(state: CandidateUiState, chrome: CandidateChrome) {
-        setBackgroundColor(chrome.bar)
+        setBackgroundColor(chrome.barFill)
         status.setTextColor(chrome.hint)
         status.text = state.message
         status.visibility = if (state.message.isEmpty()) GONE else VISIBLE

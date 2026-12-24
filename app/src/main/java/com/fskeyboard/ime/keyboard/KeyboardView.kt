@@ -257,6 +257,17 @@ internal class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
+    /**
+     * True when the container behind this view draws the background, so this view stays clear and
+     * the picture runs unbroken under the bar, the keys and the system-bar strip.
+     */
+    var backdropOutside: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+
     fun setBackgroundBitmap(bitmap: Bitmap?, mtime: Long) {
         if (backgroundBitmap === bitmap && backgroundMtime == mtime) return
         backgroundBitmap = bitmap?.takeUnless { it.isRecycled }
@@ -1528,6 +1539,7 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     private fun drawBackdrop(canvas: Canvas, resolved: ResolvedKeyboard) {
+        if (backdropOutside) return
         val background = resolved.palette.background
         val alpha = resolved.alphaPercent
         val bitmap = backgroundBitmap?.takeUnless { it.isRecycled }
