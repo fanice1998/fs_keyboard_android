@@ -49,6 +49,7 @@ import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.session.EditorSession
+import com.fskeyboard.ime.session.lastCharacterLength
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.state.CompositionLeave
 import com.fskeyboard.ime.state.KeyFate
@@ -1143,7 +1144,7 @@ internal class CandidateController(
                 if (clearSelection()) return true
                 val progressed = editor.deleteOne()
                 deleteResult = editor.lastDeleteOutcome.label
-                if (progressed && recent.isNotEmpty()) recent.setLength(recent.length - 1)
+                if (progressed) recent.setLength(recent.length - lastCharacterLength(recent))
                 progressed
             }
         }
