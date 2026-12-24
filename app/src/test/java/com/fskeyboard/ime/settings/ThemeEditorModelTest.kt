@@ -4,6 +4,7 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemePresets
@@ -125,8 +126,20 @@ class ThemeEditorModelTest {
             )
         }
         assertEquals(
-            listOf(ThemeItem.START_STYLE, ThemeItem.KEY_CORNER),
+            listOf(
+                ThemeItem.START_STYLE,
+                ThemeItem.KEY_LAYOUT,
+                ThemeItem.KEY_CORNER,
+                ThemeItem.KEY_CORNER_KIND,
+                ThemeItem.KEY_GAP_X,
+                ThemeItem.KEY_GAP_Y,
+                ThemeItem.TONE_PILL,
+            ),
             ThemeEditorRules.items(ThemeSection.KEYS_STYLE, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeItem.KEY_SHADOW, ThemeItem.KEY_GLOSS),
+            ThemeEditorRules.items(ThemeSection.KEYS_DEPTH, paper.shape),
         )
         assertEquals(
             listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR),
@@ -138,13 +151,16 @@ class ThemeEditorModelTest {
     fun everyItemIsInExactlyOneSection() {
         val shapes = listOf(BackgroundKind.IMAGE, BackgroundKind.SOLID, BackgroundKind.GRADIENT).flatMap { kind ->
             listOf(true, false).flatMap { on ->
-                KeyBorderStyle.values().map { border ->
-                    paper.shape.copy(
-                        backgroundKind = kind,
-                        frameEnabled = on,
-                        candidateBarOwn = on,
-                        keyBorderStyle = border,
-                    )
+                KeyBorderStyle.values().flatMap { border ->
+                    KeyLayout.values().map { layout ->
+                        paper.shape.copy(
+                            backgroundKind = kind,
+                            frameEnabled = on,
+                            candidateBarOwn = on,
+                            keyBorderStyle = border,
+                            keyLayout = layout,
+                        )
+                    }
                 }
             }
         }
@@ -177,7 +193,7 @@ class ThemeEditorModelTest {
             ThemeEditorRules.sections(ThemeTab.BACKGROUND, paper.shape),
         )
         assertEquals(
-            listOf(ThemeSection.KEYS_STYLE, ThemeSection.KEYS_COLORS, ThemeSection.KEYS_BORDER),
+            listOf(ThemeSection.KEYS_STYLE, ThemeSection.KEYS_DEPTH, ThemeSection.KEYS_COLORS, ThemeSection.KEYS_BORDER),
             ThemeEditorRules.sections(ThemeTab.KEYS, paper.shape),
         )
         assertEquals(

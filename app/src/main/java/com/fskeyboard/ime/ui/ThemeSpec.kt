@@ -18,6 +18,24 @@ internal enum class KeyBorderStyle {
     }
 }
 
+/** How the keys sit next to each other. */
+internal enum class KeyLayout {
+    SPLIT, JOINED, GRID, CAP, BARE;
+
+    companion object {
+        fun of(stored: String?): KeyLayout? = values().firstOrNull { it.name == stored }
+    }
+}
+
+/** The shape of a key's corners. */
+internal enum class CornerKind {
+    ROUND, CUT, LEAF;
+
+    companion object {
+        fun of(stored: String?): CornerKind? = values().firstOrNull { it.name == stored }
+    }
+}
+
 /**
  * One side (light or dark) of a theme. Every color is opaque ARGB.
  *
@@ -90,7 +108,23 @@ internal data class ThemeShape(
     val candidateThroughPercent: Int = 0,
     val animation: KeyAnimation = KeyAnimation.NONE,
     val previewLingerMs: Int = 0,
+    val keyLayout: KeyLayout = KeyLayout.SPLIT,
+    val cornerKind: CornerKind = CornerKind.ROUND,
+    /** Space between two keys side by side, in dp. [GAP_UNSET] keeps the keyboard's own gap. */
+    val keyGapXDp: Int = GAP_UNSET,
+    val keyGapYDp: Int = GAP_UNSET,
+    val tonePill: Boolean = false,
+    val capDepthDp: Int = 5,
+    val keyShadowPercent: Int = 0,
+    val keyGlossPercent: Int = 0,
 ) {
+    /**
+     * The border style that is drawn. Grid, cap and bare keys draw their own edge, so the stored
+     * [keyBorderStyle] stays in the theme but does nothing there.
+     */
+    val effectiveBorder: KeyBorderStyle
+        get() = if (keyLayout == KeyLayout.SPLIT || keyLayout == KeyLayout.JOINED) keyBorderStyle else KeyBorderStyle.NONE
+
     fun clamped(): ThemeShape = copy(
         dimPercent = dimPercent.coerceIn(0, 80),
         blur = blur.coerceIn(0, 12),
@@ -102,7 +136,17 @@ internal data class ThemeShape(
         frameCornerDp = frameCornerDp.coerceIn(0, 32),
         candidateThroughPercent = candidateThroughPercent.coerceIn(0, 80),
         previewLingerMs = previewLingerMs.coerceIn(0, 2000),
+        keyGapXDp = if (keyGapXDp < 0) GAP_UNSET else keyGapXDp.coerceIn(0, MAX_GAP_DP),
+        keyGapYDp = if (keyGapYDp < 0) GAP_UNSET else keyGapYDp.coerceIn(0, MAX_GAP_DP),
+        capDepthDp = capDepthDp.coerceIn(2, 9),
+        keyShadowPercent = keyShadowPercent.coerceIn(0, 100),
+        keyGlossPercent = keyGlossPercent.coerceIn(0, 100),
     )
+
+    companion object {
+        const val GAP_UNSET = -1
+        const val MAX_GAP_DP = 14
+    }
 }
 
 /** Colors the panels around the keys use. Built once per theme and side, not while drawing. */
@@ -127,6 +171,8 @@ internal data class PanelColors(
     /** The weight menu's face and icon. They follow the candidate colors, not the key colors. */
     val candidateFace: Int = key,
     val candidateText: Int = text,
+    /** Corner shape of the panel keys. Panels do not join or grid their keys. */
+    val cornerKind: CornerKind = CornerKind.ROUND,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -186,14 +232,21 @@ internal data class ThemeSpec(
             accent = s.accent,
             keyPreview = s.keyPreview,
         )
-        val borderDp = if (shape.keyBorderStyle == KeyBorderStyle.NONE) 0f else shape.keyBorderDp
+        val border = shape.effectiveBorder
+        val borderDp = when {
+            shape.keyLayout == KeyLayout.GRID -> shape.keyBorderDp.coerceAtLeast(KeyLook.GRID_MIN_LINE_DP)
+            border == KeyBorderStyle.NONE -> 0f
+            else -> shape.keyBorderDp
+        }
+        // The cap face and the bottom-edge face sit over another layer, so they are opaque.
+        val solidFace = border == KeyBorderStyle.BOTTOM || shape.keyLayout == KeyLayout.CAP
         val image = if (shape.backgroundKind == BackgroundKind.IMAGE && appearanceDir != null) {
             ownImageFile(appearanceDir, night)
         } else {
             null
         }
         return ResolvedKeyboard(
-            palette = if (shape.keyBorderStyle == KeyBorderStyle.BOTTOM) {
+            palette = if (solidFace) {
                 // The block under the key must not show through, so the faces are opaque.
                 palette.copy(
                     key = palette.key.solid(),
@@ -203,7 +256,7 @@ internal data class ThemeSpec(
             } else {
                 palette
             },
-            borderStyle = shape.keyBorderStyle,
+            borderStyle = border,
             borderDp = borderDp,
             borderColor = s.keyBorder,
             labelColor = s.label,
@@ -213,6 +266,15 @@ internal data class ThemeSpec(
             imageFile = image,
             cornerDp = shape.keyCornerDp,
             previewLingerMs = shape.previewLingerMs,
+            layout = shape.keyLayout,
+            cornerKind = shape.cornerKind,
+            gapXDp = shape.keyGapXDp,
+            gapYDp = shape.keyGapYDp,
+            tonePill = shape.tonePill,
+            capDepthDp = shape.capDepthDp,
+            capDarken = if (night) KeyLook.CAP_DARKEN_NIGHT else KeyLook.CAP_DARKEN_DAY,
+            shadowPercent = shape.keyShadowPercent,
+            glossPercent = shape.keyGlossPercent,
         )
     }
 
@@ -261,6 +323,7 @@ internal data class ThemeSpec(
             keyCornerDp = shape.keyCornerDp,
             candidateFace = s.candidateUnselected,
             candidateText = s.candidateText,
+            cornerKind = shape.cornerKind,
         )
     }
 
@@ -426,6 +489,14 @@ internal object ThemeSpecCodec {
         out["candidateThroughPercent"] = s.candidateThroughPercent.toString()
         out["animation"] = s.animation.stored()
         out["previewLingerMs"] = s.previewLingerMs.toString()
+        out["keyLayout"] = s.keyLayout.name
+        out["cornerKind"] = s.cornerKind.name
+        out["keyGapXDp"] = s.keyGapXDp.toString()
+        out["keyGapYDp"] = s.keyGapYDp.toString()
+        out["tonePill"] = s.tonePill.toString()
+        out["capDepthDp"] = s.capDepthDp.toString()
+        out["keyShadowPercent"] = s.keyShadowPercent.toString()
+        out["keyGlossPercent"] = s.keyGlossPercent.toString()
         return out
     }
 
@@ -465,6 +536,14 @@ internal object ThemeSpecCodec {
             candidateThroughPercent = int("candidateThroughPercent", d.candidateThroughPercent),
             animation = map["animation"]?.trim()?.let { KeyAnimation.of(it) } ?: d.animation,
             previewLingerMs = int("previewLingerMs", d.previewLingerMs),
+            keyLayout = KeyLayout.of(map["keyLayout"]?.trim()) ?: d.keyLayout,
+            cornerKind = CornerKind.of(map["cornerKind"]?.trim()) ?: d.cornerKind,
+            keyGapXDp = int("keyGapXDp", d.keyGapXDp),
+            keyGapYDp = int("keyGapYDp", d.keyGapYDp),
+            tonePill = bool("tonePill", d.tonePill),
+            capDepthDp = int("capDepthDp", d.capDepthDp),
+            keyShadowPercent = int("keyShadowPercent", d.keyShadowPercent),
+            keyGlossPercent = int("keyGlossPercent", d.keyGlossPercent),
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,

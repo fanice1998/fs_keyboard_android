@@ -5,9 +5,12 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
 import android.util.Log
@@ -23,7 +26,15 @@ import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.CornerKind
+import com.fskeyboard.ime.ui.Corners
+import com.fskeyboard.ime.ui.JoinCell
+import com.fskeyboard.ime.ui.JoinFlags
 import com.fskeyboard.ime.ui.KeyBounds
+import com.fskeyboard.ime.ui.KeyLayout
+import com.fskeyboard.ime.ui.KeyLook
+import com.fskeyboard.ime.ui.PathOp
+import com.fskeyboard.ime.ui.ShadowLayer
 import com.fskeyboard.ime.ui.KeyShape
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -330,7 +341,6 @@ internal class KeyboardView(context: Context) : View(context) {
     private val modifierHolds = ArrayList<Pair<Int, ComputerKey>>()
     private var trackpad = false
     private var zhuyinAreas: List<KeyArea> = emptyList()
-    private var gap = 0f
     private val textBounds = android.graphics.Rect()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -351,7 +361,27 @@ internal class KeyboardView(context: Context) : View(context) {
     private val animPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var explicitAppearance = false
     private var resolvedNight = false
+    private val draws = ArrayList<KeyDraw>()
+    private val shadowShapes = ArrayList<ShadowShape>()
+
+    /** Every face, to keep the shadow out from behind see-through keys. Null when they are opaque. */
+    private var shadowHole: Path? = null
+    private var shadowLayers: List<ShadowLayer> = emptyList()
+
+    /** How far past the face the shadow reaches, for the redraw rectangle. */
+    private var shadowReach = 0f
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL_AND_STROKE
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+    /** Every drawing shape is worked out when the layout or the theme changes, never in [onDraw]. */
     private var paintResolved: ResolvedKeyboard = defaultFromTheme()
+        set(value) {
+            field = value
+            rebuildDraws()
+        }
     private var backgroundBitmap: Bitmap? = null
     private var backgroundMtime = Long.MIN_VALUE
     private var loggedBlitMtime = Long.MIN_VALUE
@@ -514,8 +544,12 @@ internal class KeyboardView(context: Context) : View(context) {
         val palette = resolved.palette
         prepareAnim()
         drawBackdrop(canvas, resolved)
+        // All shadows go under all faces, or one key's shadow would darken the key before it.
+        drawShadows(canvas)
         val density = resources.displayMetrics.density
-        for (box in boxes) {
+        for (index in boxes.indices) {
+            val box = boxes[index]
+            val d = draws.getOrNull(index) ?: continue
             val marked = markedLetter != null && swipeKeyToken(box.spec) == markedLetter
             val faceKey = (box.spec.action as? KeyAction.Computer)?.key
             val faceArmed = faceKey != null && faceKey in armedComputerKeys
@@ -528,17 +562,9 @@ internal class KeyboardView(context: Context) : View(context) {
                 box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER -> palette.keyAction
                 else -> palette.key
             }
-            val cell = inset(box.face)
-            val layers = KeyShape.layers(
-                cell = KeyBounds(cell.left, cell.top, cell.right, cell.bottom),
-                style = resolved.borderStyle,
-                borderDp = resolved.borderDp,
-                cornerDp = resolved.cornerDp.toFloat(),
-                density = density,
-                split = split,
-            )
-            val draw = RectF(layers.face.left, layers.face.top, layers.face.right, layers.face.bottom)
-            val radius = layers.radius
+            val draw = d.face
+            val radius = d.radius
+            val bare = resolved.layout == KeyLayout.BARE
             val kind = if (animFace != null && animFace == box.face) animKind else KeyAnimation.NONE
             if (kind == KeyAnimation.POP || kind == KeyAnimation.SINK) {
                 canvas.save()
@@ -550,36 +576,52 @@ internal class KeyboardView(context: Context) : View(context) {
                 }
             }
             fill.style = Paint.Style.FILL
-            val under = layers.under
+            val under = d.under
             if (under != null) {
-                fill.color = resolved.borderColor
-                canvas.drawRoundRect(
-                    RectF(under.left, under.top, under.right, under.bottom),
-                    radius,
-                    radius,
-                    fill,
-                )
+                fill.color = if (resolved.layout == KeyLayout.CAP) {
+                    KeyLook.capSide(face, resolved.capDarken)
+                } else {
+                    resolved.borderColor
+                }
+                drawShape(canvas, under, radius, d.underPath, fill)
             }
-            fill.color = face
-            canvas.drawRoundRect(draw, radius, radius, fill)
-            val line = layers.line
+            if (bare) {
+                // No face until a finger is down, and then only a faint one.
+                if (pressed) {
+                    fill.color = (face and 0x00FFFFFF) or (KeyLook.bareFaceAlpha() shl 24)
+                    drawShape(canvas, draw, radius, d.facePath, fill)
+                }
+            } else {
+                fill.color = face
+                drawShape(canvas, draw, radius, d.facePath, fill)
+            }
+            val gloss = d.gloss
+            if (gloss != null) {
+                glossPaint.shader = gloss
+                drawShape(canvas, draw, radius, d.facePath, glossPaint)
+            }
+            val line = d.line
             if (line != null) {
                 // Drawn on the face, so a see-through key does not show the border color under it.
                 stroke.color = resolved.borderColor
-                stroke.strokeWidth = layers.lineWidth
-                canvas.drawRoundRect(
-                    RectF(line.left, line.top, line.right, line.bottom),
-                    layers.lineRadius,
-                    layers.lineRadius,
-                    stroke,
-                )
+                stroke.strokeWidth = d.lineWidth
+                drawShape(canvas, line, d.lineRadius, d.linePath, stroke)
+            }
+            val seam = d.seam
+            if (seam != null) {
+                fill.color = KeyLook.seamColor(resolved.labelColor)
+                canvas.drawRect(seam, fill)
+            }
+            if (d.grid.isNotEmpty()) {
+                fill.color = resolved.borderColor
+                for (bar in d.grid) canvas.drawRect(bar, fill)
             }
             val chosen = box == down && swipeDirection != null &&
                 (box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty())
             if (chosen) {
                 stroke.color = swipeInk()
                 stroke.strokeWidth = dp(2).toFloat()
-                canvas.drawRoundRect(draw, radius, radius, stroke)
+                drawShape(canvas, draw, radius, d.facePath, stroke)
             }
             if (!trackpad) {
                 val icon = box.spec.icon
@@ -627,7 +669,7 @@ internal class KeyboardView(context: Context) : View(context) {
                 animPaint.style = Paint.Style.FILL
                 animPaint.color = palette.keyPressed
                 animPaint.alpha = 102
-                canvas.drawRoundRect(draw, radius, radius, animPaint)
+                drawShape(canvas, draw, radius, d.facePath, animPaint)
                 animPaint.alpha = 255
             } else if (kind == KeyAnimation.RIPPLE) {
                 val span = hypot(draw.width().toDouble(), draw.height().toDouble()).toFloat()
@@ -635,22 +677,28 @@ internal class KeyboardView(context: Context) : View(context) {
                 val alpha = (180f * (1f - smoothstep(animT))).toInt().coerceIn(0, 255)
                 animPaint.style = Paint.Style.FILL
                 animPaint.color = (mixed and 0x00FFFFFF) or (alpha shl 24)
+                val clip = d.facePath
+                if (clip != null) {
+                    canvas.save()
+                    canvas.clipPath(clip)
+                }
                 canvas.drawCircle(draw.centerX(), draw.centerY(), smoothstep(animT) * span, animPaint)
+                if (clip != null) canvas.restore()
             } else if (kind == KeyAnimation.FLASH) {
                 val alpha = (90f * (1f - smoothstep(animT))).toInt().coerceIn(0, 255)
                 animPaint.style = Paint.Style.FILL
                 animPaint.color = 0x00FFFFFF or (alpha shl 24)
-                canvas.drawRoundRect(draw, radius, radius, animPaint)
+                drawShape(canvas, draw, radius, d.facePath, animPaint)
             }
             if (kind == KeyAnimation.POP || kind == KeyAnimation.SINK) canvas.restore()
         }
         val face = animFace
         if (face != null && animT < 1f) {
-            val gutter = gap / 2f
-            var left = face.left + gutter
-            var top = face.top + gutter
-            var right = face.right - gutter
-            var bottom = face.bottom - gutter
+            // The drawn face is inside its cell, but a shadow reaches out of it.
+            var left = face.left - shadowReach
+            var top = face.top
+            var right = face.right + shadowReach
+            var bottom = face.bottom + shadowReach
             if (animKind == KeyAnimation.POP) {
                 // 1.08 scale grows each side by 4% of the cap, plus half the border stroke.
                 val edge = if (paintResolved.borderStyle == KeyBorderStyle.NONE) {
@@ -1286,9 +1334,9 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun layoutKeys(width: Int, height: Int) {
         boxes.clear()
+        draws.clear()
         zhuyinAreas = emptyList()
         if (rows.isEmpty() || width == 0 || height == 0) return
-        gap = dp(6).toFloat()
         val pad = dp(3).toFloat()
         val available = width - 2f * pad
         val rowHeight = height.toFloat() / rows.size
@@ -1347,6 +1395,192 @@ internal class KeyboardView(context: Context) : View(context) {
             val face = box.touch
             KeyArea(action.label, face.centerX(), face.centerY(), face.width(), face.height())
         }
+        rebuildDraws()
+    }
+
+    /** The drawn shape of one key. Built in [rebuildDraws]. A null path means a plain rounded rectangle. */
+    private class KeyDraw {
+        val face = RectF()
+        var radius = 0f
+        var facePath: Path? = null
+        var under: RectF? = null
+        var underPath: Path? = null
+        var line: RectF? = null
+        var lineRadius = 0f
+        var linePath: Path? = null
+        var lineWidth = 0f
+        var seam: RectF? = null
+        var grid: Array<RectF> = emptyArray()
+        var gloss: Shader? = null
+    }
+
+    /** What casts one shadow: a key with its cap side, or a whole run of joined keys. */
+    private class ShadowShape(val rect: RectF, val radius: Float, val path: Path?)
+
+    private fun pathOf(ops: List<PathOp>): Path {
+        val path = Path()
+        for (op in ops) {
+            when (op) {
+                is PathOp.Move -> path.moveTo(op.x, op.y)
+                is PathOp.Line -> path.lineTo(op.x, op.y)
+                is PathOp.Quad -> path.quadTo(op.cx, op.cy, op.x, op.y)
+                PathOp.Close -> path.close()
+            }
+        }
+        return path
+    }
+
+    private fun boundsOf(r: RectF) = KeyBounds(r.left, r.top, r.right, r.bottom)
+
+    private fun rectOf(b: KeyBounds) = RectF(b.left, b.top, b.right, b.bottom)
+
+    /** Turns the layout and the theme into the rectangles, paths and gradients [onDraw] uses. */
+    private fun rebuildDraws() {
+        draws.clear()
+        shadowShapes.clear()
+        shadowHole = null
+        shadowLayers = emptyList()
+        shadowReach = 0f
+        if (boxes.isEmpty()) return
+        val resolved = paintResolved
+        val layout = resolved.layout
+        val density = resources.displayMetrics.density
+        val defaultGap = dp(6).toFloat()
+        // Bare keys show a face only under a finger, so they keep the stock gap and corner.
+        val own = layout != KeyLayout.BARE
+        val gapX = if (own) KeyLook.gapPx(resolved.gapXDp, defaultGap, density) else defaultGap
+        val gapY = if (own) KeyLook.gapPx(resolved.gapYDp, defaultGap, density) else defaultGap
+        val cells = boxes.map { boundsOf(it.face) }
+        val flags = if (layout == KeyLayout.JOINED) {
+            KeyLook.joinFlags(boxes.mapIndexed { i, b -> JoinCell(b.spec.keyKind(), cells[i]) })
+        } else {
+            null
+        }
+        val edges = if (layout == KeyLayout.GRID) KeyLook.gridEdges(cells) else null
+        val small = KeyLook.LEAF_SMALL_MAX_DP * density
+        val colors = if (layout == KeyLayout.SPLIT || layout == KeyLayout.CAP) {
+            KeyLook.glossColors(resolved.glossPercent)
+        } else {
+            null
+        }
+        val shadowed = layout == KeyLayout.SPLIT || layout == KeyLayout.JOINED || layout == KeyLayout.CAP
+        if (shadowed) {
+            shadowLayers = KeyLook.shadowLayers(resolved.shadowPercent, density)
+            val widest = shadowLayers.firstOrNull()
+            if (widest != null) shadowReach = widest.dy + widest.grow
+        }
+        val casts = shadowLayers.isNotEmpty()
+        val seeThrough = Color.alpha(resolved.palette.key) < 255 || Color.alpha(resolved.palette.keyAction) < 255
+        val hole = if (casts && seeThrough) Path() else null
+        var runLeft = 0f
+        for (i in boxes.indices) {
+            val box = boxes[i]
+            val flag = flags?.get(i) ?: JoinFlags(left = false, right = false)
+            var cell = KeyLook.face(cells[i], layout, gapX, gapY, flag)
+            val pill = resolved.tonePill && box.spec.role == KeyRole.TONE &&
+                (layout == KeyLayout.SPLIT || layout == KeyLayout.CAP)
+            if (pill) {
+                val side = minOf(cell.width, cell.height)
+                val cx = (cell.left + cell.right) / 2f
+                val cy = (cell.top + cell.bottom) / 2f
+                cell = KeyBounds(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f)
+            }
+            val cornerDp = when {
+                layout == KeyLayout.GRID -> 0f
+                layout == KeyLayout.BARE -> KeyLook.BARE_CORNER_DP
+                pill -> 100f
+                else -> resolved.cornerDp.toFloat()
+            }
+            val kind = if (pill || layout == KeyLayout.GRID || layout == KeyLayout.BARE) {
+                CornerKind.ROUND
+            } else {
+                resolved.cornerKind
+            }
+            val corners = if (flags != null) KeyLook.cornersOf(flag) else Corners.ALL
+            val cap = layout == KeyLayout.CAP
+            val layers = KeyShape.layers(
+                cell = cell,
+                style = if (cap) KeyBorderStyle.BOTTOM else resolved.borderStyle,
+                borderDp = if (cap) resolved.capDepthDp.toFloat() else resolved.borderDp,
+                cornerDp = cornerDp,
+                density = density,
+                split = split && !pill,
+            )
+            val plain = KeyLook.isPlain(kind, corners)
+            val radii = KeyLook.radii(kind, layers.radius, layers.face.width, layers.face.height, small, corners)
+            val d = KeyDraw()
+            d.face.set(layers.face.left, layers.face.top, layers.face.right, layers.face.bottom)
+            d.radius = layers.radius
+            if (!plain) {
+                d.facePath = pathOf(KeyLook.outline(kind, layers.face, radii))
+            }
+            val under = layers.under
+            if (under != null) {
+                d.under = rectOf(under)
+                if (!plain) d.underPath = pathOf(KeyLook.outline(kind, under, radii))
+            }
+            if (hole != null) {
+                val facePath = d.facePath
+                if (facePath != null) {
+                    hole.addPath(facePath)
+                } else {
+                    hole.addRoundRect(d.face, d.radius, d.radius, Path.Direction.CW)
+                }
+            }
+            if (casts) {
+                // A run of joined keys casts one shadow, or the overlaps would show between keys.
+                if (!flag.left) runLeft = layers.face.left
+                if (!flag.right) {
+                    val reach = KeyBounds(runLeft, layers.face.top, layers.face.right, under?.bottom ?: layers.face.bottom)
+                    val whole = KeyLook.radii(kind, layers.radius, reach.width, reach.height, small)
+                    val path = if (kind == CornerKind.ROUND) null else pathOf(KeyLook.outline(kind, reach, whole))
+                    shadowShapes += ShadowShape(rectOf(reach), layers.radius, path)
+                }
+            }
+            val line = layers.line
+            if (line != null) {
+                d.line = rectOf(line)
+                d.lineRadius = layers.lineRadius
+                d.lineWidth = layers.lineWidth
+                if (!plain) {
+                    val inner = KeyLook.shrunk(radii, layers.lineWidth / 2f)
+                    d.linePath = pathOf(KeyLook.borderLine(kind, line, inner, flag, layers.face))
+                }
+            }
+            if (layout == KeyLayout.JOINED && flag.right) {
+                d.seam = rectOf(KeyLook.seam(layers.face, density))
+            }
+            if (edges != null) {
+                val width = KeyShape.borderPx(resolved.borderDp, density)
+                d.grid = KeyLook.gridLines(cell, width, edges[i]).map { rectOf(it) }.toTypedArray()
+            }
+            if (colors != null) {
+                d.gloss = LinearGradient(
+                    0f, layers.face.top, 0f, layers.face.bottom, colors, KeyLook.GLOSS_STOPS, Shader.TileMode.CLAMP,
+                )
+            }
+            draws += d
+        }
+        shadowHole = hole
+    }
+
+    private fun drawShape(canvas: Canvas, rect: RectF, radius: Float, path: Path?, paint: Paint) {
+        if (path != null) canvas.drawPath(path, paint) else canvas.drawRoundRect(rect, radius, radius, paint)
+    }
+
+    private fun drawShadows(canvas: Canvas) {
+        if (shadowShapes.isEmpty()) return
+        canvas.save()
+        shadowHole?.let { canvas.clipOutPath(it) }
+        for (layer in shadowLayers) {
+            shadowPaint.color = (((layer.alpha * 255f) + 0.5f).toInt().coerceIn(0, 255)) shl 24
+            shadowPaint.strokeWidth = layer.grow * 2f
+            canvas.save()
+            canvas.translate(0f, layer.dy)
+            for (shape in shadowShapes) drawShape(canvas, shape.rect, shape.radius, shape.path, shadowPaint)
+            canvas.restore()
+        }
+        canvas.restore()
     }
 
     /**
@@ -1618,16 +1852,6 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             canvas.drawColor(fallback or 0xFF000000.toInt())
         }
-    }
-
-    private fun inset(rect: RectF): RectF {
-        val gutter = gap / 2f
-        return RectF(
-            rect.left + gutter,
-            rect.top + gutter,
-            rect.right - gutter,
-            rect.bottom - gutter,
-        )
     }
 
     /**

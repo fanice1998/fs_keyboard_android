@@ -17,8 +17,19 @@ internal fun View.setPanelKeyFill(colors: PanelColors) {
         return
     }
     val density = resources.displayMetrics.density
+    val corner = colors.keyCornerDp * density
     val shape = GradientDrawable().apply {
-        cornerRadius = colors.keyCornerDp * density
+        when (colors.cornerKind) {
+            CornerKind.ROUND -> cornerRadius = corner
+            // A cut is drawn as a small round here. Only the main keys have true cut corners.
+            CornerKind.CUT -> cornerRadius = corner * 0.4f
+            CornerKind.LEAF -> {
+                val big = corner * 1.5f
+                val small = minOf(corner, KeyLook.LEAF_SMALL_MAX_DP * density)
+                // Top left, top right, bottom right, bottom left; each is an x and y radius.
+                cornerRadii = floatArrayOf(big, big, small, small, big, big, small, small)
+            }
+        }
         setColor(colors.key)
     }
     // An inset drawable replaces the view's padding when it is set, so put the padding back.
