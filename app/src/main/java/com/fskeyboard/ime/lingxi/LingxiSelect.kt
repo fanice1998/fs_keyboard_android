@@ -1,6 +1,10 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.keyboard.isAbbreviated
+import com.fskeyboard.ime.keyboard.isLoneInitial
 import com.fskeyboard.ime.lexicon.OldUserWords
+import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.withoutOpenReading
 import java.io.File
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -21,7 +25,6 @@ private const val MU = 0.9
 private const val MAX_WORD = 8
 private const val BEAM = 32
 internal const val LINGXI_CONTEXT_RUNES = 64
-internal const val LINGXI_KEY_BUDGET_NS = 25_000_000L
 
 /**
  * Weight λ of the log confusion score against the language model score. Raise it to trust the typed keys more.
@@ -74,22 +77,6 @@ private const val ABBREVIATION_CHARACTERS = 48
 /** Weight of the model's text-only score when a 聲母 stands for a word; 0.25 to 1.0 measured the same. */
 private const val ABBREVIATION_TEXT_WEIGHT = 0.5
 
-/**
- * Drops the open bopomofo from the end of the editor text. The cursor sits inside
- * that underline, so the text before it includes the reading. Chosen Hanzi in front
- * of the reading stays. The editor can still be one key behind the syllable just typed.
- */
-internal fun withoutOpenReading(context: String, syllables: List<String>): String {
-    if (context.isEmpty() || syllables.isEmpty()) return context
-    val reading = buildString(syllables.sumOf { it.length }) { for (syllable in syllables) append(syllable) }
-    if (reading.isEmpty()) return context
-    val limit = minOf(reading.length, context.length)
-    for (cut in limit downTo 1) {
-        if (context.regionMatches(context.length - cut, reading, 0, cut)) return context.dropLast(cut)
-    }
-    return context
-}
-
 /** A finished score past [deadlineNs] is a miss, including when the row was discarded. */
 internal fun lingxiReorderLabel(reordered: List<String>?, deadlineNs: Long, now: Long): String {
     if (deadlineNs != Long.MAX_VALUE && now > deadlineNs) return "miss"
@@ -116,9 +103,6 @@ internal data class LingxiResult(
     /** Rows that came from a replacement reading, by surface. A row not listed here used the typed reading. */
     val altReadings: Map<String, String> = emptyMap(),
 )
-
-/** A replacement for one typed syllable (tone mark included) and its log confusion score; the typed one scores 0. */
-internal class SyllableAlt(val syllable: String, val log: Double)
 
 /**
  * What a background reorder needs, captured on the key path so the background thread only

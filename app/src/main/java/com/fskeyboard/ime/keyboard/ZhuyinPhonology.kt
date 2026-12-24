@@ -73,3 +73,15 @@ internal enum class ZhuyinTone {
     val chosen: Boolean
         get() = this != NONE
 }
+
+/** 聲母 that are not a syllable by themselves. Typed alone they stand for any syllable that starts with them. */
+internal const val LONE_INITIALS = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒ"
+
+/** True for ㄅ, ㄋ, ㄏ … typed with nothing after it. ㄓ ㄔ ㄕ ㄖ ㄗ ㄘ ㄙ are whole syllables and are not. */
+internal fun isLoneInitial(syllable: String): Boolean {
+    val body = syllable.trimEnd('ˊ', 'ˇ', 'ˋ', '˙')
+    return body.length == 1 && body[0] in LONE_INITIALS
+}
+
+/** A reading with at least one [isLoneInitial] syllable: some words were typed by their 聲母 only. */
+internal fun isAbbreviated(syllables: List<String>): Boolean = syllables.any { isLoneInitial(it) }

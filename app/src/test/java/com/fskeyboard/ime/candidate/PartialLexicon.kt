@@ -24,8 +24,8 @@ internal data class UnigramRow(
 }
 
 /**
- * Sentence guesses for zhuyin that has not been marked tone by tone.
- * Built from ChiaKey unigrams. A lookup is one hash of the syllables actually typed.
+ * A small word list for tests, behind [com.fskeyboard.ime.selection.WordListDecoder].
+ * It stitches sentences for zhuyin that has not been marked tone by tone.
  *
  * Two signals rank the toneless row beyond the raw unigram score:
  * - a tone prior: each body's tones share the usage mass its words carry, so a

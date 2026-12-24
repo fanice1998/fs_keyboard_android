@@ -1,14 +1,12 @@
 package com.fskeyboard.ime.candidate
 
+import com.fskeyboard.ime.selection.ScriptedDecoder
 import android.content.ContextWrapper
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionEngine
-import com.fskeyboard.ime.selection.SelectionResult
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.Proxy
 import org.junit.Assert.assertEquals
@@ -17,22 +15,10 @@ import org.junit.Test
 
 /** A held delete key only deletes. The row is looked up once, after the finger lifts. */
 class DeleteHoldTest {
-    /** Remembers every reading it was asked for and answers with one row that names it. */
-    private class Selection : SelectionEngine {
-        val asked = ArrayList<String>()
-
-        override fun propose(context: SelectionContext): SelectionResult {
-            if (context.reading.isEmpty()) return SelectionResult(emptyList(), rankLocked = false)
-            val reading = context.reading.joinToString("") { it.body + it.tone.mark }
-            asked += reading
-            val row = Candidate("字$reading", engineIndex = -1, source = CandidateSource.SYNTHETIC, span = context.reading.size, reading = reading)
-            return SelectionResult(listOf(row), rankLocked = true)
-        }
-    }
-
     /** A field that reports its caret after each key, as an app does. */
     private class Rig(text: String = "", letters: KeyboardMode = KeyboardMode.ZHUYIN) {
-        val selection = Selection()
+        /** One word that names the reading. */
+        val decoder = ScriptedDecoder { listOf("字$it") }
         val posted = ArrayList<Runnable>()
         val field = StringBuilder(text)
         var composing = ""
@@ -69,14 +55,14 @@ class DeleteHoldTest {
             letterMode = { letters },
             clipboard = { null },
             continuations = nextWords(),
-            selectionEngine = selection,
+            decoder = decoder,
         )
 
         init {
             controller.onStartInput(restarting = false)
         }
 
-        val shown: List<String> get() = states.last().candidates.candidates.map { it.text }
+        val shown: List<String> get() = states.last().candidates.candidates.filter { !it.literal }.map { it.text }
 
         fun key(action: KeyAction) {
             val before = field.length + composing.length
@@ -115,7 +101,7 @@ class DeleteHoldTest {
         val rig = Rig()
         rig.type("ㄋㄧˇㄏㄠˇㄇㄚ")
         rig.hold(0)
-        rig.selection.asked.clear()
+        rig.decoder.queries.clear()
         for (left in listOf("ㄋㄧˇㄏㄠˇ", "ㄋㄧˇㄏㄠ", "ㄋㄧˇㄏ")) {
             rig.controller.beginDeleteHold()
             rig.key(KeyAction.Backspace)
@@ -124,7 +110,7 @@ class DeleteHoldTest {
             assertEquals(emptyList<String>(), rig.shown)
             assertTrue(rig.states.last().hasUnconfirmedText)
         }
-        assertEquals(emptyList<String>(), rig.selection.asked)
+        assertEquals(emptyList<String>(), rig.decoder.asked)
     }
 
     @Test
@@ -132,13 +118,13 @@ class DeleteHoldTest {
         val rig = Rig()
         rig.type("ㄋㄧˇㄏㄠˇ")
         rig.hold(2)
-        rig.selection.asked.clear()
+        rig.decoder.queries.clear()
         rig.lift()
-        assertEquals(emptyList<String>(), rig.selection.asked)
+        assertEquals(emptyList<String>(), rig.decoder.asked)
         rig.runPosted()
         rig.runPosted()
         assertEquals("ㄋㄧˇ", rig.composing)
-        assertEquals(listOf("ㄋㄧˇ"), rig.selection.asked)
+        assertEquals(listOf("ㄋㄧˇ"), rig.decoder.asked)
         assertEquals(listOf("字ㄋㄧˇ"), rig.shown)
     }
 
@@ -148,10 +134,10 @@ class DeleteHoldTest {
         rig.type("ㄋㄧˇㄏㄠˇ")
         rig.hold(1)
         rig.lift()
-        rig.selection.asked.clear()
+        rig.decoder.queries.clear()
         rig.type("ㄞ")
         rig.runPosted()
-        assertEquals(listOf("ㄋㄧˇㄏㄞ"), rig.selection.asked)
+        assertEquals(listOf("ㄋㄧˇㄏㄞ"), rig.decoder.asked)
         assertEquals(listOf("字ㄋㄧˇㄏㄞ"), rig.shown)
         assertEquals("ㄋㄧˇㄏㄞ", rig.composing)
     }
@@ -174,13 +160,13 @@ class DeleteHoldTest {
     fun aSingleTapStillSelectsAtOnce() {
         val rig = Rig()
         rig.type("ㄋㄧˇㄏㄠˇ")
-        rig.selection.asked.clear()
+        rig.decoder.queries.clear()
         rig.hold(0)
-        assertEquals(listOf("ㄋㄧˇㄏㄠ"), rig.selection.asked)
+        assertEquals(listOf("ㄋㄧˇㄏㄠ"), rig.decoder.asked)
         assertEquals(listOf("字ㄋㄧˇㄏㄠ"), rig.shown)
         rig.lift()
         rig.runPosted()
-        assertEquals(1, rig.selection.asked.size)
+        assertEquals(1, rig.decoder.asked.size)
     }
 
     @Test
@@ -189,11 +175,11 @@ class DeleteHoldTest {
         rig.type("ㄋㄧˇㄏㄠˇ")
         rig.hold(1)
         rig.lift()
-        rig.selection.asked.clear()
+        rig.decoder.queries.clear()
         rig.hold(0)
         rig.lift()
         rig.runPosted()
-        assertEquals(listOf("ㄋㄧˇ"), rig.selection.asked)
+        assertEquals(listOf("ㄋㄧˇ"), rig.decoder.asked)
         assertEquals(listOf("字ㄋㄧˇ"), rig.shown)
     }
 

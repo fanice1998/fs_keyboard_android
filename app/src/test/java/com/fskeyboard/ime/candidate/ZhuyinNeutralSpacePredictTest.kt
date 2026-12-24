@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.candidate
 
+import com.fskeyboard.ime.lingxi.LingxiDecoder
+import com.fskeyboard.ime.selection.WordListDecoder
 import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -470,8 +472,7 @@ class ZhuyinNeutralSpacePredictTest {
             post = { it.run() },
             clipboard = { null },
             continuations = continuations,
-            partialLexicon = partial,
-            lingxi = lingxi,
+            decoder = lingxi?.let { LingxiDecoder(it) } ?: WordListDecoder(partial),
         )
     }
 

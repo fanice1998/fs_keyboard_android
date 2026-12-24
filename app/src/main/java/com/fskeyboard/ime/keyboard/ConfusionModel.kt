@@ -1,7 +1,7 @@
 package com.fskeyboard.ime.keyboard
 
 import com.fskeyboard.ime.lingxi.ALT_MIN_LOG
-import com.fskeyboard.ime.lingxi.SyllableAlt
+import com.fskeyboard.ime.selection.SyllableAlt
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln

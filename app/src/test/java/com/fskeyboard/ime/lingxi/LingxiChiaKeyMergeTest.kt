@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.BopomofoOrder
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
@@ -9,12 +10,6 @@ import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.candidate.CandidatePreference
-import com.fskeyboard.ime.candidate.PartialLexicon
-import com.fskeyboard.ime.lexicon.Lexicon
-import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionResult
 import java.io.File
 import kotlin.math.exp
 import kotlin.math.ln
@@ -438,8 +433,8 @@ class LingxiChiaKeyMergeTest {
     private fun session(host: MergeHost, engine: LingxiEngine): ZhuyinCompositionSession {
         val slot = LingxiSlot()
         slot.engine = engine
-        host.attach(ChiaKeySelectionEngine(partial = { PartialLexicon.EMPTY }, lingxi = slot))
-        return ZhuyinCompositionSession(MergeNoLexicon, host, slot)
+        val decoder = LingxiDecoder(slot)
+        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks), decoder)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -494,20 +489,11 @@ class LingxiChiaKeyMergeTest {
     }
 }
 
-private object MergeNoLexicon : Lexicon {
-    override fun following(before: String): List<String> = emptyList()
-    override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
-}
-
 private class MergeHost(private val context: String) : ZhuyinHost {
     val commits = ArrayList<String>()
     val snapshots = ArrayList<EngineSnapshot>()
     var created: List<Candidate> = emptyList()
-    private lateinit var selection: ChiaKeySelectionEngine
-
-    fun attach(engine: ChiaKeySelectionEngine) {
-        selection = engine
-    }
+    val picks = LingxiPickMemory()
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) { commits += text }
@@ -521,18 +507,4 @@ private class MergeHost(private val context: String) : ZhuyinHost {
     }
     override fun refreshIdleSuggestions() = Unit
     override fun committedContext(): String = context
-    override fun lingxiLine(message: String) = Unit
-    override fun propose(reading: List<SyllableReading>): SelectionResult {
-        return selection.propose(
-            SelectionContext(
-                reading = reading,
-                recentText = context,
-                userPreference = CandidatePreference(),
-                continuations = null,
-            ),
-        )
-    }
-    override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
-    override fun rememberSelection(candidate: Candidate) = selection.remember(candidate)
-    override fun resetSelection() = selection.resetHint()
 }

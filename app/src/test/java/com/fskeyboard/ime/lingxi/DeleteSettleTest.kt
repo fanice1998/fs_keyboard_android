@@ -1,8 +1,10 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.Decoded
+import com.fskeyboard.ime.selection.DecodeQuery
+import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.Candidate
-import com.fskeyboard.ime.candidate.CandidatePreference
-import com.fskeyboard.ime.candidate.PartialLexicon
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.compose.DeleteSettle
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
@@ -10,10 +12,6 @@ import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.lexicon.Lexicon
-import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
-import com.fskeyboard.ime.selection.SelectionContext
-import com.fskeyboard.ime.selection.SelectionResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -27,6 +25,7 @@ class DeleteSettleTest {
         var queued: Runnable? = null
         val host = SettleHost()
         val session: ZhuyinCompositionSession
+        val decoder: CountingDecoder
 
         init {
             val syllables = listOf("ㄋㄧˇ", "ㄏㄠˇ")
@@ -42,21 +41,20 @@ class DeleteSettleTest {
             val engine = LingxiEngine(LingxiTables(decodeLexicon(bytes), lm, LingxiCensus(1, 1, 1, 1, 1, 1)), null)
             val slot = LingxiSlot()
             slot.engine = engine
-            host.attach(
-                ChiaKeySelectionEngine(
-                    partial = { PartialLexicon.EMPTY },
-                    lingxi = slot,
-                    alternatives = { _ ->
-                        calls += 1
-                        null
-                    },
-                ),
+            val decoder = CountingDecoder(LingxiDecoder(slot))
+            this.decoder = decoder
+            val selection = ZhuyinSelection(
+                decoder,
+                neighbours = { _ ->
+                    calls += 1
+                    null
+                },
             )
             val settle = DeleteSettle(
                 postDelayed = { job, _ -> queued = job },
                 removeCallbacks = { job -> if (queued === job) queued = null },
             )
-            session = ZhuyinCompositionSession(SettleNoLexicon, host, slot, settle = settle)
+            session = ZhuyinCompositionSession({ emptyList() }, host, selection, decoder, settle = settle)
         }
 
         fun type(glyphs: String) {
@@ -130,15 +128,15 @@ class DeleteSettleTest {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇㄏㄠˇ")
         f.session.onBackspace()
-        val lookups = f.host.proposed
+        val lookups = f.decoder.decoded
         val full = f.calls
         repeat(3) { f.session.onBackspace(repeat = true) }
-        assertEquals(lookups, f.host.proposed)
+        assertEquals(lookups, f.decoder.decoded)
         assertEquals(emptyList<Candidate>(), f.host.last.candidates)
         assertNull(f.queued)
         f.session.refreshAfterHold()
         f.session.refreshAfterHold()
-        assertEquals(lookups + 1, f.host.proposed)
+        assertEquals(lookups + 1, f.decoder.decoded)
         assertEquals(full + 1, f.calls)
         val fresh = Fixture()
         fresh.type("ㄋㄧˇㄏㄠ")
@@ -162,9 +160,9 @@ class DeleteSettleTest {
     fun aHoldDropsAReorderStillRunningForTheLongerReading() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
-        val before = f.host.invalidated
+        val before = f.decoder.cancelled
         f.session.onBackspace(repeat = true)
-        assertEquals(before + 1, f.host.invalidated)
+        assertEquals(before + 1, f.decoder.cancelled)
     }
 
     @Test
@@ -180,16 +178,9 @@ class DeleteSettleTest {
 }
 
 private class SettleHost : ZhuyinHost {
-    private lateinit var selection: ChiaKeySelectionEngine
     var keyDown = false
-    var proposed = 0
-    var invalidated = 0
     var last = EngineSnapshot()
     val sent = ArrayList<String>()
-
-    fun attach(engine: ChiaKeySelectionEngine) {
-        selection = engine
-    }
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) {
@@ -204,29 +195,21 @@ private class SettleHost : ZhuyinHost {
     override fun savePreference() = Unit
     override fun createdMatching(reading: String): List<Candidate> = emptyList()
     override fun refreshIdleSuggestions() = Unit
-    override fun propose(reading: List<SyllableReading>): SelectionResult {
-        proposed += 1
-        return selection.propose(
-            SelectionContext(
-                reading = reading,
-                recentText = "",
-                userPreference = CandidatePreference(),
-                continuations = null,
-            ),
-        )
-    }
-
-    override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
-    override fun resetSelection() = selection.resetHint()
-    override fun invalidateSelection() {
-        invalidated += 1
-        selection.invalidate()
-    }
-    override fun noteDeleting() = selection.noteDeleting()
     override fun deleteKeyDown(): Boolean = keyDown
 }
 
-private object SettleNoLexicon : Lexicon {
-    override fun following(before: String): List<String> = emptyList()
-    override fun partialCandidates(readings: List<SyllableReading>): List<Candidate> = emptyList()
+/** Counts the lookups and the cancels that reach the engine. */
+private class CountingDecoder(private val inner: Decoder) : Decoder by inner {
+    var decoded = 0
+    var cancelled = 0
+
+    override fun decode(query: DecodeQuery, better: (Decoded) -> Unit): Decoded {
+        decoded += 1
+        return inner.decode(query, better)
+    }
+
+    override fun cancel() {
+        cancelled += 1
+        inner.cancel()
+    }
 }

@@ -1,5 +1,8 @@
 package com.fskeyboard.ime.candidate
 
+import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.ScriptedDecoder
+import com.fskeyboard.ime.selection.WordListDecoder
 import android.content.ContextWrapper
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
@@ -61,7 +64,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun spaceOnATonedSyllableIsNotSentToTheEngine() {
+    fun spaceOnATonedSyllableKeepsTheReading() {
         val states = mutableListOf<ImeUiState>()
         val controller = typingController(StringBuilder(), StringBuilder(), states)
         controller.onStartInput(false)
@@ -131,7 +134,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun tappingNiHaoWritesItWithoutAskingTheEngine() {
+    fun tappingNiHaoWritesIt() {
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
@@ -152,7 +155,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun punctuationIsNotAnEngineKey() {
+    fun punctuationWithoutALexiconFollowsTheBopomofo() {
         val field = StringBuilder()
         val controller = typingController(field, StringBuilder(), mutableListOf())
         controller.onStartInput(false)
@@ -187,12 +190,12 @@ class ZhuyinTypingTest {
         assertEquals("ㄋㄧㄏㄠ", states.last().preview)
         assertEquals("你好", states.last().candidates.candidates.first().text)
         controller.onKey(KeyAction.Enter)
-        assertEquals("ㄋㄧㄏㄠ", field.toString())
+        assertEquals("你好", field.toString())
         assertEquals("", composing.toString())
     }
 
     @Test
-    fun aToneStillGoesToTheEngineBeforeTheNextSyllable() {
+    fun aToneEndsTheSyllable() {
         val states = mutableListOf<ImeUiState>()
         val controller = typingController(StringBuilder(), StringBuilder(), states)
         controller.onStartInput(false)
@@ -203,7 +206,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun aTonedSingleOffersTheUnigramWhenTheEngineListsNothing() {
+    fun aTonedSingleOffersItsWord() {
         val cases = listOf(
             "ㄇㄨˋ" to "木",
             "ㄨㄛˇ" to "我",
@@ -238,14 +241,14 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun aFiveSyllableSentenceCommitsInTypedOrder() {
+    fun enterWritesTheFirstSentence() {
         val reading = "ㄐㄧㄣㄊㄧㄢㄏㄠㄎㄞㄒㄧㄣ"
         val full = openSentence()
         type(full.controller, reading)
         assertEquals(reading, full.states.last().preview)
         assertEquals("今天好開心", full.states.last().candidates.candidates.first().text)
         full.controller.onKey(KeyAction.Enter)
-        assertEquals(reading, full.field.toString())
+        assertEquals("今天好開心", full.field.toString())
         assertEquals("", full.composing.toString())
         assertEquals("", full.states.last().preview)
 
@@ -258,14 +261,14 @@ class ZhuyinTypingTest {
         assertEquals("今天ㄏㄠㄎㄞㄒㄧㄣ", prefix.states.last().preview)
         assertEquals("好開心", prefix.states.last().candidates.candidates.first().text)
         prefix.controller.onKey(KeyAction.Enter)
-        assertEquals("今天ㄏㄠㄎㄞㄒㄧㄣ", prefix.field.toString())
+        assertEquals("今天好開心", prefix.field.toString())
         assertEquals("", prefix.states.last().preview)
 
         val hello = openSentence()
         type(hello.controller, "ㄋㄧㄏㄠ")
         assertEquals("ㄋㄧㄏㄠ", hello.states.last().preview)
         hello.controller.onKey(KeyAction.Enter)
-        assertEquals("ㄋㄧㄏㄠ", hello.field.toString())
+        assertEquals("你好", hello.field.toString())
         assertEquals("", hello.states.last().preview)
     }
 
@@ -576,7 +579,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun enterAfterLevelToneSelectsThePartialWithoutSendingKey13() {
+    fun enterAfterLevelToneWritesTheFirstWord() {
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         val controller = typingController(
@@ -589,13 +592,12 @@ class ZhuyinTypingTest {
         type(controller, "ㄊㄧㄢ")
         controller.onKey(KeyAction.Space)
         controller.onKey(KeyAction.Enter)
-        assertEquals("ㄊㄧㄢ", field.toString())
+        assertEquals("天", field.toString())
         assertEquals("", states.last().preview)
-        assertFalse(field.toString().contains("天"))
     }
 
     @Test
-    fun enterOnAnUnansweredToneCommitsThePartialWithoutSendingKey13() {
+    fun enterOnATonedSyllableWritesTheFirstWord() {
         val field = StringBuilder()
         val composing = StringBuilder()
         val states = mutableListOf<ImeUiState>()
@@ -610,7 +612,7 @@ class ZhuyinTypingTest {
         assertEquals("ㄇㄨˋ", states.last().preview)
         assertEquals("木", states.last().candidates.candidates.first().text)
         controller.onKey(KeyAction.Enter)
-        assertEquals("ㄇㄨˋ", field.toString())
+        assertEquals("木", field.toString())
         assertEquals("", composing.toString())
         assertEquals("", states.last().preview)
     }
@@ -686,7 +688,7 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun enterOnHanziAndBopomofoWritesThePreview() {
+    fun enterConvertsTheBopomofoBehindAChosenWord() {
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
         val controller = typingController(
@@ -703,9 +705,8 @@ class ZhuyinTypingTest {
         assertEquals("", field.toString())
         assertEquals("天ㄚ", states.last().preview)
         controller.onKey(KeyAction.Enter)
-        assertEquals("天ㄚ", field.toString())
+        assertEquals("天啊", field.toString())
         assertEquals("", states.last().preview)
-        assertFalse(field.toString().contains("啊"))
     }
 
     @Test
@@ -733,63 +734,48 @@ class ZhuyinTypingTest {
     }
 
     @Test
-    fun anAssembledPhraseCanBeForgottenAndABaseWordCannot() {
+    fun aPickedWordCanBeForgottenAndStaysInTheRow() {
+        val states = mutableListOf<ImeUiState>()
+        val controller = typingController(StringBuilder(), StringBuilder(), states, partial = pieceLexicon())
+        fun nihao() = states.last().candidates.candidates.first { it.text == "你好" }
+        controller.onStartInput(false)
+        type(controller, "ㄋㄧˇㄏㄠˇ")
+        assertFalse(controller.canForgetCandidate(nihao()))
+        controller.adjustCandidate(nihao(), CandidateWeight.PROMOTE)
+        assertFalse(controller.canForgetCandidate(nihao()))
+        controller.onCandidate(nihao())
+        type(controller, "ㄋㄧˇㄏㄠˇ")
+        assertTrue(controller.canForgetCandidate(nihao()))
+        controller.adjustCandidate(nihao(), CandidateWeight.HIDE)
+        assertFalse(controller.canForgetCandidate(nihao()))
+    }
+
+    @Test
+    fun anAssembledPhraseIsOfferedUntilItIsForgotten() {
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()
+        // The lexicon has the two characters and only another word for both.
         val controller = typingController(
             field,
             StringBuilder(),
             states,
-            partial = pieceLexicon(),
+            decoder = ScriptedDecoder {
+                mapOf("ㄋㄧˇ" to listOf("你"), "ㄏㄠˇ" to listOf("好"), "ㄋㄧˇㄏㄠˇ" to listOf("擬好"))[it].orEmpty()
+            },
         )
+        fun row() = states.last().candidates.candidates
         controller.onStartInput(false)
         type(controller, "ㄋㄧˇㄏㄠˇ")
-        val whole = states.last().candidates.candidates.first { it.text == "你好" }
-        controller.onCandidate(whole)
-        assertEquals("你好", field.toString())
-        field.setLength(0)
-        type(controller, "ㄋㄧˇㄏㄠˇ")
-        val pickedWhole = states.last().candidates.candidates.first { it.text == "你好" }
-        assertFalse(controller.canForgetCandidate(pickedWhole))
-        controller.adjustCandidate(pickedWhole, CandidateWeight.HIDE)
-        assertTrue(states.last().candidates.candidates.any { it.text == "你好" })
-        controller.onKey(KeyAction.Backspace)
-        repeat(8) {
-            if (states.last().preview.isEmpty()) return@repeat
-            controller.onKey(KeyAction.Backspace)
-        }
-
-        type(controller, "ㄋㄧˇㄏㄠˇ")
-        controller.onCandidate(states.last().candidates.candidates.first { it.text == "你" })
-        assertEquals("", field.toString())
+        assertFalse(row().any { it.text == "你好" })
+        controller.onCandidate(row().first { it.text == "你" })
         assertEquals("你ㄏㄠˇ", states.last().preview)
-        controller.onCandidate(states.last().candidates.candidates.first { it.text == "好" })
+        controller.onCandidate(row().first { it.text == "好" })
         assertEquals("你好", field.toString())
-        assertEquals("", states.last().preview)
-        field.setLength(0)
         type(controller, "ㄋㄧˇㄏㄠˇ")
-        val made = states.last().candidates.candidates.first { it.text == "你好" }
+        val made = row().first { it.text == "你好" }
         assertTrue(controller.canForgetCandidate(made))
         controller.adjustCandidate(made, CandidateWeight.HIDE)
-        val after = states.last().candidates.candidates.map { it.text }
-        assertFalse(after.contains("你好"))
-        assertTrue(after.contains("你"))
-
-        val baseStates = mutableListOf<ImeUiState>()
-        val base = typingController(
-            StringBuilder(),
-            StringBuilder(),
-            baseStates,
-            partial = levelToneLexicon(),
-        )
-        base.onStartInput(false)
-        type(base, "ㄊㄧㄢ")
-        val tian = baseStates.last().candidates.candidates.first { it.text == "天" }
-        assertFalse(base.canForgetCandidate(tian))
-        base.adjustCandidate(tian, CandidateWeight.PROMOTE)
-        assertFalse(base.canForgetCandidate(baseStates.last().candidates.candidates.first { it.text == "天" }))
-        base.adjustCandidate(baseStates.last().candidates.candidates.first { it.text == "天" }, CandidateWeight.HIDE)
-        assertTrue(baseStates.last().candidates.candidates.any { it.text == "天" })
+        assertFalse(row().any { it.text == "你好" })
     }
 
     @Test
@@ -958,7 +944,8 @@ private fun typingController(
     field: StringBuilder,
     composing: StringBuilder,
     states: MutableList<ImeUiState>,
-    partial: PartialLexicon = PartialLexicon.EMPTY,
+    partial: PartialLexicon? = null,
+    decoder: Decoder? = partial?.let { WordListDecoder(it) },
     onEditorSelection: ((candidatesStart: Int, candidatesEnd: Int) -> Unit)? = null,
     editorInfo: () -> EditorInfo? = { EditorInfo() },
     composingCountsAsBefore: Boolean = false,
@@ -1021,7 +1008,7 @@ private fun typingController(
         editorInfo = editorInfo,
         onUi = { states.add(it) },
         post = { it.run() },
-        partialLexicon = partial,
+        decoder = decoder,
         userLexicon = userLexicon,
     )
 }

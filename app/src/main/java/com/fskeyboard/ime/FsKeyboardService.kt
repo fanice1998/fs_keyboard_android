@@ -241,7 +241,7 @@ class FsKeyboardService : InputMethodService() {
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
-            lingxi = lingxi,
+            decoder = com.fskeyboard.ime.lingxi.LingxiDecoder(lingxi) { Handler(Looper.getMainLooper()).post(it) },
             touchLearning = learning,
             selectionLog = selectionLog,
             holdSentenceFront = true,

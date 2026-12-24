@@ -2,6 +2,7 @@ package com.fskeyboard.ime.selection
 
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.SyllableReading
+import com.fskeyboard.ime.keyboard.isLoneInitial
 
 /** The last syllables of a reading may always change: the newest word is still being typed. */
 internal const val FRONT_FREE_SYLLABLES = 2
@@ -11,9 +12,6 @@ internal const val FRONT_MIN_SYLLABLES = FRONT_FREE_SYLLABLES + 1
 
 /** How long after the last key the engine's own answer replaces a held one. */
 internal const val FRONT_PAUSE_MS = 300L
-
-/** 聲母 that are no syllable by themselves. A reading with one before its end is typed by 聲母 only. */
-private const val LONE_INITIALS = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒ"
 
 /**
  * Keeps the front of a long sentence still while it is typed.
@@ -26,7 +24,7 @@ private const val LONE_INITIALS = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒ"
  *   in a row agree on something else.
  * - When typing pauses ([settle]) the engine's own row is shown.
  *
- * It reads only ranked [Candidate] rows, never engine scores, so any [SelectionEngine] can stand
+ * It reads only ranked [Candidate] rows, never engine scores, so any [Decoder] can stand
  * behind it. It holds no timer and no thread: the caller runs everything on the main thread and
  * calls [settle] after [FRONT_PAUSE_MS] without a key. What is on screen is what gets committed.
  */
@@ -118,7 +116,7 @@ internal class StableFront {
 
     private fun holds(next: List<SyllableReading>): Boolean {
         if (next.size < FRONT_MIN_SYLLABLES) return false
-        return next.dropLast(1).none { it.body.length == 1 && it.body[0] in LONE_INITIALS }
+        return next.dropLast(1).none { isLoneInitial(it.body) }
     }
 
     /**
@@ -134,7 +132,7 @@ internal class StableFront {
         val match = sentences.firstOrNull { it.text.startsWith(front) }
         val lead = match ?: first.copy(
             text = front + first.text.substring(first.text.offsetByCodePoints(0, front.length())),
-            reading = next.joinToString("") { it.body + it.tone.mark },
+            reading = next.joinToString("") { it.marked },
         )
         val order = listOf(lead) + sentences.filter { it !== match }.sortedBy { !it.text.startsWith(front) }
         return result.withSentences(order.take(maxOf(sentences.size, 2)), size)
@@ -147,7 +145,7 @@ internal class StableFront {
         val first = sentences.firstOrNull() ?: return result
         if (text.isEmpty() || first.text == text) return result
         val second = sentences.firstOrNull { it.text == text }
-            ?: first.copy(text = text, reading = reading.joinToString("") { it.body + it.tone.mark })
+            ?: first.copy(text = text, reading = reading.joinToString("") { it.marked })
         return result.withSentences(listOf(first, second) + sentences.drop(1).filter { it.text != text }, size)
     }
 

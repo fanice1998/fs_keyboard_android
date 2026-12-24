@@ -11,7 +11,8 @@ Android 台灣注音輸入法。Kotlin `InputMethodService` 負責鍵盤與候�
   -> FsKeyboardService
   -> CandidateController
   -> ZhuyinCompositionSession（組字中的注音和已選的字）
-  -> SelectionEngine（靈犀詞庫、語言模型和選字模型）
+  -> ZhuyinSelection（學過的字優先，加上前段的詞和注音）
+  -> Decoder（注音變成詞；現在是靈犀詞庫、語言模型和選字模型）
   -> CandidatePresenter（使用者偏好，再依長度分段）
   -> 候選列
 ```
@@ -26,7 +27,7 @@ app/src/main/java/com/fskeyboard/ime/
   keyboard/                     注音、英文、符號版面和觸控
   candidate/                    候選列、點選、上屏
   compose/                      組字狀態
-  selection/                    選字引擎的介面和實作
+  selection/                    選字，和引擎要符合的介面 Decoder
   lingxi/                       靈犀詞庫、語言模型、選字模型
   lexicon/                      下一個詞、使用者詞、詞庫下載
   handwriting/、ink/、pen/      手寫

@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.keyboard.isAbbreviated
+import com.fskeyboard.ime.selection.SyllableAlt
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

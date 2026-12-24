@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.keyboard
 
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.lingxi.isLoneInitial
 import kotlin.math.log10
 
 /**

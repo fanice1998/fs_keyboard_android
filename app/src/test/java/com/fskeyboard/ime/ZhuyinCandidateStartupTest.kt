@@ -1,5 +1,6 @@
 package com.fskeyboard.ime
 
+import com.fskeyboard.ime.lingxi.LingxiDecoder
 import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -108,7 +109,7 @@ class ZhuyinCandidateStartupTest {
             onUi = { states.add(it) },
             post = { it.run() },
             // Merged pack: no ChiaKey session, so bopomofo is not swallowed.
-            lingxi = lingxi,
+            decoder = LingxiDecoder(lingxi),
         )
     }
 }
