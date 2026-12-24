@@ -15,6 +15,8 @@
     <string name="emoji_key_space">空格</string>
     <string name="emoji_key_delete">刪除</string>
     <string name="emoji_key_enter">Enter</string>
+    <string name="emoji_search">搜尋表情</string>
+    <string name="emoji_search_nothing">找不到這個表情</string>
     <string name="voice_permission">需要麥克風權限才能語音輸入</string>
     <string name="voice_unavailable">這台裝置沒有語音輸入</string>
     <string name="voice_failed">語音服務打不開，按麥克風再試一次</string>

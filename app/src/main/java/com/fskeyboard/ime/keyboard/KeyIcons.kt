@@ -33,6 +33,7 @@ internal enum class KeyIcon {
     HEART,
     CAR,
     FLAG,
+    SEARCH,
 }
 
 internal object KeyIcons {
@@ -96,6 +97,7 @@ internal object KeyIcons {
             KeyIcon.HEART -> drawHeart(canvas, paint)
             KeyIcon.CAR -> drawCar(canvas, paint)
             KeyIcon.FLAG -> drawFlag(canvas, paint)
+            KeyIcon.SEARCH -> drawSearch(canvas, paint)
         }
     }
 
@@ -421,6 +423,11 @@ internal object KeyIcons {
     }
 
     private val PAW_TOES = listOf(5.4f to 11.2f, 9.4f to 6.8f, 14.6f to 6.8f, 18.6f to 11.2f)
+
+    private fun drawSearch(canvas: Canvas, paint: Paint) {
+        canvas.drawCircle(10.5f, 10.5f, 6f, paint)
+        canvas.drawLine(15f, 15f, 20f, 20f, paint)
+    }
 
     private const val GEAR_TEETH = 8
 

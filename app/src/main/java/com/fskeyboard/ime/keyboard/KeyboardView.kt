@@ -733,6 +733,14 @@ internal class KeyboardView(context: Context) : View(context) {
         rebuild()
     }
 
+    /** The letters type into the emoji search, see [emojiSearchRows]. */
+    var emojiSearch = false
+        set(value) {
+            if (field == value) return
+            field = value
+            rebuild()
+        }
+
     /** Caps lock does not survive a newly opened keyboard. */
     fun clearShiftLock() {
         if (shiftLock.clear()) rebuild()
@@ -1688,7 +1696,7 @@ internal class KeyboardView(context: Context) : View(context) {
             zhuyinComputerLayout = zhuyinComputerLayout,
             split = split,
             home = home,
-        )
+        ).let { if (emojiSearch) emojiSearchRows(it) else it }
         requestLayout()
         if (width > 0 && height > 0) {
             layoutKeys(width, height)
