@@ -1,0 +1,41 @@
+# Chat words that Unicode CLDR misses. Same form as extra-zh.tsv. A word of several parts has _ for its space.
+thanks thank_you thx ty	🙏 😊 ❤️ 💐 🙇
+sorry apologize	🙇 🙏 🥺 😣
+love ily	❤️ 😍 🥰 😘 💕 🫶 💖
+happy glad	😀 😄 😊 😁 🥳 🥰 ☺️
+sad	😢 😭 😞 😔 🥺 💔
+cry crying	😭 😢 🥲 😿 😂
+lol lmao haha	😂 🤣 😆 💀
+angry mad	😡 😠 🤬 😤 💢
+birthday happy_birthday hbd	🎂 🥳 🎉 🎁 🎈 🍰
+congrats congratulations party celebrate	🎉 🥳 🎊 👏 🍾 🥂
+like good nice great	👍 👌 👏 💯 🔥
+dislike bad	👎 🙅 ❌
+yes ok okay	👌 👍 ✅ 🙆 🆗
+no nope	🙅 ❌ 👎 🚫
+hi hello hey bye	👋 🙋 🤗
+good_morning morning	☀️ 🌞 🌅 ☕
+good_night night	🌙 😴 💤 🌃 🌛
+cat kitty	🐱 🐈 😺 😻 🐈‍⬛ 🐾
+dog puppy	🐶 🐕 🐩 🐾
+coffee	☕ 🫘
+bubble_tea boba milk_tea	🧋
+tired sleepy	😫 😩 🥱 😴 😮‍💨
+wow omg	😮 😲 🤯 😱 🤩
+think hmm	🤔 🧐 🤨 💭
+cool	😎 🕶️ 🆒 🔥
+fire lit hot	🔥 🥵 ❤️‍🔥
+heart	❤️ 🩷 🧡 💛 💚 💙 💜 🖤 🤍 💖 💕 💗 💓 💔
+star	⭐ 🌟 ✨ 💫 🤩
+rain rainy	🌧️ ☔ ☂️ 🌦️ ⛈️
+sun sunny	☀️ 🌞 🌤️ 😎
+money	💰 💵 💸 🤑 🪙
+food eat hungry	🍽️ 😋 🍴 🍔 🍜 🍕
+gift present	🎁 🎀 💝
+work office	💼 💻 🏢 🧑‍💻
+bug	🐛 🐞 🪲
+rocket ship launch deploy	🚀
+check done	✅ ✔️ ☑️
+christmas xmas	🎄 🎅 🎁 ⛄ 🤶
+new_year	🎆 🎇 🎉 🥂 🧧
+taiwan	🇹🇼
