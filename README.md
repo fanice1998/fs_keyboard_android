@@ -90,7 +90,7 @@ ChiaKey 詞庫還沒就緒時，注音鍵會在候選列提示下載，不會把
 
 ## 載入 librime 與方案
 
-注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。CI 會把當次訓練的 `model.onnx` 打進 APK；git 仍不收這個檔。
+注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。
 
 下面是舊的 librime 接法，現在不要做。
 
