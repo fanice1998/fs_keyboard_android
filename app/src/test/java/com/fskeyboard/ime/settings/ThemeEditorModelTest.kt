@@ -4,12 +4,14 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.coverCrop
+import com.fskeyboard.ime.ui.ZoneMode
 import com.fskeyboard.ime.ui.pressedFill
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -142,7 +144,7 @@ class ThemeEditorModelTest {
             ThemeEditorRules.items(ThemeSection.KEYS_DEPTH, paper.shape),
         )
         assertEquals(
-            listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR),
+            listOf(ThemeItem.KEY_GROUP, ThemeItem.KEY_COLOR, ThemeItem.KEY_TEXT_COLOR),
             ThemeEditorRules.items(ThemeSection.KEYS_COLORS, paper.shape),
         )
     }
@@ -165,10 +167,21 @@ class ThemeEditorModelTest {
             }
         }
         val seen = HashSet<ThemeItem>()
-        for (shape in shapes) {
-            val all = ThemeSection.values().flatMap { ThemeEditorRules.items(it, shape) }
-            assertEquals(all.size, all.toSet().size)
-            seen += all
+        for (base in shapes) {
+            for (own in listOf(true, false)) {
+                val shape = base.copy(
+                    actionLabelOwn = own,
+                    toneOwn = own,
+                    spaceOwn = own,
+                    enterOwn = own,
+                    zoneMode = if (own) ZoneMode.KEY else ZoneMode.OFF,
+                )
+                for (group in KeyGroup.values()) {
+                    val all = ThemeSection.values().flatMap { ThemeEditorRules.items(it, shape, group) }
+                    assertEquals(all.size, all.toSet().size)
+                    seen += all
+                }
+            }
         }
         assertEquals(ThemeItem.values().toSet(), seen)
     }
@@ -177,13 +190,12 @@ class ThemeEditorModelTest {
     fun tabsWithoutItemsAreNotShown() {
         val tabs = ThemeEditorRules.tabs(paper.shape)
         assertFalse(tabs.contains(ThemeTab.THEME))
-        assertFalse(tabs.contains(ThemeTab.TEXT))
         assertEquals(
-            listOf(ThemeTab.BACKGROUND, ThemeTab.KEYS, ThemeTab.CANDIDATES, ThemeTab.FEEL),
+            listOf(ThemeTab.BACKGROUND, ThemeTab.KEYS, ThemeTab.TEXT, ThemeTab.CANDIDATES, ThemeTab.FEEL),
             tabs,
         )
         assertTrue(ThemeEditorRules.sections(ThemeTab.THEME, paper.shape).isEmpty())
-        assertTrue(ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape).isEmpty())
+        assertEquals(listOf(ThemeSection.TEXT_ZONES), ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape))
     }
 
     @Test
@@ -488,5 +500,91 @@ class ThemeEditorModelTest {
         assertEquals(2f, live.scaleY, 0.0001f)
         assertEquals(0f, live.offsetY, 0.0001f)
         assertNull(ImageGesture.live(from, CropRect(0f, 0f, 0f, 10f), 400, 200))
+    }
+
+    // Colors for each kind of key
+
+    @Test
+    fun keyColorsShowOnlyTheChosenKind() {
+        val shape = paper.shape
+        assertEquals(
+            listOf(ThemeItem.KEY_GROUP, ThemeItem.TONE_OWN),
+            ThemeEditorRules.items(ThemeSection.KEYS_COLORS, shape, KeyGroup.TONE),
+        )
+        assertEquals(
+            listOf(ThemeItem.KEY_GROUP, ThemeItem.TONE_OWN, ThemeItem.TONE_KEY_COLOR, ThemeItem.TONE_TEXT_COLOR),
+            ThemeEditorRules.items(ThemeSection.KEYS_COLORS, shape.copy(toneOwn = true), KeyGroup.TONE),
+        )
+        assertEquals(
+            listOf(ThemeItem.KEY_GROUP, ThemeItem.ACTION_KEY_COLOR, ThemeItem.ACTION_LABEL_OWN),
+            ThemeEditorRules.items(ThemeSection.KEYS_COLORS, shape, KeyGroup.ACTION),
+        )
+        assertEquals(
+            listOf(ThemeItem.KEY_GROUP, ThemeItem.ENTER_OWN, ThemeItem.ENTER_KEY_COLOR, ThemeItem.ENTER_TEXT_COLOR),
+            ThemeEditorRules.items(ThemeSection.KEYS_COLORS, shape.copy(enterOwn = true), KeyGroup.ENTER),
+        )
+    }
+
+    @Test
+    fun zoneRowsAppearOnlyWhenZonesAreOn() {
+        assertEquals(listOf(ThemeItem.ZONE_MODE), ThemeEditorRules.items(ThemeSection.TEXT_ZONES, paper.shape))
+        assertEquals(
+            listOf(ThemeItem.ZONE_MODE, ThemeItem.ZONE_INITIAL, ThemeItem.ZONE_MEDIAL, ThemeItem.ZONE_FINAL, ThemeItem.ZONE_TONE),
+            ThemeEditorRules.items(ThemeSection.TEXT_ZONES, paper.shape.copy(zoneMode = ZoneMode.LABEL)),
+        )
+    }
+
+    @Test
+    fun tappingAKeySelectsItsKind() {
+        assertEquals(KeyGroup.ENTER, PreviewJump.keyGroup(PreviewTarget.KEY, KeyGroup.ENTER))
+        assertNull(PreviewJump.keyGroup(PreviewTarget.GAP, KeyGroup.ENTER))
+        assertNull(PreviewJump.keyGroup(PreviewTarget.CANDIDATE, null))
+        assertEquals(KeyGroup.LETTER, ThemeEditorNav().keyGroup)
+    }
+
+    @Test
+    fun turningOwnColorsOnForTheFirstTimeShows() {
+        val spec = ThemeEdits.enterOwn(paper, true)
+        assertTrue(spec.shape.enterOwn)
+        assertEquals(paper.light.accent, spec.light.enterKey)
+        assertNotEquals(paper.light.keyAction, spec.light.enterKey)
+        val tone = ThemeEdits.toneOwn(paper, true)
+        assertNotEquals(paper.light.key, tone.light.toneKey)
+        val space = ThemeEdits.spaceOwn(paper, true)
+        assertNotEquals(paper.dark.key, space.dark.spaceKey)
+    }
+
+    @Test
+    fun aColorTheUserChoseIsKeptWhenTheSwitchComesBack() {
+        val chosen = 0xFF123456.toInt()
+        var spec = ThemeEdits.toneOwn(paper, true)
+        spec = ThemeEdits.toneKeyColor(spec, false, chosen)
+        spec = ThemeEdits.toneOwn(spec, false)
+        spec = ThemeEdits.toneOwn(spec, true)
+        assertEquals(chosen, spec.light.toneKey)
+    }
+
+    @Test
+    fun ownColorsThatWereNeverSetFollowTheKey() {
+        val blue = 0xFF3366CCL.toInt()
+        val spec = ThemeEdits.keyColor(paper, false, blue)
+        assertEquals(blue, spec.light.toneKey)
+        assertEquals(blue, spec.light.spaceKey)
+        // A kind that was given its own color does not follow.
+        val own = ThemeEdits.toneKeyColor(paper, false, 0xFF112233.toInt())
+        assertEquals(0xFF112233.toInt(), ThemeEdits.keyColor(own, false, blue).light.toneKey)
+    }
+
+    @Test
+    fun pickingAStartingStyleTurnsTheKindSwitchesOff() {
+        var spec = ThemeEdits.toneOwn(ThemeEdits.enterOwn(paper, true), true)
+        spec = ThemeEdits.zoneMode(ThemeEdits.actionLabelOwn(spec, true), ZoneMode.KEY)
+        val styled = ThemeEdits.startingStyle(spec, StartingStyle.PAPER)
+        assertFalse(styled.shape.toneOwn)
+        assertFalse(styled.shape.enterOwn)
+        assertFalse(styled.shape.actionLabelOwn)
+        assertEquals(ZoneMode.OFF, styled.shape.zoneMode)
+        assertEquals(StartingStyle.PAPER, ThemeEdits.matchingStyle(styled))
+        assertNull(ThemeEdits.matchingStyle(spec))
     }
 }

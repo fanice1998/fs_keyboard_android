@@ -191,7 +191,7 @@ internal class KeyboardPreferences(context: Context) {
         if (key !in APPEARANCE_COLOR_KEYS) return
         val color = argb or 0xFF000000.toInt()
         editThemeSpec(flush) { spec ->
-            val next = spec.copy(light = recolor(spec.light, key, color), dark = recolor(spec.dark, key, color))
+            val next = spec.copy(light = recolor(spec.light, key, color).following(spec.light), dark = recolor(spec.dark, key, color).following(spec.dark))
             // Without this the picked bar color would stay hidden behind a transparent bar.
             if (key == KEY_CANDIDATE_BAR) next.copy(shape = next.shape.copy(candidateBarOwn = true)) else next
         }

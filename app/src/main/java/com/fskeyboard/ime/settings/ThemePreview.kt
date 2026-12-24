@@ -17,6 +17,7 @@ import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.ui.BackdropParams
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
 import com.fskeyboard.ime.ui.ThemeFrameLayout
@@ -251,8 +252,11 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
     }
 
-    /** Called when the preview is tapped. Without a listener the preview takes no touch. */
-    var onTapTarget: ((PreviewTarget) -> Unit)? = null
+    /**
+     * Called when the preview is tapped, with the kind of key that was tapped when it was a key.
+     * Without a listener the preview takes no touch.
+     */
+    var onTapTarget: ((PreviewTarget, KeyGroup?) -> Unit)? = null
 
     /** Plays the key animation on the key at the tap, if there is one. True when it did. */
     var tapPlaysAnimation: Boolean = false
@@ -284,7 +288,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         return true
     }
 
-    private fun tapAt(x: Float, y: Float, listener: (PreviewTarget) -> Unit) {
+    private fun tapAt(x: Float, y: Float, listener: (PreviewTarget, KeyGroup?) -> Unit) {
         val factor = scale()
         val sx = (x - stack.translationX) / factor
         val sy = y / factor
@@ -294,7 +298,12 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             val ky = sy - content.top - keyboard.top
             keyboard.playAnimationAt(kx, ky)
         }
-        listener(target)
+        val group = if (target == PreviewTarget.KEY) {
+            keyboard.keyGroupAt(sx - content.left - keyboard.left, sy - content.top - keyboard.top)
+        } else {
+            null
+        }
+        listener(target, group)
     }
 
     /** What is at [sx], [sy], in the unscaled keyboard's own pixels. */

@@ -87,7 +87,7 @@ internal object ThemePresets {
             candidateText = p.label,
             candidatePressed = pressedFill(p.key),
             spaceLabel = p.hint,
-        ).opaque()
+        ).following(base).opaque()
     }
 
     /** Picks a preset picture: both sides take its colors, and the shape takes the glass look. */

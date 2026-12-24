@@ -31,6 +31,9 @@ import com.fskeyboard.ime.ui.Corners
 import com.fskeyboard.ime.ui.JoinCell
 import com.fskeyboard.ime.ui.JoinFlags
 import com.fskeyboard.ime.ui.KeyBounds
+import com.fskeyboard.ime.ui.KeyColoring
+import com.fskeyboard.ime.ui.KeyGroup
+import com.fskeyboard.ime.ui.KeyKind
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyLook
 import com.fskeyboard.ime.ui.PathOp
@@ -299,6 +302,13 @@ internal class KeyboardView(context: Context) : View(context) {
     /** Whether [x], [y] (in this view) is on a drawn key. Used by the editor preview. */
     fun hasKeyAt(x: Float, y: Float): Boolean = boxes.any { it.face.contains(x, y) }
 
+    /** The kind of key at [x], [y] (in this view), or null when no key is there. Used by the editor preview. */
+    fun keyGroupAt(x: Float, y: Float): KeyGroup? {
+        val box = boxes.firstOrNull { it.face.contains(x, y) } ?: return null
+        val spec = box.spec
+        return KeyGroup.of(spec.keyKind(), spec.role == KeyRole.ACTION || spec.role == KeyRole.MODIFIER)
+    }
+
     /** Plays the key animation on the key at [x], [y]. False when no key is there. */
     fun playAnimationAt(x: Float, y: Float): Boolean {
         val box = boxes.firstOrNull { it.face.contains(x, y) } ?: return false
@@ -542,6 +552,7 @@ internal class KeyboardView(context: Context) : View(context) {
     override fun onDraw(canvas: Canvas) {
         val resolved = paintResolved
         val palette = resolved.palette
+        val coloring = resolved.coloring
         prepareAnim()
         drawBackdrop(canvas, resolved)
         // All shadows go under all faces, or one key's shadow would darken the key before it.
@@ -556,12 +567,16 @@ internal class KeyboardView(context: Context) : View(context) {
             val lockHeld = box.spec.holdKey in lockedComputerKeys ||
                 box.spec.swipes.values.any { it in lockedComputerKeys }
             val pressed = !trackpad && (box == down || box.spec.highlighted || marked || faceArmed || lockHeld)
-            val face = when {
+            val stockFace = when {
                 trackpad -> palette.key
                 pressed -> palette.keyPressed
                 box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER -> palette.keyAction
                 else -> palette.key
             }
+            // A kind of key that carries its own color draws it, even where keys have no face.
+            val ownFace = if (trackpad) KeyColoring.NONE else coloring.face(d.kind, d.group, pressed)
+            val face = if (ownFace != KeyColoring.NONE) ownFace else stockFace
+            val ownInk = coloring.ink(d.kind, d.group)
             val draw = d.face
             val radius = d.radius
             val bare = resolved.layout == KeyLayout.BARE
@@ -585,7 +600,7 @@ internal class KeyboardView(context: Context) : View(context) {
                 }
                 drawShape(canvas, under, radius, d.underPath, fill)
             }
-            if (bare) {
+            if (bare && ownFace == KeyColoring.NONE) {
                 // No face until a finger is down, and then only a faint one.
                 if (pressed) {
                     fill.color = (face and 0x00FFFFFF) or (KeyLook.bareFaceAlpha() shl 24)
@@ -625,14 +640,15 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             if (!trackpad) {
                 val icon = box.spec.icon
-                val ink = if (box.spec.role == KeyRole.SPACE && !resolved.labelOverridden) {
-                    palette.hint
-                } else {
-                    resolved.labelColor
+                val ink = when {
+                    ownInk != KeyColoring.NONE -> ownInk
+                    box.spec.role == KeyRole.SPACE && !resolved.labelOverridden -> palette.hint
+                    else -> resolved.labelColor
                 }
+                val iconInk = if (ownInk != KeyColoring.NONE) ownInk else resolved.labelColor
                 if (icon != null) {
-                    val halo = if (colorsMatch(resolved.labelColor, face)) haloColor(face) else null
-                    KeyIcons.draw(canvas, icon, draw, resolved.labelColor, iconPaint, halo = halo)
+                    val halo = if (colorsMatch(iconInk, face)) haloColor(face) else null
+                    KeyIcons.draw(canvas, icon, draw, iconInk, iconPaint, halo = halo)
                 } else if (box.spec.diagonal != null) {
                     drawDiagonalKey(canvas, box.spec.diagonal!!, draw, ink, palette, face)
                 } else if (box.spec.label.isNotEmpty()) {
@@ -1412,6 +1428,8 @@ internal class KeyboardView(context: Context) : View(context) {
         var seam: RectF? = null
         var grid: Array<RectF> = emptyArray()
         var gloss: Shader? = null
+        var kind: KeyKind = KeyKind.FUNCTION
+        var group: KeyGroup = KeyGroup.LETTER
     }
 
     /** What casts one shadow: a key with its cap side, or a whole run of joined keys. */
@@ -1509,6 +1527,8 @@ internal class KeyboardView(context: Context) : View(context) {
             val plain = KeyLook.isPlain(kind, corners)
             val radii = KeyLook.radii(kind, layers.radius, layers.face.width, layers.face.height, small, corners)
             val d = KeyDraw()
+            d.kind = box.spec.keyKind()
+            d.group = KeyGroup.of(d.kind, box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER)
             d.face.set(layers.face.left, layers.face.top, layers.face.right, layers.face.bottom)
             d.radius = layers.radius
             if (!plain) {

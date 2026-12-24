@@ -65,7 +65,39 @@ internal data class ThemeSide(
     val text: Int,
     val accent: Int,
     val candidateHint: Int,
+    /** Function key text. Drawn only while [ThemeShape.actionLabelOwn] is on. Starts as [label]. */
+    val actionLabel: Int = label,
+    /** Tone key face and text. Drawn only while [ThemeShape.toneOwn] is on. */
+    val toneKey: Int = key,
+    val toneLabel: Int = label,
+    /** Space key face. Its text is [spaceLabel]. Drawn only while [ThemeShape.spaceOwn] is on. */
+    val spaceKey: Int = key,
+    /** Enter key face and text. Drawn only while [ThemeShape.enterOwn] is on. */
+    val enterKey: Int = keyAction,
+    val enterLabel: Int = label,
+    /** Zhuyin zone colors. Drawn only while [ThemeShape.zoneMode] is not off. */
+    val zoneInitial: Int = ZONE_LIGHT[0],
+    val zoneMedial: Int = ZONE_LIGHT[1],
+    val zoneFinal: Int = ZONE_LIGHT[2],
+    val zoneTone: Int = ZONE_LIGHT[3],
 ) {
+    /**
+     * Moves the own colors that were still equal to the color they follow along with it, after an
+     * edit turned [old] into this side. A color the user chose, or this edit just set, stays.
+     */
+    fun following(old: ThemeSide): ThemeSide {
+        fun follow(mine: Int, was: Int, wasBase: Int, now: Int): Int =
+            if (mine == was && was == wasBase) now else mine
+        return copy(
+            actionLabel = follow(actionLabel, old.actionLabel, old.label, label),
+            toneKey = follow(toneKey, old.toneKey, old.key, key),
+            toneLabel = follow(toneLabel, old.toneLabel, old.label, label),
+            spaceKey = follow(spaceKey, old.spaceKey, old.key, key),
+            enterKey = follow(enterKey, old.enterKey, old.keyAction, keyAction),
+            enterLabel = follow(enterLabel, old.enterLabel, old.label, label),
+        )
+    }
+
     fun opaque(): ThemeSide = copy(
         background = background.solid(),
         backgroundEnd = backgroundEnd.solid(),
@@ -86,7 +118,23 @@ internal data class ThemeSide(
         text = text.solid(),
         accent = accent.solid(),
         candidateHint = candidateHint.solid(),
+        actionLabel = actionLabel.solid(),
+        toneKey = toneKey.solid(),
+        toneLabel = toneLabel.solid(),
+        spaceKey = spaceKey.solid(),
+        enterKey = enterKey.solid(),
+        enterLabel = enterLabel.solid(),
+        zoneInitial = zoneInitial.solid(),
+        zoneMedial = zoneMedial.solid(),
+        zoneFinal = zoneFinal.solid(),
+        zoneTone = zoneTone.solid(),
     )
+
+    companion object {
+        /** Initial, medial, final, tone on a light and on a dark side. */
+        val ZONE_LIGHT = listOf(0xFF23417F.toInt(), 0xFFA3231F.toInt(), 0xFF0F5F4A.toInt(), 0xFF7A4A00.toInt())
+        val ZONE_DARK = listOf(0xFFB9CCFF.toInt(), 0xFFFFB3A8.toInt(), 0xFF9FE3C8.toInt(), 0xFFFFD48A.toInt())
+    }
 }
 
 private fun Int.solid(): Int = this or 0xFF000000.toInt()
@@ -117,6 +165,11 @@ internal data class ThemeShape(
     val capDepthDp: Int = 5,
     val keyShadowPercent: Int = 0,
     val keyGlossPercent: Int = 0,
+    val actionLabelOwn: Boolean = false,
+    val toneOwn: Boolean = false,
+    val spaceOwn: Boolean = false,
+    val enterOwn: Boolean = false,
+    val zoneMode: ZoneMode = ZoneMode.OFF,
 ) {
     /**
      * The border style that is drawn. Grid, cap and bare keys draw their own edge, so the stored
@@ -275,6 +328,7 @@ internal data class ThemeSpec(
             capDarken = if (night) KeyLook.CAP_DARKEN_NIGHT else KeyLook.CAP_DARKEN_DAY,
             shadowPercent = shape.keyShadowPercent,
             glossPercent = shape.keyGlossPercent,
+            coloring = KeyColoring.of(s, shape, through, solidFace, night),
         )
     }
 
@@ -388,6 +442,7 @@ internal data class ThemeSpec(
                 val r = resolveKeyboard(theme, night, overrides, appearanceDir = null)
                 val c = CandidateChrome.resolve(night, overrides)
                 val p = r.palette
+                val zones = if (night) ThemeSide.ZONE_DARK else ThemeSide.ZONE_LIGHT
                 return ThemeSide(
                     background = p.background,
                     backgroundEnd = p.background,
@@ -408,6 +463,16 @@ internal data class ThemeSpec(
                     text = p.text,
                     accent = p.accent,
                     candidateHint = c.hint,
+                    actionLabel = r.labelColor,
+                    toneKey = p.key,
+                    toneLabel = r.labelColor,
+                    spaceKey = p.key,
+                    enterKey = p.keyAction,
+                    enterLabel = r.labelColor,
+                    zoneInitial = zones[0],
+                    zoneMedial = zones[1],
+                    zoneFinal = zones[2],
+                    zoneTone = zones[3],
                 ).opaque()
             }
             val light = side(false)
@@ -497,6 +562,11 @@ internal object ThemeSpecCodec {
         out["capDepthDp"] = s.capDepthDp.toString()
         out["keyShadowPercent"] = s.keyShadowPercent.toString()
         out["keyGlossPercent"] = s.keyGlossPercent.toString()
+        out["actionLabelOwn"] = s.actionLabelOwn.toString()
+        out["toneOwn"] = s.toneOwn.toString()
+        out["spaceOwn"] = s.spaceOwn.toString()
+        out["enterOwn"] = s.enterOwn.toString()
+        out["zoneMode"] = s.zoneMode.name
         return out
     }
 
@@ -507,6 +577,15 @@ internal object ThemeSpecCodec {
                 val parsed = parseHex(map["$prefix.$name"]) ?: continue
                 if (parsed != get(next)) next = withColor(next, name, parsed)
             }
+            // A color the old save did not have follows the color it starts from, so it still looks
+            // like the key it belongs to.
+            fun missing(name: String) = parseHex(map["$prefix.$name"]) == null
+            if (missing("actionLabel")) next = next.copy(actionLabel = next.label)
+            if (missing("toneKey")) next = next.copy(toneKey = next.key)
+            if (missing("toneLabel")) next = next.copy(toneLabel = next.label)
+            if (missing("spaceKey")) next = next.copy(spaceKey = next.key)
+            if (missing("enterKey")) next = next.copy(enterKey = next.keyAction)
+            if (missing("enterLabel")) next = next.copy(enterLabel = next.label)
             return next.opaque()
         }
         val d = fallback.shape
@@ -544,6 +623,11 @@ internal object ThemeSpecCodec {
             capDepthDp = int("capDepthDp", d.capDepthDp),
             keyShadowPercent = int("keyShadowPercent", d.keyShadowPercent),
             keyGlossPercent = int("keyGlossPercent", d.keyGlossPercent),
+            actionLabelOwn = bool("actionLabelOwn", d.actionLabelOwn),
+            toneOwn = bool("toneOwn", d.toneOwn),
+            spaceOwn = bool("spaceOwn", d.spaceOwn),
+            enterOwn = bool("enterOwn", d.enterOwn),
+            zoneMode = ZoneMode.of(map["zoneMode"]?.trim()) ?: d.zoneMode,
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,
@@ -579,6 +663,16 @@ internal object ThemeSpecCodec {
         "text" to { s -> s.text },
         "accent" to { s -> s.accent },
         "candidateHint" to { s -> s.candidateHint },
+        "actionLabel" to { s -> s.actionLabel },
+        "toneKey" to { s -> s.toneKey },
+        "toneLabel" to { s -> s.toneLabel },
+        "spaceKey" to { s -> s.spaceKey },
+        "enterKey" to { s -> s.enterKey },
+        "enterLabel" to { s -> s.enterLabel },
+        "zoneInitial" to { s -> s.zoneInitial },
+        "zoneMedial" to { s -> s.zoneMedial },
+        "zoneFinal" to { s -> s.zoneFinal },
+        "zoneTone" to { s -> s.zoneTone },
     )
 
     private fun withColor(side: ThemeSide, name: String, value: Int): ThemeSide = when (name) {
@@ -601,6 +695,16 @@ internal object ThemeSpecCodec {
         "text" -> side.copy(text = value)
         "accent" -> side.copy(accent = value)
         "candidateHint" -> side.copy(candidateHint = value)
+        "actionLabel" -> side.copy(actionLabel = value)
+        "toneKey" -> side.copy(toneKey = value)
+        "toneLabel" -> side.copy(toneLabel = value)
+        "spaceKey" -> side.copy(spaceKey = value)
+        "enterKey" -> side.copy(enterKey = value)
+        "enterLabel" -> side.copy(enterLabel = value)
+        "zoneInitial" -> side.copy(zoneInitial = value)
+        "zoneMedial" -> side.copy(zoneMedial = value)
+        "zoneFinal" -> side.copy(zoneFinal = value)
+        "zoneTone" -> side.copy(zoneTone = value)
         else -> side
     }
 

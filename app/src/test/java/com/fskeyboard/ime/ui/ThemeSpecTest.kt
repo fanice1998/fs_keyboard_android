@@ -257,5 +257,55 @@ class ThemeSpecTest {
         assertNotNull(editorResolved(view, night = false))
     }
 
+    @Test
+    fun newKeyColorsRoundTripAndOldSavesReadTheSame() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val edited = paper.copy(
+            light = paper.light.copy(toneKey = 0xFF010203.toInt(), enterLabel = 0xFF0A0B0C.toInt(), zoneFinal = 0xFF111213.toInt()),
+            shape = paper.shape.copy(toneOwn = true, enterOwn = true, actionLabelOwn = true, zoneMode = ZoneMode.KEY),
+        )
+        assertEquals(edited, ThemeSpec.decode(edited.encode()))
+        // A save from before these settings has none of the fields.
+        val old = paper.encode().lines().filterNot { line ->
+            listOf("actionLabel", "toneKey", "toneLabel", "spaceKey", "enterKey", "enterLabel", "zone", "toneOwn", "spaceOwn", "enterOwn", "actionLabelOwn")
+                .any { line.contains(it) }
+        }.joinToString("\n")
+        assertEquals(paper, ThemeSpec.decode(old))
+        // The new colors follow a key color the old save did have.
+        val picked = ThemeSpec.decode("v=1\nl.key=445566")!!
+        assertEquals(0xFF445566.toInt(), picked.light.toneKey)
+        assertEquals(0xFF445566.toInt(), picked.light.spaceKey)
+        assertEquals(paper.light.label, picked.light.toneLabel)
+    }
+
+    @Test
+    fun zoneDefaultsAndSwitchesAreOffByDefault() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        assertEquals(ZoneMode.OFF, paper.shape.zoneMode)
+        assertFalse(paper.shape.toneOwn || paper.shape.spaceOwn || paper.shape.enterOwn || paper.shape.actionLabelOwn)
+        assertEquals(0xFF23417F.toInt(), paper.light.zoneInitial)
+        assertEquals(0xFF7A4A00.toInt(), paper.light.zoneTone)
+        assertEquals(0xFFB9CCFF.toInt(), paper.dark.zoneInitial)
+        assertEquals(0xFFFFD48A.toInt(), paper.dark.zoneTone)
+        assertEquals(KeyColoring.EMPTY, paper.resolved(false, null).coloring)
+        assertEquals(KeyColoring.EMPTY, paper.resolved(true, null).coloring)
+    }
+
+    @Test
+    fun resolvedColoringFollowsTheSwitches() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val spec = paper.copy(shape = paper.shape.copy(toneOwn = true, zoneMode = ZoneMode.KEY))
+        val coloring = spec.resolved(false, null).coloring
+        assertEquals(pressedFill(paper.light.toneKey), coloring.tonePressed)
+        // The tone key's own face wins over the tone zone.
+        assertEquals(
+            coloring.toneFace,
+            coloring.face(KeyKind.TONE, KeyGroup.TONE, pressed = false),
+        )
+        assertNotEquals(KeyColoring.NONE, coloring.face(KeyKind.INITIAL, KeyGroup.LETTER, pressed = false))
+        assertEquals(KeyColoring.NONE, coloring.face(KeyKind.LETTER, KeyGroup.LETTER, pressed = false))
+        assertEquals(KeyColoring.NONE, coloring.face(KeyKind.SPACE, KeyGroup.SPACE, pressed = false))
+    }
+
     private fun assertNotNull(value: Any?) = org.junit.Assert.assertNotNull(value)
 }
