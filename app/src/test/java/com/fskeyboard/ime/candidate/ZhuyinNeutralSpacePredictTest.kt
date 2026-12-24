@@ -229,8 +229,11 @@ class ZhuyinNeutralSpacePredictTest {
         type(rig.controller, "ㄚ")
         val chips = rig.states.last().candidates.candidates.filter { it.completion }
         assertTrue("組字中要先有灰色下一詞片: ${rig.states.last().candidates.candidates.map { it.text }}", chips.isNotEmpty())
+        // ㄚ 是晏（ㄚㄧㄢ）的前綴，所以 Enter 送第一個不是灰色的字。
+        val first = rig.states.last().candidates.candidates.first { !it.completion }
+        assertEquals("晏", first.text)
         rig.controller.onKey(KeyAction.Enter)
-        assertEquals("Enter 送已打的注音ㄚ而不是灰色片", "今天ㄚ", rig.field.toString())
+        assertEquals("Enter 送第一個非灰色的候選", "今天晏", rig.field.toString())
         assertFalse(rig.field.toString().contains("曙"))
         assertFalse(rig.field.toString().contains("瀾"))
         assertEquals("", rig.states.last().preview)

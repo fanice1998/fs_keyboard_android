@@ -832,7 +832,8 @@ class ChiaKeyTypingTest {
         )
         controller.onStartInput(false)
         type(controller, "ㄋㄧㄏㄠ")
-        val before = states.last().candidates.candidates.map { it.text }
+        // The typed bopomofo has a chip of its own between the phrase and its first character.
+        val before = states.last().candidates.candidates.filter { !it.literal }.map { it.text }
         assertEquals(before.indexOf("你好") + 1, before.indexOf("你"))
         val ni = states.last().candidates.candidates.first { it.text == "你" }
         controller.adjustCandidate(ni, CandidateWeight.PROMOTE)
@@ -993,8 +994,11 @@ class ChiaKeyTypingTest {
         )
         controller.onStartInput(false)
         controller.onKey(KeyAction.SetMode(KeyboardMode.LATIN))
-        for (ch in "qxword") controller.onKey(KeyAction.Character(ch))
-        controller.onKey(KeyAction.Space)
+        // A learned word shows from its second use, so one typo does not rank first.
+        repeat(EnglishLexicon.USER_MIN_COUNT) {
+            for (ch in "qxword") controller.onKey(KeyAction.Character(ch))
+            controller.onKey(KeyAction.Space)
+        }
         controller.onKey(KeyAction.Character('q'))
         val learned = states.last().candidates.candidates.first { it.text == "qxword" }
         assertTrue(controller.canForgetCandidate(learned))

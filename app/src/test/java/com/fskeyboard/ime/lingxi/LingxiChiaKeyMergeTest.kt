@@ -207,7 +207,8 @@ class LingxiChiaKeyMergeTest {
 
     @Test
     fun compositionPlacesSupplementBetweenSentenceAndBopomofo() {
-        val words = listOf("你好", "妳好", "泥好", "尼好", "呢好", "擬好", "倪好", "匿好")
+        // Supplements share the row's room with ordinary words, so leave some.
+        val words = listOf("你好", "妳好", "泥好")
         val rows = ArrayList<LexiconRow>()
         words.forEachIndexed { index, word ->
             rows += row(intArrayOf(0, 1), word, (0.9f - index * 0.1f), 0)
@@ -222,7 +223,7 @@ class LingxiChiaKeyMergeTest {
         val shown = host.snapshots.last().candidates
         val literalAt = shown.indexOfFirst { it.literal }
         assertTrue(literalAt > 0)
-        val before = shown.take(literalAt)
+        val before = shown.take(literalAt).filter { it.span == 2 }
         assertEquals(words + "補詞", before.map { it.text })
         assertEquals(1, shown.count { it.text == "你好" })
         val chip = shown.single { it.text == "補詞" }
@@ -233,7 +234,7 @@ class LingxiChiaKeyMergeTest {
         val letters = shown.filter { it.span == 1 && !it.literal && !it.completion }.map { it.text }
         assertEquals(listOf("你"), letters)
         assertFalse(shown.any { it.text == "呢" })
-        assertTrue(shown.indexOfFirst { it.text == "你" && it.span == 1 } > literalAt)
+        assertTrue(shown.indexOfFirst { it.text == "你" && it.span == 1 } > shown.indexOf(chip))
         session.onEnter()
         assertEquals(listOf("你好"), host.commits)
     }
@@ -241,7 +242,8 @@ class LingxiChiaKeyMergeTest {
     @Test
     fun untonedSupplementSurfaceAppearsOnce() {
         val forms = listOf("ㄋㄧˇ", "ㄋㄧˊ", "ㄏㄠˇ", "ㄏㄠˊ")
-        val words = listOf("你好", "妳好", "泥好", "尼好", "呢好", "擬好", "倪好", "匿好")
+        // Supplements share the row's room with ordinary words, so leave some.
+        val words = listOf("你好", "妳好", "泥好")
         val rows = ArrayList<LexiconRow>()
         words.forEachIndexed { index, word ->
             rows += row(intArrayOf(0, 2), word, 0.9f - index * 0.05f, 0)
@@ -322,7 +324,8 @@ class LingxiChiaKeyMergeTest {
 
     @Test
     fun createdPhraseStaysAheadOfTheSupplementChip() {
-        val words = listOf("你好", "妳好", "泥好", "尼好", "呢好", "擬好", "倪好", "匿好")
+        // Supplements share the row's room with ordinary words, so leave some.
+        val words = listOf("你好", "妳好", "泥好")
         val rows = ArrayList<LexiconRow>()
         words.forEachIndexed { index, word ->
             rows += row(intArrayOf(0, 1), word, 0.9f - index * 0.1f, 0)
@@ -332,7 +335,7 @@ class LingxiChiaKeyMergeTest {
         val host = MergeHost("")
         host.created = listOf(
             Candidate(
-                text = "補詞",
+                text = "自造",
                 engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = 2,
@@ -342,15 +345,15 @@ class LingxiChiaKeyMergeTest {
         val session = session(host, engine(lexicon(SYLLABLES, rows)))
         type(session, "ㄋㄧˇㄏㄠˇ")
         val shown = host.snapshots.last().candidates
-        val createdAt = shown.indexOfFirst { it.text == "補詞" }
+        val createdAt = shown.indexOfFirst { it.text == "自造" }
         val sentenceAt = shown.indexOfFirst { it.text == "你好" }
         val otherAt = shown.indexOfFirst { it.text == "她好" }
         assertTrue(createdAt >= 0 && sentenceAt >= 0 && otherAt >= 0)
         assertTrue(createdAt < sentenceAt)
         assertTrue(sentenceAt < otherAt)
-        assertEquals(1, shown.count { it.text == "補詞" })
+        assertEquals(1, shown.count { it.text == "自造" })
         session.onEnter()
-        assertEquals(listOf("補詞"), host.commits)
+        assertEquals(listOf("自造"), host.commits)
     }
 
     @Test

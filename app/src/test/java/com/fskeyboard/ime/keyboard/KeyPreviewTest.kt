@@ -17,7 +17,7 @@ class KeyPreviewTest {
 
         val latin = KeyboardLayouts.rows(KeyboardMode.LATIN).flatMap { it.keys }
         assertTrue(latin.any { it.label == "a" && KeyPreview.visible(it) })
-        assertTrue(latin.any { it.label == "," && KeyPreview.visible(it) })
+        assertTrue(latin.any { it.label == "." && KeyPreview.visible(it) })
         assertTrue(latin.any { it.action == KeyAction.Shift && !KeyPreview.visible(it) })
         assertTrue(latin.any { it.action == KeyAction.Enter && !KeyPreview.visible(it) })
     }
