@@ -62,6 +62,9 @@ internal sealed interface KeyAction {
     /** Wipes the strokes on the handwriting keyboard. */
     data object ClearInk : KeyAction
 
+    /** A key of a panel, like the voice screen's. The panel handles it, it never reaches the text. */
+    data class Panel(val name: String) : KeyAction
+
     /**
      * A computer key from a tap or a swipe on an English letter.
      * [repeating] is a held modifier sending its own key, instead of arming the next letter.

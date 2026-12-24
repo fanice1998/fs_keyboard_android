@@ -3,11 +3,15 @@ package com.fskeyboard.ime.emoji
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Rect
+import android.graphics.RectF
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
@@ -15,6 +19,16 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.keyboard.KeyAction
+import com.fskeyboard.ime.keyboard.KeyRole
+import com.fskeyboard.ime.keyboard.KeySpec
+import com.fskeyboard.ime.keyboard.KeyboardView
+import com.fskeyboard.ime.keyboard.PlacedKey
+import com.fskeyboard.ime.ui.BackgroundSpacing
+import com.fskeyboard.ime.ui.KeyFonts
+import com.fskeyboard.ime.ui.PanelLook
+import com.fskeyboard.ime.ui.ResolvedKeyboard
+import com.fskeyboard.ime.ui.ThemedPanel
 import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.setPanelKeyFill
 import com.fskeyboard.ime.ui.dp
@@ -26,7 +40,7 @@ import com.fskeyboard.ime.ui.isNightMode
  * an empty history opens on the first catalog category. The bottom-left key
  * leaves for the letter keyboard named by [returnBase].
  */
-internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
+internal class EmojiKeyboardView(context: Context) : FrameLayout(context), ThemedPanel {
 
     var rowHeightDp: Int = KeyboardHeight.DEFAULT_ROW_DP
         set(value) {
@@ -51,7 +65,9 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
     var returnBase: KeyboardMode = KeyboardMode.ZHUYIN
         set(value) {
             field = value
-            if (::returnKey.isInitialized) returnKey.text = emojiReturnLabel(value)
+            if (!::returnKey.isInitialized) return
+            returnKey.text = emojiReturnLabel(value)
+            if (keyLook != null && returnKey.width > 0) placeReturnKey()
         }
 
     var onPick: ((String) -> Unit)? = null
@@ -66,18 +82,33 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             applyColors()
         }
 
+    /** The look of the keys, for the return key. Null draws it the way it was before themes. */
+    private var keyLook: ResolvedKeyboard? = null
+
+    /** Draws the return key and the effects over the emoji once the theme was changed. */
+    private val keys = KeyboardView(context).apply {
+        placed = emptyList()
+        backdropOutside = true
+        vibrationEnabled = false
+        keyPreviewEnabled = false
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        visibility = GONE
+        onKey = { onExit?.invoke() }
+    }
+
     private val catalog: List<EmojiCategory>
     private var history: List<String>
     private var currentCategory = 0
 
+    private val column = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
     private val gridScroll: ScrollView
     private lateinit var grid: GridLayout
     private val catBar: LinearLayout
+    private val bottomBar: LinearLayout
     private lateinit var returnKey: TextView
     private var cellSize = 0
 
     init {
-        orientation = VERTICAL
         setBackgroundColor(colors.emojiBackground)
 
         catalog = EmojiCatalog.load(context)
@@ -101,7 +132,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ),
         )
-        addView(gridScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+        column.addView(gridScroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
 
         returnKey = TextView(context).apply {
             text = emojiReturnLabel(returnBase)
@@ -120,10 +151,10 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             isFocusable = false
             isFocusableInTouchMode = false
         }
-        catBar = LinearLayout(context).apply { orientation = HORIZONTAL }
+        catBar = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         catScroll.addView(catBar)
         val bottom = LinearLayout(context).apply {
-            orientation = HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isBaselineAligned = false
         }
@@ -138,18 +169,68 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             catScroll,
             LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f),
         )
-        addView(bottom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        column.addView(
+            bottom,
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT),
+        )
+        bottomBar = bottom
+        addView(column, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(keys, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
         rebuild()
     }
 
+    override fun applyLook(look: PanelLook) {
+        val changed = keyLook != look.keys
+        keyLook = look.keys
+        look.keys?.let { keys.applyAppearance(it, look.night) }
+        if (colors != look.colors) colors = look.colors else if (changed) applyColors()
+    }
+
     private fun applyColors() {
         setBackgroundColor(colors.emojiBackground)
-        if (::returnKey.isInitialized) {
-            returnKey.setTextColor(colors.text)
-            returnKey.setPanelKeyFill(colors)
-        }
+        if (!::returnKey.isInitialized) return
+        val themed = keyLook != null
+        keys.visibility = if (themed) VISIBLE else GONE
+        // Themed, [keys] draws the key over this view, which stays for its place and for a screen reader.
+        returnKey.setTextColor(if (themed) Color.TRANSPARENT else colors.text)
+        if (themed) returnKey.background = null else returnKey.setPanelKeyFill(colors)
+        returnKey.minimumHeight = if (themed) dp(THEMED_KEY_DP) else 0
+        returnKey.minWidth = dp(if (themed) THEMED_KEY_WIDTH_DP else 48)
+        val side = sideSpace()
+        gridScroll.setPadding(side, 0, side, 0)
+        val edge = if (themed) side + dp(3) else 0
+        bottomBar.setPadding(edge, 0, edge, 0)
         rebuild()
+        requestLayout()
+    }
+
+    private fun isLandscape(): Boolean =
+        resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /** The theme's space beside the keys, the same as on the letter keyboard. */
+    private fun sideSpace(): Int = BackgroundSpacing.sidePx(
+        keyLook?.sidePaddingDp ?: 0,
+        resources.displayMetrics.density,
+        landscape = isLandscape(),
+    )
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Landscape has no space beside the keys.
+        if (keyLook != null) applyColors()
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        super.onLayout(changed, left, top, right, bottom)
+        if (keyLook != null) placeReturnKey()
+    }
+
+    private fun placeReturnKey() {
+        val cell = Rect(0, 0, returnKey.width, returnKey.height)
+        offsetDescendantRectToMyCoords(returnKey, cell)
+        val spec = KeySpec(returnKey.text.toString(), KeyAction.SetMode(returnBase), role = KeyRole.ACTION)
+        keys.placed = listOf(PlacedKey(spec, RectF(cell)))
     }
 
     fun setHistory(items: List<String>) {
@@ -172,7 +253,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val metrics = resources.displayMetrics
         val height = panelHeightPx(
-            landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
+            landscape = isLandscape(),
             rowDp = rowHeightDp,
             landscapeRowDp = landscapeRowDp,
             screenHeightPx = metrics.heightPixels,
@@ -208,6 +289,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             val tv = TextView(context).apply {
                 text = cat.label
                 textSize = 13f
+                keyLook?.text?.takeUnless { it.isStock }?.let { typeface = KeyFonts.forText(context, it, cat.label) }
                 gravity = Gravity.CENTER
                 val pad = dp(10)
                 setPadding(pad, pad / 2, pad, pad / 2)
@@ -227,7 +309,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         currentCategory = index
         val cat = cats[index]
         grid.removeAllViews()
-        cellSize = (resources.displayMetrics.widthPixels - dp(8)) / 8
+        cellSize = (resources.displayMetrics.widthPixels - 2 * sideSpace() - dp(8)) / 8
         if (cellSize <= 0) return
         if (cat.items.isEmpty()) {
             val empty = TextView(context).apply {
@@ -246,7 +328,10 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         }
         cat.items.forEach { emoji ->
             val cell = EmojiCell(context, emoji, cellSize).apply {
-                onTap = { onPick?.invoke(emoji) }
+                onTap = {
+                    onPick?.invoke(emoji)
+                    if (keyLook != null) showPick(this)
+                }
                 onLongPress = { onLongPressRemove?.invoke(emoji) }
             }
             val col = grid.childCount % 8
@@ -257,6 +342,21 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             params.setMargins(dp(1), dp(1), dp(1), dp(1))
             grid.addView(cell, params)
         }
+    }
+
+    /** An emoji has no key face, so it gets the sound and what floats above the keys: snow and glow. */
+    private fun showPick(cell: View) {
+        keys.playKeySound()
+        if (!cell.isAttachedToWindow || cell.width == 0) return
+        val at = Rect(0, 0, cell.width, cell.height)
+        offsetDescendantRectToMyCoords(cell, at)
+        keys.playFloating(RectF(at))
+    }
+
+    private companion object {
+        /** A themed key keeps the theme's gap inside this, so it needs more room than the bare label. */
+        const val THEMED_KEY_DP = 44
+        const val THEMED_KEY_WIDTH_DP = 56
     }
 
     private class EmojiCell(context: Context, val emoji: String, val cellSize: Int) : View(context) {

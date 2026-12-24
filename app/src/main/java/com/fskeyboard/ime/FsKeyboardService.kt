@@ -71,6 +71,8 @@ import com.fskeyboard.ime.latency.KeyLatency
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.ui.KeyboardInsets
 import com.fskeyboard.ime.ui.KeyStage
+import com.fskeyboard.ime.ui.PanelLook
+import com.fskeyboard.ime.ui.applyLookToPanels
 import com.fskeyboard.ime.candidate.BarMic
 import com.fskeyboard.ime.keyboard.TapHaptics
 import com.fskeyboard.ime.voice.SystemSpeech
@@ -162,6 +164,9 @@ class FsKeyboardService : InputMethodService() {
     /** Landscape with two key groups: candidates are in the middle, the bar above is gone. */
     private var centerActive = false
     private var voiceView: VoiceInputView? = null
+
+    /** Holds the keys and every panel that takes their place. */
+    private var keyStage: KeyStage? = null
     private var speech: SystemSpeech? = null
     private val voice = VoiceSession()
     private var voiceTimeoutRound = 0
@@ -723,6 +728,7 @@ class FsKeyboardService : InputMethodService() {
                 ),
             )
         }
+        keyStage = keys
         root.addView(
             keys,
             LinearLayout.LayoutParams(
@@ -2033,9 +2039,8 @@ class FsKeyboardService : InputMethodService() {
         }
         val resolved = themeSpec.resolved(night, dir)
         candidateChrome = themeSpec.candidateChrome(night)
-        applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
-        handwritingView?.refresh()
+        applyPanelLook(themeSpec.panelLook(night, resolved))
         applyFrame(night)
         // The bottom space is part of the strip under the keys, so it follows the theme too.
         if (lastClearance >= 0) updateSpacer(lastClearance, lastNavigationBars)
@@ -2166,13 +2171,10 @@ class FsKeyboardService : InputMethodService() {
     }
 
     /** Every panel reads the same theme. Called whenever the theme or the night mode is applied. */
-    private fun applyPanelColors(night: Boolean) {
-        val colors = themeSpec.panelColors(night)
-        panelColors = colors
-        emojiView?.colors = colors
-        handwritingView?.colors = colors
-        voiceView?.colors = colors
-        compositionPreview?.colors = colors
+    private fun applyPanelLook(look: PanelLook) {
+        panelColors = look.colors
+        keyStage?.applyLookToPanels(look)
+        compositionPreview?.colors = look.colors
     }
 
     private companion object {

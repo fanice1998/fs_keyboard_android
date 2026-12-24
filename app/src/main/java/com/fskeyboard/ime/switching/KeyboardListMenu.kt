@@ -13,6 +13,7 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateLook
 import com.fskeyboard.ime.ui.dp
 
 /**
@@ -79,11 +80,13 @@ internal class KeyboardListMenu {
         onOthers: () -> Unit,
     ): LinearLayout {
         val context = anchor.context
+        val corner = if (chrome.look.cornerDp == CandidateLook.DEFAULT_CORNER_DP) ROW_CORNER_DP else chrome.look.cornerDp
         val column = LinearLayout(context).apply {
             orientation = if (landscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             val pad = dp(6)
             setPadding(pad, pad, pad, pad)
-            background = rounded(chrome.unselected, dp(14).toFloat())
+            // It floats over the keys, so it stays solid even where the candidates let the background through.
+            background = rounded(chrome.unselected or 0xFF000000.toInt(), dp(corner + 5).toFloat())
         }
         fun row(text: String, chosen: Boolean, act: () -> Unit) {
             val view = TextView(context).apply {
@@ -93,7 +96,7 @@ internal class KeyboardListMenu {
                 gravity = Gravity.CENTER_VERTICAL
                 setTextColor(chrome.text)
                 if (chosen) typeface = Typeface.DEFAULT_BOLD
-                background = rounded(if (chosen) chrome.selected else Color.TRANSPARENT, dp(9).toFloat())
+                background = rounded(if (chosen) chrome.selected else Color.TRANSPARENT, dp(corner).toFloat())
                 minHeight = dp(44)
                 minWidth = dp(if (landscape) 72 else 168)
                 setPadding(dp(14), 0, dp(14), 0)
@@ -127,6 +130,10 @@ internal class KeyboardListMenu {
     private fun rounded(color: Int, corner: Float) = GradientDrawable().apply {
         cornerRadius = corner
         setColor(color)
+    }
+
+    private companion object {
+        const val ROW_CORNER_DP = 9
     }
 }
 
