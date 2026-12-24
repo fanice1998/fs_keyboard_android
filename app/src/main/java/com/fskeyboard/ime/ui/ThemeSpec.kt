@@ -101,11 +101,17 @@ internal data class ThemeSide(
     /** Reading bubble face and text. Drawn only while [ThemeShape.bubbleOwn] is on. */
     val bubbleFill: Int = candidateUnselected,
     val bubbleText: Int = candidateText,
-    /** Ripple, snow and glow color. Starts as [accent]. */
-    val effectColor: Int = accent,
-    /** Color of the background pattern. Starts as [accent]. */
-    val patternColor: Int = accent,
+    /** Ripple, snow and glow color. Starts as [accent], made strong enough to be seen. */
+    val effectColor: Int = VisibleInk.of(accent, listOf(key, background)),
+    /** Color of the background pattern. Starts as [accent], made strong enough to be seen. */
+    val patternColor: Int = VisibleInk.of(accent, listOf(background)),
 ) {
+    /** What [effectColor] is until the user picks one. */
+    val defaultEffect: Int get() = VisibleInk.of(accent, listOf(key, background))
+
+    /** What [patternColor] is until the user picks one. */
+    val defaultPattern: Int get() = VisibleInk.of(accent, listOf(background))
+
     /**
      * Moves the own colors that were still equal to the color they follow along with it, after an
      * edit turned [old] into this side. A color the user chose, or this edit just set, stays.
@@ -122,8 +128,8 @@ internal data class ThemeSide(
             enterLabel = follow(enterLabel, old.enterLabel, old.label, label),
             bubbleFill = follow(bubbleFill, old.bubbleFill, old.candidateUnselected, candidateUnselected),
             bubbleText = follow(bubbleText, old.bubbleText, old.candidateText, candidateText),
-            effectColor = follow(effectColor, old.effectColor, old.accent, accent),
-            patternColor = follow(patternColor, old.patternColor, old.accent, accent),
+            effectColor = follow(effectColor, old.effectColor, old.defaultEffect, defaultEffect),
+            patternColor = follow(patternColor, old.patternColor, old.defaultPattern, defaultPattern),
         )
     }
 
@@ -432,7 +438,7 @@ internal data class ThemeSpec(
             glossPercent = shape.keyGlossPercent,
             coloring = KeyColoring.of(s, shape, through, solidFace, night),
             text = KeyTextStyle.of(shape, night),
-            effectColor = if (s.effectColor != s.accent) s.effectColor else null,
+            effectColor = if (s.effectColor != s.defaultEffect) s.effectColor else null,
             effectSpeedPercent = shape.effectSpeedPercent,
             keySound = shape.keySound,
             keySoundVolume = shape.keySoundVolume,
@@ -725,8 +731,8 @@ internal object ThemeSpecCodec {
             if (missing("enterLabel")) next = next.copy(enterLabel = next.label)
             if (missing("bubbleFill")) next = next.copy(bubbleFill = next.candidateUnselected)
             if (missing("bubbleText")) next = next.copy(bubbleText = next.candidateText)
-            if (missing("effectColor")) next = next.copy(effectColor = next.accent)
-            if (missing("patternColor")) next = next.copy(patternColor = next.accent)
+            if (missing("effectColor")) next = next.copy(effectColor = next.defaultEffect)
+            if (missing("patternColor")) next = next.copy(patternColor = next.defaultPattern)
             return next.opaque()
         }
         val d = fallback.shape

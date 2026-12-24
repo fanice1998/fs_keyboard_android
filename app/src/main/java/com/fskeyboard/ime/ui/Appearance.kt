@@ -139,6 +139,9 @@ internal data class CandidateChrome(
     /** Style, height, size and corner of the candidates. The defaults are the old drawing. */
     val look: CandidateLook = CandidateLook.STOCK,
 ) {
+    /** The line under the chosen word: [selected], made strong enough to be seen on the bar. */
+    val line: Int = VisibleInk.of(selected, listOf(bar))
+
     companion object {
         fun resolve(night: Boolean, overrides: AppearanceOverrides): CandidateChrome {
             val base = KeyboardPalette.of(night)

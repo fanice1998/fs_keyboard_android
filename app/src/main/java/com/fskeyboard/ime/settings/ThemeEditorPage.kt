@@ -866,7 +866,7 @@ internal class ThemeEditorPage(
                     ThemeViews.fontRow(
                         activity,
                         names,
-                        "ㄅㄆˇ",
+                        "ㄅㄆ",
                         fonts.map { KeyFonts.of(activity, KeyText.pick(it, shape.labelWeight)) },
                         fonts.indexOf(shape.labelFont),
                     ) { index -> edit { ThemeEdits.labelFont(it, fonts[index]) } },

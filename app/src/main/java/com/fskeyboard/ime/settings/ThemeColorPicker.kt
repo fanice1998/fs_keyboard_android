@@ -18,7 +18,6 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.haloColor
-import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.parseHexColor
 import kotlin.math.roundToInt
 
@@ -187,7 +186,7 @@ internal object ThemeColorPicker {
 
     /** A color square with an outline that shows on both a light and a dark page. */
     fun swatchBackground(activity: Activity, color: Int, selected: Boolean): GradientDrawable {
-        val night = activity.isNightMode()
+        val night = ThemeViews.pageIsDark(activity)
         val line = if (night) 0xFFC7C7CC.toInt() else 0xFF3A3A3C.toInt()
         return GradientDrawable().apply {
             setColor(color or 0xFF000000.toInt())

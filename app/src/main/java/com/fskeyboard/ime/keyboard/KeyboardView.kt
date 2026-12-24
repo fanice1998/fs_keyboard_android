@@ -27,6 +27,7 @@ import com.fskeyboard.ime.ui.AppearanceImageCache
 import com.fskeyboard.ime.ui.BackgroundSpacing
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyEffects
+import com.fskeyboard.ime.ui.VisibleInk
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.Corners
@@ -271,6 +272,7 @@ internal class KeyboardView(context: Context) : View(context) {
         resolvedNight = night
         if (paintResolved == resolved) return
         val sideChanged = paintResolved.sidePaddingDp != resolved.sidePaddingDp
+        defaultEffect = VisibleInk.of(resolved.palette.accent, listOf(resolved.palette.key, resolved.palette.background))
         paintResolved = resolved
         // The side space moves every key, so the keys are laid out again.
         if (sideChanged && width > 0 && height > 0) layoutKeys(width, height)
@@ -426,6 +428,8 @@ internal class KeyboardView(context: Context) : View(context) {
     private var fxCount = 0
     private var fxKind = KeyAnimation.NONE
     private val fxDirty = RectF()
+    /** The theme's accent, strong enough to be seen on the keys and between them. */
+    private var defaultEffect = 0
     /** A six-armed snowflake one unit in radius, drawn as lines. */
     private val flakePath = Path().apply {
         for (i in 0 until 6) {
@@ -716,12 +720,13 @@ internal class KeyboardView(context: Context) : View(context) {
                         cornerHintPaint.typeface = null
                         cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
                         cornerHintPaint.color = ink
-                        canvas.drawText(
-                            hintText,
-                            draw.right - dp(4),
-                            draw.top - cornerHintPaint.ascent() + dp(2),
-                            cornerHintPaint,
-                        )
+                        // A label at the top leaves the lower corner free, so the hint goes there.
+                        val hintY = if (paintResolved.text.align == LabelAlign.CENTER) {
+                            draw.top - cornerHintPaint.ascent() + dp(1)
+                        } else {
+                            draw.bottom - cornerHintPaint.descent() - dp(1)
+                        }
+                        canvas.drawText(hintText, draw.right - dp(4), hintY, cornerHintPaint)
                     }
                     val secondary = box.spec.secondary
                     if (secondary is KeyAction.Character) {
@@ -1403,38 +1408,33 @@ internal class KeyboardView(context: Context) : View(context) {
         val hint = d.cornerHint
         label.textAlign = if (KeyText.leftAligned(align)) Paint.Align.LEFT else Paint.Align.CENTER
         label.textSize = wanted
+        val hintRoom = if (hint != null) dpf(KeyText.HINT_ROOM_DP) else 0f
+        // With a hint in the upper corner the label moves down by half of what the hint takes.
+        val centerY = draw.centerY() + if (align == LabelAlign.CENTER) hintRoom / 2f else 0f
         val needFit = wanted > stock || align != LabelAlign.CENTER || hint != null
         if (needFit) {
-            var hintW = 0f
-            var hintBottom = 0f
-            if (hint != null) {
-                cornerHintPaint.typeface = null
-                cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
-                hintW = cornerHintPaint.measureText(hint) + dp(4)
-                hintBottom = dp(2) + cornerHintPaint.descent() - cornerHintPaint.ascent()
-            }
             val fitted = KeyText.fit(
                 size = wanted,
                 textWidth = label.measureText(text),
-                glyphHeight = label.descent() - label.ascent(),
+                // The hint only keeps off what is drawn, not the empty room a font has above and below.
+                glyphHeight = if (hintRoom > 0f) wanted else label.descent() - label.ascent(),
                 faceW = draw.width(),
                 faceH = draw.height(),
                 sideMargin = dpf(KeyText.SIDE_MARGIN_DP),
                 align = align,
-                hintW = hintW,
-                hintBottom = hintBottom,
+                hintRoom = hintRoom,
                 leftPad = dpf(KeyText.LEFT_PAD_DP),
             )
             // A text that already did not fit in the stock size is not made smaller than it was.
-            label.textSize = if (wanted > stock) maxOf(fitted, minOf(stock, wanted)) else fitted
+            label.textSize = if (wanted > stock && hint == null) maxOf(fitted, stock) else fitted
         }
         val byGlyph = tone && (style.toneSp != KeyText.TONE_UNSET || split) && align == LabelAlign.CENTER
         val baseline = if (byGlyph) {
             // Tone marks sit at the edge of the em box, so center the glyph itself.
             label.getTextBounds(text, 0, text.length, textBounds)
-            draw.centerY() - (textBounds.top + textBounds.bottom) / 2f
+            centerY - (textBounds.top + textBounds.bottom) / 2f
         } else {
-            KeyText.baseline(align, draw.top, draw.centerY(), label.ascent(), label.descent(), dpf(KeyText.TOP_PAD_DP))
+            KeyText.baseline(align, draw.top, centerY, label.ascent(), label.descent(), dpf(KeyText.TOP_PAD_DP))
         }
         val x = KeyText.anchorX(align, draw.left, draw.centerX(), dpf(KeyText.LEFT_PAD_DP))
         when (style.backing) {
@@ -2071,7 +2071,7 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun effectInk(): Int {
         val resolved = paintResolved
-        return resolved.effectColor ?: resolved.palette.accent
+        return resolved.effectColor ?: defaultEffect
     }
 
     /** Draws every live group above all the keys. Nothing is allocated here. */

@@ -164,25 +164,29 @@ internal object KeyLook {
     // Grid
     // ---------------------------------------------------------------
 
-    /** Which sides of each cell have another cell that covers the whole side. */
+    /** Which sides of each cell have other cells that together cover the whole side. */
     fun gridEdges(cells: List<KeyBounds>): List<GridEdges> {
         return cells.mapIndexed { index, c ->
-            var left = false
-            var top = false
-            var right = false
-            var bottom = false
-            for (other in cells.indices) {
-                if (other == index) continue
-                val o = cells[other]
-                val coversRows = o.top <= c.top + EDGE_TOLERANCE && o.bottom >= c.bottom - EDGE_TOLERANCE
-                val coversColumns = o.left <= c.left + EDGE_TOLERANCE && o.right >= c.right - EDGE_TOLERANCE
-                if (coversRows && abs(o.right - c.left) <= EDGE_TOLERANCE) left = true
-                if (coversRows && abs(o.left - c.right) <= EDGE_TOLERANCE) right = true
-                if (coversColumns && abs(o.bottom - c.top) <= EDGE_TOLERANCE) top = true
-                if (coversColumns && abs(o.top - c.bottom) <= EDGE_TOLERANCE) bottom = true
-            }
-            GridEdges(left, top, right, bottom)
+            val others = cells.filterIndexed { i, _ -> i != index }
+            fun rows(touching: List<KeyBounds>) = covered(touching.map { it.top to it.bottom }, c.top, c.bottom)
+            fun columns(touching: List<KeyBounds>) = covered(touching.map { it.left to it.right }, c.left, c.right)
+            GridEdges(
+                left = rows(others.filter { abs(it.right - c.left) <= EDGE_TOLERANCE }),
+                top = columns(others.filter { abs(it.bottom - c.top) <= EDGE_TOLERANCE }),
+                right = rows(others.filter { abs(it.left - c.right) <= EDGE_TOLERANCE }),
+                bottom = columns(others.filter { abs(it.top - c.bottom) <= EDGE_TOLERANCE }),
+            )
         }
+    }
+
+    /** True when [spans] leave no gap between [from] and [to]. A key can sit over two others. */
+    private fun covered(spans: List<Pair<Float, Float>>, from: Float, to: Float): Boolean {
+        var reached = from
+        for ((start, end) in spans.sortedBy { it.first }) {
+            if (start > reached + EDGE_TOLERANCE) break
+            reached = max(reached, end)
+        }
+        return spans.isNotEmpty() && reached >= to - EDGE_TOLERANCE
     }
 
     /**

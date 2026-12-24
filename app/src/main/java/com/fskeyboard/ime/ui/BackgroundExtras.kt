@@ -54,7 +54,7 @@ internal object BackgroundPatterns {
     const val SIZE_DEFAULT_DP = 16
 
     /** The pattern at 100% covers its lines with this much of its color (0..255). */
-    private const val MAX_ALPHA = 140
+    private const val MAX_ALPHA = 200
 
     /** Alpha 0..255 of the pattern color where the pattern is fully there. */
     fun alpha(percent: Int): Int =
