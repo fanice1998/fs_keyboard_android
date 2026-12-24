@@ -1,11 +1,16 @@
 package com.fskeyboard.ime.emoji
 
 import android.app.Activity
+import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
+import com.fskeyboard.ime.keyboard.KeyAction
+import com.fskeyboard.ime.keyboard.KeyRepeat
+import com.fskeyboard.ime.keyboard.KeyboardMode
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -127,6 +132,64 @@ class EmojiTouchTest {
         assertEquals(typed, history.all())
     }
 
+    private fun key(view: EmojiKeyboardView, action: KeyAction): RectF =
+        view.keys.placed.orEmpty().first { it.spec.action == action }.cell
+
+    private fun hold(view: EmojiKeyboardView, action: KeyAction, ms: Long) {
+        val cell = key(view, action)
+        touch(view, MotionEvent.ACTION_DOWN, cell.centerX(), cell.centerY())
+        pass(ms)
+        touch(view, MotionEvent.ACTION_UP, cell.centerX(), cell.centerY())
+        pass(2000)
+    }
+
+    @Test
+    fun theKeysUnderTheEmojiSendWhatTheyShow() {
+        val view = open()
+        val sent = ArrayList<String>()
+        view.onKey = { sent += it.toString() }
+        view.onExit = { sent += "back" }
+        view.keys.onDeletePress = { sent += "press" }
+        view.keys.onDeleteRelease = { sent += "release" }
+        hold(view, KeyAction.Space, 60)
+        hold(view, KeyAction.Enter, 60)
+        hold(view, KeyAction.SetMode(KeyboardMode.ZHUYIN), 60)
+        assertEquals(listOf("Space", "Enter", "back"), sent)
+        sent.clear()
+        hold(view, KeyAction.Backspace, 60)
+        assertEquals(listOf("press", "Backspace", "release"), sent)
+        assertEquals(emptyList<String>(), typed)
+    }
+
+    @Test
+    fun holdingDeleteRepeatsLikeOnTheOtherKeyboards() {
+        val view = open()
+        var deletes = 0
+        view.onKey = { deletes += 1 }
+        hold(view, KeyAction.Backspace, KeyRepeat.DELAY_MS + 5 * KeyRepeat.DELETE_MS)
+        // One on the touch, one when the hold starts, and one for each interval.
+        assertEquals(7, deletes)
+    }
+
+    @Test
+    fun aCategoryOpensOnATapAndIsNamed() {
+        val view = open("🍎", "🍊")
+        val names = EmojiCatalog.withHistory(activity, emptyList()).map { it.label }
+        fun tabs(at: View): List<View> = when {
+            at.contentDescription in names -> listOf(at)
+            at is ViewGroup -> (0 until at.childCount).flatMap { tabs(at.getChildAt(it)) }
+            else -> emptyList()
+        }
+        assertEquals(names, tabs(view).map { it.contentDescription })
+        assertEquals(listOf(names[0]), tabs(view).filter { it.isSelected }.map { it.contentDescription })
+        touch(view, MotionEvent.ACTION_DOWN, 98f, 40f)
+        touch(view, MotionEvent.ACTION_UP, 98f, 40f)
+        pass(1000)
+        assertEquals(listOf(names[1]), tabs(view).filter { it.isSelected }.map { it.contentDescription })
+        press(view, column = 0, holdMs = 60)
+        assertEquals(listOf(EmojiCatalog.load(activity).first().items.first()), typed)
+    }
+
     @Test
     fun scrollingNeitherTypesNorRemoves() {
         val many = (0 until 90).map { String(Character.toChars(0x1F400 + it)) }
@@ -146,6 +209,7 @@ class EmojiTouchTest {
 
     private companion object {
         const val WIDTH = 720
-        const val ROW_ONE = 45f
+        /** The middle of the first row of emoji, under the 40 dp of categories. */
+        const val ROW_ONE = 80f + 45f
     }
 }

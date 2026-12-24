@@ -23,6 +23,16 @@ internal enum class KeyIcon {
     GEAR,
     HIDE_KEYBOARD,
     PALETTE,
+    CLOCK,
+    THUMB,
+    PERSON,
+    PAW,
+    FOOD,
+    TROPHY,
+    BULB,
+    HEART,
+    CAR,
+    FLAG,
 }
 
 internal object KeyIcons {
@@ -76,6 +86,16 @@ internal object KeyIcons {
             KeyIcon.GEAR -> drawGear(canvas, paint)
             KeyIcon.HIDE_KEYBOARD -> drawHideKeyboard(canvas, paint)
             KeyIcon.PALETTE -> drawPalette(canvas, paint)
+            KeyIcon.CLOCK -> drawClock(canvas, paint)
+            KeyIcon.THUMB -> drawThumb(canvas, paint)
+            KeyIcon.PERSON -> drawPerson(canvas, paint)
+            KeyIcon.PAW -> drawPaw(canvas, paint)
+            KeyIcon.FOOD -> drawFood(canvas, paint)
+            KeyIcon.TROPHY -> drawTrophy(canvas, paint)
+            KeyIcon.BULB -> drawBulb(canvas, paint)
+            KeyIcon.HEART -> drawHeart(canvas, paint)
+            KeyIcon.CAR -> drawCar(canvas, paint)
+            KeyIcon.FLAG -> drawFlag(canvas, paint)
         }
     }
 
@@ -262,6 +282,145 @@ internal object KeyIcons {
         canvas.drawLine(10.4f, 8.2f, 10.5f, 8.2f, paint)
         canvas.drawLine(15f, 8.4f, 15.1f, 8.4f, paint)
     }
+
+    private fun drawClock(canvas: Canvas, paint: Paint) {
+        canvas.drawCircle(12f, 12f, 8f, paint)
+        canvas.drawLine(12f, 7.4f, 12f, 12f, paint)
+        canvas.drawLine(12f, 12f, 15.2f, 13.8f, paint)
+    }
+
+    private fun drawThumb(canvas: Canvas, paint: Paint) {
+        oval.set(3.5f, 11f, 6.9f, 20f)
+        canvas.drawRoundRect(oval, 0.8f, 0.8f, paint)
+        path.reset()
+        path.moveTo(6.9f, 11.6f)
+        path.lineTo(10.6f, 4f)
+        path.quadTo(13.1f, 4f, 13.1f, 6.6f)
+        path.lineTo(12.6f, 9.6f)
+        path.lineTo(18.3f, 9.6f)
+        path.quadTo(20.6f, 9.6f, 20.3f, 11.9f)
+        path.lineTo(19.3f, 18f)
+        path.quadTo(18.9f, 20f, 16.9f, 20f)
+        path.lineTo(6.9f, 20f)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawPerson(canvas: Canvas, paint: Paint) {
+        canvas.drawCircle(12f, 7.6f, 3.6f, paint)
+        path.reset()
+        path.moveTo(4.8f, 20f)
+        path.cubicTo(4.8f, 15.8f, 8f, 14f, 12f, 14f)
+        path.cubicTo(16f, 14f, 19.2f, 15.8f, 19.2f, 20f)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawPaw(canvas: Canvas, paint: Paint) {
+        for (toe in PAW_TOES) {
+            oval.set(toe.first - 1.5f, toe.second - 2f, toe.first + 1.5f, toe.second + 2f)
+            canvas.drawOval(oval, paint)
+        }
+        path.reset()
+        path.moveTo(12f, 12.4f)
+        path.cubicTo(15f, 12.4f, 17.4f, 15.4f, 17.4f, 17.6f)
+        path.cubicTo(17.4f, 19.6f, 15.6f, 20f, 14.4f, 19.6f)
+        path.cubicTo(12.8f, 19.1f, 11.2f, 19.1f, 9.6f, 19.6f)
+        path.cubicTo(8.4f, 20f, 6.6f, 19.6f, 6.6f, 17.6f)
+        path.cubicTo(6.6f, 15.4f, 9f, 12.4f, 12f, 12.4f)
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    /** A fork and a knife. */
+    private fun drawFood(canvas: Canvas, paint: Paint) {
+        canvas.drawLine(8f, 3.5f, 8f, 20.5f, paint)
+        path.reset()
+        path.moveTo(5f, 3.5f)
+        path.lineTo(5f, 7.6f)
+        path.quadTo(5f, 10.8f, 8f, 10.8f)
+        path.quadTo(11f, 10.8f, 11f, 7.6f)
+        path.lineTo(11f, 3.5f)
+        path.moveTo(16.2f, 20.5f)
+        path.lineTo(16.2f, 3.5f)
+        path.quadTo(19.8f, 6f, 19.8f, 11.4f)
+        path.quadTo(19.8f, 13.2f, 18f, 13.2f)
+        path.lineTo(16.2f, 13.2f)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawTrophy(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(7.5f, 4f)
+        path.lineTo(16.5f, 4f)
+        path.lineTo(16.5f, 9.5f)
+        path.cubicTo(16.5f, 12.4f, 14.6f, 14.4f, 12f, 14.4f)
+        path.cubicTo(9.4f, 14.4f, 7.5f, 12.4f, 7.5f, 9.5f)
+        path.close()
+        path.moveTo(7.5f, 5.8f)
+        path.lineTo(4f, 5.8f)
+        path.quadTo(4f, 10.4f, 7.8f, 10.8f)
+        path.moveTo(16.5f, 5.8f)
+        path.lineTo(20f, 5.8f)
+        path.quadTo(20f, 10.4f, 16.2f, 10.8f)
+        canvas.drawPath(path, paint)
+        canvas.drawLine(12f, 14.4f, 12f, 20f, paint)
+        canvas.drawLine(8.4f, 20f, 15.6f, 20f, paint)
+    }
+
+    private fun drawBulb(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(9.5f, 16.4f)
+        path.cubicTo(9.5f, 14f, 6.2f, 13f, 6.2f, 9.2f)
+        path.cubicTo(6.2f, 6f, 8.8f, 3.5f, 12f, 3.5f)
+        path.cubicTo(15.2f, 3.5f, 17.8f, 6f, 17.8f, 9.2f)
+        path.cubicTo(17.8f, 13f, 14.5f, 14f, 14.5f, 16.4f)
+        path.close()
+        canvas.drawPath(path, paint)
+        canvas.drawLine(10f, 19.8f, 14f, 19.8f, paint)
+    }
+
+    private fun drawHeart(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(12f, 20f)
+        path.cubicTo(5f, 15f, 3.5f, 11.6f, 3.5f, 9f)
+        path.cubicTo(3.5f, 6.3f, 5.6f, 4.5f, 7.9f, 4.5f)
+        path.cubicTo(9.7f, 4.5f, 11.2f, 5.4f, 12f, 7f)
+        path.cubicTo(12.8f, 5.4f, 14.3f, 4.5f, 16.1f, 4.5f)
+        path.cubicTo(18.4f, 4.5f, 20.5f, 6.3f, 20.5f, 9f)
+        path.cubicTo(20.5f, 11.6f, 19f, 15f, 12f, 20f)
+        path.close()
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawCar(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(4f, 17f)
+        path.lineTo(4f, 12.2f)
+        path.lineTo(6.1f, 7.2f)
+        path.quadTo(6.6f, 6f, 8f, 6f)
+        path.lineTo(16f, 6f)
+        path.quadTo(17.4f, 6f, 17.9f, 7.2f)
+        path.lineTo(20f, 12.2f)
+        path.lineTo(20f, 17f)
+        path.close()
+        canvas.drawPath(path, paint)
+        canvas.drawLine(4f, 11.8f, 20f, 11.8f, paint)
+        canvas.drawLine(7.2f, 14.5f, 7.8f, 14.5f, paint)
+        canvas.drawLine(16.2f, 14.5f, 16.8f, 14.5f, paint)
+        canvas.drawLine(6.4f, 17f, 6.4f, 19.4f, paint)
+        canvas.drawLine(17.6f, 17f, 17.6f, 19.4f, paint)
+    }
+
+    private fun drawFlag(canvas: Canvas, paint: Paint) {
+        canvas.drawLine(6f, 3.5f, 6f, 20.5f, paint)
+        path.reset()
+        path.moveTo(6f, 4.6f)
+        path.cubicTo(9.5f, 3f, 13f, 6.6f, 19f, 4.6f)
+        path.lineTo(19f, 13.6f)
+        path.cubicTo(13f, 15.6f, 9.5f, 12f, 6f, 13.6f)
+        canvas.drawPath(path, paint)
+    }
+
+    private val PAW_TOES = listOf(5.4f to 11.2f, 9.4f to 6.8f, 14.6f to 6.8f, 18.6f to 11.2f)
 
     private const val GEAR_TEETH = 8
 
