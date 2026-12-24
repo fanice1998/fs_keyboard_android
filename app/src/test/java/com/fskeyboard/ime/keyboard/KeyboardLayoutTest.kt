@@ -35,7 +35,7 @@ class KeyboardLayoutTest {
         ).flatMap { it.keys }.first { it.action == KeyAction.Enter }
         assertEquals("", check.label)
         assertEquals(KeyIcon.CHECK, check.icon)
-        assertTrue(specs.any { it.icon == KeyIcon.GLOBE && it.action == KeyAction.SetMode(KeyboardMode.ZHUYIN) })
+        assertTrue(specs.any { it.icon == KeyIcon.GLOBE && it.action == KeyAction.NextKeyboard })
     }
 
     @Test
@@ -86,7 +86,7 @@ class KeyboardLayoutTest {
         assertFalse(actions.contains(KeyAction.Punctuation("。")))
         assertFalse(actions.contains(KeyAction.Character(',')))
         assertFalse(actions.contains(KeyAction.Character('.')))
-        assertTrue(actions.contains(KeyAction.SetMode(KeyboardMode.LATIN)))
+        assertTrue(actions.contains(KeyAction.NextKeyboard))
         assertTrue(actions.contains(KeyAction.SetMode(KeyboardMode.SYMBOLS)))
         assertTrue(actions.contains(KeyAction.Space))
         assertTrue(actions.contains(KeyAction.Backspace))
@@ -97,8 +97,8 @@ class KeyboardLayoutTest {
         assertEquals(KeyIcon.RETURN, specs.first { it.action == KeyAction.Enter }.icon)
         assertEquals(KeyIcon.SYMBOLS, specs.first { it.action == KeyAction.SetMode(KeyboardMode.SYMBOLS) }.icon)
         val globe = specs.first { it.icon == KeyIcon.GLOBE }
-        assertEquals(KeyAction.SetMode(KeyboardMode.LATIN), globe.action)
-        assertEquals(KeyAction.NextInputMethod, globe.secondary)
+        assertEquals(KeyAction.NextKeyboard, globe.action)
+        assertEquals(KeyAction.KeyboardList, globe.secondary)
         assertEquals(1f / 3f, rows[1].leading, 0.0001f)
         assertEquals(2f / 3f, rows[1].trailing, 0.0001f)
         assertEquals(2f / 3f, rows[2].leading, 0.0001f)
@@ -138,8 +138,8 @@ class KeyboardLayoutTest {
         assertEquals(KeyAction.Punctuation(","), bottom[1].action)
         assertEquals(null, bottom[1].secondary)
         assertEquals(KeyIcon.GLOBE, bottom[2].icon)
-        assertEquals(KeyAction.SetMode(KeyboardMode.LATIN), bottom[2].action)
-        assertEquals(KeyAction.NextInputMethod, bottom[2].secondary)
+        assertEquals(KeyAction.NextKeyboard, bottom[2].action)
+        assertEquals(KeyAction.KeyboardList, bottom[2].secondary)
         assertTrue(bottom[2].swipes.isEmpty())
         assertEquals(KeyAction.Space, bottom[3].action)
         assertEquals(KeyAction.Bopomofo("ㄦ", '-'), bottom[4].action)
@@ -183,8 +183,8 @@ class KeyboardLayoutTest {
         assertEquals(KeyIcon.SYMBOLS, zhuyin[3].keys.last().icon)
         val bottom = zhuyin.last()
         assertEquals(KeyIcon.SYMBOLS, bottom.keys.first().icon)
-        assertEquals(KeyAction.SetMode(KeyboardMode.LATIN), bottom.keys[1].action)
-        assertEquals(KeyAction.NextInputMethod, bottom.keys[1].secondary)
+        assertEquals(KeyAction.NextKeyboard, bottom.keys[1].action)
+        assertEquals(KeyAction.KeyboardList, bottom.keys[1].secondary)
         assertEquals(2, bottom.keys.count { it.action == KeyAction.Space })
         val right = bottom.keys.drop(bottom.splitAt)
         assertEquals(KeyAction.Space, right[0].action)

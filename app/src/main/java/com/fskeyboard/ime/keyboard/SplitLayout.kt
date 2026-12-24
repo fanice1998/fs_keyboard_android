@@ -134,7 +134,7 @@ internal object SplitLayout {
     }
 
     /**
-     * Height in dp of the emoji and handwriting panels in landscape. The panel plus the
+     * Height in dp of the emoji panel and the handwriting keys in landscape. The panel plus the
      * [CANDIDATE_BAR_DP] bar is as tall as the zhuyin key area, so switching does not jump.
      */
     fun panelDp(screenDp: Float, settingDp: Float): Float {
