@@ -434,6 +434,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_OTP_DETECTION, enabled).apply()
     }
 
+    /** Reads codes from Gmail notifications. Off until the user turns it on. */
+    fun mailOtpEnabled(): Boolean = prefs.getBoolean(KEY_MAIL_OTP, false)
+
+    fun setMailOtpEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MAIL_OTP, enabled).apply()
+    }
+
     /**
      * The letter keyboard last chosen by the user. Missing or unknown values are zhuyin.
      * Symbol pages are not stored. An email field must not call [setLetterMode].
@@ -482,6 +489,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_GESTURE_LOG = "gesture_log_enabled"
         const val KEY_GESTURE_LOG_CLEARS = "gesture_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
+        const val KEY_MAIL_OTP = "mail_otp_enabled"
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_PEN_WRITING = "pen_writing_enabled"
         const val KEY_HANDWRITING_CHOSEN = "handwriting_chosen"

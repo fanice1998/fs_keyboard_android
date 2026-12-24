@@ -72,6 +72,11 @@
     <string name="handwriting_debug_switch">顯示兩個模型的候選</string>
     <string name="handwriting_debug_summary">在寫字區上方分開列出中文和英文模型的結果。</string>
     <string name="otp_summary">複製簡訊或信裡的驗證碼後，候選列會出現按鈕，五分鐘內有效。</string>
+    <string name="mail_otp_switch">從 Gmail 通知讀驗證碼</string>
+    <string name="mail_otp_summary">不用複製，收到信就出現按鈕。要開通知存取，飛雪就能收到手機上所有通知，但只看 Gmail 的，也只留驗證碼，五分鐘後忘掉。</string>
+    <string name="mail_otp_no_access">還沒開通知存取，所以讀不到。請在系統的通知存取裡允許飛雪。</string>
+    <string name="mail_otp_hidden">通知存取開了，但系統會對飛雪遮住驗證碼。要用 Shizuku 或電腦執行一行指令才讀得到。</string>
+    <string name="mail_otp_ready">已經開好。只看 Gmail 的通知，也只留驗證碼，五分鐘後忘掉。</string>
     <string name="touch_log_switch">觸控紀錄</string>
     <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
     <string name="selection_log_switch">選字紀錄</string>

@@ -59,6 +59,23 @@ internal fun otpFieldKind(info: EditorInfo?): OtpFieldKind {
 internal fun takesLetters(info: EditorInfo?): Boolean =
     info != null && (info.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
 
+/**
+ * A one-line text field with no other known purpose. Many sites ask for the code in one without
+ * saying so. A code from a mail that just came is offered there; a copied one already has the
+ * clipboard chip.
+ */
+internal fun mayTakeMailCode(info: EditorInfo?): Boolean {
+    if (!takesLetters(info) || info == null) return false
+    val type = info.inputType
+    if (type and InputType.TYPE_TEXT_FLAG_MULTI_LINE != 0) return false
+    val action = info.imeOptions and EditorInfo.IME_MASK_ACTION
+    if (action == EditorInfo.IME_ACTION_SEARCH || action == EditorInfo.IME_ACTION_SEND) return false
+    return when (type and InputType.TYPE_MASK_VARIATION) {
+        InputType.TYPE_TEXT_VARIATION_NORMAL, InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT -> true
+        else -> false
+    }
+}
+
 internal fun hasOtpKeyword(text: String): Boolean {
     if (text.isBlank()) return false
     val lowered = text.lowercase()

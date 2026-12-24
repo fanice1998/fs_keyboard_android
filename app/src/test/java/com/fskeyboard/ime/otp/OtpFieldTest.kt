@@ -83,6 +83,21 @@ class OtpFieldTest {
     }
 
     @Test
+    fun aMailCodeGoesInAPlainOneLineField() {
+        val text = InputType.TYPE_CLASS_TEXT
+        assertEquals(true, mayTakeMailCode(info()))
+        assertEquals(true, mayTakeMailCode(info(text or InputType.TYPE_TEXT_VARIATION_WEB_EDIT_TEXT)))
+        // A chat, a password, an address, a search and a number field.
+        assertEquals(false, mayTakeMailCode(info(text or InputType.TYPE_TEXT_FLAG_MULTI_LINE)))
+        assertEquals(false, mayTakeMailCode(info(text or InputType.TYPE_TEXT_VARIATION_PASSWORD)))
+        assertEquals(false, mayTakeMailCode(info(text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)))
+        assertEquals(false, mayTakeMailCode(info(text or InputType.TYPE_TEXT_VARIATION_URI)))
+        assertEquals(false, mayTakeMailCode(info { imeOptions = EditorInfo.IME_ACTION_SEARCH }))
+        assertEquals(false, mayTakeMailCode(info(InputType.TYPE_CLASS_NUMBER)))
+        assertEquals(false, mayTakeMailCode(null))
+    }
+
+    @Test
     fun lenientExtractionTakesOnlyASingleRun() {
         assertEquals("482913", OtpExtractor.extractOtp("您的代碼 482913，請勿告訴他人", 0L, lenient = true)?.code)
         assertEquals(null, OtpExtractor.extractOtp("您的代碼 482913，請勿告訴他人", 0L))
