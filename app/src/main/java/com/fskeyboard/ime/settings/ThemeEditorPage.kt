@@ -85,6 +85,9 @@ internal class ThemeEditorPage(
     private var active = false
     private var typing = false
 
+    /** The strength that was last felt while the vibration slider moved. */
+    private var felt = 0
+
     private val deviceLandscape: Boolean =
         activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     private val preview = ThemePreview(activity)
@@ -197,16 +200,19 @@ internal class ThemeEditorPage(
      * turned, [state] is what [saveState] gave and [kept] what [keepSteps] gave, and the page is
      * back where it was.
      */
-    fun onShown(state: String? = null, kept: Any? = null) {
+    fun onShown(state: String? = null, kept: Any? = null, tab: ThemeTab? = null) {
         if (released) return
         active = true
         current = loadThemeSpec(activity)
         night = activity.isNightMode()
         preview.rowDp = prefs.rowHeightDp()
         preview.landscapeRowDp = prefs.landscapeRowHeightDp()
+        preview.applyRows(prefs)
         undo.clear()
         closePosition()
         val place = ThemeEditorPlace.decode(state)
+        // The feel page is this editor on its feel tab. The theme page goes on with the tab used last there.
+        if (tab != null) nav.selectTab(tab) else if (nav.tab == ThemeTab.FEEL) nav.selectTab(ThemeTab.THEME)
         if (place != null) {
             nav.restore(place)
             night = place.night
@@ -726,8 +732,14 @@ internal class ThemeEditorPage(
                     prefs.vibrationScale(),
                     describe = { "$it%" },
                     begin = {},
-                    change = { v -> prefs.setVibrationScale(v) },
-                    end = { prefs.setVibrationScale(prefs.vibrationScale(), flush = true) },
+                    change = { v ->
+                        prefs.setVibrationScale(v)
+                        if (kotlin.math.abs(v - felt) >= VIBRATION_STEP) feel(v)
+                    },
+                    end = {
+                        prefs.setVibrationScale(prefs.vibrationScale(), flush = true)
+                        feel(prefs.vibrationScale())
+                    },
                 ),
             )
 
@@ -1332,6 +1344,12 @@ internal class ThemeEditorPage(
         IdleTool.SWITCH_THEME -> R.string.idle_tool_switch_theme
     }
 
+    /** One click, so the strength can be felt while the slider moves. */
+    private fun feel(percent: Int) {
+        felt = percent
+        preview.playVibrationSample(percent)
+    }
+
     /** Thickness in steps of half a dp. The slider counts the steps. */
     private fun addHalfDpSlider(label: Int, min: Int, max: Int, dp: Float, apply: (ThemeSpec, Float) -> ThemeSpec) {
         list.addView(
@@ -1602,6 +1620,9 @@ internal class ThemeEditorPage(
         const val TILE_DP = 72
         const val PREVIEW_SHARE = 0.3f
         const val THUMB_EDGE = 160
+
+        /** How far the vibration slider moves between two clicks. */
+        const val VIBRATION_STEP = 8
 
         /** What the space key says until the user types something else. */
         const val SPACE_DEFAULT_TEXT = "空格"

@@ -246,6 +246,20 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         if (active && bubbleShown) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
     }
 
+    /** The choice of keys. It is kept with the keyboard settings, not with the theme. */
+    fun applyRows(prefs: KeyboardPreferences) {
+        keyboard.zhuyinComputerLayout = prefs.zhuyinComputerLayout()
+        keyboard.latinTopNumberRow = prefs.latinTopNumberRow()
+        keyboard.computerKeys = prefs.computerKeys()
+        keyboard.fullWidthSymbols = prefs.fullWidthSymbols()
+    }
+
+    /** One click at [percent], so the strength can be felt while it is being set. */
+    fun playVibrationSample(percent: Int) {
+        keyboard.vibrationScale = percent / 100f
+        keyboard.playVibrationSample()
+    }
+
     fun playAnimationSample() {
         keyboard.playAnimationSample()
     }

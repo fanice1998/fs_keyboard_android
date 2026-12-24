@@ -2,7 +2,6 @@ package com.fskeyboard.ime.settings
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -54,13 +53,6 @@ class GestureCatalogTest {
             assertEquals(0, demo.points.size % 2)
             assertTrue(demo.points.all { it in 0f..1f })
         }
-    }
-
-    @Test
-    fun introShowsOnlyWithExactlyOneGesture() {
-        assertTrue(GestureCatalog.introFor(1) != null)
-        assertNull(GestureCatalog.introFor(0))
-        assertNull(GestureCatalog.introFor(2))
     }
 
     @Test

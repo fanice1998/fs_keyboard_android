@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape>
+            <corners android:radius="12dp" />
+            <solid android:color="@color/settings_cap_edge" />
+        </shape>
+    </item>
+    <item android:bottom="3dp">
+        <shape>
+            <corners android:radius="12dp" />
+            <solid android:color="@color/settings_tonal" />
+        </shape>
+    </item>
+</layer-list>
