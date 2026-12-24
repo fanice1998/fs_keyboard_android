@@ -1,20 +1,22 @@
 package com.fskeyboard.ime.decoder
 
+import com.fskeyboard.ime.candidate.SyllableReading
+
 /**
- * The words that end after the same syllable, with the best way to get to each. Column 0 holds only
- * the word in front of the reading.
+ * The words that end at the same place, with the best way to get to each. A place is behind a syllable, or
+ * behind a key when keys may be slips. Column 0 holds only the word in front of the reading.
  *
  * Every word has two scores, by [PLAIN] and [MARKED]: the best path that used no marked word so far, and
- * the best that used at least one. Marked are the words one search wants to see, such as those a
- * neighbouring key gives: without a score of their own they would hide behind the plain paths.
+ * the best that used at least one. Marked are the words one search wants to see, such as those that
+ * need a slip: without a score of their own they would hide behind the plain paths.
  *
  * Once built it does not change, so a longer reading with the same start uses it again.
  */
 internal class Column(val end: Int, val spans: List<Span>) {
-    /** Words that cover the syllables from [start] to the column's end. */
+    /** Words from the place [start] to the column's end. */
     class Span(
         val start: Int,
-        /** Trie nodes of these syllables, for the next column to go on from. */
+        /** Trie nodes reached on the way, for a later column to go on from. */
         val nodes: Frontier,
         /** Index in the column of the first word. The words are sorted by id. */
         val first: Int,
@@ -27,10 +29,10 @@ internal class Column(val end: Int, val spans: List<Span>) {
     val starts = IntArray(size)
     val marked = BooleanArray(size)
 
-    /** The syllable that was swapped and which of its swaps, see [Frontier.swap]. */
-    val swaps = IntArray(size)
+    /** Where in the nodes of its span each word was found. */
+    val places = IntArray(size)
 
-    /** Score without the word before: ln P(reading | word), untyped glyphs and swaps. */
+    /** Score without the word before: ln P(reading | word), untyped glyphs and slips. */
     val own = FloatArray(size)
 
     /** Score after a word that was never seen in front of it, [own] included. */
@@ -65,6 +67,22 @@ internal class Column(val end: Int, val spans: List<Span>) {
         linkHead[word] = links++
     }
 
+    fun spanFrom(start: Int): Span? = spans.firstOrNull { it.start == start }
+
+    /** The syllables [word] was read by. */
+    fun syllables(word: Int): List<SyllableReading> {
+        val found = ArrayList<SyllableReading>()
+        var nodes = checkNotNull(spanFrom(starts[word])).nodes
+        var at = places[word]
+        while (true) {
+            found += (nodes.choices[at] ?: break).syllable
+            val before = nodes.before[at] ?: break
+            at = nodes.beforeAt[at]
+            nodes = before
+        }
+        return found.asReversed()
+    }
+
     fun bestScore(layer: Int): Float = order(layer).firstOrNull()?.let { best[layer][it] } ?: NONE
 
     /** The words that [layer] can reach, best first. */
@@ -92,40 +110,74 @@ internal class Column(val end: Int, val spans: List<Span>) {
         fun front(word: Int): Column = Column(0, listOf(Span(0, Frontier(), 0, 1))).apply {
             words[0] = word
             entries[0] = -1
-            swaps[0] = Frontier.NO_SWAP
             best[PLAIN][0] = 0f
         }
     }
 }
 
-/** Trie nodes reached by the same typed syllables, with the cost so far and the one swap used, if any. */
+/**
+ * Trie nodes reached from one place to another. Each has the cost so far, whether it took a slip, and the
+ * node and syllable it was reached by. A node is there at most once with a slip and once without.
+ */
 internal class Frontier {
     var size = 0
+        private set
+
+    /** Syllables of the shortest way here. */
+    var depth = Int.MAX_VALUE
         private set
     var nodes = IntArray(8)
         private set
     var costs = FloatArray(8)
         private set
-    var swaps = IntArray(8)
+    var slips = BooleanArray(8)
+        private set
+    var choices = arrayOfNulls<Choice>(8)
+        private set
+    var before = arrayOfNulls<Frontier>(8)
+        private set
+    var beforeAt = IntArray(8)
         private set
 
-    fun add(node: Int, cost: Float, swap: Int) {
-        if (size == nodes.size) {
-            nodes = nodes.copyOf(size * 2)
-            costs = costs.copyOf(size * 2)
-            swaps = swaps.copyOf(size * 2)
-        }
+    fun add(node: Int, cost: Float, slip: Boolean, choice: Choice?, from: Frontier?, at: Int) {
+        if (size == nodes.size) grow()
         nodes[size] = node
         costs[size] = cost
-        swaps[size++] = swap
+        slips[size] = slip
+        choices[size] = choice
+        before[size] = from
+        beforeAt[size++] = at
+        depth = minOf(depth, if (from == null) 0 else from.depth + 1)
+    }
+
+    /** Leaves the cheapest way to each node, and of those with a slip only the [most] cheapest. */
+    fun merge(most: Int) {
+        if (size < 2) return
+        val order = (0 until size).sortedWith(compareBy<Int> { slips[it] }.thenByDescending { costs[it] })
+        val seen = HashSet<Int>(size * 2)
+        var room = most
+        val kept = order.filter { seen.add(nodes[it] * 2 + if (slips[it]) 1 else 0) && (!slips[it] || room-- > 0) }
+        nodes = IntArray(kept.size) { nodes[kept[it]] }
+        costs = FloatArray(kept.size) { costs[kept[it]] }
+        slips = BooleanArray(kept.size) { slips[kept[it]] }
+        choices = Array(kept.size) { choices[kept[it]] }
+        before = Array(kept.size) { before[kept[it]] }
+        beforeAt = IntArray(kept.size) { beforeAt[kept[it]] }
+        size = kept.size
+    }
+
+    private fun grow() {
+        val room = maxOf(8, size * 2)
+        nodes = nodes.copyOf(room)
+        costs = costs.copyOf(room)
+        slips = slips.copyOf(room)
+        choices = choices.copyOf(room)
+        before = before.copyOf(room)
+        beforeAt = beforeAt.copyOf(room)
     }
 
     companion object {
-        const val NO_SWAP = -1
-        private const val SWAP_BITS = 8
-
-        fun swap(syllable: Int, choice: Int): Int = (syllable shl SWAP_BITS) or choice
-        fun swapSyllable(swap: Int): Int = swap shr SWAP_BITS
-        fun swapChoice(swap: Int): Int = swap and ((1 shl SWAP_BITS) - 1)
+        /** Where every word starts. */
+        fun root() = Frontier().apply { add(ReadingTrie.ROOT, 0f, slip = false, choice = null, from = null, at = 0) }
     }
 }

@@ -3,32 +3,45 @@ package com.fskeyboard.ime.decoder
 import com.fskeyboard.ime.selection.DecodedWord
 
 /**
- * When a sentence with a neighbouring key counts, against the best typed one in ln score. It leads when it is
+ * When a sentence with slips counts, against the best typed one in ln score. It leads when it is
  * better by [winsBy], and is offered second unless it is worse by [losesBy]: then it is no better guess
  * than the typed sentences it would push back.
  *
  * What was typed is right far more often, so the more there is that speaks for a sentence, the more it
- * takes. Each pair was swept on sentences typed right and on sentences with one wrong key.
+ * takes. [winsByLone] is for a reading with a 聲母 alone, and [winsByDoubtful] for one that has a slip for sure.
+ * Each was swept on sentences typed right and on sentences with slips.
  */
-internal enum class SwapMargin(val winsBy: Float, val losesBy: Float) {
-    TABLES(6f, 4f),
-    WITH_READING(8f, 4f),
-    WITH_TEXT(20f, 2f),
+internal enum class SlipMargin(
+    private val winsBy: Float,
+    private val winsByLone: Float,
+    private val winsByDoubtful: Float,
+    val losesBy: Float,
+) {
+    TABLES(6f, 8f, 2f, 4f),
+    WITH_READING(8f, 8f, 2f, 4f),
+    WITH_TEXT(16f, 12f, 0f, 2f),
+    ;
+
+    fun winsBy(reading: TypedReading): Float = when {
+        reading.doubtful -> winsByDoubtful
+        reading.abbreviated -> winsByLone
+        else -> winsBy
+    }
 }
 
 /**
- * The sentences of a [Proposal] in the order to show, with the scores that gave it. [typed] and [swapped]
+ * The sentences of a [Proposal] in the order to show, with the scores that gave it. [typed] and [slipped]
  * are told apart as in the proposal.
  */
-internal class RankedSentences(val typed: List<Sentence>, val swapped: List<Sentence>, val margin: SwapMargin) {
+internal class RankedSentences(val typed: List<Sentence>, val slipped: List<Sentence>, val margin: SlipMargin) {
     /** The order of the word tables alone. */
-    constructor(proposal: Proposal) : this(proposal.typed, proposal.swapped, SwapMargin.TABLES)
+    constructor(proposal: Proposal) : this(proposal.typed, proposal.slipped, SlipMargin.TABLES)
 }
 
 /** Puts what was found for one reading into the order of the candidate row. */
 internal object CandidateRow {
-    /** So many sentences with a neighbouring key may lead. */
-    private const val SWAPS_IN_FRONT = 2
+    /** So many sentences with slips may lead. */
+    private const val SLIPS_IN_FRONT = 2
 
     /** The row for [proposal] with its sentences as [ranked]. [learned] is the word this user picks here. */
     fun of(
@@ -42,19 +55,20 @@ internal object CandidateRow {
         fun add(text: String, under: String = reading.marked) {
             if (text !in rows) rows[text] = DecodedWord(text, under)
         }
-        fun add(sentence: Sentence) = add(sentence.text, reading.markedFor(sentence))
+        fun add(sentence: Sentence) = add(sentence.text)
+        fun addSlipped(sentence: Sentence) = add(sentence.text, sentence.syllables.joinToString("") { it.marked })
 
         val best = typed.firstOrNull()
         val bestScore = typed.maxOfOrNull { it.score } ?: 0f
-        val others = ranked.swapped.filter { swap -> typed.none { it.text == swap.text } }
+        val others = ranked.slipped.filter { slip -> typed.none { it.text == slip.text } }
         if (best == null) {
-            others.take(SentenceEngine.SENTENCES).forEach(::add)
+            others.take(SentenceEngine.SENTENCES).forEach(::addSlipped)
         } else {
-            val ahead = others.filter { it.score > bestScore + ranked.margin.winsBy }.take(SWAPS_IN_FRONT)
-            ahead.forEach(::add)
+            val ahead = others.filter { it.score > bestScore + ranked.margin.winsBy(reading) }.take(SLIPS_IN_FRONT)
+            ahead.forEach(::addSlipped)
             add(best)
-            if (ahead.isEmpty()) others.firstOrNull { it.score > bestScore - ranked.margin.losesBy }?.let(::add)
-            // A swap takes the place of the last sentence, not one more.
+            if (ahead.isEmpty()) others.firstOrNull { it.score > bestScore - ranked.margin.losesBy }?.let(::addSlipped)
+            // One with a slip takes the place of the last sentence, not one more.
             typed.drop(1).take(maxOf(0, SentenceEngine.SENTENCES - rows.size)).forEach(::add)
         }
         for (word in proposal.whole) {

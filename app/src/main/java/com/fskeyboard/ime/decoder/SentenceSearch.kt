@@ -1,13 +1,17 @@
 package com.fskeyboard.ime.decoder
 
+import com.fskeyboard.ime.candidate.SyllableReading
 import java.util.PriorityQueue
 
-/** One word of a [Sentence]. [swap] is the key swap it needed, see [Frontier.swap]. */
-internal class SentenceWord(val entry: Int, val start: Int, val text: String, val swap: Int)
+/** One word of a [Sentence]. [start] is its place in the reading, [syllables] what its keys were read as. */
+internal class SentenceWord(val entry: Int, val start: Int, val text: String, val syllables: List<SyllableReading>)
 
 /** A way to read the whole input. [score] is its ln probability, apart from a constant. [rare] ones stand behind the others. */
 internal class Sentence(val words: List<SentenceWord>, val score: Float, val rare: Boolean = false) {
     val text: String = words.joinToString("") { it.text }
+
+    /** What was typed, or with slips what was meant. */
+    val syllables: List<SyllableReading> get() = words.flatMap { it.syllables }
 
     fun scored(score: Float) = Sentence(words, score, rare)
 }
@@ -80,7 +84,7 @@ internal class SentenceSearch(private val pack: WordPack) {
     private fun sentence(first: Step): Sentence {
         val path = generateSequence(first) { it.next }.map { step ->
             val column = step.column
-            SentenceWord(column.entries[step.word], column.starts[step.word], pack.words.text(column.words[step.word]), column.swaps[step.word])
+            SentenceWord(column.entries[step.word], column.starts[step.word], pack.words.text(column.words[step.word]), column.syllables(step.word))
         }
         val words = path.toList()
         return Sentence(words, first.total, words.any { pack.readings.isRare(it.entry) })

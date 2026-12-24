@@ -13,10 +13,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** A delete looks up the typed keys only. The neighbouring keys are looked up once deleting stops. */
+/** A delete looks up the typed keys only. Slips are looked for once deleting stops. */
 class DeleteSessionTest {
     private class Fixture {
-        /** How often the neighbouring keys were asked for. */
+        /** How often slips were asked for. */
         var calls = 0
         var keyDown = false
         val timer = ManualTimer()
@@ -27,7 +27,7 @@ class DeleteSessionTest {
         }
         val selection = ZhuyinSelection(
             decoder,
-            neighbours = { _ ->
+            slips = { _ ->
                 calls += 1
                 null
             },
@@ -42,7 +42,7 @@ class DeleteSessionTest {
     }
 
     @Test
-    fun deleteLookupSkipsNeighbourReadings() {
+    fun deleteLookupSkipsSlips() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
         assertTrue(f.calls > 0)
@@ -52,7 +52,7 @@ class DeleteSessionTest {
     }
 
     @Test
-    fun typingKeyStillAsksForNeighbourReadings() {
+    fun typingKeyStillAsksForSlips() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏ")
         val before = f.calls

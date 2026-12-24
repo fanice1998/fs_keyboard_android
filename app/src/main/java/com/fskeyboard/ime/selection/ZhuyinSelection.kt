@@ -26,7 +26,7 @@ internal enum class Cause {
     TYPE,
 
     /**
-     * A delete key. Only the typed keys are looked up: readings of neighbouring keys cost time the
+     * A delete key. Only the typed keys are looked up: readings with slips cost time the
      * next delete needs. The full lookup follows [DELETE_SETTLE_MS] later.
      */
     DELETE,
@@ -65,8 +65,8 @@ internal class ZhuyinSelection(
     private val onLearned: () -> Unit = {},
     /** False in a field whose text must not be remembered. */
     private val mayLearn: () -> Boolean = { true },
-    /** Layer 3: per typed syllable, the readings a neighbouring key would give. Null keeps only the typed reading. */
-    private val neighbours: ((List<SyllableReading>) -> List<List<SyllableAlt>>?)? = null,
+    /** Layer 3: what the same keys stand for with slips. Null keeps only the typed reading. */
+    private val slips: ((List<SyllableReading>) -> KeyReadings?)? = null,
     /** Text before the caret. It may end in the open bopomofo. */
     private val textBefore: () -> String = { "" },
     /** Runs a job later on the editor's thread. Null never comes back to a row. */
@@ -101,7 +101,7 @@ internal class ZhuyinSelection(
             return SelectionResult(emptyList(), rankLocked = false)
         }
         val row = look(request)
-        if (request.cause == Cause.DELETE && neighbours != null) {
+        if (request.cause == Cause.DELETE && slips != null) {
             later?.arm(DELETE_SETTLE_MS) {
                 val again = { onUpdate(look(SelectionRequest(request.reading))) }
                 // A hold is about to start. The full lookup now would only delay its first repeat.
@@ -151,7 +151,7 @@ internal class ZhuyinSelection(
                     reading = reading,
                     context = before,
                     learned = picks.recall(reading.joinToString("") { it.marked }, before),
-                    neighbours = if (request.cause == Cause.DELETE) null else attempt(null) { neighbours?.invoke(reading) },
+                    slips = if (request.cause == Cause.DELETE) null else attempt(null) { slips?.invoke(reading) },
                     deadlineNs = started + keyBudgetNs,
                 ),
             ) { better -> improve(row(reading, better, shorter)) }

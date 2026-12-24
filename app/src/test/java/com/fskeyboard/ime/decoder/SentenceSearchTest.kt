@@ -3,6 +3,8 @@ package com.fskeyboard.ime.decoder
 import com.fskeyboard.ime.selection.DecoderContract.Word
 import com.fskeyboard.ime.selection.DecoderContract.Words
 import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.slip
+import com.fskeyboard.ime.selection.slipsPerSyllable
 import java.util.Random
 import kotlin.math.ln
 import kotlin.math.pow
@@ -41,8 +43,7 @@ class SentenceSearchTest {
         fun swapCost(word: List<String>, start: Int): Double? {
             val wrong = word.indices.filter { !same(word[it], reading[start + it]) }
             if (wrong.isEmpty()) return 0.0
-            val at = wrong.singleOrNull() ?: return null
-            return swaps?.get(start + at)?.filter { same(word[at], it.syllable) }?.maxOfOrNull { 1.5 * it.log }
+            return wrong.sumOf { at -> swaps?.get(start + at)?.filter { same(word[at], it.syllable.marked) }?.maxOfOrNull { it.log } ?: return null }
         }
 
         fun chance(left: String, right: String): Double {
@@ -108,18 +109,18 @@ class SentenceSearchTest {
             // A neighbouring key changes a glyph and keeps the tone.
             val swaps = reading.map { typed ->
                 syllables.filter { it != typed && SyllableIndex.toneOf(it) == SyllableIndex.toneOf(typed) && random.nextInt(3) > 0 }
-                    .map { SyllableAlt(it, -1.0 - random.nextDouble()) }
+                    .map { slip(it, -1.0 - random.nextDouble()) }
             }
-            val proposal = engine.propose(engine.reading(typed(reading.joinToString(" ")), swaps), "")
+            val proposal = engine.propose(engine.reading(typed(reading.joinToString(" ")), slipsPerSyllable(swaps)), "")
             val cuts = allCuts(words, reading, open = false, swaps).filter { it.swapped && !it.rare }
             // A word that also fits what was typed is not a swap, so some cuts are not looked for.
             val best = cuts.groupBy { it.text }.mapValues { (_, same) -> same.maxOf { it.score } }
-            for (sentence in proposal.swapped) {
+            for (sentence in proposal.slipped) {
                 assertTrue("$round ${sentence.text}", sentence.score <= best.getValue(sentence.text) + 1e-3)
             }
             val typedTexts = allCuts(words, reading, open = false).map { it.text }.toSet()
             val news = best.filterKeys { it !in typedTexts }
-            val found = proposal.swapped.firstOrNull { it.text !in typedTexts } ?: return@repeat
+            val found = proposal.slipped.firstOrNull { it.text !in typedTexts } ?: return@repeat
             assertEquals("$round", news.values.max(), found.score.toDouble(), 1e-3)
         }
     }

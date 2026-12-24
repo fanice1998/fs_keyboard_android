@@ -94,15 +94,15 @@ internal class DecoderLoader(
 
     private fun readingRunner() = ModelRunner(
         "fs-rerank",
-        { OnnxNetwork(data::model, { it.fill(this) }, RerankInput::perQuestion) },
-        RerankInput.WARM_UP,
+        { SeveralInputs(OnnxNetwork(data::model, { it.fill(this) }, RerankInput::perQuestion)) },
+        listOf(RerankInput.WARM_UP),
         post,
         onFailure = onFailure,
     )
 
     private fun textRunner(characters: TextVocabulary) = ModelRunner(
         "fs-text",
-        { TextModel(OnnxNetwork(data::textModel, { it.fill(this) })) },
+        { SeveralInputs(OnnxNetwork(data::textModel, { it.fill(this) })) },
         listOf(characters.input("", listOf("一二三四五六七八"))),
         post,
         priority = TextJudge.PRIORITY,

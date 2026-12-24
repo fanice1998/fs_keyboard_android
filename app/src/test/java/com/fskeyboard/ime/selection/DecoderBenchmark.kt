@@ -1,12 +1,14 @@
 package com.fskeyboard.ime.selection
 
+import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ConfusionModel
 import com.fskeyboard.ime.keyboard.KeyArea
+import com.fskeyboard.ime.keyboard.KeySlips
 import com.fskeyboard.ime.keyboard.NearbyKey
-import com.fskeyboard.ime.keyboard.ReadingAlternatives
 import com.fskeyboard.ime.keyboard.SyllableTable
 import com.fskeyboard.ime.keyboard.TouchModel
+import com.fskeyboard.ime.keyboard.ZhuyinCorrector
 import com.fskeyboard.ime.keyboard.ZhuyinLayout
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import java.io.File
@@ -18,12 +20,16 @@ import java.io.File
 internal object DecoderBenchmark {
     class Case(val before: String, val sentence: String, val reading: List<String>)
 
-    /** [open] drops every tone mark. [neighbours] also asks for the readings of neighbouring keys. */
-    enum class Mode(val open: Boolean, val neighbours: Boolean) {
+    /**
+     * [open] drops every tone mark. [slips] also asks what the keys could mean with slips.
+     * [PRESSED] is for files that have the pressed keys in one row: they are cut and repaired as on the keyboard.
+     */
+    enum class Mode(val open: Boolean, val slips: Boolean) {
         TONED(false, false),
         OPEN(true, false),
         TONED_NEIGHBOURS(false, true),
         OPEN_NEIGHBOURS(true, true),
+        PRESSED(true, true),
     }
 
     class Score(val sentences: Int, val first: Int, val firstThree: Int, private val nanos: LongArray) {
@@ -40,13 +46,14 @@ internal object DecoderBenchmark {
 
     /** Whole sentences with no deadline: the best the decoder can do. */
     fun accuracy(decoder: Decoder, cases: List<Case>, mode: Mode, syllables: SyllableTable? = null): Score {
-        val nearby = if (mode.neighbours) ReadingAlternatives(requireNotNull(syllables)) { geometry } else null
+        val finder = if (mode.slips) KeySlips(requireNotNull(syllables)) else null
+        val repair = syllables?.let(::ZhuyinCorrector)
         val nanos = LongArray(cases.size)
         var first = 0
         var firstThree = 0
         for ((index, case) in cases.withIndex()) {
-            val reading = case.reading.map { typed(it, mode.open) }
-            val query = DecodeQuery(reading, case.before, neighbours = nearby?.build(reading))
+            val reading = if (mode == Mode.PRESSED) pressed(case.reading.joinToString(""), repair) else case.reading.map { typed(it, mode.open) }
+            val query = DecodeQuery(reading, case.before, slips = finder?.read(reading, geometry))
             val start = System.nanoTime()
             val found = decoder.decode(query) {}.sentences
             nanos[index] = System.nanoTime() - start
@@ -86,8 +93,17 @@ internal object DecoderBenchmark {
             '˙' in syllable -> ZhuyinTone.NEUTRAL
             else -> ZhuyinTone.LEVEL
         }
-        return SyllableReading(body, tone, body.map { TouchModel.withAdjacent(listOf(NearbyKey(it.toString(), 1f)), it.toString(), keys) })
+        return SyllableReading(body, tone, body.map(::touched))
     }
+
+    private fun pressed(glyphs: String, repair: ZhuyinCorrector?): List<SyllableReading> {
+        val chain = BopomofoChain()
+        for (glyph in glyphs) chain.append(glyph, touched(glyph))
+        val readings = chain.readings()
+        return repair?.correct(readings, closeLast = false) ?: readings
+    }
+
+    private fun touched(glyph: Char) = TouchModel.withAdjacent(listOf(NearbyKey(glyph.toString(), 1f)), glyph.toString(), keys)
 
     /** The portrait layout: each row is shifted by a third of a key. */
     private val keys = ZhuyinLayout.rows.flatMapIndexed { row, line ->
@@ -101,7 +117,7 @@ internal object DecoderBenchmark {
         for (file in files) {
             val cases = load(file)
             cases.take(5).forEach { accuracy(decoder, listOf(it), Mode.OPEN) }
-            for (mode in Mode.entries) println("${file.name}\t$mode\t${accuracy(decoder, cases, mode, table)}")
+            for (mode in Mode.entries - Mode.PRESSED) println("${file.name}\t$mode\t${accuracy(decoder, cases, mode, table)}")
             println("${file.name}\tTYPING\t${typing(decoder, cases.take(60))}")
         }
     }

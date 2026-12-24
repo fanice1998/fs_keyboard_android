@@ -5,6 +5,8 @@ import com.fskeyboard.ime.selection.Decoded
 import com.fskeyboard.ime.selection.DecoderContract.Word
 import com.fskeyboard.ime.selection.DecoderContract.Words
 import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.slip
+import com.fskeyboard.ime.selection.slipsPerSyllable
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,8 +20,8 @@ class CandidateRowTest {
         context: String = "",
         open: Boolean = false,
         learned: String? = null,
-        neighbours: List<List<SyllableAlt>>? = null,
-    ): Decoded = decode(DecodeQuery(typed(reading, open), context, learned, neighbours)) {}
+        slips: List<List<SyllableAlt>>? = null,
+    ): Decoded = decode(DecodeQuery(typed(reading, open), context, learned, slips?.let(::slipsPerSyllable))) {}
 
     private fun Decoded.texts() = sentences.map { it.text }
 
@@ -37,28 +39,28 @@ class CandidateRowTest {
     }
 
     @Test
-    fun aSwapThatIsMuchWorseIsNotOffered() {
+    fun aSlipThatIsMuchWorseIsNotOffered() {
         val words = Words(
             listOf(Word("氣", "ㄑㄧˋ"), Word("去", "ㄑㄩˋ"), Word("器", "ㄑㄧˋ")),
             mapOf("氣" to 0.1, "去" to 0.001, "器" to 0.05),
         )
-        val swap = listOf(listOf(SyllableAlt("ㄑㄩˋ", -1.5)))
-        assertEquals(listOf("氣", "器"), decoder(words).ask("ㄑㄧˋ", neighbours = swap).texts())
+        val slip = listOf(listOf(slip("ㄑㄩˋ", -1.5)))
+        assertEquals(listOf("氣", "器"), decoder(words).ask("ㄑㄧˋ", slips = slip).texts())
     }
 
     @Test
-    fun whatCannotBeReadAsTypedIsReadWithASwap() {
+    fun whatCannotBeReadAsTypedIsReadWithASlip() {
         val words = Words(listOf(Word("去", "ㄑㄩˋ")), mapOf("去" to 0.001))
-        val found = decoder(words).ask("ㄑㄧˋ", neighbours = listOf(listOf(SyllableAlt("ㄑㄩˋ", -3.0))))
+        val found = decoder(words).ask("ㄑㄧˋ", slips = listOf(listOf(slip("ㄑㄩˋ", -3.0))))
         assertEquals(listOf("去"), found.texts())
         assertEquals("ㄑㄩˋ", found.sentences.single().reading)
     }
 
     @Test
-    fun aLearnedWordTurnsTheNeighbouringKeysOff() {
+    fun aLearnedWordTurnsSlipsOff() {
         val words = Words(listOf(Word("氣", "ㄑㄧˋ"), Word("去", "ㄑㄩˋ")), mapOf("氣" to 0.001, "去" to 0.01))
-        val swap = listOf(listOf(SyllableAlt("ㄑㄩˋ", -1.0)))
-        assertEquals(listOf("氣"), decoder(words).ask("ㄑㄧˋ", learned = "氣", neighbours = swap).texts())
+        val slip = listOf(listOf(slip("ㄑㄩˋ", -1.0)))
+        assertEquals(listOf("氣"), decoder(words).ask("ㄑㄧˋ", learned = "氣", slips = slip).texts())
     }
 
     @Test

@@ -62,19 +62,19 @@ class ZhuyinSelectionTest {
     }
 
     @Test
-    fun aDeleteDoesNotLookUpNeighbouringKeys() {
-        val selection = ZhuyinSelection(decoder, neighbours = { reading -> reading.map { emptyList() } })
+    fun aDeleteDoesNotLookForSlips() {
+        val selection = ZhuyinSelection(decoder, slips = { reading -> slipsPerSyllable(reading.map { emptyList() }) })
         selection.select(SelectionRequest(nihao))
-        assertNotNull(decoder.queries.last().neighbours)
+        assertNotNull(decoder.queries.last().slips)
         selection.select(SelectionRequest(nihao, Cause.DELETE))
-        assertNull(decoder.queries.last().neighbours)
+        assertNull(decoder.queries.last().slips)
     }
 
     @Test
     fun theFullLookupAfterADeleteReachesTheRowAndAClearDropsIt() {
         val timer = ManualTimer()
         val rows = ArrayList<SelectionResult>()
-        val selection = ZhuyinSelection(decoder, neighbours = { null }, later = timer.later)
+        val selection = ZhuyinSelection(decoder, slips = { null }, later = timer.later)
         selection.onUpdate = { rows += it }
         selection.select(SelectionRequest(nihao, Cause.DELETE))
         timer.fire()

@@ -5,8 +5,6 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,37 +43,13 @@ class TouchLearningTest {
             "ㄊㄧㄠ", ZhuyinTone.NONE,
             listOf(emptyList(), emptyList(), listOf(NearbyKey("ㄠ", 1f), NearbyKey("ㄢ", 0f))),
         )
-        val learned = learning.alternatives(listOf(typed))!!.single().single().log
+        fun cost() = learning.slips(listOf(typed))!!.spans.single { it.from == 0 && it.until == 3 }.syllables.single { it.syllable.body == "ㄊㄧㄢ" }.log
+        val learned = cost()
         log.clear()
         assertEquals(0, log.size())
-        val cleared = learning.alternatives(listOf(typed))!!.single().single().log
+        val cleared = cost()
         assertTrue(learned > cleared)
-        assertEquals(ConfusionModel(areas).logScore("ㄢ", "ㄠ"), cleared, 1e-9)
-    }
-
-    @Test
-    fun aKeyCloseToTheTypedOneBecomesAReplacementOnlyWhenItIsLegal() {
-        val table = SyllableTable.parse(sequenceOf("ㄊㄧㄢ\t1", "ㄊㄧㄠ\t1"))
-        val model = ConfusionModel(areas)
-        val alternatives = ReadingAlternatives(table) { model }
-        val near = listOf(
-            listOf(NearbyKey("ㄊ", 1f)),
-            listOf(NearbyKey("ㄧ", 1f)),
-            listOf(NearbyKey("ㄠ", 1f), NearbyKey("ㄢ", 0f)),
-        )
-        val typed = SyllableReading("ㄊㄧㄠ", ZhuyinTone.NONE, near)
-        val built = alternatives.build(listOf(typed))
-        assertNotNull(built)
-        val found = built!!.single()
-        assertEquals(listOf("ㄊㄧㄢ"), found.map { it.syllable })
-        assertTrue(found[0].log > ALT_MIN_LOG && found[0].log < 0.0)
-
-        // ㄣ is not a neighbour and ㄊㄧㄣ is not a syllable: nothing to offer.
-        val far = SyllableReading(
-            "ㄊㄧㄠ", ZhuyinTone.NONE,
-            listOf(emptyList(), emptyList(), listOf(NearbyKey("ㄠ", 1f), NearbyKey("ㄣ", 0f))),
-        )
-        assertNull(alternatives.build(listOf(far)))
+        assertEquals(SlipCosts().swap * ConfusionModel(areas).logScore("ㄢ", "ㄠ"), cleared, 1e-5)
     }
 
     @Test
