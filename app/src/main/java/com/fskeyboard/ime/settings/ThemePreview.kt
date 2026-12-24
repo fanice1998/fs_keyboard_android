@@ -391,6 +391,6 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         private const val BAR_COUNT = 6
         private val SAMPLE_CANDIDATES: List<Candidate> = listOf(
             "晚上", "萬象", "完", "彎", "萬", "晚", "碗", "玩", "灣", "丸", "挽", "宛",
-        ).mapIndexed { index, text -> Candidate(text, engineIndex = index) }
+        ).map { Candidate(it) }
     }
 }

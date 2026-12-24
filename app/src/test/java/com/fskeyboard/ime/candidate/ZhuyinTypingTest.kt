@@ -229,7 +229,7 @@ class ZhuyinTypingTest {
             val chip = offered.find { it.text == hanzi }
             assertTrue(
                 "$reading should offer $hanzi from the unigram, got ${offered.map { it.text }}",
-                chip != null && chip.source == CandidateSource.SYNTHETIC && chip.engineIndex < 0,
+                chip != null && chip.decoded,
             )
             controller.onCandidate(chip!!)
             assertEquals(hanzi, field.toString())
@@ -474,7 +474,6 @@ class ZhuyinTypingTest {
         assertEquals("ㄋㄧˇㄊㄧㄢ", states.last().preview)
         assertEquals("ㄋㄧˇㄊㄧㄢ", composing.toString())
         assertEquals("", field.toString())
-        assertTrue(states.last().candidates.candidates.none { it.engineIndex >= 0 })
         assertFalse(states.last().preview.contains("你"))
     }
 

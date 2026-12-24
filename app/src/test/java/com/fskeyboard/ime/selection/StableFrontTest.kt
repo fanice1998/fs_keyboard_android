@@ -21,7 +21,7 @@ class StableFrontTest {
         SelectionResult(texts.map { sentence(it, size) } + more, rankLocked = true, hint = hint)
 
     private fun sentence(text: String, size: Int) =
-        Candidate(text = text, engineIndex = -2, source = CandidateSource.SYNTHETIC, span = size, reading = "engine")
+        Candidate(text = text, decoded = true, source = CandidateSource.SYNTHETIC, span = size, reading = "engine")
 
     private fun type(syllables: String, vararg texts: String): List<String> {
         val next = reading(syllables)

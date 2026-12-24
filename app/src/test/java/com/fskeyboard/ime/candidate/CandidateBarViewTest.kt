@@ -29,7 +29,7 @@ class CandidateBarViewTest {
         pressed = 0xFFCCCCCC.toInt(),
         hint = 0xFF666666.toInt(),
     )
-    private val words = (0 until 40).map { Candidate(text = "字詞測試$it", engineIndex = it) }
+    private val words = (0 until 40).map { Candidate(text = "字詞測試$it") }
 
     private fun bar(picked: MutableList<Candidate> = mutableListOf()): CandidateBarView {
         val bar = CandidateBarView(context)

@@ -8,9 +8,8 @@ import com.fskeyboard.ime.latency.KeyStages
 /**
  * Orders one snapshot and hands it to the bar, all on the key thread.
  *
- * A row the selection engine ranked itself ([EngineSnapshot.rankLocked]) is shown as it is.
- * Every other row gets the user's preference, then the length bands. The candidates are not
- * copied, so [Candidate.engineIndex] stays the value the engine expects.
+ * A row the decoder ranked ([EngineSnapshot.rankLocked]) is shown as it is.
+ * Every other row gets the user's preference. The candidates are not copied.
  */
 internal class CandidatePresenter(
     private val preference: CandidatePreference,
@@ -39,7 +38,7 @@ internal class CandidatePresenter(
                 if (preference.noteShown(shown, dropUnusedHabits())) savePreference()
             }
             val rankStart = System.nanoTime()
-            presented = if (snapshot.rankLocked) shown else prefer(shown, snapshot.readingSyllables)
+            presented = if (snapshot.rankLocked) shown else preference.apply(shown)
             // logd is a binder call. A line on every key holds the frame that shows that key.
             // Unit tests throw from the Log stub. A slow lookup must still publish.
             if (snapshot.decodeMillis >= SLOW_LOOKUP_MS) {
@@ -50,11 +49,6 @@ internal class CandidatePresenter(
             KeyStages.noteRank(System.nanoTime() - rankStart)
         }
         onPresented(presented)
-    }
-
-    /** Preference, then length bands. */
-    private fun prefer(items: List<Candidate>, syllables: Int): List<Candidate> {
-        return LengthBand.order(preference.apply(items), syllables, preference::isCreated)
     }
 
     private companion object {

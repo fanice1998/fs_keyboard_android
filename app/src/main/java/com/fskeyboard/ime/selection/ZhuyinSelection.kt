@@ -4,7 +4,6 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.isAbbreviated
-import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
 
 private const val ZHUYIN_CHAR_LIMIT = 48
@@ -184,7 +183,7 @@ internal class ZhuyinSelection(
 
     private fun word(text: String, reading: String, span: Int) = Candidate(
         text = text,
-        engineIndex = LINGXI_CANDIDATE,
+        decoded = true,
         source = CandidateSource.SYNTHETIC,
         span = span,
         reading = reading,

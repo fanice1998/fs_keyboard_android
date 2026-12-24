@@ -67,7 +67,7 @@ class StartupFileMergeTest {
 
             controller.onKey(KeyAction.Punctuation("!"))
             controller.adjustCandidate(
-                Candidate(text = "你", engineIndex = 0, reading = "ㄋㄧˇ"),
+                Candidate(text = "你", reading = "ㄋㄧˇ"),
                 CandidateWeight.PROMOTE,
             )
             assertEquals(originalSymbols, symbols.readText())
@@ -109,7 +109,7 @@ class StartupFileMergeTest {
             assertTrue(blocked.await(5, TimeUnit.SECONDS))
             controller.onKey(KeyAction.Punctuation("!"))
             controller.adjustCandidate(
-                Candidate(text = "你", engineIndex = 0, reading = "ㄋㄧˇ"),
+                Candidate(text = "你", reading = "ㄋㄧˇ"),
                 CandidateWeight.PROMOTE,
             )
             controller.close()
@@ -142,7 +142,7 @@ class StartupFileMergeTest {
             controller.start()
             assertTrue(applied.await(5, TimeUnit.SECONDS))
             controller.adjustCandidate(
-                Candidate(text = "你", engineIndex = 0, reading = "ㄋㄧˇ"),
+                Candidate(text = "你", reading = "ㄋㄧˇ"),
                 CandidateWeight.PROMOTE,
             )
             controller.onKey(KeyAction.Punctuation("!"))

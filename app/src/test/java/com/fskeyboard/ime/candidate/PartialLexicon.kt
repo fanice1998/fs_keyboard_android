@@ -55,7 +55,6 @@ internal class PartialLexicon private constructor(
                 word,
                 word.syllables.size,
                 typedReading(bodies, tones, word.syllables.size),
-                unmatched(word, bodies, 0),
             )
             if (out.size == DISPLAY) break
         }
@@ -130,16 +129,13 @@ internal class PartialLexicon private constructor(
                 }
             }
         }
-        // The stitched row's extra is the sum along the chosen path, not zero.
         val best = states[count].values.maxWithOrNull(COMPARE_COVERS) ?: return null
         if (best.text.isEmpty()) return null
         return Candidate(
             text = best.text,
-            engineIndex = -1,
             source = CandidateSource.SYNTHETIC,
             span = count,
             reading = typedReading(bodies, tones, count),
-            extra = best.extra,
         )
     }
 
@@ -246,14 +242,12 @@ internal class PartialLexicon private constructor(
         return true
     }
 
-    private fun candidate(word: Word, span: Int, reading: String, extra: Int): Candidate {
+    private fun candidate(word: Word, span: Int, reading: String): Candidate {
         return Candidate(
             text = word.text,
-            engineIndex = -1,
             source = CandidateSource.SYNTHETIC,
             span = span,
             reading = reading,
-            extra = extra,
         )
     }
 

@@ -3,7 +3,6 @@ package com.fskeyboard.ime.compose
 import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.coversOpenSyllables
-import com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.engine.EngineSnapshot
@@ -508,7 +507,6 @@ internal class ZhuyinCompositionSession(
                 preedit = shown,
                 composingPreview = shown,
                 candidates = rows,
-                readingSyllables = chain.size,
                 rankLocked = rankLocked,
             ),
         )
@@ -539,7 +537,7 @@ internal class ZhuyinCompositionSession(
             if (!have.add(surface)) continue
             chips += Candidate(
                 text = surface,
-                engineIndex = LINGXI_CANDIDATE,
+                decoded = true,
                 source = CandidateSource.SYNTHETIC,
                 span = chain.size,
                 completion = true,
@@ -666,7 +664,6 @@ internal class ZhuyinCompositionSession(
         host.rememberPhrase(
             Candidate(
                 text = text,
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = chosenSpans.sumOf { it.reading.size }.coerceAtLeast(1),
                 reading = reading,
@@ -683,10 +680,10 @@ internal class ZhuyinCompositionSession(
         val span = candidate.span.coerceAtLeast(1)
         val covered = chain.readings().take(span)
         chain.dropFront(span.coerceAtMost(chain.size))
-        if (candidate.engineIndex == LINGXI_CANDIDATE && candidate.reading.isNotEmpty()) {
+        if (candidate.decoded && candidate.reading.isNotEmpty()) {
             selection.remember(candidate)
         }
-        if (touchLog != null && covered.isNotEmpty() && candidate.engineIndex == LINGXI_CANDIDATE) {
+        if (touchLog != null && covered.isNotEmpty() && candidate.decoded) {
             val typed = covered.joinToString("") { it.marked }
             touchLog.resolve(typed, candidate.labelReading.ifEmpty { candidate.reading })
         }

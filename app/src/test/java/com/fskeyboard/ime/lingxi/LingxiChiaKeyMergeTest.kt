@@ -329,7 +329,6 @@ class LingxiChiaKeyMergeTest {
         host.created = listOf(
             Candidate(
                 text = "自造",
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = 2,
                 reading = "ㄋㄧˇㄏㄠˇ",

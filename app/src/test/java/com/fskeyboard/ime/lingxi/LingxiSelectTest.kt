@@ -368,7 +368,6 @@ class LingxiSelectTest {
         madeHost.created = listOf(
             Candidate(
                 text = "自造",
-                engineIndex = -1,
                 source = CandidateSource.SYNTHETIC,
                 span = 1,
                 reading = "ㄋㄧˇ",

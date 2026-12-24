@@ -687,7 +687,7 @@ internal class CandidateController(
     fun showHandwritingCandidates(texts: List<String>) {
         if (closed || mode != KeyboardMode.HANDWRITING) return
         val list = texts.mapIndexed { index, text ->
-            Candidate(text = text, engineIndex = -(index + 1), source = CandidateSource.SUGGESTION, span = 0)
+            Candidate(text = text, source = CandidateSource.SUGGESTION, span = 0)
         }
         presenter.show(list)
         presenter.publish(EngineSnapshot(candidates = list), mode, base)
@@ -1177,7 +1177,6 @@ internal class CandidateController(
     private fun idleSuggestion(text: String, index: Int): Candidate {
         return Candidate(
             text = text,
-            engineIndex = -index,
             source = CandidateSource.SUGGESTION,
             span = 0,
         )
@@ -1200,7 +1199,6 @@ internal class CandidateController(
         return Candidate(
             text = "⬇ 更新 ${update.version}",
             // Not an engine row and not a ranked suggestion, so no path reads this index.
-            engineIndex = -1000,
             source = CandidateSource.UPDATE,
             span = 0,
         )
@@ -1433,7 +1431,6 @@ internal class CandidateController(
         val candidates = domains.mapIndexed { index, text ->
             Candidate(
                 text = text,
-                engineIndex = -(index + 1),
                 source = CandidateSource.SUGGESTION,
                 span = 0,
             )
@@ -1518,7 +1515,6 @@ internal class CandidateController(
                 Candidate(
                     // Hardcoded label: the string resource lands with the settings agent.
                     text = "驗證碼 ${otp.code}",
-                    engineIndex = -1,
                     source = CandidateSource.OTP,
                     span = 0,
                 ),
@@ -1530,7 +1526,6 @@ internal class CandidateController(
             chips.add(
                 Candidate(
                     text = offer.label,
-                    engineIndex = -1,
                     source = CandidateSource.CLIPBOARD,
                     span = 0,
                     clipboardImageUri = offer.imageUri,

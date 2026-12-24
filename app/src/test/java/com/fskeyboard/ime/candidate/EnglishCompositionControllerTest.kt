@@ -372,7 +372,6 @@ class EnglishCompositionControllerTest {
 
     private fun suggestion(text: String) = Candidate(
         text = text,
-        engineIndex = -1,
         source = CandidateSource.SUGGESTION,
         span = 0,
     )

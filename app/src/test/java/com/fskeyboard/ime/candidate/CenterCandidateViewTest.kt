@@ -41,7 +41,7 @@ class CenterCandidateViewTest {
     }
 
     private fun state(vararg texts: String) = CandidateUiState(
-        candidates = texts.map { Candidate(it, engineIndex = 0) },
+        candidates = texts.map { Candidate(it) },
     )
 
     @Test

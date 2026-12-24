@@ -2,20 +2,13 @@ package com.fskeyboard.ime.engine
 
 import com.fskeyboard.ime.candidate.Candidate
 
+/** What the composition shows: the text under the caret and the row above the keys. */
 internal data class EngineSnapshot(
-    val consumed: Boolean = false,
-    val commit: String? = null,
     val preedit: String = "",
     val composingPreview: String = "",
     val candidates: List<Candidate> = emptyList(),
-    val highlighted: Int = 0,
     /** Milliseconds spent looking up candidates for this call. */
     val decodeMillis: Long = 0,
-    /** Typed syllables. <= 0: LengthBand.order returns the list unchanged. */
-    val readingSyllables: Int = 0,
-    /** 靈犀 already ordered this row. Preference, length bands, and the other reranker leave it alone. */
+    /** The decoder already ordered this row. The user's rank steps leave it alone. */
     val rankLocked: Boolean = false,
-) {
-    val isComposing: Boolean
-        get() = preedit.isNotEmpty() || composingPreview.isNotEmpty()
-}
+)

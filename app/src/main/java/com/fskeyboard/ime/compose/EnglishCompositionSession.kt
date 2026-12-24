@@ -363,7 +363,6 @@ internal class EnglishCompositionSession(
             suggestions.mapIndexed { index, text ->
                 Candidate(
                     text = text,
-                    engineIndex = -(index + 1),
                     source = CandidateSource.SUGGESTION,
                     span = 0,
                 )
@@ -375,7 +374,6 @@ internal class EnglishCompositionSession(
             texts.mapIndexed { index, text ->
                 Candidate(
                     text = text,
-                    engineIndex = -(index + 1),
                     source = CandidateSource.SUGGESTION,
                     span = 0,
                 )

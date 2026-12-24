@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.candidate
 
 internal enum class CandidateSource {
-    RIME,
     SYNTHETIC,
 
     /**
@@ -33,8 +32,7 @@ internal enum class CandidateSource {
 }
 
 /**
- * [engineIndex] is negative for every zhuyin row. [com.fskeyboard.ime.lingxi.LINGXI_CANDIDATE]
- * marks a row whose pick is learned under [reading].
+ * [decoded] marks a row the [com.fskeyboard.ime.selection.Decoder] gave. Its pick is learned under [reading].
  * [span] is how many syllables, from the front of the composition, the candidate uses.
  * [reading] is the lexicon reading it was found under; empty for one the lexicon did not give.
  * [clipboardImageUri] is set only for an image clipboard chip, so the row can draw a preview.
@@ -42,14 +40,10 @@ internal enum class CandidateSource {
 internal data class Candidate(
     val text: String,
     val comment: String = "",
-    val engineIndex: Int,
-    val source: CandidateSource =
-        if (engineIndex >= 0) CandidateSource.RIME else CandidateSource.SYNTHETIC,
+    val source: CandidateSource = CandidateSource.SYNTHETIC,
     val span: Int = 1,
     val reading: String = "",
     val clipboardImageUri: String? = null,
-    /** Unmatched onset, medial, or vowel. Lower is a fuller reading. */
-    val extra: Int = 0,
     /**
      * A longer lexicon word on the left of the homophone row.
      * [text] is the whole predicted word a tap commits. The chip draws that Hanzi.
@@ -61,6 +55,7 @@ internal data class Candidate(
     val labelTail: String = "",
     /** The chip text is the typed bopomofo. Enter still prefers a Hanzi candidate. */
     val literal: Boolean = false,
+    val decoded: Boolean = false,
 )
 
 /** The chip Enter commits: it covers every open syllable and is not the prediction. */

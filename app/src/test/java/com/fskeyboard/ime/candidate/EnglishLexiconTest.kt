@@ -215,7 +215,7 @@ class EnglishLexiconTest {
 
     @Test
     fun englishPredictionsStayOnTheCandidateBar() {
-        val word = Candidate("deploy", engineIndex = -1)
+        val word = Candidate("deploy")
         assertEquals(listOf(word), shownCandidates(KeyboardMode.LATIN, listOf(word)))
         assertEquals(listOf(word), shownCandidates(KeyboardMode.ZHUYIN, listOf(word)))
         assertTrue(shownCandidates(KeyboardMode.SYMBOLS, listOf(word)).isEmpty())

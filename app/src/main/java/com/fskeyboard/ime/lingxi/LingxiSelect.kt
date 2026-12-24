@@ -14,9 +14,6 @@ import kotlin.math.ln
 /** How many sentences are handed to the model to reorder. Long readings show fewer on screen. */
 internal const val LINGXI_N_BEST = 8
 
-/** Candidate index that is not a ChiaKey row. Accept stores the reading under this index. */
-internal const val LINGXI_CANDIDATE = -2
-
 /**
  * Bigram share of the arc score; the rest is unigram. 804 bopomola sentences (飛雪 pack, Dec 16 2026),
  * statistical top-1 with tones / without: 0.7 618/514, 0.8 622/519, 0.9 629/532, 0.95 631/532, 1.0 624/505.
