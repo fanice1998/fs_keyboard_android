@@ -29,12 +29,14 @@ internal object CompositionPreview {
         boundsLeft: Int,
         boundsRight: Int,
         margin: Int,
+        /** Extra shift right so the bubble clears a rounded keyboard corner. */
+        cornerInset: Int = 0,
     ): CompositionPreviewFrame {
         val available = (boundsRight - boundsLeft - 2 * margin).coerceAtLeast(0)
         val width = bubbleWidth.coerceIn(0, available)
         val minLeft = boundsLeft + margin
         val maxLeft = (boundsRight - margin - width).coerceAtLeast(minLeft)
-        val left = (anchorLeft + margin).coerceIn(minLeft, maxLeft)
+        val left = (anchorLeft + margin + cornerInset.coerceAtLeast(0)).coerceIn(minLeft, maxLeft)
         return CompositionPreviewFrame(
             left = left,
             top = anchorTop - bubbleHeight,

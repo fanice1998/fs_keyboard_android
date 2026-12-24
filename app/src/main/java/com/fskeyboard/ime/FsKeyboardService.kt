@@ -89,6 +89,8 @@ import com.fskeyboard.ime.ui.BackdropParams
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
+import com.fskeyboard.ime.ui.ThemeFrame
+import com.fskeyboard.ime.ui.ThemeFrameLayout
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -489,7 +491,7 @@ class FsKeyboardService : InputMethodService() {
         destroySpeech()
         voiceOpen = false
         panelOpen = false
-        val root = LinearLayout(this).apply {
+        val root = ThemeFrameLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
             clipToPadding = false
@@ -1661,10 +1663,38 @@ class FsKeyboardService : InputMethodService() {
         candidateChrome = themeSpec.candidateChrome(night)
         applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
+        applyFrame(night)
         val params = backdropFor(resolved, night)
         keyboard?.backdropOutside = params != null
         applyWindowChrome(resolved, params)
         if (inputRoot != null) render(pending)
+    }
+
+    /** Top corner radius in pixels. 0 when the frame is off, so nothing is rounded then. */
+    private fun frameCornerPx(): Float {
+        val shape = themeSpec.shape
+        if (!shape.frameEnabled) return 0f
+        return shape.frameCornerDp * resources.displayMetrics.density
+    }
+
+    private fun applyFrame(night: Boolean) {
+        val shape = themeSpec.shape
+        val density = resources.displayMetrics.density
+        val corner = frameCornerPx()
+        (inputRoot as? ThemeFrameLayout)?.setFrame(
+            shape.frameEnabled,
+            themeSpec.side(night).frame,
+            ThemeFrame.strokePx(shape.frameDp, density),
+            corner,
+        )
+        compositionPreview?.cornerInsetPx = corner.toInt()
+    }
+
+    /** The plain color the root used to get from setBackgroundColor. */
+    private fun solidRootColor(resolved: ResolvedKeyboard, night: Boolean): Int {
+        val theme = keyboard?.theme ?: KeyboardTheme.of(null)
+        val hasBackground = resolved.palette.background != theme.palette(night).background
+        return if (hasBackground) resolved.palette.background else KeyboardPalette.of(night).background
     }
 
     /**
@@ -1690,7 +1720,9 @@ class FsKeyboardService : InputMethodService() {
             shape.backgroundKind == BackgroundKind.IMAGE && source == null -> BackgroundKind.SOLID
             else -> shape.backgroundKind
         }
-        if (kind == BackgroundKind.SOLID) {
+        val cornerPx = frameCornerPx()
+        // A plain color only needs the container when the top corners are round.
+        if (kind == BackgroundKind.SOLID && cornerPx <= 0f) {
             backdropParams = null
             return null
         }
@@ -1699,12 +1731,13 @@ class FsKeyboardService : InputMethodService() {
             night = night,
             landscape = landscape,
             bottomPx = navigationSpacer?.layoutParams?.height ?: 0,
-            background = side.background,
+            background = if (kind == BackgroundKind.SOLID) solidRootColor(resolved, night) else side.background,
             backgroundEnd = side.backgroundEnd,
             dimPercent = shape.dimPercent,
             blur = shape.blur,
             source = source,
             position = image.position(landscape),
+            cornerPx = cornerPx,
         )
         backdropParams = params
         return params
@@ -1716,7 +1749,9 @@ class FsKeyboardService : InputMethodService() {
         val alpha = resolved.alphaPercent
         val theme = keyboard?.theme ?: KeyboardTheme.of(null)
         val hasBackground = resolved.palette.background != theme.palette(isNightMode()).background
-        if (alpha >= 100) {
+        // Round corners show the app behind, so the window must be clear even at full opacity.
+        val rounded = (params?.cornerPx ?: 0f) > 0f
+        if (alpha >= 100 && !rounded) {
             if (windowMadeTranslucent && win != null) {
                 win.setFormat(PixelFormat.OPAQUE)
                 win.setBackgroundDrawable(savedWindowBackground)
