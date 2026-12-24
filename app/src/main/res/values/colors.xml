@@ -1,9 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Help page cards. Text on card is at least 4.5:1: #3C4043 on #F1F3F4 is about 9:1. -->
-    <color name="gesture_card_background">#F1F3F4</color>
-    <color name="gesture_text_primary">#202124</color>
-    <color name="gesture_text_secondary">#3C4043</color>
-    <!-- #1A56C8 on #F1F3F4 is about 5.5:1 -->
-    <color name="gesture_stroke">#1A56C8</color>
+    <color name="gesture_card_background">#FFFFFF</color>
+    <color name="gesture_text_primary">#121A28</color>
+    <color name="gesture_text_secondary">#535F76</color>
+    <color name="gesture_stroke">#2C55A8</color>
+
+    <!-- The settings pages. Text on a card is at least 4.5:1, and a control's outline at least 3:1. -->
+    <color name="settings_page">#E7EBF2</color>
+    <color name="settings_card">#FFFFFF</color>
+    <color name="settings_fill">#EEF2F9</color>
+    <color name="settings_text">#121A28</color>
+    <color name="settings_text_soft">#535F76</color>
+    <color name="settings_line">#E3E8F1</color>
+    <color name="settings_accent">#2C55A8</color>
+    <color name="settings_on_accent">#FFFFFF</color>
+    <color name="settings_tonal">#DBE5FA</color>
+    <color name="settings_on_tonal">#1F3F80</color>
+    <color name="settings_danger">#AD321C</color>
+    <color name="settings_track">#C3CCDC</color>
+    <color name="settings_switch_off">#7D8AA3</color>
+    <color name="settings_cap_edge">#B4C4E8</color>
 </resources>

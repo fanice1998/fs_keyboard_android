@@ -30,7 +30,8 @@ class ImeSettingsBackTest {
     private lateinit var activity: ImeSettingsActivity
 
     private val pages = listOf(
-        R.id.settings_menu, R.id.page_keyboard, R.id.page_appearance, R.id.page_input, R.id.page_gestures, R.id.page_system,
+        R.id.settings_menu, R.id.page_appearance, R.id.page_keyboard, R.id.page_directions, R.id.page_input,
+        R.id.page_pen, R.id.page_gestures, R.id.page_system, R.id.page_log,
     )
 
     @Before
@@ -77,8 +78,11 @@ class ImeSettingsBackTest {
         for ((menu, page) in listOf(
             R.id.menu_keyboard to R.id.page_keyboard,
             R.id.menu_appearance to R.id.page_appearance,
+            R.id.menu_feel to R.id.page_appearance,
             R.id.menu_input to R.id.page_input,
+            R.id.menu_pen to R.id.page_pen,
             R.id.menu_system to R.id.page_system,
+            R.id.menu_log to R.id.page_log,
         )) {
             tap(menu)
             assertShows(page)
@@ -90,23 +94,34 @@ class ImeSettingsBackTest {
 
     @Test
     fun theHelpPageGoesBackToThePageItCameFrom() {
-        tap(R.id.menu_input)
+        tap(R.id.menu_pen)
         tap(R.id.handwriting_gestures_row)
         assertShows(R.id.page_gestures)
         back()
-        assertShows(R.id.page_input)
+        assertShows(R.id.page_pen)
         back()
         assertShows(R.id.settings_menu)
     }
 
     @Test
     fun theButtonOnThePageDoesTheSameAsBack() {
-        tap(R.id.menu_input)
+        tap(R.id.menu_pen)
         tap(R.id.handwriting_gestures_row)
         activity.findViewById<View>(R.id.page_gestures).findViewById<View>(R.id.page_back).performClick()
-        assertShows(R.id.page_input)
-        activity.findViewById<View>(R.id.page_input).findViewById<View>(R.id.page_back).performClick()
+        assertShows(R.id.page_pen)
+        activity.findViewById<View>(R.id.page_pen).findViewById<View>(R.id.page_back).performClick()
         assertShows(R.id.settings_menu)
+    }
+
+    @Test
+    fun theDirectionsPageGoesBackToTheKeyboardPage() {
+        KeyboardPreferences(activity).setComputerKeys(true)
+        tap(R.id.menu_keyboard)
+        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.computer_keys_row).visibility)
+        tap(R.id.computer_keys_row)
+        assertShows(R.id.page_directions)
+        back()
+        assertShows(R.id.page_keyboard)
     }
 
     private fun button(view: View, label: String): View? {

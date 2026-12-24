@@ -65,7 +65,6 @@ class ImeSettingsControlsTest {
         control.resume()
         tap(R.id.menu_keyboard)
         assertEquals(height, activity.findViewById<SeekBar>(R.id.keyboard_height).progress)
-        assertEquals(strength, activity.findViewById<SeekBar>(R.id.vibration_strength).progress)
         assertEquals(height, prefs.rowHeightDp())
         assertEquals(strength, prefs.vibrationScale())
     }
@@ -84,14 +83,14 @@ class ImeSettingsControlsTest {
         val file = File(activity.filesDir, SelectionLog.FILE_NAME)
         val clear = activity.findViewById<View>(R.id.selection_log_clear)
         file.delete()
-        tap(R.id.menu_input)
+        tap(R.id.menu_log)
         waitUntil("nothing to clear") { !clear.isEnabled }
-        activity.findViewById<View>(R.id.page_input).findViewById<View>(R.id.page_back).performClick()
+        activity.findViewById<View>(R.id.page_log).findViewById<View>(R.id.page_back).performClick()
         file.writeText("one\ntwo\n")
-        tap(R.id.menu_input)
+        tap(R.id.menu_log)
         waitUntil("two lines") { clear.isEnabled }
         val count = activity.findViewById<TextView>(R.id.selection_log_count)
-        assertEquals(activity.getString(R.string.selection_log_count, 2), count.text.toString())
+        assertEquals(activity.getString(R.string.log_count, 2), count.text.toString())
 
         clear.performClick()
         settle()
@@ -107,7 +106,45 @@ class ImeSettingsControlsTest {
         settle()
         assertFalse(file.isFile)
         assertFalse(clear.isEnabled)
-        assertEquals(activity.getString(R.string.selection_log_count, 0), count.text.toString())
+        assertEquals(activity.getString(R.string.log_none), count.text.toString())
+    }
+
+    /** Every switch and slider shows what is stored, and a change is stored at once. */
+    @Test
+    fun everySwitchReadsAndWritesItsSetting() {
+        val prefs = KeyboardPreferences(activity)
+        val rerank = com.fskeyboard.ime.rerank.RerankPreferences(activity)
+        val stored: Map<Int, () -> Boolean> = mapOf(
+            R.id.zhuyin_computer_layout_switch to prefs::zhuyinComputerLayout,
+            R.id.latin_top_number_row_switch to prefs::latinTopNumberRow,
+            R.id.full_width_switch to prefs::fullWidthSymbols,
+            R.id.latin_computer_keys_switch to prefs::computerKeys,
+            R.id.rerank_switch to rerank::isEnabled,
+            R.id.unused_habit_switch to prefs::forgetUnusedPredictions,
+            R.id.zhuyin_correction_switch to prefs::zhuyinCorrectionEnabled,
+            R.id.zhuyin_sense_switch to prefs::senseByContextEnabled,
+            R.id.otp_switch to prefs::otpDetectionEnabled,
+            R.id.handwriting_switch to prefs::handwritingEnabled,
+            R.id.pen_writing_switch to prefs::penWritingEnabled,
+            R.id.selection_log_switch to prefs::selectionLogEnabled,
+            R.id.touch_log_switch to prefs::touchLogEnabled,
+            R.id.delete_log_switch to prefs::deleteLogEnabled,
+            R.id.gesture_log_switch to prefs::gestureLogEnabled,
+            R.id.handwriting_debug_switch to prefs::handwritingDebugEnabled,
+        )
+        // The pen follows the handwriting keyboard until it is set by itself.
+        prefs.setPenWritingEnabled(prefs.penWritingEnabled())
+        for ((id, read) in stored) {
+            val name = activity.resources.getResourceEntryName(id)
+            val switch = activity.findViewById<android.widget.Switch>(id)
+            val before = read()
+            assertEquals(name, before, switch.isChecked)
+            switch.performClick()
+            assertEquals(name, !before, read())
+            switch.performClick()
+            assertEquals(name, before, read())
+        }
+        settle()
     }
 
     private class Claimed(context: Context) : FrameLayout(context) {

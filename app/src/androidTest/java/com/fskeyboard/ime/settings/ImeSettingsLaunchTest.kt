@@ -56,6 +56,8 @@ class ImeSettingsLaunchTest {
                 show(activity, R.id.menu_keyboard, R.id.page_keyboard)
                 show(activity, R.id.menu_appearance, R.id.page_appearance)
                 show(activity, R.id.menu_input, R.id.page_input)
+                show(activity, R.id.menu_pen, R.id.page_pen)
+                show(activity, R.id.menu_log, R.id.page_log)
                 show(activity, R.id.menu_system, R.id.page_system)
                 activity.findViewById<View>(R.id.page_system)
                     .findViewById<View>(R.id.page_back)

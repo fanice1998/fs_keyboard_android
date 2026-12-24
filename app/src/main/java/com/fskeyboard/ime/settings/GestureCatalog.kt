@@ -124,10 +124,6 @@ internal object GestureCatalog {
         val actions = listed(entries).map { it.action }.distinct()
         return if (actions.isEmpty()) "" else "用筆在字上" + actions.joinToString("、")
     }
-
-    /** The line above the cards: only shown while exactly one gesture is listed. */
-    @StringRes
-    fun introFor(count: Int): Int? = if (count == 1) R.string.gestures_intro_one else null
 }
 
 internal object GestureColumns {

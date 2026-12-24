@@ -10,11 +10,15 @@ import androidx.annotation.RequiresApi
 internal val SettingsPage.parent: SettingsPage?
     get() = when (this) {
         SettingsPage.ROOT -> null
-        SettingsPage.GESTURES -> SettingsPage.INPUT
-        SettingsPage.KEYBOARD,
+        SettingsPage.GESTURES -> SettingsPage.PEN
+        SettingsPage.DIRECTIONS -> SettingsPage.KEYBOARD
         SettingsPage.APPEARANCE,
+        SettingsPage.KEYBOARD,
+        SettingsPage.FEEL,
         SettingsPage.INPUT,
+        SettingsPage.PEN,
         SettingsPage.SYSTEM,
+        SettingsPage.LOG,
         -> SettingsPage.ROOT
     }
 

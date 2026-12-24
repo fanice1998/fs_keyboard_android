@@ -1,0 +1,192 @@
+package com.fskeyboard.ime.settings
+
+import android.app.Activity
+import android.view.View
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.GridLayout
+import android.widget.TextView
+import com.fskeyboard.ime.R
+import com.fskeyboard.ime.ink.InkLanguage
+import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.rerank.RerankPreferences
+import com.fskeyboard.ime.rerank.onnx.OnnxModelStore
+import com.fskeyboard.ime.switching.HandwritingSubtype
+import com.fskeyboard.ime.ui.dp
+
+/** How characters are picked and mistakes put right. */
+internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+    override val view = SettingsPageView(activity, R.id.page_input, s(R.string.menu_input), onBack)
+
+    init {
+        val rerank = RerankPreferences(activity)
+        val hasModel = OnnxModelStore(activity).hasModel()
+        view.section(R.string.settings_group_pick) {
+            card {
+                switch(
+                    R.id.rerank_switch, R.string.rerank_switch,
+                    if (hasModel) R.string.rerank_summary else R.string.rerank_summary_missing, rerank.isEnabled(),
+                ) { rerank.setEnabled(it) }
+                switch(
+                    R.id.unused_habit_switch, R.string.unused_habit_switch, R.string.unused_habit_summary, prefs.forgetUnusedPredictions(),
+                ) { prefs.setForgetUnusedPredictions(it) }
+            }
+        }
+        view.section(R.string.settings_group_correct) {
+            card {
+                switch(
+                    R.id.zhuyin_correction_switch, R.string.zhuyin_correction_switch,
+                    R.string.zhuyin_correction_summary, prefs.zhuyinCorrectionEnabled(),
+                ) { prefs.setZhuyinCorrectionEnabled(it) }
+                switch(
+                    R.id.zhuyin_sense_switch, R.string.zhuyin_sense_switch, R.string.zhuyin_sense_summary, prefs.senseByContextEnabled(),
+                ) { prefs.setSenseByContextEnabled(it) }
+            }
+        }
+        view.section(R.string.settings_group_help) {
+            card {
+                switch(R.id.otp_switch, R.string.otp_switch, R.string.otp_summary, prefs.otpDetectionEnabled()) {
+                    prefs.setOtpDetectionEnabled(it)
+                }
+            }
+        }
+    }
+}
+
+/** The handwriting keyboard, the pen, and the two models they read with. */
+internal class PenScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    openGestures: () -> Unit,
+) : SettingsScreen(activity, prefs) {
+    override val view = SettingsPageView(activity, R.id.page_pen, s(R.string.menu_pen), onBack)
+
+    init {
+        view.section(0) {
+            card {
+                switch(R.id.handwriting_switch, R.string.handwriting_switch, R.string.handwriting_summary, prefs.handwritingEnabled()) { on ->
+                    prefs.setHandwritingEnabled(on)
+                    val app = activity.applicationContext
+                    Thread { HandwritingSubtype.sync(app, on) }.start()
+                }
+                switch(R.id.pen_writing_switch, R.string.pen_writing_switch, R.string.pen_writing_summary, prefs.penWritingEnabled()) {
+                    prefs.setPenWritingEnabled(it)
+                }
+                link(R.id.handwriting_gestures_row, 0, R.string.gestures_title) { openGestures() }.summary = GestureCatalog.summary()
+            }
+        }
+        view.section(R.string.settings_group_models) {
+            card {
+                model(
+                    InkLanguage.CHINESE, R.string.handwriting_zh_title,
+                    R.id.handwriting_zh_status, R.id.handwriting_zh_download, R.id.handwriting_zh_delete,
+                )
+                model(
+                    InkLanguage.ENGLISH, R.string.handwriting_en_title,
+                    R.id.handwriting_en_status, R.id.handwriting_en_download, R.id.handwriting_en_delete,
+                )
+            }
+            note(R.string.handwriting_models_note)
+        }
+    }
+
+    private fun SettingsCard.model(language: InkLanguage, title: Int, statusId: Int, downloadId: Int, deleteId: Int) {
+        val download = SettingsKit.textButton(activity, downloadId, s(R.string.handwriting_download))
+        val delete = SettingsKit.textButton(activity, deleteId, s(R.string.handwriting_delete), danger = true)
+        val status = action(title, statusId, download, delete)
+        download.contentDescription = s(R.string.handwriting_download) + s(title)
+        delete.contentDescription = s(R.string.handwriting_delete) + s(title)
+        ModelRow(language, status, download, delete).refresh()
+    }
+
+    /** Only the button that can do something shows. */
+    private inner class ModelRow(
+        private val language: InkLanguage,
+        private val status: TextView,
+        private val download: Button,
+        private val delete: Button,
+    ) {
+        init {
+            download.visibility = View.GONE
+            delete.visibility = View.GONE
+            download.setOnClickListener {
+                busy()
+                InkModels.download(language) { result ->
+                    if (result.isSuccess && language == InkLanguage.ENGLISH) prefs.setHandwritingEnglishEnabled(true)
+                    if (result.isSuccess) {
+                        refresh()
+                    } else {
+                        show(have = false)
+                        status.setText(R.string.handwriting_failed)
+                    }
+                }
+            }
+            delete.setOnClickListener {
+                busy()
+                InkModels.delete(language) { result ->
+                    if (result.isSuccess && language == InkLanguage.ENGLISH) prefs.setHandwritingEnglishEnabled(false)
+                    refresh()
+                }
+            }
+        }
+
+        private fun busy() {
+            status.setText(R.string.handwriting_busy)
+            download.isEnabled = false
+            delete.isEnabled = false
+        }
+
+        private fun show(have: Boolean) {
+            status.setText(if (have) R.string.handwriting_downloaded else R.string.handwriting_missing)
+            download.visibility = if (have) View.GONE else View.VISIBLE
+            delete.visibility = if (have) View.VISIBLE else View.GONE
+            download.isEnabled = !have
+            delete.isEnabled = have
+        }
+
+        fun refresh() = InkModels.isDownloaded(language) { have -> show(have) }
+    }
+}
+
+/** The pen gestures, each with a small moving picture. */
+internal class GesturesScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+    override val view = SettingsPageView(activity, R.id.page_gestures, s(R.string.gestures_title), onBack)
+    private val demos = ArrayList<GestureDemoView>()
+
+    init {
+        val configuration = activity.resources.configuration
+        // In landscape the page is half the screen.
+        val width = if (SettingsKit.isLandscape(activity)) configuration.screenWidthDp / 2 else configuration.screenWidthDp
+        val columns = GestureColumns.count(configuration.fontScale, width)
+        val grid = GridLayout(activity).apply {
+            id = R.id.gestures_grid
+            columnCount = columns
+        }
+        GestureCatalog.listed().forEachIndexed { index, entry ->
+            val card = activity.layoutInflater.inflate(R.layout.gesture_card, grid, false)
+            card.findViewById<TextView>(R.id.gesture_name).setText(entry.name)
+            card.findViewById<TextView>(R.id.gesture_desc).setText(entry.description)
+            val demo = GestureDemoView(activity)
+            demo.bind(entry.demo, s(entry.description))
+            demos += demo
+            card.findViewById<FrameLayout>(R.id.gesture_demo_host).addView(demo)
+            // Cards in one row fill the row height, so the two stay level; the height itself is wrap_content.
+            val params = GridLayout.LayoutParams(
+                GridLayout.spec(index / columns, 1, GridLayout.FILL),
+                GridLayout.spec(index % columns, 1, GridLayout.FILL, 1f),
+            )
+            params.width = 0
+            params.height = GridLayout.LayoutParams.WRAP_CONTENT
+            val gap = activity.dp(5)
+            params.setMargins(gap, gap, gap, gap)
+            grid.addView(card, params)
+        }
+        view.section(0) {
+            addView(grid, SettingsKit.fullWidth())
+            note(R.string.gestures_footer)
+        }
+    }
+
+    override fun onShown() = demos.forEach { it.play() }
+}
