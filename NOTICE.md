@@ -143,3 +143,7 @@ Education reading supplements, and Chiaki bigram tables under CC BY-NC
 license, and typed text is not uploaded. Learning stays in the
 app-private SmartMandarinUserData.db. Installing the bundled file does
 not delete that database.
+
+app/src/main/assets/themes/*.webp are the default keyboard backgrounds. They
+were computed for this project by tools/theme-backgrounds/make.py. No photo,
+stock image or generated third-party artwork was used.
