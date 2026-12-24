@@ -170,6 +170,18 @@ internal data class ThemeShape(
     val spaceOwn: Boolean = false,
     val enterOwn: Boolean = false,
     val zoneMode: ZoneMode = ZoneMode.OFF,
+    val labelFont: LabelFont = LabelFont.SANS,
+    val labelWeight: Int = KeyText.WEIGHT_REGULAR,
+    val labelBacking: LabelBacking = LabelBacking.NONE,
+    val labelSp: Int = KeyText.LABEL_SP_DEFAULT,
+    /** [KeyText.TONE_UNSET] keeps the stock tone drawing. */
+    val toneSp: Int = KeyText.TONE_UNSET,
+    /** [KeyText.ICON_UNSET] keeps the stock icon size. */
+    val iconDp: Int = KeyText.ICON_UNSET,
+    val labelAlign: LabelAlign = LabelAlign.CENTER,
+    val cornerHint: CornerHint = CornerHint.NONE,
+    /** The space key's text. Null keeps the text the layout gives it. Empty draws nothing. */
+    val spaceText: String? = null,
 ) {
     /**
      * The border style that is drawn. Grid, cap and bare keys draw their own edge, so the stored
@@ -194,6 +206,11 @@ internal data class ThemeShape(
         capDepthDp = capDepthDp.coerceIn(2, 9),
         keyShadowPercent = keyShadowPercent.coerceIn(0, 100),
         keyGlossPercent = keyGlossPercent.coerceIn(0, 100),
+        labelWeight = KeyText.weightOf(labelWeight),
+        labelSp = KeyText.labelSp(labelSp),
+        toneSp = KeyText.toneSp(toneSp),
+        iconDp = KeyText.iconDp(iconDp),
+        spaceText = spaceText?.let { KeyText.cleanSpaceText(it) },
     )
 
     companion object {
@@ -329,6 +346,7 @@ internal data class ThemeSpec(
             shadowPercent = shape.keyShadowPercent,
             glossPercent = shape.keyGlossPercent,
             coloring = KeyColoring.of(s, shape, through, solidFace, night),
+            text = KeyTextStyle.of(shape, night),
         )
     }
 
@@ -567,6 +585,16 @@ internal object ThemeSpecCodec {
         out["spaceOwn"] = s.spaceOwn.toString()
         out["enterOwn"] = s.enterOwn.toString()
         out["zoneMode"] = s.zoneMode.name
+        out["labelFont"] = s.labelFont.name
+        out["labelWeight"] = s.labelWeight.toString()
+        out["labelBacking"] = s.labelBacking.name
+        out["labelSp"] = s.labelSp.toString()
+        out["toneSp"] = s.toneSp.toString()
+        out["iconDp"] = s.iconDp.toString()
+        out["labelAlign"] = s.labelAlign.name
+        out["cornerHint"] = s.cornerHint.name
+        // A theme that never set the text writes no line, so an old reader and a new one agree.
+        s.spaceText?.let { out["spaceText"] = KeyText.encodeSpaceText(it) }
         return out
     }
 
@@ -628,6 +656,15 @@ internal object ThemeSpecCodec {
             spaceOwn = bool("spaceOwn", d.spaceOwn),
             enterOwn = bool("enterOwn", d.enterOwn),
             zoneMode = ZoneMode.of(map["zoneMode"]?.trim()) ?: d.zoneMode,
+            labelFont = LabelFont.of(map["labelFont"]?.trim()) ?: d.labelFont,
+            labelWeight = int("labelWeight", d.labelWeight),
+            labelBacking = LabelBacking.of(map["labelBacking"]?.trim()) ?: d.labelBacking,
+            labelSp = int("labelSp", d.labelSp),
+            toneSp = int("toneSp", d.toneSp),
+            iconDp = int("iconDp", d.iconDp),
+            labelAlign = LabelAlign.of(map["labelAlign"]?.trim()) ?: d.labelAlign,
+            cornerHint = CornerHint.of(map["cornerHint"]?.trim()) ?: d.cornerHint,
+            spaceText = map["spaceText"]?.let { KeyText.decodeSpaceText(it.trim()) } ?: d.spaceText,
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,

@@ -101,6 +101,8 @@ internal data class ResolvedKeyboard(
     val glossPercent: Int = 0,
     /** Keys that carry their own face or text color. Nothing is drawn apart while it is empty. */
     val coloring: KeyColoring = KeyColoring.EMPTY,
+    /** Font, size, place and small text. The defaults draw what the keyboard always drew. */
+    val text: KeyTextStyle = KeyTextStyle.STOCK,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL

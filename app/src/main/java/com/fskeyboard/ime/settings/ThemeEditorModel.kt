@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
@@ -8,6 +9,9 @@ import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
+import com.fskeyboard.ime.ui.LabelAlign
+import com.fskeyboard.ime.ui.LabelBacking
+import com.fskeyboard.ime.ui.LabelFont
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.OwnDefaults
 import com.fskeyboard.ime.ui.ThemeLegibility
@@ -37,7 +41,10 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     KEYS_DEPTH(ThemeTab.KEYS),
     KEYS_COLORS(ThemeTab.KEYS),
     KEYS_BORDER(ThemeTab.KEYS),
+    TEXT_FONT(ThemeTab.TEXT),
+    TEXT_SIZE(ThemeTab.TEXT),
     TEXT_ZONES(ThemeTab.TEXT),
+    TEXT_HINTS(ThemeTab.TEXT),
     CANDIDATES_COLORS(ThemeTab.CANDIDATES),
     FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_VIBRATION(ThemeTab.FEEL),
@@ -99,6 +106,15 @@ internal enum class ThemeItem {
     ZONE_MEDIAL,
     ZONE_FINAL,
     ZONE_TONE,
+    LABEL_FONT,
+    LABEL_WEIGHT,
+    LABEL_BACKING,
+    LABEL_SP,
+    TONE_SP,
+    ICON_DP,
+    LABEL_ALIGN,
+    CORNER_HINT,
+    SPACE_TEXT,
     KEY_ANIMATION,
 
     /** Not part of the theme: the key preview switch of the keyboard preferences. */
@@ -139,7 +155,10 @@ internal object ThemeEditorRules {
         ThemeSection.KEYS_STYLE -> keyStyle(shape)
         ThemeSection.KEYS_DEPTH -> keyDepth(shape)
         ThemeSection.KEYS_COLORS -> keyColors(shape, group)
+        ThemeSection.TEXT_FONT -> listOf(ThemeItem.LABEL_FONT, ThemeItem.LABEL_WEIGHT, ThemeItem.LABEL_BACKING)
+        ThemeSection.TEXT_SIZE -> listOf(ThemeItem.LABEL_SP, ThemeItem.TONE_SP, ThemeItem.ICON_DP, ThemeItem.LABEL_ALIGN)
         ThemeSection.TEXT_ZONES -> zones(shape)
+        ThemeSection.TEXT_HINTS -> listOf(ThemeItem.CORNER_HINT, ThemeItem.SPACE_TEXT)
         ThemeSection.KEYS_BORDER -> keyBorder(shape)
         ThemeSection.CANDIDATES_COLORS -> candidates(shape)
         ThemeSection.FEEL_ANIMATION -> listOf(ThemeItem.KEY_ANIMATION, ThemeItem.KEY_PREVIEW_SWITCH)
@@ -517,6 +536,25 @@ internal object ThemeEdits {
 
     fun zoneMode(spec: ThemeSpec, mode: ZoneMode): ThemeSpec =
         withShape(spec) { it.copy(zoneMode = mode) }
+
+    fun labelFont(spec: ThemeSpec, font: LabelFont): ThemeSpec =
+        withShape(spec) { it.copy(labelFont = font) }
+
+    fun labelWeight(spec: ThemeSpec, weight: Int): ThemeSpec =
+        withShape(spec) { it.copy(labelWeight = weight) }
+
+    fun labelBacking(spec: ThemeSpec, backing: LabelBacking): ThemeSpec =
+        withShape(spec) { it.copy(labelBacking = backing) }
+
+    fun labelAlign(spec: ThemeSpec, align: LabelAlign): ThemeSpec =
+        withShape(spec) { it.copy(labelAlign = align) }
+
+    fun cornerHint(spec: ThemeSpec, hint: CornerHint): ThemeSpec =
+        withShape(spec) { it.copy(cornerHint = hint) }
+
+    /** An empty text is kept: the space key then shows nothing. */
+    fun spaceText(spec: ThemeSpec, text: String?): ThemeSpec =
+        withShape(spec) { it.copy(spaceText = text) }
 
     fun actionLabelOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
         withShape(spec) { it.copy(actionLabelOwn = own) }

@@ -1,12 +1,14 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.LabelFont
 import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeSpec
@@ -195,7 +197,10 @@ class ThemeEditorModelTest {
             tabs,
         )
         assertTrue(ThemeEditorRules.sections(ThemeTab.THEME, paper.shape).isEmpty())
-        assertEquals(listOf(ThemeSection.TEXT_ZONES), ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape))
+        assertEquals(
+            listOf(ThemeSection.TEXT_FONT, ThemeSection.TEXT_SIZE, ThemeSection.TEXT_ZONES, ThemeSection.TEXT_HINTS),
+            ThemeEditorRules.sections(ThemeTab.TEXT, paper.shape),
+        )
     }
 
     @Test
@@ -586,5 +591,58 @@ class ThemeEditorModelTest {
         assertEquals(ZoneMode.OFF, styled.shape.zoneMode)
         assertEquals(StartingStyle.PAPER, ThemeEdits.matchingStyle(styled))
         assertNull(ThemeEdits.matchingStyle(spec))
+    }
+
+    @Test
+    fun textSectionsHaveTheirRows() {
+        assertEquals(
+            listOf(ThemeItem.LABEL_FONT, ThemeItem.LABEL_WEIGHT, ThemeItem.LABEL_BACKING),
+            ThemeEditorRules.items(ThemeSection.TEXT_FONT, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeItem.LABEL_SP, ThemeItem.TONE_SP, ThemeItem.ICON_DP, ThemeItem.LABEL_ALIGN),
+            ThemeEditorRules.items(ThemeSection.TEXT_SIZE, paper.shape),
+        )
+        assertEquals(
+            listOf(ThemeItem.CORNER_HINT, ThemeItem.SPACE_TEXT),
+            ThemeEditorRules.items(ThemeSection.TEXT_HINTS, paper.shape),
+        )
+    }
+
+    @Test
+    fun textEditsChangeOnlyTheShapeAndCanBeUndone() {
+        val stack = ThemeUndoStack()
+        val font = ThemeEdits.labelFont(paper, LabelFont.KAI)
+        stack.record(paper, font)
+        val hint = ThemeEdits.cornerHint(font, CornerHint.QWERTY)
+        stack.record(font, hint)
+        val space = ThemeEdits.spaceText(hint, "")
+        stack.record(hint, space)
+        assertEquals(paper.light, space.light)
+        assertEquals(paper.dark, space.dark)
+        assertEquals("", space.shape.spaceText)
+        assertEquals(hint, stack.undo())
+        assertEquals(font, stack.undo())
+        assertEquals(paper, stack.undo())
+    }
+
+    @Test
+    fun aSliderDragOnTheTextSizeIsOneStep() {
+        val stack = ThemeUndoStack()
+        stack.begin(paper)
+        var now = paper
+        for (v in 21..26) now = ThemeEdits.withShape(now) { it.copy(labelSp = v) }
+        stack.end(now)
+        assertEquals(1, stack.size)
+        assertEquals(26, now.shape.labelSp)
+        assertEquals(paper, stack.undo())
+    }
+
+    @Test
+    fun editedTextSizeIsClamped() {
+        val big = ThemeEdits.withShape(paper) { it.copy(labelSp = 90, toneSp = 99, iconDp = 1) }
+        assertEquals(28, big.shape.labelSp)
+        assertEquals(38, big.shape.toneSp)
+        assertEquals(14, big.shape.iconDp)
     }
 }

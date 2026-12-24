@@ -37,6 +37,9 @@ internal class KeyPreviewPopup(private val host: View) {
     /** Set by the keyboard before [show]. Paper colors when the keyboard has not set one. */
     var palette: KeyboardPalette? = null
 
+    /** The key text's typeface, so the floating label matches the key. Null is the system font. */
+    var typeface: android.graphics.Typeface? = null
+
     fun show(label: String, key: RectF, boardWidth: Int) {
         if (!host.isAttachedToWindow || host.windowToken == null || boardWidth <= 0) return
         if (label.isEmpty()) return
@@ -46,6 +49,7 @@ internal class KeyPreviewPopup(private val host: View) {
             KeyPreview.textSizeSp(label),
             host.resources.displayMetrics,
         )
+        measurePaint.typeface = typeface
         measurePaint.textSize = textSize
         val desired = max(
             host.dp(52).toFloat(),
@@ -71,6 +75,7 @@ internal class KeyPreviewPopup(private val host: View) {
         val height = frame.height.roundToInt() + shadow * 2
         val colors = palette ?: KeyboardPalette.of(host.isNightMode())
         bubble.label = label
+        bubble.typeface = typeface
         bubble.textSizePx = textSize
         bubble.shadowPx = shadow.toFloat()
         bubble.cornerPx = host.dp(16).toFloat()
@@ -112,6 +117,7 @@ internal class KeyPreviewPopup(private val host: View) {
 
     private class Bubble(context: android.content.Context) : View(context) {
         var label: String = ""
+        var typeface: android.graphics.Typeface? = null
         var textSizePx: Float = 0f
         var shadowPx: Float = 0f
         var cornerPx: Float = 0f
@@ -139,6 +145,7 @@ internal class KeyPreviewPopup(private val host: View) {
             fill.setShadowLayer(inset * 0.55f, 0f, inset * 0.22f, 0x44000000)
             canvas.drawRoundRect(card, cornerPx, cornerPx, fill)
             fill.clearShadowLayer()
+            text.typeface = typeface
             text.color = textColor
             text.textSize = textSizePx
             val baseline = card.centerY() - (text.ascent() + text.descent()) / 2f
