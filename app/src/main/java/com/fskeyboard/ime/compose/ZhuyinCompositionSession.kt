@@ -76,6 +76,9 @@ internal interface ZhuyinHost {
 
     /** The next [propose] comes from a delete key: look up the typed reading only, no neighbour-key readings. */
     fun noteDeleting() {}
+
+    /** True from the touch on the delete key until the finger lifts. */
+    fun deleteKeyDown(): Boolean = false
 }
 
 /**
@@ -101,6 +104,15 @@ internal class ZhuyinCompositionSession(
     private val settle: DeleteSettle? = null,
 ) : Composer {
     private var deleting = false
+
+    /** This delete is a repeat of a hold: change the reading, look nothing up and show no candidates. */
+    private var held = false
+
+    /** A held delete left the row empty. [refreshAfterHold] or the next lookup fills it. */
+    private var rowOwed = false
+
+    /** The [settle] time passed while the finger was still down. [deleteReleased] redoes this reading. */
+    private var redoOwed: List<SyllableReading>? = null
     private val composition = ZhuyinComposition()
     private var frame = ChiaKeyFrame.parse("")
 
@@ -260,14 +272,24 @@ internal class ZhuyinCompositionSession(
         return true
     }
 
-    /** True when the key was consumed and the field text must stay. */
-    fun onBackspace(): Boolean {
+    /**
+     * True when the key was consumed and the field text must stay.
+     * [repeat] is true while the delete key is held down. Selecting words for a reading that the next
+     * repeat shortens again only delays that repeat, so a repeat empties the row and
+     * [refreshAfterHold] selects once for what is left.
+     */
+    fun onBackspace(repeat: Boolean = false): Boolean {
         settle?.cancel()
+        redoOwed = null
+        // A reorder still running for the longer reading must not come back into the empty row.
+        if (repeat && !rowOwed) host.invalidateSelection()
         deleting = true
+        held = repeat
         val consumed = try {
             backspaceKey()
         } finally {
             deleting = false
+            held = false
         }
         if (!consumed && !hasComposition && fix.line != null) {
             // The controller deletes the character before the caret next.
@@ -277,11 +299,30 @@ internal class ZhuyinCompositionSession(
                 fix.clear()
             }
         }
-        if (consumed && holdingSentence && !chain.isEmpty && settle != null) {
+        if (!repeat && consumed && holdingSentence && !chain.isEmpty && settle != null) {
             val typed = chain.readings()
-            settle.arm { redoAfterDelete(typed) }
+            settle.arm {
+                // A hold is about to start. The full lookup now would only delay its first repeat.
+                if (host.deleteKeyDown()) redoOwed = typed else redoAfterDelete(typed)
+            }
         }
         return consumed
+    }
+
+    /** The finger left the delete key without holding it long enough to repeat. */
+    fun deleteReleased() {
+        val typed = redoOwed ?: return
+        redoOwed = null
+        redoAfterDelete(typed)
+    }
+
+    /** The hold ended: one full selection for the reading that is left. */
+    fun refreshAfterHold() {
+        if (!rowOwed) return
+        rowOwed = false
+        if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return
+        keyStartedNs = 0L
+        reload()
     }
 
     /**
@@ -409,6 +450,7 @@ internal class ZhuyinCompositionSession(
     private fun commitComposition() {
         settle?.cancel()
         if (holdingSentence && correctChain(closeLast = true)) showHeld()
+        refreshAfterHold()
         val reading = if (!chain.isEmpty) chain.text else pendingToneText
         if (reading.isNotEmpty() && lingxi?.engine != null) {
             val target = shownCandidates.firstOrNull { it.coversOpenSyllables(openSyllableCount()) }
@@ -624,7 +666,7 @@ internal class ZhuyinCompositionSession(
         previewReading = reading
         previewHint = if (reading.isEmpty()) "" else offeredHint
         val gapStart = System.nanoTime()
-        val rows = withCreated(reading, withNextWordChips(candidates))
+        val rows = if (held) emptyList() else withCreated(reading, withNextWordChips(candidates))
         KeyStages.addGap(System.nanoTime() - gapStart)
         noteShown(rows)
         host.apply(
@@ -704,6 +746,10 @@ internal class ZhuyinCompositionSession(
             offeredHint = ""
             return emptyList()
         }
+        if (held) {
+            offeredHint = ""
+            return emptyList()
+        }
         host.noteKeyStarted(keyStartedNs)
         if (deleting) host.noteDeleting()
         val result = host.propose(frame, readingForLookup(readings), rankLocked = false)
@@ -746,6 +792,7 @@ internal class ZhuyinCompositionSession(
     private fun noteShown(rows: List<Candidate>) {
         shownCandidates = rows
         openSyllables = openSyllableCount()
+        rowOwed = held
     }
 
     private fun finishKeyClock() {
@@ -994,6 +1041,8 @@ internal class ZhuyinCompositionSession(
         host.resetSelection()
         shownCandidates = emptyList()
         openSyllables = 0
+        rowOwed = false
+        redoOwed = null
     }
 
     private class Correction(val typed: List<SyllableReading>, val fixed: List<SyllableReading>)
