@@ -16,11 +16,6 @@ internal class SyllableIndex(marked: List<String>) {
 
     fun marked(id: Int): String = bodies[id] + tones[id].mark
 
-    fun tone(id: Int): ZhuyinTone = tones[id]
-
-    /** Glyphs of the syllable, the tone mark left out. */
-    fun glyphs(id: Int): Int = bodies[id].length
-
     /** The id of exactly this marked syllable, or -1. */
     fun find(marked: String): Int = exact(bodyOf(marked), toneOf(marked))
 
@@ -45,6 +40,14 @@ internal class SyllableIndex(marked: List<String>) {
             tone = syllable.tone,
             typedGlyphs = if (initialOnly) SyllablePattern.FREE else body.length,
         )
+    }
+
+    /** What it costs that [pattern] stands for the syllable [id]: its untyped glyphs. Null when it does not. */
+    fun cost(id: Int, pattern: SyllablePattern): Float? {
+        if (id < pattern.from || id >= pattern.until) return null
+        if (pattern.tone != ZhuyinTone.NONE && tones[id] != pattern.tone) return null
+        if (pattern.typedGlyphs == SyllablePattern.FREE) return 0f
+        return -SyllablePattern.MISSING_GLYPH * (bodies[id].length - pattern.typedGlyphs)
     }
 
     private fun isWhole(body: String): Boolean {

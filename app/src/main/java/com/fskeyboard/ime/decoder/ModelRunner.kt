@@ -13,77 +13,82 @@ import java.util.concurrent.TimeoutException
  * makes the model stop, and the answer of an older one never arrives. The model is opened, warmed up
  * and closed by its own thread as well, so never closed in the middle of a run.
  */
-internal class ModelRunner(
-    open: () -> SentenceModel,
+internal class ModelRunner<Input>(
+    /** Names the thread. */
+    name: String,
+    open: () -> SentenceModel<Input>,
+    /** An ordinary input. The first run of a network takes many times longer than the others. */
+    private val warmUp: Input,
     /** Runs a job later on the editor's thread. */
     private val post: (Runnable) -> Unit,
+    /** Java priority of the thread. Below normal for a model that no key waits for. */
+    priority: Int = Thread.NORM_PRIORITY,
     /** The model did not open. From the model's thread. */
     onFailure: (Throwable) -> Unit = {},
+    /** How long a finished run took, in nanoseconds. From the model's thread. */
+    private val onRun: (Long) -> Unit = {},
 ) {
     private val thread = ScheduledThreadPoolExecutor(1) { job ->
-        Thread(job, "fs-sentence-model").apply { isDaemon = true }
+        Thread(job, name).apply {
+            isDaemon = true
+            this.priority = priority
+        }
     }
     private var current: Run? = null
 
     /** Null while it is not open yet, and for good when it could not be opened. */
     @Volatile
-    private var model: SentenceModel? = null
+    private var model: SentenceModel<Input>? = null
 
     init {
         thread.execute {
             try {
                 model = warmedUp(open())
             } catch (error: Throwable) {
-                // No such file, not enough memory: the word tables do without it.
+                // No such file, not enough memory: the decoder does without it.
                 onFailure(error)
             }
         }
     }
 
-    /** The first run of a network takes many times longer than the others. */
-    private fun warmedUp(model: SentenceModel): SentenceModel = try {
-        model.score(RerankInput.WARM_UP)
-        model
-    } catch (error: Throwable) {
-        model.close()
-        throw error
-    }
+    /** [scores] is null when the model failed, is not there, or did not open. */
+    class Answer(val scores: FloatArray?)
 
     private class Run {
-        val scores = CompletableFuture<FloatArray?>()
+        val answer = CompletableFuture<Answer>()
 
         @Volatile
         var stale = false
     }
 
+    /** Whether the model is open and warm. */
+    val isOpen: Boolean get() = model != null
+
     /**
-     * The scores for [input] when they are there by [deadlineNs] on [System.nanoTime], which is never
-     * for [Long.MAX_VALUE]. Otherwise null, and [later] gets them unless something newer was asked.
+     * The answer to [input] when it is there by [deadlineNs] on [System.nanoTime], which is never
+     * for [Long.MAX_VALUE]. Otherwise null, and [later] gets it unless something newer was asked.
      * The model starts after [delayMs]. With a delay, or while the model is still opening, this does not
-     * wait for a deadline that is sure to pass. A model that fails answers nothing.
+     * wait for a deadline that is sure to pass. A null deadline does not wait at all.
      */
-    fun score(input: RerankInput, deadlineNs: Long, delayMs: Long = 0, later: (FloatArray) -> Unit): FloatArray? {
+    fun score(input: Input, deadlineNs: Long?, delayMs: Long = 0, later: (Answer) -> Unit): Answer? {
         cancel()
         val run = Run()
         try {
-            thread.schedule({ work(run, input) }, delayMs, TimeUnit.MILLISECONDS)
+            thread.schedule({ run.answer.complete(work(run, input)) }, delayMs, TimeUnit.MILLISECONDS)
         } catch (_: RejectedExecutionException) {
-            return null
+            return Answer(null)
         }
         current = run
-        if (deadlineNs == Long.MAX_VALUE || delayMs == 0L && model != null) {
+        if (deadlineNs == Long.MAX_VALUE) return run.answer.get()
+        if (deadlineNs != null && delayMs == 0L && model != null) {
             try {
-                return if (deadlineNs == Long.MAX_VALUE) {
-                    run.scores.get()
-                } else {
-                    run.scores.get(maxOf(0, deadlineNs - System.nanoTime()), TimeUnit.NANOSECONDS)
-                }
+                return run.answer.get(maxOf(0, deadlineNs - System.nanoTime()), TimeUnit.NANOSECONDS)
             } catch (_: TimeoutException) {
                 // It goes on, and comes back below.
             }
         }
-        run.scores.thenAccept { scores ->
-            if (scores != null) post(Runnable { if (current === run) later(scores) })
+        run.answer.thenAccept { answer ->
+            if (!run.stale) post(Runnable { if (current === run) later(answer) })
         }
         return null
     }
@@ -93,7 +98,7 @@ internal class ModelRunner(
         val run = current ?: return
         current = null
         run.stale = true
-        if (!run.scores.isDone) model?.interrupt()
+        if (!run.answer.isDone) model?.interrupt()
     }
 
     fun close() {
@@ -106,13 +111,23 @@ internal class ModelRunner(
         thread.shutdown()
     }
 
-    private fun work(run: Run, input: RerankInput) {
-        val scores = try {
-            if (run.stale) null else model?.score(input)
+    private fun work(run: Run, input: Input): Answer {
+        val model = model
+        if (run.stale || model == null) return Answer(null)
+        return try {
+            val start = System.nanoTime()
+            Answer(model.score(input)).also { onRun(System.nanoTime() - start) }
         } catch (_: Throwable) {
-            // Stopped, broken or out of memory: the order of the word tables stays.
-            null
+            // Stopped, broken or out of memory: the order there is stays.
+            Answer(null)
         }
-        run.scores.complete(scores)
+    }
+
+    private fun warmedUp(model: SentenceModel<Input>): SentenceModel<Input> = try {
+        model.score(warmUp)
+        model
+    } catch (error: Throwable) {
+        model.close()
+        throw error
     }
 }
