@@ -10,8 +10,8 @@ import com.fskeyboard.ime.ink.MlKitInkRecognizer
 import com.fskeyboard.ime.settings.KeyboardPreferences
 
 /**
- * Connects [HandwritingView] to the recognizers. The panel never blocks typing: while a model
- * downloads, or when it cannot, the panel says so and the zhuyin key stays one tap away.
+ * Connects [HandwritingView] to the recognizers. The keyboard never blocks typing: while a model
+ * downloads, or when it cannot, the page says so and the globe key stays one tap away.
  * Every call is on the main thread.
  */
 internal class HandwritingSession(
@@ -24,8 +24,15 @@ internal class HandwritingSession(
     private var generation = 0
     private var loading = false
 
+    /** The candidates on screen were made from all the ink on the page. */
+    private var fresh = false
+
+    /** What waits for the strokes to be read, in order. */
+    private val waiting = ArrayDeque<() -> Unit>()
+
     init {
         view.onIdle = ::recognize
+        view.onStroke = { fresh = false }
         view.onRetryDownload = { enter() }
     }
 
@@ -84,6 +91,22 @@ internal class HandwritingSession(
         )
     }
 
+    val hasInk: Boolean get() = view.hasInk
+
+    /**
+     * Runs [then] once the ink has its candidates: at once when it has them or when there is no
+     * ink, and otherwise after reading the strokes without waiting for the pause. Without a model
+     * nothing can be read, so [then] runs at once too.
+     */
+    fun settle(then: () -> Unit) {
+        if (waiting.isEmpty() && (fresh || !view.hasInk || recognizer == null)) {
+            then()
+            return
+        }
+        waiting.addLast(then)
+        if (waiting.size == 1) view.flush()
+    }
+
     private fun recognize(strokes: List<InkStroke>, width: Float, height: Float) {
         val mixed = recognizer
         if (mixed == null) {
@@ -95,6 +118,7 @@ internal class HandwritingSession(
         mixed.recognize(request) { result ->
             if (ticket != generation) return@recognize
             result.onSuccess(::show).onFailure {
+                waiting.clear()
                 view.showNotice("辨識失敗，請再寫一次。", canRetry = false)
             }
         }
@@ -102,6 +126,7 @@ internal class HandwritingSession(
 
     private fun show(result: MixedResult) {
         view.showNotice(null)
+        fresh = true
         showCandidates(result.merged)
         view.showDebug(
             if (preferences().handwritingDebugEnabled()) {
@@ -110,11 +135,23 @@ internal class HandwritingSession(
                 null
             },
         )
+        // Taken out first: picking a candidate resets this session.
+        val ready = waiting.toList()
+        waiting.clear()
+        ready.forEach { it() }
     }
 
-    /** A candidate was committed or the page was wiped: drop pending results. */
+    /** The field was opened again under the same ink. Its candidates are gone, so read it once more. */
+    fun recheck() {
+        fresh = false
+        view.recheck()
+    }
+
+    /** A candidate was committed or the page was wiped: drop pending results, and keys that waited for them. */
     fun reset() {
         generation += 1
+        fresh = false
+        waiting.clear()
         view.clearInk()
     }
 
@@ -122,6 +159,8 @@ internal class HandwritingSession(
     fun leave() {
         generation += 1
         loading = false
+        fresh = false
+        waiting.clear()
         view.clearInk()
         view.showNotice(null)
     }

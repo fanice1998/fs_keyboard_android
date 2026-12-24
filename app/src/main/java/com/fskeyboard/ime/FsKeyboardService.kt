@@ -139,6 +139,7 @@ class FsKeyboardService : InputMethodService() {
     private var keyboard: KeyboardView? = null
     private var emojiView: EmojiKeyboardView? = null
     private var handwritingView: com.fskeyboard.ime.handwriting.HandwritingView? = null
+    private val keyboardList = com.fskeyboard.ime.switching.KeyboardListMenu()
     private var handwriting: com.fskeyboard.ime.handwriting.HandwritingSession? = null
     private var systemHandwriting: com.fskeyboard.ime.handwriting.SystemHandwritingSession? = null
     private var connectionlessActive = false
@@ -166,6 +167,9 @@ class FsKeyboardService : InputMethodService() {
     private val voiceHaptics by lazy { TapHaptics(this) }
     private var voiceOpen = false
     private var panelOpen = false
+
+    /** The writing area on screen, and its session, know they are open. */
+    private var inkShown = false
     private var lastClearance = -1
     private var lastNavigationBars = 0
     private var loggedClearance = Int.MIN_VALUE
@@ -282,7 +286,14 @@ class FsKeyboardService : InputMethodService() {
             selectionLog = selectionLog,
         )
         controller.deleteLog = deleteLog
-        controller.handwritingAllowed = { KeyboardPreferences(this).handwritingEnabled() }
+        controller.handwritingKeyboardOn = { KeyboardPreferences(this).handwritingEnabled() }
+        controller.penWritingOn = { KeyboardPreferences(this).penWritingEnabled() }
+        controller.handwritingChosen = { KeyboardPreferences(this).handwritingChosen() }
+        controller.onHandwritingChosen = { chosen ->
+            KeyboardPreferences(this).setHandwritingChosen(chosen)
+            tellSystem(chosen)
+        }
+        listHandwriting()
         controller.onInstallUpdate = { offer -> updater.install(offer) }
         // 靈犀 decodes the bundled pack, including lexicon.merged. The partial scan does not.
         if (engines.startLingxi) startLingxi(lingxi)
@@ -517,6 +528,9 @@ class FsKeyboardService : InputMethodService() {
         destroySpeech()
         voiceOpen = false
         panelOpen = false
+        // The new writing area has to load its models itself.
+        handwriting?.close()
+        inkShown = false
         val root = ThemeFrameLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -567,7 +581,8 @@ class FsKeyboardService : InputMethodService() {
             keyPreviewEnabled = preferences.keyPreviewEnabled()
             theme = preferences.keyboardTheme()
             onTyped = latencyProbe::keyHandled
-            onPenSideButton = { controller.onKey(KeyAction.SetMode(KeyboardMode.HANDWRITING)) }
+            onPenSideButton = { controller.openHandwritingByPen() }
+            writing = { handwritingView?.let { it.visibility == View.VISIBLE && it.drawing } == true }
             keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
             onTouchSample = { label, dx, dy -> touchLog?.record(label, dx, dy) }
             trackpadAllowed = { controller.canMoveCursor() }
@@ -580,14 +595,17 @@ class FsKeyboardService : InputMethodService() {
                 compositionPreview?.faded = active
                 if (!active) controller.endCursor()
             }
-            backspaceProgress = { controller.backspaceProgress() }
-            onDeletePress = { controller.beginDeletePress() }
+            backspaceProgress = { !inkWiped && controller.backspaceProgress() }
+            onDeletePress = {
+                inkWiped = false
+                controller.beginDeletePress()
+            }
             deleteLog = this@FsKeyboardService.deleteLog
             onKey = { action ->
-                if (action == KeyAction.NextInputMethod) {
-                    switchToAnotherKeyboard()
-                } else {
-                    controller.onKey(action)
+                when {
+                    action == KeyAction.KeyboardList -> showKeyboardList()
+                    pending.mode == KeyboardMode.HANDWRITING -> handwritingKey(action)
+                    else -> controller.onKey(action)
                 }
             }
             onVoice = { openVoice(undoSpace = true) }
@@ -667,8 +685,7 @@ class FsKeyboardService : InputMethodService() {
                     setHistory(emojiHistory.all())
                 }
                 onExit = {
-                    val base = pending?.base ?: KeyboardMode.ZHUYIN
-                    controller.onKey(KeyAction.SetMode(base))
+                    controller.onKey(KeyAction.SetMode(pending.home))
                 }
             }
             addView(
@@ -678,17 +695,12 @@ class FsKeyboardService : InputMethodService() {
                     FrameLayout.LayoutParams.MATCH_PARENT,
                 ),
             )
-            val ink = com.fskeyboard.ime.handwriting.HandwritingView(this@FsKeyboardService).apply {
+            val ink = com.fskeyboard.ime.handwriting.HandwritingView(
+                this@FsKeyboardService,
+                checkNotNull(keyboard),
+            ).apply {
                 visibility = View.GONE
-                rowHeightDp = KeyboardPreferences(this@FsKeyboardService).rowHeightDp()
-                val back = {
-                    controller.onKey(KeyAction.SetMode(pending?.base ?: KeyboardMode.ZHUYIN))
-                }
-                onExit = back
-                onSpace = { controller.onKey(KeyAction.Space) }
-                onDelete = { controller.onKey(KeyAction.Backspace) }
-                onEnter = { controller.onKey(KeyAction.Enter) }
-                onClear = { controller.showHandwritingCandidates(emptyList()) }
+                onClear = { wipeInk() }
             }
             handwritingView = ink
             handwriting = com.fskeyboard.ime.handwriting.HandwritingSession(
@@ -956,10 +968,121 @@ class FsKeyboardService : InputMethodService() {
 
     private fun isSamsung(): Boolean = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
 
-    private fun switchToAnotherKeyboard() {
-        if (!switchToNextInputMethod(false)) {
-            val manager = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
-            manager?.showInputMethodPicker()
+    /** A long press on the globe key. */
+    private fun showKeyboardList() {
+        val view = keyboard ?: return
+        val globe = view.globeFace() ?: return
+        keyboardList.show(
+            anchor = view,
+            globe = globe,
+            keyboards = com.fskeyboard.ime.keyboard.KeyboardSwitch.list(controller.handwritingListed()),
+            current = controller.currentKeyboard(),
+            landscape = isLandscape(),
+            chrome = candidateChrome,
+            onPick = { mode -> afterInk { controller.chooseKeyboard(mode) } },
+            onOthers = {
+                (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
+            },
+        )
+    }
+
+    /** A delete press that only wiped the ink. Holding it must not go on into the text. */
+    private var inkWiped = false
+
+    private fun wipeInk() {
+        handwriting?.reset()
+        controller.showHandwritingCandidates(emptyList())
+    }
+
+    /**
+     * A key of the handwriting keyboard. What is on the page counts as typed: delete takes it
+     * away before any text, and every other key puts the first candidate in before its own act.
+     * For space and Enter that is the act, the way they confirm zhuyin.
+     */
+    private fun handwritingKey(action: KeyAction) {
+        when (action) {
+            KeyAction.ClearInk -> wipeInk()
+            KeyAction.Backspace -> if (handwriting?.hasInk == true) {
+                inkWiped = true
+                wipeInk()
+            } else if (!inkWiped) {
+                controller.onKey(action)
+            }
+            KeyAction.Space, KeyAction.Enter -> settleInk {
+                if (!controller.takeFirstInk()) controller.onKey(action)
+            }
+            else -> afterInk { controller.onKey(action) }
+        }
+    }
+
+    private fun afterInk(act: () -> Unit) = settleInk {
+        controller.takeFirstInk()
+        act()
+    }
+
+    private fun settleInk(act: () -> Unit) {
+        val session = handwriting
+        if (session == null || pending.mode != KeyboardMode.HANDWRITING) act() else session.settle(act)
+    }
+
+    /** Puts handwriting into the system's keyboard list, or takes it out, as the switch says. */
+    private fun listHandwriting() {
+        val preferences = KeyboardPreferences(this)
+        val on = preferences.handwritingEnabled()
+        val updated = try {
+            preferences.noteAppUpdate(packageManager.getPackageInfo(packageName, 0).lastUpdateTime)
+        } catch (_: Exception) {
+            false
+        }
+        Thread {
+            com.fskeyboard.ime.switching.HandwritingSubtype.sync(applicationContext, on)
+            // The entry is new to the system after an update, so it has to be told the choice again.
+            if (updated && on) Handler(Looper.getMainLooper()).post { if (KeyboardPreferences(this).handwritingChosen()) tellSystem(true) }
+        }.start()
+    }
+
+    /** When this app last asked the system for one of its own subtypes. */
+    private var askedSystemAt = 0L
+
+    /** Moves the system's picker to the keyboard that was chosen here. */
+    private fun tellSystem(handwriting: Boolean) {
+        if (Build.VERSION.SDK_INT < 28) return
+        val (id, subtype) = com.fskeyboard.ime.switching.HandwritingSubtype.target(this, handwriting) ?: return
+        askedSystemAt = SystemClock.elapsedRealtime()
+        try {
+            switchInputMethod(id, subtype)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "switch subtype: ${error.javaClass.simpleName}")
+        }
+    }
+
+    /** Takes over a pick made in the system's keyboard list. True when that changed the choice. */
+    private fun followSystem(now: Boolean?): Boolean {
+        val preferences = KeyboardPreferences(this)
+        if (now == null || !preferences.handwritingEnabled()) return false
+        val chosen = preferences.handwritingChosen()
+        val next = com.fskeyboard.ime.keyboard.SystemKeyboardChoice
+            .handwriting(now, preferences.handwritingSubtypeSeen(), chosen)
+        if (now != preferences.handwritingSubtypeSeen()) preferences.setHandwritingSubtypeSeen(now)
+        if (next == chosen) return false
+        preferences.setHandwritingChosen(next)
+        return true
+    }
+
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: android.view.inputmethod.InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        if (!::controller.isInitialized) return
+        val now = com.fskeyboard.ime.switching.HandwritingSubtype.isHandwriting(newSubtype) ?: return
+        if (SystemClock.elapsedRealtime() - askedSystemAt < OWN_SWITCH_MS) {
+            // The answer to our own request. A quick second switch may already have moved on.
+            KeyboardPreferences(this).setHandwritingSubtypeSeen(now)
+            return
+        }
+        if (!followSystem(now)) return
+        if (now) {
+            controller.chooseKeyboard(KeyboardMode.HANDWRITING)
+        } else if (controller.currentKeyboard() == KeyboardMode.HANDWRITING) {
+            controller.onKey(KeyAction.SetMode(pending.base))
         }
     }
 
@@ -1033,7 +1156,7 @@ class FsKeyboardService : InputMethodService() {
 
     private fun systemHandwritingAllowed(): Boolean =
         !com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo) &&
-            KeyboardPreferences(this).handwritingEnabled()
+            KeyboardPreferences(this).penWritingEnabled()
 
     private fun systemSession(): com.fskeyboard.ime.handwriting.SystemHandwritingSession =
         systemHandwriting ?: com.fskeyboard.ime.handwriting.SystemHandwritingSession(
@@ -1360,7 +1483,7 @@ class FsKeyboardService : InputMethodService() {
         inputType: Int,
         cursorAnchorInfo: CursorAnchorInfo?,
     ): Boolean {
-        if (!KeyboardPreferences(this).handwritingEnabled()) return false
+        if (!KeyboardPreferences(this).penWritingEnabled()) return false
         // Search-bar placeholders have no real editor, so a password check does not apply.
         connectionlessActive = true
         return systemSession().start(stylusHandwritingWindow)
@@ -1372,12 +1495,13 @@ class FsKeyboardService : InputMethodService() {
         super.onUpdateEditorToolType(toolType)
         if (toolType != MotionEvent.TOOL_TYPE_STYLUS) return
         if (!KeyboardPreferences(this).penAutoPanelEnabled() || !systemHandwritingAllowed()) return
-        if (::controller.isInitialized) controller.openHandwritingPanel()
+        if (::controller.isInitialized) controller.openHandwritingByPen()
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         // Nothing heard so far may reach the next field.
         closeVoice(keepResume = true)
+        keyboardList.dismiss()
         clearInlineSuggestions()
         touchLog?.let { log ->
             log.recording = false
@@ -1451,11 +1575,9 @@ class FsKeyboardService : InputMethodService() {
         val rowDp = preferences.rowHeightDp()
         keyboard?.rowHeightDp = rowDp
         emojiView?.rowHeightDp = rowDp
-        handwritingView?.rowHeightDp = rowDp
         val landscapeRowDp = preferences.landscapeRowHeightDp()
         keyboard?.landscapeRowDp = landscapeRowDp
         emojiView?.landscapeRowDp = landscapeRowDp
-        handwritingView?.landscapeRowDp = landscapeRowDp
         keyboard?.fullWidthSymbols = preferences.fullWidthSymbols()
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()
@@ -1472,7 +1594,10 @@ class FsKeyboardService : InputMethodService() {
         AppearancePipeline.scheduleRecovery(this)
         keyboard?.enterChoice = EnterActions.choose(info)
         keyboard?.clearShiftLock()
+        followSystem(com.fskeyboard.ime.switching.HandwritingSubtype.current(this))
         controller.onStartInput(restarting)
+        // Some apps restart the field after every commit. The next character may be half written by then.
+        if (restarting) handwriting?.recheck() else handwriting?.reset()
         // Re-check the clipboard when a field opens, in case it changed while hidden.
         controller.refreshOtp()
         // One GitHub check per interval. The result comes back on the main thread
@@ -1551,16 +1676,11 @@ class FsKeyboardService : InputMethodService() {
         pending = state
         traced("ime.render") {
             val emojiMode = state.mode == KeyboardMode.EMOJI
-            val inkMode = state.mode == KeyboardMode.HANDWRITING
-            val inkWasShown = handwritingView?.visibility == View.VISIBLE
-            handwritingView?.visibility = if (inkMode) View.VISIBLE else View.GONE
-            if (inkMode && !inkWasShown) handwriting?.enter()
-            if (!inkMode && inkWasShown) handwriting?.leave()
             // Label the switch-back key before the surface is shown. onExit
-            // reads the same base (pending is this state).
-            if (emojiMode) emojiView?.returnBase = state.base
+            // reads the same home (pending is this state).
+            if (emojiMode) emojiView?.returnBase = state.home
             keyboard?.visibility = when {
-                emojiMode || inkMode -> View.GONE
+                emojiMode -> View.GONE
                 // The voice screen may be clear over a picture, so the keys must stay hidden under it.
                 voiceOpen -> View.INVISIBLE
                 // A clear list shows the picture, so the keys under it must not show through.
@@ -1568,13 +1688,12 @@ class FsKeyboardService : InputMethodService() {
                 else -> View.VISIBLE
             }
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
-            if (inkMode) {
-                // The panel draws itself; the key view keeps its last mode.
-            } else if (emojiMode) {
+            if (emojiMode) {
                 emojiView?.setHistory(emojiHistory.all())
             } else {
-                keyboard?.setMode(state.mode, state.base, state.numberPad)
+                keyboard?.setMode(state.mode, state.base, state.numberPad, state.home)
             }
+            showInk()
             val enterChoice = if (state.hasUnconfirmedText) {
                 EnterChoice(confirming = true)
             } else {
@@ -1636,6 +1755,24 @@ class FsKeyboardService : InputMethodService() {
         KeyStages.noteRender(System.nanoTime() - renderStart)
     }
 
+    /**
+     * The writing area over the keys of the handwriting keyboard. The voice screen ends what was
+     * being written. The open candidate list only covers it, so the ink stays.
+     */
+    private fun showInk() {
+        val view = handwritingView ?: return
+        val shown = pending.mode == KeyboardMode.HANDWRITING && !voiceOpen
+        view.visibility = when {
+            !shown -> View.GONE
+            panelOpen -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+        if (shown == inkShown) return
+        inkShown = shown
+        if (shown) handwriting?.enter() else handwriting?.leave()
+        view.refresh()
+    }
+
     /** The tools for the bar while nothing is typed. Empty, and cheap, when the theme has none. */
     private fun idleToolsNow(): List<IdleTool> {
         val chosen = themeSpec.shape.idleTools
@@ -1647,7 +1784,7 @@ class FsKeyboardService : InputMethodService() {
     private fun handleIdleTool(tool: IdleTool) {
         when (tool) {
             IdleTool.EMOJI -> controller.onKey(KeyAction.SetMode(KeyboardMode.EMOJI))
-            IdleTool.HANDWRITING -> controller.openHandwritingPanel()
+            IdleTool.HANDWRITING -> controller.openHandwriting()
             IdleTool.VOICE -> openVoice(undoSpace = false)
             IdleTool.CLIPBOARD -> controller.pasteFromTool()
             IdleTool.SETTINGS -> startActivity(
@@ -1685,8 +1822,8 @@ class FsKeyboardService : InputMethodService() {
         }
         candidatePanel?.visibility = if (panelOpen) View.VISIBLE else View.GONE
         candidateBar?.expanded = panelOpen
-        val mode = pending.mode
-        if (!voiceOpen && mode != KeyboardMode.EMOJI && mode != KeyboardMode.HANDWRITING) {
+        showInk()
+        if (!voiceOpen && pending.mode != KeyboardMode.EMOJI) {
             // INVISIBLE, not GONE: the height must not jump when the list opens or closes.
             keyboard?.visibility =
                 if (panelOpen && candidateChrome.barFill ushr 24 == 0) View.INVISIBLE else View.VISIBLE
@@ -1712,14 +1849,14 @@ class FsKeyboardService : InputMethodService() {
     private fun openVoice(undoSpace: Boolean) {
         if (::controller.isInitialized) {
             if (undoSpace) controller.revertLastSpaceTap()
-            // The emoji and handwriting panels sit over the voice screen. Leave them first.
-            val mode = pending.mode
-            if (mode == KeyboardMode.EMOJI || mode == KeyboardMode.HANDWRITING) {
-                controller.onKey(KeyAction.SetMode(pending.base))
-            }
+            // The emoji panel sits over the voice screen. Leave it first.
+            if (pending.mode == KeyboardMode.EMOJI) controller.onKey(KeyAction.SetMode(pending.home))
+            // What was written goes in before what will be said.
+            if (pending.mode == KeyboardMode.HANDWRITING) controller.takeFirstInk()
         }
         showPanel(false)
         voiceOpen = true
+        showInk()
         keyboard?.visibility = View.INVISIBLE
         if (centerActive) centerCandidates?.visibility = View.INVISIBLE
         val view = voiceView ?: return
@@ -1859,6 +1996,7 @@ class FsKeyboardService : InputMethodService() {
         voiceView?.message = ""
         voiceView?.visibility = View.GONE
         keyboard?.visibility = View.VISIBLE
+        showInk()
         if (centerActive) centerCandidates?.visibility = View.VISIBLE
     }
 
@@ -1878,6 +2016,7 @@ class FsKeyboardService : InputMethodService() {
         candidateChrome = themeSpec.candidateChrome(night)
         applyPanelColors(night)
         keyboard?.applyAppearance(resolved, night)
+        handwritingView?.refresh()
         applyFrame(night)
         // The bottom space is part of the strip under the keys, so it follows the theme too.
         if (lastClearance >= 0) updateSpacer(lastClearance, lastNavigationBars)
@@ -2020,6 +2159,9 @@ class FsKeyboardService : InputMethodService() {
     private companion object {
         const val TAG = "FsKeyboard"
         const val INLINE_MAX_COUNT = 3
+
+        /** How long the system may take to answer our own subtype switch. */
+        const val OWN_SWITCH_MS = 1000L
         const val INLINE_HEIGHT_DP = 36
         const val INLINE_MIN_WIDTH_DP = 100
         const val INLINE_MAX_WIDTH_DP = 200
