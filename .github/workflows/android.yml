@@ -64,9 +64,25 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      # Robolectric downloads this at test time from Maven Central without retrying, so one 429 fails every
+      # View test. It uses a jar it finds here. Google's mirror of Maven Central comes first. A newer
+      # Robolectric asks for another version and downloads that itself, as before.
+      - name: Fetch the Android jar for Robolectric
+        run: |
+          VERSION=14-robolectric-10818077-i7
+          SHA512=7cdc0b1306e7865f1acd25a363073149654caee5b8e278c5ae37ff4724185724eff39f0b0111800b521e640bb28698d9d2e655134a801569a0f07470e7b5f455
+          NAME=org/robolectric/android-all-instrumented/$VERSION/android-all-instrumented-$VERSION.jar
+          JAR=$HOME/.m2/repository/$NAME
+          mkdir -p "$(dirname "$JAR")"
+          for HOST in maven-central.storage-download.googleapis.com repo1.maven.org; do
+            curl -sSfL --retry 5 --retry-all-errors --retry-delay 10 -o "$JAR" "https://$HOST/maven2/$NAME" &&
+              echo "$SHA512  $JAR" | sha512sum -c && exit 0
+          done
+          rm -f "$JAR"
+
       # Lexicon data is present now, so bundle flags stay on and the full
       # test suite runs.
-      - run: ./gradlew :app:testDebugUnitTest :app:assembleDebug
+      - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 :app:testDebugUnitTest :app:assembleDebug
 
       # SelectionBenchmarkTest writes the 選字評測 table (首選率, 字準確率,
       # select p50/p95). Show it on the run page and keep it as an artifact,
