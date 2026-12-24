@@ -52,7 +52,7 @@ internal object CandidateChips {
         val face = if (boxed) fill else chrome.bar
         if (view is HaloChip) {
             view.chipFill = face
-            view.lineColor = if (look.style == CandidateStyle.LINE && emphasized && !boxed) chrome.selected else 0
+            view.lineColor = if (look.style == CandidateStyle.LINE && emphasized && !boxed) chrome.line else 0
         }
         view.text = labelOf(candidate)
         view.contentDescription = candidate.text

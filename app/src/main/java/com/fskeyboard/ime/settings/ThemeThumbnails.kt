@@ -55,9 +55,9 @@ internal class ThemeThumbnails(private val context: Context) {
             done(if (height > 0) draw(key, height, null) else null)
             return
         }
-        val bounds = preview.backdrop.bounds
-        val w = bounds.width()
-        val h = bounds.height()
+        // The backdrop only gets its bounds when it is drawn, so the size comes from the view it fills.
+        val w = preview.virtualWidth()
+        val h = preview.virtualHeight()
         if (w <= 0 || h <= 0) {
             done(draw(key, height, null))
             return

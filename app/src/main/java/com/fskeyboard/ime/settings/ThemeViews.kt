@@ -14,11 +14,11 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.ui.contrastRatio
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.haloColor
-import com.fskeyboard.ime.ui.isNightMode
 
 /** Small view builders for the theme editor. Every tap target is at least 48 dp. */
 internal object ThemeViews {
@@ -41,8 +41,25 @@ internal object ThemeViews {
         setPadding(0, context.dp(4), 0, context.dp(4))
     }
 
+    /** The page's main text color. */
+    fun pageText(context: Context): Int {
+        val found = context.obtainStyledAttributes(intArrayOf(android.R.attr.textColorPrimary))
+        return try {
+            found.getColor(0, 0xFFFFFFFF.toInt())
+        } finally {
+            found.recycle()
+        }
+    }
+
+    /**
+     * True when the page is drawn light on dark. The settings theme is dark whatever the phone is
+     * set to, so the phone's own light or dark mode does not answer this.
+     */
+    fun pageIsDark(context: Context): Boolean = contrastRatio(pageText(context), 0xFF000000.toInt()) >
+        contrastRatio(pageText(context), 0xFFFFFFFF.toInt())
+
     fun selectedFill(context: Context, selected: Boolean, radiusDp: Int = 24): GradientDrawable {
-        val night = context.isNightMode()
+        val night = pageIsDark(context)
         return GradientDrawable().apply {
             cornerRadius = context.dp(radiusDp).toFloat()
             if (selected) {
@@ -60,6 +77,7 @@ internal object ThemeViews {
         TextView(context).apply {
             this.text = text
             textSize = 15f
+            setTextColor(pageText(context))
             gravity = Gravity.CENTER
             minHeight = context.dp(MIN_TARGET_DP)
             minWidth = context.dp(MIN_TARGET_DP)
@@ -124,6 +142,7 @@ internal object ThemeViews {
                 TextView(context).apply {
                     text = names[index]
                     textSize = 12f
+                    setTextColor(pageText(context))
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -286,7 +305,12 @@ internal object ThemeViews {
                 TextView(context).apply {
                     text = sample
                     textSize = 20f
+                    setTextColor(pageText(context))
                     typeface = faces[index]
+                    // One line in a fixed height, so the cards are the same whatever room a font asks for.
+                    setSingleLine(true)
+                    includeFontPadding = false
+                    height = context.dp(32)
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -295,6 +319,7 @@ internal object ThemeViews {
                 TextView(context).apply {
                     text = name
                     textSize = 12f
+                    setTextColor(pageText(context))
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -383,7 +408,7 @@ internal object ThemeViews {
 
 internal object ThemeSwatch {
     fun drawable(context: Context, color: Int): GradientDrawable {
-        val night = context.isNightMode()
+        val night = ThemeViews.pageIsDark(context)
         return GradientDrawable().apply {
             setColor(color or 0xFF000000.toInt())
             cornerRadius = context.dp(6).toFloat()

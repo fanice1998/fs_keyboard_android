@@ -403,7 +403,8 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
                 is BackdropSource.Disk -> if (source.file.isFile) source.file.inputStream() else null
             }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            open()?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+            // Reading only the size gives no bitmap, so the answer is in bounds and not in the result.
+            open()?.use { BitmapFactory.decodeStream(it, null, bounds) }
             if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
             val crop = coverCrop(bounds.outWidth, bounds.outHeight, w, h, p.position) ?: return null
             var sample = 1
