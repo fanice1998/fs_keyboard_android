@@ -17,6 +17,12 @@ internal enum class KeyIcon {
     TRASH,
     MICROPHONE,
     KEYBOARD,
+    SMILE,
+    SPACE,
+    PEN,
+    GEAR,
+    HIDE_KEYBOARD,
+    PALETTE,
 }
 
 internal object KeyIcons {
@@ -64,6 +70,12 @@ internal object KeyIcons {
             KeyIcon.TRASH -> drawTrash(canvas, paint)
             KeyIcon.MICROPHONE -> drawMicrophone(canvas, paint)
             KeyIcon.KEYBOARD -> drawKeyboard(canvas, paint)
+            KeyIcon.SMILE -> drawSmile(canvas, paint)
+            KeyIcon.SPACE -> drawSpace(canvas, paint)
+            KeyIcon.PEN -> drawPen(canvas, paint)
+            KeyIcon.GEAR -> drawGear(canvas, paint)
+            KeyIcon.HIDE_KEYBOARD -> drawHideKeyboard(canvas, paint)
+            KeyIcon.PALETTE -> drawPalette(canvas, paint)
         }
     }
 
@@ -168,4 +180,92 @@ internal object KeyIcons {
         canvas.drawLine(11.2f, 10f, 17.5f, 10f, paint)
         canvas.drawLine(8f, 14f, 16f, 14f, paint)
     }
+
+    /** A face as large as the globe, so the two keys beside each other match. */
+    private fun drawSmile(canvas: Canvas, paint: Paint) {
+        canvas.drawCircle(12f, 12f, 8f, paint)
+        canvas.drawLine(9.3f, 9.4f, 9.3f, 10.4f, paint)
+        canvas.drawLine(14.7f, 9.4f, 14.7f, 10.4f, paint)
+        path.reset()
+        path.moveTo(8.2f, 13.8f)
+        path.quadTo(12f, 18f, 15.8f, 13.8f)
+        canvas.drawPath(path, paint)
+    }
+
+    /** The open box, the usual sign for a space. */
+    private fun drawSpace(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(3f, 10f)
+        path.lineTo(3f, 15f)
+        path.lineTo(21f, 15f)
+        path.lineTo(21f, 10f)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawPen(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(4.5f, 19.5f)
+        path.lineTo(5.6f, 14.9f)
+        path.lineTo(16f, 4.5f)
+        path.lineTo(19.5f, 8f)
+        path.lineTo(9.1f, 18.4f)
+        path.close()
+        canvas.drawPath(path, paint)
+        canvas.drawLine(13.4f, 7.1f, 16.9f, 10.6f, paint)
+    }
+
+    private val gear = Path().apply {
+        for (tooth in 0 until GEAR_TEETH) {
+            val middle = tooth * 2 * Math.PI / GEAR_TEETH - Math.PI / 2
+            for ((turn, radius) in GEAR_TOOTH) {
+                val x = 12f + radius * kotlin.math.cos(middle + turn).toFloat()
+                val y = 12f + radius * kotlin.math.sin(middle + turn).toFloat()
+                if (isEmpty) moveTo(x, y) else lineTo(x, y)
+            }
+        }
+        close()
+    }
+
+    private fun drawGear(canvas: Canvas, paint: Paint) {
+        canvas.drawPath(gear, paint)
+        canvas.drawCircle(12f, 12f, 2.8f, paint)
+    }
+
+    /** A keyboard with an arrow under it, pointing down. */
+    private fun drawHideKeyboard(canvas: Canvas, paint: Paint) {
+        oval.set(3f, 3.5f, 21f, 14.5f)
+        canvas.drawRoundRect(oval, 2f, 2f, paint)
+        canvas.drawLine(6.5f, 7.2f, 9.5f, 7.2f, paint)
+        canvas.drawLine(11.2f, 7.2f, 17.5f, 7.2f, paint)
+        canvas.drawLine(8f, 10.9f, 16f, 10.9f, paint)
+        path.reset()
+        path.moveTo(9f, 18f)
+        path.lineTo(12f, 21f)
+        path.lineTo(15f, 18f)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun drawPalette(canvas: Canvas, paint: Paint) {
+        path.reset()
+        path.moveTo(12f, 20.5f)
+        path.cubicTo(7.3f, 20.5f, 3.5f, 16.7f, 3.5f, 12f)
+        path.cubicTo(3.5f, 7.3f, 7.3f, 3.5f, 12f, 3.5f)
+        path.cubicTo(16.7f, 3.5f, 20.5f, 6.9f, 20.5f, 11f)
+        path.cubicTo(20.5f, 13.6f, 18.5f, 15.3f, 16f, 15.3f)
+        path.lineTo(14.8f, 15.3f)
+        path.cubicTo(13.3f, 15.3f, 12.6f, 16.7f, 13.4f, 17.9f)
+        path.cubicTo(14.2f, 19.1f, 13.5f, 20.5f, 12f, 20.5f)
+        path.close()
+        canvas.drawPath(path, paint)
+        // Round caps make a dot of a line this short.
+        canvas.drawLine(7.8f, 12.2f, 7.9f, 12.2f, paint)
+        canvas.drawLine(10.4f, 8.2f, 10.5f, 8.2f, paint)
+        canvas.drawLine(15f, 8.4f, 15.1f, 8.4f, paint)
+    }
+
+    private const val GEAR_TEETH = 8
+
+    /** The corners of one tooth, as an angle from its middle and a distance from the centre. */
+    private val GEAR_TOOTH: List<Pair<Double, Float>>
+        get() = listOf(-0.26 to 6.6f, -0.17 to 8.8f, 0.17 to 8.8f, 0.26 to 6.6f)
 }
