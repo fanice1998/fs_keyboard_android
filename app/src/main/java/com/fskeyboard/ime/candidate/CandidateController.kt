@@ -27,6 +27,7 @@ import com.fskeyboard.ime.keyboard.composingSelection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeySignal
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.keyboard.KeyboardSwitch
 import com.fskeyboard.ime.keyboard.NumberPad
 import com.fskeyboard.ime.keyboard.ShiftMode
 import com.fskeyboard.ime.keyboard.SignalKey
@@ -97,11 +98,27 @@ internal class CandidateController(
     /** The user switched between zhuyin and Latin. An email field does not call this. */
     var onLetterMode: (KeyboardMode) -> Unit = {}
 
+    /**
+     * The user switched to the handwriting keyboard, or from it to letters. Opening it with the
+     * pen or the tool on the candidate bar is for this field only and does not call this.
+     */
+    var onHandwritingChosen: (Boolean) -> Unit = {}
+
+    /** Whether the user's keyboard is handwriting, so the next field opens on it. */
+    var handwritingChosen: () -> Boolean = { false }
+
     private val modifiers = ComputerModifiers()
     private var mode = KeyboardMode.ZHUYIN
 
     /** The letter keyboard the symbol pages return to. */
     private var base = KeyboardMode.ZHUYIN
+
+    /** The symbol or emoji page that is open was opened from handwriting, and returns there. */
+    private var openedFromHandwriting = false
+
+    /** The keyboard in use, looking through its symbol and emoji pages. */
+    private val home: KeyboardMode
+        get() = if (mode == KeyboardMode.HANDWRITING || openedFromHandwriting) KeyboardMode.HANDWRITING else base
 
     /** Set only while [mode] is the digit pad. A key cannot turn this on. */
     private var numberPad = NumberPad.NONE
@@ -299,7 +316,7 @@ internal class CandidateController(
     private val zhuyinState = ZhuyinStateController(zhuyin)
     private val latinState = LatinStateController(english, englishHost)
     private val symbolState = SymbolStateController(english) {
-        base == KeyboardMode.LATIN && EnglishInputPolicy.shouldCompose(editorInfo())
+        home == KeyboardMode.LATIN && EnglishInputPolicy.shouldCompose(editorInfo())
     }
     private val numberState = NumberStateController { commit(it) }
     private val userEnglishFile by lazy { File(context.filesDir, USER_ENGLISH_FILE) }
@@ -510,6 +527,7 @@ internal class CandidateController(
         refreshClipboard()
         applySavedLetterMode()
         numberPad = NumberPad.NONE
+        openedFromHandwriting = false
         if (emailSuggest.isEmailField(info)) {
             // This field opens in Latin. That must not replace the keyboard the user chose.
             mode = KeyboardMode.LATIN
@@ -518,6 +536,9 @@ internal class CandidateController(
             info?.let { NumberPad.from(it.inputType) }?.let { pad ->
                 mode = KeyboardMode.NUMBER
                 numberPad = pad
+            }
+            if (mode != KeyboardMode.NUMBER && handwritingChosen() && handwritingListed()) {
+                mode = KeyboardMode.HANDWRITING
             }
         }
         presenter.publish(null, mode, base)
@@ -658,8 +679,36 @@ internal class CandidateController(
         glideBase = -1
     }
 
-    /** False when the user turned handwriting off. A password field never opens it either. */
-    var handwritingAllowed: () -> Boolean = { true }
+    /** The 手寫鍵盤 switch: handwriting is one of the keyboards to switch between. */
+    var handwritingKeyboardOn: () -> Boolean = { true }
+
+    /** The 用筆書寫 switch: the pen opens handwriting, whether or not it is in the list. */
+    var penWritingOn: () -> Boolean = { true }
+
+    private fun inPassword(): Boolean = EnglishInputPolicy.isPassword(editorInfo())
+
+    /** Whether the globe key reaches handwriting in this field. Its list shows the same. */
+    fun handwritingListed(): Boolean = handwritingKeyboardOn() && !inPassword()
+
+    /** The keyboard the globe key's list marks as the current one. */
+    fun currentKeyboard(): KeyboardMode = home
+
+    /** Switches to [next], one of [KeyboardSwitch.list], and keeps it for the fields to come. */
+    fun chooseKeyboard(next: KeyboardMode) {
+        if (closed || mode == KeyboardMode.NUMBER) return
+        if (next == KeyboardMode.HANDWRITING) {
+            if (!handwritingListed()) return
+            if (!handwritingChosen()) onHandwritingChosen(true)
+        }
+        setMode(next)
+    }
+
+    /** The first handwriting candidate goes in, as Enter does for zhuyin. False when there is none. */
+    fun takeFirstInk(): Boolean {
+        if (closed || mode != KeyboardMode.HANDWRITING) return false
+        onCandidate(presenter.presented.firstOrNull() ?: return false)
+        return true
+    }
 
     /** Runs after a handwriting candidate was committed, so the panel can wipe its strokes. */
     var onHandwritingPick: () -> Unit = {}
@@ -700,7 +749,8 @@ internal class CandidateController(
         when (action) {
             is KeyAction.Punctuation -> deliverPunctuation(action.text)
             is KeyAction.SetMode -> setMode(action.mode)
-            KeyAction.Shift, KeyAction.NextInputMethod -> Unit
+            KeyAction.NextKeyboard -> chooseKeyboard(KeyboardSwitch.next(home, base, handwritingListed()))
+            KeyAction.Shift, KeyAction.KeyboardList, KeyAction.ClearInk -> Unit
             KeyAction.Backspace -> deliverBackspace()
             else -> {
                 if (action is KeyAction.Space || action is KeyAction.Character ||
@@ -722,7 +772,7 @@ internal class CandidateController(
         KeyboardMode.SYMBOLS, KeyboardMode.SYMBOLS_MORE -> symbolState
         KeyboardMode.NUMBER -> numberState
         KeyboardMode.EMOJI -> symbolState // emoji grid commits directly; no composing state needed
-        KeyboardMode.HANDWRITING -> symbolState // the panel only sends space, delete and enter
+        KeyboardMode.HANDWRITING -> symbolState // punctuation, space, delete and enter
     }
 
     /**
@@ -858,7 +908,9 @@ internal class CandidateController(
      * A suggestion, offered with nothing typed, is committed as it is.
      */
     fun onCandidate(candidate: Candidate) {
-        if (mode == KeyboardMode.HANDWRITING) {
+        // Only what was written. The clipboard and code chips show here too and go their own way.
+        if (mode == KeyboardMode.HANDWRITING && candidate.source == CandidateSource.SUGGESTION) {
+            hideClipboard()
             commit(candidate.text)
             presenter.show(emptyList())
             presenter.publish(EngineSnapshot(), mode, base)
@@ -906,9 +958,14 @@ internal class CandidateController(
         }
     }
 
-    /** A pen tap on the field asked for the handwriting panel. Refused where [setMode] refuses. */
-    fun openHandwritingPanel() {
-        if (!closed) setMode(KeyboardMode.HANDWRITING)
+    /** The tool on the candidate bar. This field only. */
+    fun openHandwriting() {
+        if (!closed && handwritingListed()) setMode(KeyboardMode.HANDWRITING)
+    }
+
+    /** The pen's side button, or a pen tap on the field. This field only, and also while it is not in the list. */
+    fun openHandwritingByPen() {
+        if (!closed && penWritingOn()) setMode(KeyboardMode.HANDWRITING)
     }
 
     /**
@@ -919,11 +976,8 @@ internal class CandidateController(
     private fun setMode(next: KeyboardMode) {
         if (next == KeyboardMode.NUMBER || mode == KeyboardMode.NUMBER) return
         if (next == mode) return
-        if (next == KeyboardMode.HANDWRITING &&
-            (!handwritingAllowed() || EnglishInputPolicy.isPassword(editorInfo()))
-        ) {
-            return
-        }
+        if (next == KeyboardMode.HANDWRITING && inPassword()) return
+        val fromHandwriting = home == KeyboardMode.HANDWRITING
         val leave = modeLeave(mode, next)
         if (leave.english == CompositionLeave.COMMIT_TYPED) {
             english.finish(trailing = "", takePrediction = false)
@@ -934,6 +988,8 @@ internal class CandidateController(
         }
         if (next.isLetters && next != base) onLetterMode(next)
         if (next.isLetters) base = next
+        openedFromHandwriting = fromHandwriting && !next.isLetters && next != KeyboardMode.HANDWRITING
+        if (fromHandwriting && next.isLetters && handwritingChosen()) onHandwritingChosen(false)
         mode = next
         presenter.show(emptyList())
         presenter.publish(null, mode, base)
@@ -1417,11 +1473,13 @@ internal class CandidateController(
 
     private fun ui(candidates: List<Candidate>): ImeUiState {
         val lookedUp = shownCandidates(mode, candidates)
-        val hasUnconfirmed = (mode == KeyboardMode.ZHUYIN && zhuyin.hasComposition) || english.active
+        val hasUnconfirmed = (mode == KeyboardMode.ZHUYIN && zhuyin.hasComposition) || english.active ||
+            (mode == KeyboardMode.HANDWRITING && lookedUp.isNotEmpty())
         val visible = if (lookedUp.isEmpty() && !hasUnconfirmed) clipboardCandidates() else lookedUp
         return ImeUiState(
             mode = mode,
             base = base,
+            home = home,
             candidates = CandidateUiState(
                 candidates = visible,
                 message = if (visible.isEmpty()) statusMessage() else "",
@@ -1456,7 +1514,8 @@ internal class CandidateController(
         // Only one hint: inline autofill, or the clipboard code, never both
         // and never the plain clipboard chip next to a code chip.
         if (hint == OtpHint.INLINE) return chips
-        if (otp != null && hint == OtpHint.CLIP_OTP && (mode.isLetters || mode == KeyboardMode.NUMBER)) {
+        val typing = mode.isLetters || mode == KeyboardMode.HANDWRITING
+        if (otp != null && hint == OtpHint.CLIP_OTP && (typing || mode == KeyboardMode.NUMBER)) {
             chips.add(
                 Candidate(
                     // Hardcoded label: the string resource lands with the settings agent.
@@ -1469,7 +1528,7 @@ internal class CandidateController(
         }
         if (hint == OtpHint.CLIP_OTP) return chips
         val offer = clipOffer
-        if (offer != null && clipVisible && mode.isLetters) {
+        if (offer != null && clipVisible && typing) {
             chips.add(
                 Candidate(
                     text = offer.label,

@@ -12,8 +12,10 @@ internal data class CandidateUiState(
 
 internal data class ImeUiState(
     val mode: KeyboardMode = KeyboardMode.ZHUYIN,
-    /** The letter keyboard the symbol pages return to. */
+    /** The letter keyboard last used. */
     val base: KeyboardMode = KeyboardMode.ZHUYIN,
+    /** Where the symbol and emoji pages return to: [base], or handwriting when they were opened there. */
+    val home: KeyboardMode = base,
     val candidates: CandidateUiState = CandidateUiState(),
     val hasUnconfirmedText: Boolean = false,
     /** Digit-pad extras for [KeyboardMode.NUMBER]. Empty on every other keyboard. */

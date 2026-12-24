@@ -141,12 +141,10 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         if (rowDp > 0) {
             keyboard.rowHeightDp = rowDp
             emoji?.rowHeightDp = rowDp
-            ink?.rowHeightDp = rowDp
         }
         if (landscapeRowDp > 0) {
             keyboard.landscapeRowDp = landscapeRowDp
             emoji?.landscapeRowDp = landscapeRowDp
-            ink?.landscapeRowDp = landscapeRowDp
         }
         keyboard.split = landscape
         val space = BackgroundSpacing.bottomPx(spec.shape.bottomPaddingDp, density)
@@ -155,6 +153,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         }
         keyboard.applyAppearance(resolved, night)
         keyboard.backdropOutside = true
+        ink?.refresh()
         val expanded = panel == PreviewPanel.CANDIDATES && candidatesExpanded
         showPanel(panel, expanded)
         val colors = spec.panelColors(night)
@@ -212,14 +211,19 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
 
     private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
         val showKeys = panel == PreviewPanel.ZHUYIN || panel == PreviewPanel.ENGLISH ||
-            (panel == PreviewPanel.CANDIDATES && !expanded)
+            panel == PreviewPanel.HANDWRITING || (panel == PreviewPanel.CANDIDATES && !expanded)
         // The open list covers the keys. They keep their height, so the preview does not jump.
         keyboard.visibility = when {
             showKeys -> View.VISIBLE
             expanded -> View.INVISIBLE
             else -> View.GONE
         }
-        keyboard.setMode(if (panel == PreviewPanel.ENGLISH) KeyboardMode.LATIN else KeyboardMode.ZHUYIN)
+        val mode = when (panel) {
+            PreviewPanel.ENGLISH -> KeyboardMode.LATIN
+            PreviewPanel.HANDWRITING -> KeyboardMode.HANDWRITING
+            else -> KeyboardMode.ZHUYIN
+        }
+        keyboard.setMode(mode, base = if (mode.isLetters) mode else KeyboardMode.ZHUYIN)
         candidatePanel.visibility = if (expanded) View.VISIBLE else View.GONE
         if (panel == PreviewPanel.EMOJI && emoji == null) {
             emoji = EmojiKeyboardView(context).also {
@@ -227,8 +231,8 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             }
         }
         if (panel == PreviewPanel.HANDWRITING && ink == null) {
-            ink = HandwritingView(context).also {
-                content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            ink = HandwritingView(context, keyboard).also {
+                content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             }
         }
         emoji?.visibility = if (panel == PreviewPanel.EMOJI) View.VISIBLE else View.GONE

@@ -80,6 +80,15 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             if (value.isNotEmpty()) announceForAccessibility(value)
         }
 
+    /** Small print under the microphone while idle, like the error codes of a failure. */
+    var detail: String = ""
+        set(value) {
+            if (field == value) return
+            field = value
+            detailLayout = null
+            invalidate()
+        }
+
     private val cancelButton = ButtonFace(context, ButtonKind.CANCEL)
     private val doneButton = ButtonFace(context, ButtonKind.DONE)
     private val backButton = ButtonFace(context, ButtonKind.BACK)
@@ -90,6 +99,9 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private val partialPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
     private var partialLayout: StaticLayout? = null
     private var partialWidth = 0
+    private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
+    private var detailLayout: StaticLayout? = null
+    private var detailWidth = 0
     private var micX = 0f
     private var micY = 0f
     private var micRadius = 0f
@@ -160,6 +172,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             scale = 0.62f,
         )
         drawPartial(canvas, palette)
+        if (!listening && partial.isEmpty()) drawDetail(canvas, palette)
         if (ready && isAttachedToWindow) postInvalidateOnAnimation()
     }
 
@@ -171,9 +184,15 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private fun placeMic() {
         val above = (if (listening) cancelButton.top else backButton.top).toFloat()
         val room = above.coerceAtLeast(0f)
-        micRadius = minOf(dp(28).toFloat(), room * 0.28f).coerceAtLeast(dp(16).toFloat())
+        // On a low keyboard the microphone gets smaller, so it covers neither the message above it
+        // nor the line of small print below it.
+        messagePaint.textSize = sp(14f)
+        val header = dp(12) + messagePaint.descent() - messagePaint.ascent()
+        val footer = dp(12) + sp(12f) * 1.4f
+        micRadius = minOf(dp(28).toFloat(), room * 0.28f, (room - header - footer) / 2f)
+            .coerceAtLeast(dp(16).toFloat())
         micX = width / 2f
-        micY = (room * 0.42f).coerceAtLeast(micRadius)
+        micY = maxOf(room * 0.42f, header + micRadius)
     }
 
     private fun drawWaves(canvas: Canvas) {
@@ -206,6 +225,31 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
                 partialLayout = it
                 partialWidth = layoutWidth
             }
+        canvas.save()
+        canvas.translate(dp(16).toFloat(), top.toFloat())
+        canvas.clipRect(0, 0, layoutWidth, available)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun drawDetail(canvas: Canvas, palette: PanelColors) {
+        if (detail.isEmpty()) return
+        val top = (micY + micRadius + dp(8)).toInt()
+        val available = backButton.top - dp(4) - top
+        detailPaint.color = palette.hint
+        detailPaint.textSize = sp(12f)
+        val layoutWidth = (width - dp(32)).coerceAtLeast(1)
+        val layout = detailLayout?.takeIf { detailWidth == layoutWidth } ?: StaticLayout.Builder
+            .obtain(detail, 0, detail.length, detailPaint, layoutWidth)
+            .setMaxLines(3)
+            .setEllipsize(TextUtils.TruncateAt.END)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .build()
+            .also {
+                detailLayout = it
+                detailWidth = layoutWidth
+            }
+        if (available < layout.getLineBottom(0)) return
         canvas.save()
         canvas.translate(dp(16).toFloat(), top.toFloat())
         canvas.clipRect(0, 0, layoutWidth, available)
