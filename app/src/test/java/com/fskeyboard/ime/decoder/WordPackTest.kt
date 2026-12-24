@@ -1,9 +1,9 @@
 package com.fskeyboard.ime.decoder
 
-import com.fskeyboard.ime.decoder.build.PackWriter
-import com.fskeyboard.ime.decoder.build.WordCounts
-import com.fskeyboard.ime.decoder.build.readPairs
-import com.fskeyboard.ime.decoder.build.readingRow
+import com.fskeyboard.ime.decoder.tool.PackWriter
+import com.fskeyboard.ime.decoder.tool.WordCounts
+import com.fskeyboard.ime.decoder.tool.readPairs
+import com.fskeyboard.ime.decoder.tool.readingRow
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.util.Random

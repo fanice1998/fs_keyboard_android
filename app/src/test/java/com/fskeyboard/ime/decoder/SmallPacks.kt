@@ -1,9 +1,9 @@
 package com.fskeyboard.ime.decoder
 
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.decoder.build.PackWriter
-import com.fskeyboard.ime.decoder.build.ReadingRow
-import com.fskeyboard.ime.decoder.build.WordCounts
+import com.fskeyboard.ime.decoder.tool.PackWriter
+import com.fskeyboard.ime.decoder.tool.ReadingRow
+import com.fskeyboard.ime.decoder.tool.WordCounts
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import com.fskeyboard.ime.selection.DecoderContract
 import java.nio.ByteBuffer
