@@ -889,7 +889,7 @@ internal class ZhuyinCompositionSession(
         }
         if (touchLog != null && covered.isNotEmpty() && candidate.engineIndex == LINGXI_CANDIDATE) {
             val typed = covered.joinToString("") { it.body + it.tone.mark }
-            touchLog.resolve(typed, candidate.reading)
+            touchLog.resolve(typed, candidate.labelReading.ifEmpty { candidate.reading })
         }
         if (covered.isNotEmpty()) chosenSpans.add(ChosenSpan(candidate.text, covered))
         chosenPrefix.append(candidate.text)

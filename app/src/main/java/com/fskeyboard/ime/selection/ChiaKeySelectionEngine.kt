@@ -47,6 +47,8 @@ internal class ChiaKeySelectionEngine(
     private val onDeferred: (SelectionResult) -> Unit = {},
     /** Layer 3: per typed syllable, the readings a neighbouring key would give. Null keeps only the typed reading. */
     private val alternatives: ((List<SyllableReading>) -> List<List<com.fskeyboard.ime.lingxi.SyllableAlt>>?)? = null,
+    /** How long one key may wait for the model. Tests raise it, so a busy machine does not change the row. */
+    private val keyBudgetNs: Long = LINGXI_KEY_BUDGET_NS,
 ) : SelectionEngine {
     private val rerank: LingxiDeferredRerank? = post?.let { LingxiDeferredRerank(it) }
 
@@ -161,7 +163,7 @@ internal class ChiaKeySelectionEngine(
         val readingKey = buildString { for (syllable in syllables) append(syllable) }
         lastBefore = context.recentText
         val started = keyStartedNs
-        val deadline = if (started == 0L) System.nanoTime() + LINGXI_KEY_BUDGET_NS else started + LINGXI_KEY_BUDGET_NS
+        val deadline = if (started == 0L) System.nanoTime() + keyBudgetNs else started + keyBudgetNs
         // Candidates come only from the syllables actually typed, so this is the one
         // select per key: a neighbouring key never replaces the typed reading.
         val chosen = try {
@@ -252,7 +254,8 @@ internal class ChiaKeySelectionEngine(
                     engineIndex = LINGXI_CANDIDATE,
                     source = CandidateSource.SYNTHETIC,
                     span = readings.size,
-                    reading = readingKey,
+                    // Learned under the whole word's reading, not under the part typed so far.
+                    reading = hint.reading,
                     completion = true,
                     labelReading = readingKey,
                     labelTail = hint.tail,
