@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.emoji
 
+import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.SplitLayout
@@ -53,4 +54,39 @@ internal fun panelHeightPx(
     if (!landscape) return emojiKeyboardHeightPx(rowDp, density)
     val dp = SplitLayout.panelDp(screenHeightPx / density, KeyboardHeight.clampLandscape(landscapeRowDp).toFloat())
     return (dp * density).toInt().coerceAtLeast(1)
+}
+
+/**
+ * Height of the key row under the emoji: one row of the keyboard this panel replaces, so Enter stays
+ * where it was. The landscape panel has the candidate bar above it, and four rows, like handwriting.
+ */
+internal fun emojiKeyRowPx(panelPx: Int, landscape: Boolean): Int =
+    panelPx / if (landscape) LANDSCAPE_ROWS else KeyboardHeight.FALLBACK_ROW_COUNT
+
+private const val LANDSCAPE_ROWS = 4
+
+/** Eight emoji across on an upright phone. Anything wider gets more of them instead of larger ones. */
+internal fun emojiColumns(widthPx: Int, density: Float): Int {
+    val widthDp = widthPx / density
+    return if (widthDp < WIDE_DP) PHONE_COLUMNS else (widthDp / WIDE_CELL_DP).toInt()
+}
+
+private const val PHONE_COLUMNS = 8
+private const val WIDE_DP = 560f
+private const val WIDE_CELL_DP = 44f
+
+/** The picture on a category's tab. */
+internal fun emojiTabIcon(id: String): KeyIcon = when (id) {
+    EmojiCatalog.HISTORY_ID -> KeyIcon.CLOCK
+    "Smileys" -> KeyIcon.SMILE
+    "Gestures" -> KeyIcon.THUMB
+    "People" -> KeyIcon.PERSON
+    "Animals" -> KeyIcon.PAW
+    "Food" -> KeyIcon.FOOD
+    "Activities" -> KeyIcon.TROPHY
+    "Objects" -> KeyIcon.BULB
+    "Symbols" -> KeyIcon.HEART
+    "Travel" -> KeyIcon.CAR
+    "Flags" -> KeyIcon.FLAG
+    else -> KeyIcon.SYMBOLS
 }
