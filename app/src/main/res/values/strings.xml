@@ -320,6 +320,7 @@
     <string name="unused_habit_summary">同一個詞出現二十次都沒選，就不再優先。</string>
     <string name="key_latency_label">按鍵反應時間</string>
     <string name="key_latency_value">最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，很慢 %4$.0f，最慢 %5$.0f。</string>
+    <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>
     <string name="key_latency_empty">還沒有資料。先用鍵盤打幾個字，再回來看。</string>
     <string name="update_section">版本</string>
     <string name="crash_section">上次當機</string>

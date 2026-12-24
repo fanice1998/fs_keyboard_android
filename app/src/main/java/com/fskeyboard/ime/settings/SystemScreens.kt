@@ -17,6 +17,7 @@ import com.fskeyboard.ime.keyboard.DeleteLog
 import com.fskeyboard.ime.keyboard.SelectionLog
 import com.fskeyboard.ime.keyboard.TouchLog
 import com.fskeyboard.ime.latency.KeyLatency
+import com.fskeyboard.ime.latency.TextModelLatency
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
@@ -124,6 +125,7 @@ internal class LogScreen(activity: Activity, prefs: KeyboardPreferences, onBack:
                 latency = action(R.string.key_latency_label, R.id.key_latency_value, reset)
                 reset.setOnClickListener {
                     KeyLatency.stats.clear()
+                    TextModelLatency.stats.clear()
                     showLatency()
                 }
             }
@@ -202,15 +204,13 @@ internal class LogScreen(activity: Activity, prefs: KeyboardPreferences, onBack:
     }
 
     private fun showLatency() {
-        val summary = KeyLatency.stats.summary()
-        latency.text = if (summary == null) {
-            s(R.string.key_latency_empty)
-        } else {
-            s(
-                R.string.key_latency_value,
-                summary.count, summary.p50Millis, summary.p95Millis, summary.p99Millis, summary.maxMillis,
-            )
+        val keys = KeyLatency.stats.summary()?.let {
+            s(R.string.key_latency_value, it.count, it.p50Millis, it.p95Millis, it.p99Millis, it.maxMillis)
         }
+        val background = TextModelLatency.stats.summary()?.let {
+            s(R.string.text_model_latency_value, it.count, it.p50Millis, it.p95Millis, it.maxMillis)
+        }
+        latency.text = listOfNotNull(keys, background).joinToString("\n").ifEmpty { s(R.string.key_latency_empty) }
     }
 
     /**

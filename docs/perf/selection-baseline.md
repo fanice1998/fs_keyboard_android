@@ -13,7 +13,7 @@ tools/fetch-feixue.sh
 
 CI 會下載資料並跑這個測試，把表格貼在該次執行的摘要頁，也存成 `selection-benchmark` artifact。
 
-`data/eval/baseline.tsv` 記下現在答對的句數。`bopomola` 和 `typo` 各自加總，任一種打法的總數變少，測試就失敗，PR 不會合併。改動讓句數變多時，把 `app/build/reports/selection-benchmark/baseline.tsv` 複製過去，一起放進同一個 PR。
+`data/eval/baseline.tsv` 記下現在答對的句數。`bopomola` 和 `typo` 各自加總，任一種打法的總數少 4 句以上，測試就失敗，PR 不會合併。會意在不同的處理器上會差一兩句，所以留 3 句的空間。改動讓句數變多時，把 `app/build/reports/selection-benchmark/baseline.tsv` 複製過去，一起放進同一個 PR。
 
 量兩種打法：
 

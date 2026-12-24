@@ -14,9 +14,7 @@ class SyllableIndexTest {
 
     private fun matches(body: String, tone: ZhuyinTone, initialOnly: Boolean = false): List<String> {
         val pattern = index.pattern(SyllableReading(body, tone), initialOnly)
-        return (pattern.from until pattern.until)
-            .filter { pattern.tone == ZhuyinTone.NONE || index.tone(it) == pattern.tone }
-            .map { index.marked(it) }
+        return (0 until 10).filter { index.cost(it, pattern) != null }.map { index.marked(it) }
     }
 
     @Test
@@ -31,7 +29,8 @@ class SyllableIndexTest {
     fun aHalfTypedSyllableStandsForWhatItCouldBecome() {
         assertEquals(listOf("ㄋㄧㄢˊ", "ㄋㄧㄢˋ", "ㄋㄧㄤˊ"), matches("ㄋㄧ", ZhuyinTone.NONE))
         assertEquals(listOf("ㄋㄧㄢˋ"), matches("ㄋㄧ", ZhuyinTone.FOURTH))
-        assertEquals(2, index.pattern(SyllableReading("ㄋㄧ", ZhuyinTone.NONE), initialOnly = false).typedGlyphs)
+        val pattern = index.pattern(SyllableReading("ㄋㄧ", ZhuyinTone.NONE), initialOnly = false)
+        assertEquals("one glyph is missing", -SyllablePattern.MISSING_GLYPH, index.cost(index.find("ㄋㄧㄢˊ"), pattern))
     }
 
     @Test

@@ -2,7 +2,7 @@ package com.fskeyboard.ime.decoder
 
 /**
  * Words the model is known to throw out for a homophone: `assets/lingxi-rules/rerank-protect.tsv`.
- * When the tables put one first, the model may only move a sentence up that has it at the same place.
+ * When the tables' first sentence has one, only sentences with it at the same place may come first.
  */
 internal class WordProtection(pack: WordPack, rows: List<WordRule>) {
     private val entries: Set<Int> = rows.mapTo(HashSet()) { it.entry(pack) }

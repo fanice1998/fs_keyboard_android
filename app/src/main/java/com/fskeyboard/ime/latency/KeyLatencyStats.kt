@@ -77,3 +77,8 @@ internal data class KeyLatencySummary(
 internal object KeyLatency {
     val stats = KeyLatencyStats()
 }
+
+/** The same for 會意, which orders the candidates once more in the background. No key waits for it. */
+internal object TextModelLatency {
+    val stats = KeyLatencyStats()
+}
