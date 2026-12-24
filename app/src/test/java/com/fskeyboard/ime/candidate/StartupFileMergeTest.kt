@@ -5,6 +5,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -21,7 +22,7 @@ class StartupFileMergeTest {
     @Test
     fun aLearnBeforeStartupLoadKeepsTheSavedFile() {
         val root = Files.createTempDirectory("startup-merge").toFile()
-        val symbols = File(root, "lexicon/symbol_freq.tsv")
+        val symbols = File(root, "lexicon/symbols.tsv")
         val preference = File(root, "lexicon/candidate_pref.tsv")
         symbols.parentFile?.mkdirs()
         val originalSymbols = "hello\t!\t4\nworld\t?\t2\n"
@@ -89,7 +90,7 @@ class StartupFileMergeTest {
     @Test
     fun closeBeforeStartupLoadStillSavesWhatWasLearned() {
         val root = Files.createTempDirectory("startup-close").toFile()
-        val symbols = File(root, "lexicon/symbol_freq.tsv")
+        val symbols = File(root, "lexicon/symbols.tsv")
         val preference = File(root, "lexicon/candidate_pref.tsv")
         symbols.parentFile?.mkdirs()
         symbols.writeText("hello\t!\t4\nworld\t?\t2\n")
@@ -127,7 +128,7 @@ class StartupFileMergeTest {
     @Test
     fun anUnreadableFileIsNotWrittenButTheOthersAre() {
         val root = Files.createTempDirectory("startup-unreadable").toFile()
-        val symbols = File(root, "lexicon/symbol_freq.tsv")
+        val symbols = File(root, "lexicon/symbols.tsv")
         // A directory where the file should be: it exists, but cannot be read as a file.
         val preference = File(root, "lexicon/candidate_pref.tsv")
         preference.mkdirs()
@@ -150,6 +151,54 @@ class StartupFileMergeTest {
             waitFor(symbols) { it.contains("hello\t!\t5") }
             assertTrue(preference.isDirectory)
             assertTrue(symbols.readText().contains("hello\t!\t5"))
+        } finally {
+            controller.close()
+        }
+    }
+
+    /** The old file may hold pieces of passwords, so it goes, and so does one that a restored backup brings back. */
+    @Test
+    fun theOldSymbolFileGoesAndNothingElseDoes() {
+        val root = Files.createTempDirectory("startup-old-symbols").toFile()
+        val folder = File(root, "lexicon").apply { mkdirs() }
+        val old = File(folder, "symbol_freq.tsv")
+        val symbols = File(folder, "symbols.tsv")
+        val others = mapOf(
+            "user_english.tsv" to "fanfare\t3\n",
+            "candidate_pref.tsv" to "ㄋㄧˇ\t你\t2\t0\n",
+            "pick_memory.tsv" to "kept",
+            "email_domains.tsv" to "someone\texample.com\n",
+        ).mapKeys { File(folder, it.key) }
+        for ((file, text) in others) file.writeText(text)
+
+        old.writeText("hunter42\t!\t4\n")
+        run(root) { controller ->
+            assertFalse("the old file is still there", old.exists())
+            controller.onKey(KeyAction.Punctuation("!"))
+            assertEquals("ello\t!\t1\nhello\t!\t1\nllo\t!\t1\nlo\t!\t1\no\t!\t1\n", waitFor(symbols) { it.isNotEmpty() })
+        }
+        // The next start, after a restore from a backup of the older version.
+        old.writeText("hunter42\t!\t4\n")
+        run(root) { controller ->
+            assertFalse(old.exists())
+            controller.onKey(KeyAction.Punctuation("!"))
+            val text = waitFor(symbols) { it.contains("hello\t!\t2") }
+            assertTrue(text, text.contains("hello\t!\t2"))
+            assertFalse(text, text.contains("hunter"))
+        }
+        for ((file, text) in others) assertEquals(file.name, text, file.readText())
+    }
+
+    private fun run(root: File, use: (CandidateController) -> Unit) {
+        val applied = CountDownLatch(1)
+        val controller = controller(root) { runnable ->
+            runnable.run()
+            if (Thread.currentThread().name == "fskeyboard-english") applied.countDown()
+        }
+        try {
+            controller.start()
+            assertTrue(applied.await(5, TimeUnit.SECONDS))
+            use(controller)
         } finally {
             controller.close()
         }
