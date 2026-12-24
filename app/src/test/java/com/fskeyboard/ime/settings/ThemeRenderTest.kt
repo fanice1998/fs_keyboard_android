@@ -48,7 +48,7 @@ class ThemeRenderTest {
         val params = p.backdrop.current
         val src = params?.source
         if (params != null && src != null) {
-            p.backdrop.showStill(ThemeBackdropDrawable.render(a, params, src, p.backdrop.bounds.width(), p.backdrop.bounds.height()))
+            p.backdrop.showStill(ThemeBackdropDrawable.render(a, params, src, p.virtualWidth(), p.virtualHeight()))
         }
         save(p, name)
     }
@@ -88,7 +88,10 @@ class ThemeRenderTest {
             p.bind(s, n, false, PreviewPanel.ZHUYIN, false, a.filesDir)
             p.measure(View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
             p.layout(0, 0, 720, p.measuredHeight)
+            a.setContentView(p)
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             p.playAnimationSample()
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             android.os.SystemClock.setCurrentTimeMillis(android.os.SystemClock.uptimeMillis() + 180)
             save(p, "fx-$k-$n")
         }
