@@ -69,7 +69,7 @@ data/lexicon/                   lexicon.bin 的來源
 
 `tools/build-lexicon.sh` 把前三項編成 `assets/lexicon/lexicon.bin`。
 
-飛雪的詞庫檔由 `decoder/tool/PackTool.kt` 從三張文字表（詞和讀音、詞頻、詞與詞相鄰的機率）編成，欄位寫在那個檔的開頭。把 `words.pack`、`model.onnx` 和 `vocab.json` 放在 `data/feixue/`，`FeixueBenchmarkTest` 就會印出跑分。
+飛雪的詞庫檔由 `decoder/tool/PackTool.kt` 從三張文字表（詞和讀音、詞頻、詞與詞相鄰的機率）編成，欄位寫在那個檔的開頭。把 `words.pack`、`model.onnx`、`vocab.json` 和會意的三個 `tinylm` 檔放在 `data/feixue/`，`FeixueBenchmarkTest` 就會印出跑分。
 
 注音詞庫不進 git。放在 `data/lingxi/`，或加 `-PbundleLingxi=false` 建出不附詞庫的版本。
 

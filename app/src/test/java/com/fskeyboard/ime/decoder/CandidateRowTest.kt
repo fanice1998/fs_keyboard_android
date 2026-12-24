@@ -7,6 +7,7 @@ import com.fskeyboard.ime.selection.DecoderContract.Words
 import com.fskeyboard.ime.selection.SyllableAlt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CandidateRowTest {
@@ -72,6 +73,28 @@ class CandidateRowTest {
         assertEquals("醫大", decoder(words, rules).ask("ㄧ ㄉㄚˋ").texts().first())
         assertEquals("醫大", decoder(words, rules).ask("ㄧ ㄉㄚ", open = true).texts().first())
         assertEquals("意大", decoder(words, rules).ask("ㄧˋ ㄉㄚˋ").texts().first())
+    }
+
+    @Test
+    fun extraWordsFillAShortRowBehindEverythingElse() {
+        val words = Words(
+            listOf(Word("你好", "ㄋㄧˇ ㄏㄠˇ"), Word("擬好", "ㄋㄧˇ ㄏㄠˇ", rare = true), Word("泥", "ㄋㄧˊ")),
+            mapOf("你好" to 0.01),
+        )
+        val extra = listOf(
+            ExtraWord("尼好", listOf("ㄋㄧˇ", "ㄏㄠˇ"), 0.5),
+            ExtraWord("妮好", listOf("ㄋㄧˇ", "ㄏㄠˇ"), 1.0),
+            ExtraWord("泥好", listOf("ㄋㄧˊ", "ㄏㄠˇ"), 1.0),
+            ExtraWord("你好", listOf("ㄋㄧˇ", "ㄏㄠˇ"), 1.0),
+            ExtraWord("巴", listOf("ㄅㄚ"), 1.0),
+        )
+        val decoder = FeixueDecoder().apply { open(SentenceEngine(WordPack(packOf(words)), extra = extra)) }
+        assertEquals(listOf("你好", "擬好", "妮好", "尼好"), decoder.ask("ㄋㄧˇ ㄏㄠˇ").texts())
+        assertTrue("泥好" in decoder.ask("ㄋㄧ ㄏㄠ", open = true).texts())
+        assertEquals("only in the row", listOf("你好", "擬好"), decoder.words(typed("ㄋㄧˇ ㄏㄠˇ"), ""))
+        assertEquals(listOf("ㄋㄧˇㄏㄠˇ"), decoder.readingsOf("妮好"))
+        assertEquals(listOf("ㄋㄧˇㄏㄠˇ"), decoder.readingsOf("你好"))
+        assertEquals("a syllable nobody can type", emptyList<String>(), decoder.readingsOf("巴"))
     }
 
     @Test
