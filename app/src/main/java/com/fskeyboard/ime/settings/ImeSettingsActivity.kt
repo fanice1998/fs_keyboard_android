@@ -772,7 +772,13 @@ class ImeSettingsActivity : Activity() {
     private fun initHandwritingSettings() {
         val enabled = pageInput.findViewById<Switch>(R.id.handwriting_switch)
         enabled.isChecked = keyboardPreferences.handwritingEnabled()
-        enabled.setOnCheckedChangeListener { _, checked -> keyboardPreferences.setHandwritingEnabled(checked) }
+        enabled.setOnCheckedChangeListener { _, checked ->
+            keyboardPreferences.setHandwritingEnabled(checked)
+            Thread { com.fskeyboard.ime.switching.HandwritingSubtype.sync(applicationContext, checked) }.start()
+        }
+        val pen = pageInput.findViewById<Switch>(R.id.pen_writing_switch)
+        pen.isChecked = keyboardPreferences.penWritingEnabled()
+        pen.setOnCheckedChangeListener { _, checked -> keyboardPreferences.setPenWritingEnabled(checked) }
         val debug = pageInput.findViewById<Switch>(R.id.handwriting_debug_switch)
         debug.isChecked = keyboardPreferences.handwritingDebugEnabled()
         debug.setOnCheckedChangeListener { _, checked -> keyboardPreferences.setHandwritingDebugEnabled(checked) }
