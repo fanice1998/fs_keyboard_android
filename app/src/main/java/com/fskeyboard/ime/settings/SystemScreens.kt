@@ -152,9 +152,9 @@ internal class LogScreen(activity: Activity, prefs: KeyboardPreferences, onBack:
         count: (File) -> Int,
     ) {
         val clear = SettingsKit.textButton(activity, clearId, s(R.string.log_clear), danger = true)
-        clear.contentDescription = s(R.string.log_clear) + s(name)
+        clear.contentDescription = s(R.string.log_clear_of, s(name))
         val export = if (exportId == 0) null else SettingsKit.textButton(activity, exportId, s(R.string.log_export))
-        export?.contentDescription = s(R.string.log_export) + s(name)
+        export?.contentDescription = s(R.string.log_export_of, s(name))
         card {
             val switch = SettingsKit.switchRow(activity, switchId, s(name), s(note), on, save)
             val shown = record(switch, countId, *listOfNotNull(export, clear).toTypedArray())

@@ -7,7 +7,7 @@ package com.fskeyboard.ime.keyboard
 internal fun emojiSearchRows(rows: List<KeyRow>): List<KeyRow> = rows.map { row ->
     val symbols = row.keys.indexOfFirst { it.opens(KeyboardMode.SYMBOLS) }
     if (symbols < 0) return@map row
-    val back = KeySpec("表情", KeyAction.SetMode(KeyboardMode.EMOJI), role = KeyRole.ACTION, icon = KeyIcon.SMILE)
+    val back = KeySpec("emoji", KeyAction.SetMode(KeyboardMode.EMOJI), role = KeyRole.ACTION, icon = KeyIcon.SMILE)
     val emoji = row.keys.indexOfFirst { it.opens(KeyboardMode.EMOJI) }
     val swapped = row.copy(
         keys = row.keys.mapIndexed { index, key -> if (index == symbols) back.copy(weight = key.weight) else key },

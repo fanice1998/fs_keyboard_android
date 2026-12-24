@@ -47,7 +47,7 @@ internal enum class SettingsCategory(val page: SettingsPage, val id: Int, val ic
 internal class SettingsSummaries(private val activity: Activity, private val prefs: KeyboardPreferences) {
     private fun s(id: Int, vararg args: Any): String = activity.getString(id, *args)
 
-    private fun join(parts: List<String>): String = parts.joinToString("，")
+    private fun join(parts: List<String>): String = parts.joinToString(s(R.string.summary_separator))
 
     fun of(category: SettingsCategory): String = when (category) {
         SettingsCategory.LOOK -> s(
@@ -87,7 +87,7 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
             val on = listOf(
                 prefs.touchLogEnabled(), prefs.selectionLogEnabled(), prefs.deleteLogEnabled(), prefs.gestureLogEnabled(),
             ).count { it }
-            if (on == 0) s(R.string.summary_not_logging) else s(R.string.summary_logging, on)
+            if (on == 0) s(R.string.summary_not_logging) else activity.resources.getQuantityString(R.plurals.summary_logging, on, on)
         }
     }
 }

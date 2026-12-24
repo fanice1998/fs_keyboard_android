@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.handwriting
 
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
 import com.fskeyboard.ime.ink.InkRequest
@@ -30,6 +31,8 @@ internal class HandwritingSession(
     /** What waits for the strokes to be read, in order. */
     private val waiting = ArrayDeque<() -> Unit>()
 
+    private fun say(id: Int, vararg args: Any): String = view.context.getString(id, *args)
+
     init {
         view.onIdle = ::recognize
         view.onStroke = { fresh = false }
@@ -49,14 +52,14 @@ internal class HandwritingSession(
                 loadEnglish(prefs, ticket, chineseReady = true)
                 return@isDownloaded
             }
-            view.showNotice("正在下載手寫模型（約 ${InkLanguage.CHINESE.approxMegabytes} MB）…", canRetry = false)
+            view.showNotice(say(R.string.handwriting_downloading, InkLanguage.CHINESE.approxMegabytes), canRetry = false)
             InkModels.download(InkLanguage.CHINESE) { result ->
                 if (ticket != generation) return@download
                 if (result.isSuccess) {
                     loadEnglish(prefs, ticket, chineseReady = true)
                 } else {
                     loading = false
-                    view.showNotice("手寫模型下載失敗，請檢查網路。", canRetry = true)
+                    view.showNotice(say(R.string.handwriting_download_failed), canRetry = true)
                 }
             }
         }
@@ -119,7 +122,7 @@ internal class HandwritingSession(
             if (ticket != generation) return@recognize
             result.onSuccess(::show).onFailure {
                 waiting.clear()
-                view.showNotice("辨識失敗，請再寫一次。", canRetry = false)
+                view.showNotice(say(R.string.handwriting_not_read), canRetry = false)
             }
         }
     }

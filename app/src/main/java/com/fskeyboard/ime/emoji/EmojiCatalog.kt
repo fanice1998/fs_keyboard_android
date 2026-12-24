@@ -6,18 +6,16 @@ import org.json.JSONObject
 
 /**
  * Built-in emoji catalog loaded from assets/emoji.json. Each category has an
- * id, a display label, and a list of emoji strings (codepoints). Bundled with
+ * id and a list of emoji strings (codepoints). [emojiTabName] has the name of each. Bundled with
  * the APK, so the emoji keyboard works offline.
  */
 internal data class EmojiCategory(
     val id: String,
-    val label: String,
     val items: List<String>,
 )
 
 internal object EmojiCatalog {
     const val HISTORY_ID = "__history__"
-    const val HISTORY_LABEL = "歷史"
 
     @Volatile private var cached: List<EmojiCategory>? = null
 
@@ -33,7 +31,7 @@ internal object EmojiCatalog {
             val items = ArrayList<String>()
             val ia = c.getJSONArray("items")
             for (j in 0 until ia.length()) items += ia.getString(j)
-            cats += EmojiCategory(c.getString("id"), c.getString("label"), drawable(items, paint::hasGlyph))
+            cats += EmojiCategory(c.getString("id"), drawable(items, paint::hasGlyph))
         }
         cached = cats
         return cats
@@ -46,6 +44,6 @@ internal object EmojiCatalog {
     /** Category list with the history page prepended. */
     fun withHistory(context: Context, history: List<String>): List<EmojiCategory> {
         val cats = load(context).toMutableList()
-        return listOf(EmojiCategory(HISTORY_ID, HISTORY_LABEL, history)) + cats
+        return listOf(EmojiCategory(HISTORY_ID, history)) + cats
     }
 }

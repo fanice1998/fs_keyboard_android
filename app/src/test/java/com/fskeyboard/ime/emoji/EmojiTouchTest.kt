@@ -175,7 +175,7 @@ class EmojiTouchTest {
     @Test
     fun aCategoryOpensOnATapAndIsNamed() {
         val view = open("🍎", "🍊")
-        val names = EmojiCatalog.withHistory(activity, emptyList()).map { it.label }
+        val names = EmojiCatalog.withHistory(activity, emptyList()).map { activity.getString(emojiTabName(it.id)) }
         fun tabs(at: View): List<View> = when {
             at.contentDescription in names -> listOf(at)
             at is ViewGroup -> (0 until at.childCount).flatMap { tabs(at.getChildAt(it)) }

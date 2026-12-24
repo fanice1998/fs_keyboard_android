@@ -52,7 +52,7 @@ internal class TextVocabulary(
         /** [characters] is the character table, [settings] the JSON file beside it. */
         fun parse(characters: String, settings: String): TextVocabulary {
             val values = JSONObject(settings)
-            require(values.getInt("format") == FORMAT) { "會意 format ${values.getInt("format")}, expected $FORMAT" }
+            require(values.getInt("format") == FORMAT) { "tinylm format ${values.getInt("format")}, expected $FORMAT" }
             return TextVocabulary(
                 characters,
                 beginning = values.getLong("bos"),
