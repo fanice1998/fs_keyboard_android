@@ -81,6 +81,7 @@ class SettingsRenderTest {
     private fun walk(tag: String, qualifiers: String, font: Float, wide: Boolean) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
+        setUpQuietWorkManager(RuntimeEnvironment.getApplication())
         val spec = BuiltinTheme.PAPER.spec()
         KeyboardPreferences(RuntimeEnvironment.getApplication()).setThemeSpec(
             spec.copy(
