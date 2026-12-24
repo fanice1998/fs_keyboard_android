@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.PopupWindow
+import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
 import kotlin.math.roundToInt
 
@@ -27,6 +28,14 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         inputMethodMode = PopupWindow.INPUT_METHOD_NOT_NEEDED
         animationStyle = 0
     }
+    /** The bubble's fill and text. Stock colors until the keyboard hands it a theme. */
+    var colors: PanelColors = PanelColors.stock(false)
+        set(value) {
+            if (field == value) return
+            field = value
+            bubble.colors = value
+            bubble.invalidate()
+        }
     private var text: String = ""
     private var hint: String = ""
     private var placedText: String = ""
@@ -169,6 +178,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         var textSizePx: Float = 0f
         var padX: Float = 0f
         var cornerPx: Float = 0f
+        var colors: PanelColors = PanelColors.stock(false)
 
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -184,10 +194,10 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         override fun onDraw(canvas: Canvas) {
             if (label.isEmpty() || width == 0 || height == 0) return
             card.set(0f, 0f, width.toFloat(), height.toFloat())
-            fill.color = CompositionPreview.FILL
+            fill.color = colors.bubbleFill
             canvas.drawRoundRect(card, cornerPx, cornerPx, fill)
             text.textSize = textSizePx
-            text.color = CompositionPreview.TEXT
+            text.color = colors.bubbleText
             val available = (width - padX * 2).coerceAtLeast(0f)
             val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
             val shown = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END)
@@ -195,7 +205,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             if (hint.isNotEmpty() && shown.length == label.length) {
                 val used = text.measureText(label)
                 val rest = (available - used).coerceAtLeast(0f)
-                text.color = CompositionPreview.HINT
+                text.color = colors.bubbleHint
                 val tail = TextUtils.ellipsize(hint, text, rest, TextUtils.TruncateAt.END)
                 canvas.drawText(tail, 0, tail.length, padX + used, baseline, text)
             }

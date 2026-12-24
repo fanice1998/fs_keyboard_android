@@ -12,16 +12,14 @@ import android.widget.PopupWindow
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyIcons
-import com.fskeyboard.ime.ui.KeyboardPalette
+import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
-import com.fskeyboard.ime.ui.isNightMode
 
 /** Up and down for one candidate. Delete is only for a word the user added. A tap outside closes it. */
 internal object CandidateWeightMenu {
-    fun show(anchor: View, allowDelete: Boolean, onChoose: (CandidateWeight) -> Unit) {
+    fun show(anchor: View, allowDelete: Boolean, palette: PanelColors, onChoose: (CandidateWeight) -> Unit) {
         if (anchor.windowToken == null) return
         val context = anchor.context
-        val palette = KeyboardPalette.of(anchor.isNightMode())
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL

@@ -19,7 +19,7 @@ import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.pen.PenAction
 import com.fskeyboard.ime.pen.PenSources
 import com.fskeyboard.ime.pen.PenTool
-import com.fskeyboard.ime.ui.KeyboardPalette
+import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
@@ -54,8 +54,15 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
     var onExit: (() -> Unit)? = null
     var onRetryDownload: (() -> Unit)? = null
 
-    private val night = isNightMode()
-    private val palette = KeyboardPalette.of(night)
+    /** Panel colors from the theme. The pen color stays [INK_COLOR] territory and is not touched here. */
+    var colors: PanelColors = PanelColors.stock(isNightMode())
+        set(value) {
+            if (field == value) return
+            field = value
+            applyColors()
+        }
+    private val palette: PanelColors get() = colors
+    private val buttons = ArrayList<TextView>()
     private val handler = Handler(Looper.getMainLooper())
     private val canvasView = InkCanvas(context)
     private val notice: TextView
@@ -121,6 +128,18 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
         setPadding(dp(8), dp(10), dp(8), dp(10))
         isClickable = true
         setOnClickListener { block() }
+        buttons += this
+    }
+
+    private fun applyColors() {
+        setBackgroundColor(colors.background)
+        debug.setTextColor(colors.hint)
+        notice.setTextColor(colors.text)
+        for (button in buttons) {
+            button.setTextColor(colors.text)
+            button.setBackgroundColor(colors.key)
+        }
+        canvasView.applyColors()
     }
 
     /** Wipes the ink and any pending recognition. */
@@ -183,7 +202,13 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
         private var current: MutableList<InkPoint>? = null
 
         init {
-            setBackgroundColor(if (night) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt())
+            setBackgroundColor(colors.inkPad)
+        }
+
+        fun applyColors() {
+            setBackgroundColor(colors.inkPad)
+            paint.color = colors.text
+            invalidate()
         }
 
         fun snapshot(): List<InkStroke> = strokes.map { InkStroke(it.toList()) }

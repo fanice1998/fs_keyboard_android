@@ -39,8 +39,7 @@ class KeyboardThemeTest {
     fun thePreviewReadsTheThemePalette() {
         val view = readProjectFile("src/main/java/com/fskeyboard/ime/keyboard/KeyboardView.kt")
         val preview = view.substringAfter("fun showKeyPreview").substringBefore("private fun dispatch")
-        assertTrue(preview.contains("theme.palette(resolvedNight)"))
-        assertTrue(preview.contains("themePalette.copy(text = paintResolved.labelColor)"))
+        assertTrue(preview.contains("paintResolved.palette.copy(text = paintResolved.labelColor)"))
         assertFalse(preview.contains("keyPreview.palette = theme.palette"))
     }
 

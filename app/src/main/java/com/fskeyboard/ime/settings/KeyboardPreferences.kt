@@ -8,7 +8,12 @@ import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.acceptedImageName
 import com.fskeyboard.ime.ui.readStoredAlpha
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.ThemeSide
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.pressedFill
 import com.fskeyboard.ime.rerank.RerankPreferences
 
 /**
@@ -116,7 +121,40 @@ internal class KeyboardPreferences(context: Context) {
 
     fun setKeyboardTheme(theme: KeyboardTheme) {
         if (prefs.getString(KEY_THEME, null) == theme.id) return
-        prefs.edit().putString(KEY_THEME, theme.id).apply()
+        val editor = prefs.edit().putString(KEY_THEME, theme.id)
+        if (hasThemeSpec()) {
+            // Colors the user picked stay. Colors still on the old base follow the new one.
+            editor.putString(KEY_THEME_SPEC, themeSpec().rebase(keyboardTheme(), theme).encode())
+        }
+        editor.apply()
+    }
+
+    fun hasThemeSpec(): Boolean = prefs.contains(KEY_THEME_SPEC)
+
+    /**
+     * The one stored theme. Without it, the old theme id and override keys give the same picture.
+     * Unreadable content is treated as absent.
+     */
+    fun themeSpec(): ThemeSpec {
+        ThemeSpec.decode(prefs.getString(KEY_THEME_SPEC, null))?.let { return it }
+        return ThemeSpec.fromLegacy(keyboardTheme(), appearance())
+    }
+
+    fun setThemeSpec(spec: ThemeSpec, flush: Boolean = false) {
+        val editor = prefs.edit().putString(KEY_THEME_SPEC, spec.encode())
+        if (flush) editor.commit() else editor.apply()
+    }
+
+    /** Back to the selected paper or ink theme. The old override keys go too, so they cannot return. */
+    fun resetThemeSpec(flush: Boolean = false) {
+        val editor = prefs.edit()
+        for (key in APPEARANCE_KEYS) editor.remove(key)
+        editor.putString(KEY_THEME_SPEC, ThemeSpec.of(keyboardTheme()).encode())
+        if (flush) editor.commit() else editor.apply()
+    }
+
+    private fun editThemeSpec(flush: Boolean, change: (ThemeSpec) -> ThemeSpec) {
+        setThemeSpec(change(themeSpec()), flush)
     }
 
     /** Absent color keys stay null. 0 is a real color, so this cannot use getInt's default. */
@@ -147,10 +185,13 @@ internal class KeyboardPreferences(context: Context) {
         )
     }
 
+    /** One button changes both the light and the dark side. The editor page will split them later. */
     fun setAppearanceColor(key: String, argb: Int, flush: Boolean = false) {
         if (key !in APPEARANCE_COLOR_KEYS) return
-        val editor = prefs.edit().putInt(key, argb or 0xFF000000.toInt())
-        if (flush) editor.commit() else editor.apply()
+        val color = argb or 0xFF000000.toInt()
+        editThemeSpec(flush) { spec ->
+            spec.copy(light = recolor(spec.light, key, color), dark = recolor(spec.dark, key, color))
+        }
     }
 
     fun clearAppearance(keys: Collection<String>, flush: Boolean = false) {
@@ -163,24 +204,51 @@ internal class KeyboardPreferences(context: Context) {
     }
 
     fun setKeyAnimation(animation: KeyAnimation, flush: Boolean = false) {
-        val editor = prefs.edit().putString(KEY_ANIMATION, animation.stored())
-        if (flush) editor.commit() else editor.apply()
+        editThemeSpec(flush) { it.copy(shape = it.shape.copy(animation = animation)) }
     }
 
     fun setKeyboardAlpha(percent: Int, flush: Boolean = false) {
-        val editor = prefs.edit().putInt(KEY_ALPHA, percent.coerceIn(0, 100))
-        if (flush) editor.commit() else editor.apply()
+        editThemeSpec(flush) { it.copy(shape = it.shape.copy(windowAlphaPercent = percent).clamped()) }
     }
 
     fun setKeyBorderEnabled(enabled: Boolean, flush: Boolean = false) {
-        val editor = prefs.edit().putBoolean(KEY_KEY_BORDER_ENABLED, enabled)
-        if (flush) editor.commit() else editor.apply()
+        val style = if (enabled) KeyBorderStyle.FULL else KeyBorderStyle.NONE
+        editThemeSpec(flush) { it.copy(shape = it.shape.copy(keyBorderStyle = style)) }
     }
 
     fun setBackgroundImageName(name: String?, flush: Boolean = false) {
-        val editor = prefs.edit()
-        if (name == null) editor.remove(KEY_BACKGROUND_IMAGE) else editor.putString(KEY_BACKGROUND_IMAGE, name)
-        if (flush) editor.commit() else editor.apply()
+        val accepted = acceptedImageName(name)
+        editThemeSpec(flush) { spec ->
+            val kind = when {
+                accepted != null -> BackgroundKind.IMAGE
+                spec.shape.backgroundKind == BackgroundKind.IMAGE -> BackgroundKind.SOLID
+                else -> spec.shape.backgroundKind
+            }
+            spec.copy(shape = spec.shape.copy(backgroundKind = kind))
+        }
+    }
+
+    private fun recolor(side: ThemeSide, key: String, color: Int): ThemeSide = when (key) {
+        KEY_BACKGROUND_COLOR -> side.copy(background = color, backgroundEnd = color)
+        KEY_KEY_FILL_COLOR -> side.copy(
+            key = color,
+            keyAction = color,
+            keyPressed = pressedFill(color),
+            candidatePressed = pressedFill(side.candidateUnselected),
+        )
+        KEY_KEY_BORDER_COLOR -> side.copy(keyBorder = color)
+        KEY_KEY_LABEL_COLOR -> side.copy(label = color, spaceLabel = color)
+        KEY_CANDIDATE_BAR -> side.copy(candidateBar = color)
+        KEY_CANDIDATE_SELECTED -> side.copy(
+            candidateSelected = color,
+            candidatePressed = pressedFill(side.candidateUnselected),
+        )
+        KEY_CANDIDATE_UNSELECTED -> side.copy(
+            candidateUnselected = color,
+            candidatePressed = pressedFill(color),
+        )
+        KEY_CANDIDATE_TEXT -> side.copy(candidateText = color)
+        else -> side
     }
 
     private fun colorOrNull(key: String): Int? {
@@ -333,6 +401,7 @@ internal class KeyboardPreferences(context: Context) {
         const val VIBRATION_SCALE_DEFAULT = 60
         const val KEY_PREVIEW = "key_preview_enabled"
         const val KEY_THEME = "keyboard_theme"
+        const val KEY_THEME_SPEC = ThemeSpec.PREF_KEY
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
         const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
         const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"

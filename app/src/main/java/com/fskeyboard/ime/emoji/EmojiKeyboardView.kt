@@ -15,7 +15,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.ui.KeyboardPalette
+import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
@@ -57,6 +57,14 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
     var onLongPressRemove: ((String) -> Unit)? = null
     var onExit: (() -> Unit)? = null
 
+    /** Panel colors from the theme. Stock until the keyboard hands over the resolved ones. */
+    var colors: PanelColors = PanelColors.stock(isNightMode())
+        set(value) {
+            if (field == value) return
+            field = value
+            applyColors()
+        }
+
     private val catalog: List<EmojiCategory>
     private var history: List<String>
     private var currentCategory = 0
@@ -69,9 +77,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
 
     init {
         orientation = VERTICAL
-        val night = isNightMode()
-        val bg = if (night) 0xFF1C1C1E.toInt() else 0xFFF2F2F2.toInt()
-        setBackgroundColor(bg)
+        setBackgroundColor(colors.emojiBackground)
 
         catalog = EmojiCatalog.load(context)
         history = emptyList()
@@ -96,7 +102,6 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         )
         addView(gridScroll, LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
 
-        val palette = KeyboardPalette.of(night)
         returnKey = TextView(context).apply {
             text = emojiReturnLabel(returnBase)
             textSize = 16f
@@ -105,8 +110,8 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             val padH = dp(12)
             val padV = dp(8)
             setPadding(padH, padV, padH, padV)
-            setTextColor(palette.text)
-            setBackgroundColor(palette.key)
+            setTextColor(colors.text)
+            setBackgroundColor(colors.key)
             setOnClickListener { onExit?.invoke() }
         }
         val catScroll = HorizontalScrollView(context).apply {
@@ -134,6 +139,15 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         )
         addView(bottom, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
 
+        rebuild()
+    }
+
+    private fun applyColors() {
+        setBackgroundColor(colors.emojiBackground)
+        if (::returnKey.isInitialized) {
+            returnKey.setTextColor(colors.text)
+            returnKey.setBackgroundColor(colors.key)
+        }
         rebuild()
     }
 
@@ -189,7 +203,6 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
 
     private fun buildCategoryBar(cats: List<EmojiCategory>) {
         catBar.removeAllViews()
-        val night = isNightMode()
         cats.forEachIndexed { index, cat ->
             val tv = TextView(context).apply {
                 text = cat.label
@@ -197,7 +210,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                 gravity = Gravity.CENTER
                 val pad = dp(10)
                 setPadding(pad, pad / 2, pad, pad / 2)
-                setTextColor(if (index == currentCategory) 0xFF1A73E8.toInt() else if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt())
+                setTextColor(if (index == currentCategory) colors.emojiTabSelected else colors.emojiTab)
                 setOnClickListener {
                     if (currentCategory == index) return@setOnClickListener
                     currentCategory = index
@@ -221,8 +234,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(40), 0, 0)
-                val night = isNightMode()
-                setTextColor(if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt())
+                setTextColor(colors.emojiTab)
             }
             val ep = GridLayout.LayoutParams()
             ep.width = 0

@@ -21,14 +21,14 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 internal fun appearanceDir(context: Context): File = File(context.filesDir, "appearance")
 
-internal fun loadAppearance(context: Context): AppearanceOverrides {
+/** The stored theme. A photo whose file is gone is dropped from it, so the keyboard does not wait on it. */
+internal fun loadThemeSpec(context: Context): ThemeSpec {
     val preferences = KeyboardPreferences(context)
-    val overrides = preferences.appearance()
-    val name = overrides.imageName ?: return overrides
-    val file = File(appearanceDir(context), name)
-    if (file.isFile) return overrides
+    val spec = preferences.themeSpec()
+    if (spec.shape.backgroundKind != BackgroundKind.IMAGE) return spec
+    if (File(appearanceDir(context), APPEARANCE_IMAGE_FILE).isFile) return spec
     preferences.setBackgroundImageName(null)
-    return overrides.copy(imageName = null)
+    return spec.copy(shape = spec.shape.copy(backgroundKind = BackgroundKind.SOLID))
 }
 
 /**

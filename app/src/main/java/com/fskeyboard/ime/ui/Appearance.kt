@@ -85,6 +85,9 @@ internal data class ResolvedKeyboard(
     val alphaPercent: Int,
     val animation: KeyAnimation,
     val imageFile: File?,
+    val cornerDp: Int = 11,
+    /** How long a key preview stays after the finger lifts. 0 uses the default linger. */
+    val previewLingerMs: Int = 0,
 )
 
 internal data class CandidateChrome(
@@ -179,6 +182,8 @@ internal fun resolveKeyboard(
         alphaPercent = overrides.alphaPercent ?: 100,
         animation = overrides.animation ?: KeyAnimation.NONE,
         imageFile = image,
+        cornerDp = theme.cornerDp,
+        previewLingerMs = theme.pressMs,
     )
 }
 

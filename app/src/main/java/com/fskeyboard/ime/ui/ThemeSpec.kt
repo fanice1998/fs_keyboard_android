@@ -1,0 +1,494 @@
+package com.fskeyboard.ime.ui
+
+import java.io.File
+import kotlin.math.roundToInt
+
+internal enum class BackgroundKind {
+    SOLID, GRADIENT, IMAGE;
+
+    companion object {
+        fun of(stored: String?): BackgroundKind? = values().firstOrNull { it.name == stored }
+    }
+}
+
+internal enum class KeyBorderStyle {
+    NONE, FULL, BOTTOM;
+
+    companion object {
+        fun of(stored: String?): KeyBorderStyle? = values().firstOrNull { it.name == stored }
+    }
+}
+
+/**
+ * One side (light or dark) of a theme. Every color is opaque ARGB.
+ *
+ * [text], [accent] and [candidateHint] are not in the editable list. They keep the base palette
+ * values the keyboard already draws with, so the first version looks the same as before.
+ */
+internal data class ThemeSide(
+    val background: Int,
+    /** Lower end of the gradient. Not drawn yet. */
+    val backgroundEnd: Int,
+    val key: Int,
+    val keyPressed: Int,
+    val keyAction: Int,
+    val keyPreview: Int,
+    val label: Int,
+    val hint: Int,
+    val keyBorder: Int,
+    /** Keyboard frame. Not drawn yet. */
+    val frame: Int,
+    val candidateBar: Int,
+    val candidateSelected: Int,
+    val candidateUnselected: Int,
+    val candidateText: Int,
+    val candidatePressed: Int,
+    /** The space key's label. Equal to [hint] until the label color is changed. */
+    val spaceLabel: Int,
+    val text: Int,
+    val accent: Int,
+    val candidateHint: Int,
+) {
+    fun opaque(): ThemeSide = copy(
+        background = background.solid(),
+        backgroundEnd = backgroundEnd.solid(),
+        key = key.solid(),
+        keyPressed = keyPressed.solid(),
+        keyAction = keyAction.solid(),
+        keyPreview = keyPreview.solid(),
+        label = label.solid(),
+        hint = hint.solid(),
+        keyBorder = keyBorder.solid(),
+        frame = frame.solid(),
+        candidateBar = candidateBar.solid(),
+        candidateSelected = candidateSelected.solid(),
+        candidateUnselected = candidateUnselected.solid(),
+        candidateText = candidateText.solid(),
+        candidatePressed = candidatePressed.solid(),
+        spaceLabel = spaceLabel.solid(),
+        text = text.solid(),
+        accent = accent.solid(),
+        candidateHint = candidateHint.solid(),
+    )
+}
+
+private fun Int.solid(): Int = this or 0xFF000000.toInt()
+
+/** What both sides share. Out of range values are clamped by [clamped]. */
+internal data class ThemeShape(
+    val backgroundKind: BackgroundKind = BackgroundKind.SOLID,
+    val dimPercent: Int = 0,
+    val blur: Int = 0,
+    val windowAlphaPercent: Int = 100,
+    val keyThroughPercent: Int = 0,
+    val keyBorderStyle: KeyBorderStyle = KeyBorderStyle.NONE,
+    val keyBorderDp: Float = 1f,
+    val keyCornerDp: Int = 11,
+    val frameEnabled: Boolean = false,
+    val frameDp: Float = 1f,
+    val frameCornerDp: Int = 0,
+    val candidateBarOwn: Boolean = false,
+    val candidateThroughPercent: Int = 0,
+    val animation: KeyAnimation = KeyAnimation.NONE,
+    val previewLingerMs: Int = 0,
+) {
+    fun clamped(): ThemeShape = copy(
+        dimPercent = dimPercent.coerceIn(0, 80),
+        blur = blur.coerceIn(0, 12),
+        windowAlphaPercent = windowAlphaPercent.coerceIn(0, 100),
+        keyThroughPercent = keyThroughPercent.coerceIn(0, 80),
+        keyBorderDp = keyBorderDp.coerceIn(0.5f, 4f),
+        keyCornerDp = keyCornerDp.coerceIn(0, 20),
+        frameDp = frameDp.coerceIn(0.5f, 5f),
+        frameCornerDp = frameCornerDp.coerceIn(0, 32),
+        candidateThroughPercent = candidateThroughPercent.coerceIn(0, 80),
+        previewLingerMs = previewLingerMs.coerceIn(0, 2000),
+    )
+}
+
+/** Colors the panels around the keys use. Built once per theme and side, not while drawing. */
+internal data class PanelColors(
+    val background: Int,
+    val key: Int,
+    val keyAction: Int,
+    val text: Int,
+    val hint: Int,
+    val emojiBackground: Int,
+    val emojiTabSelected: Int,
+    val emojiTab: Int,
+    val inkPad: Int,
+    val wave: Int,
+    val bubbleFill: Int,
+    val bubbleText: Int,
+    val bubbleHint: Int,
+) {
+    companion object {
+        /** The colors each panel had before themes. Used while the theme is the stock paper. */
+        fun stock(night: Boolean): PanelColors {
+            val base = KeyboardPalette.of(night)
+            return PanelColors(
+                background = base.background,
+                key = base.key,
+                keyAction = base.keyAction,
+                text = base.text,
+                hint = base.hint,
+                emojiBackground = if (night) 0xFF1C1C1E.toInt() else 0xFFF2F2F2.toInt(),
+                emojiTabSelected = 0xFF1A73E8.toInt(),
+                emojiTab = if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt(),
+                inkPad = if (night) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt(),
+                wave = if (night) 0xFF9BB6E0.toInt() else 0xFF5C7CBA.toInt(),
+                bubbleFill = 0xB32C2C2E.toInt(),
+                bubbleText = 0xFFFFFFFF.toInt(),
+                bubbleHint = 0x73FFFFFF.toInt(),
+            )
+        }
+    }
+}
+
+/**
+ * One theme: a light side, a dark side, and the shape both share.
+ * No Android types, so the unit tests run it on the JVM.
+ */
+internal data class ThemeSpec(
+    val light: ThemeSide,
+    val dark: ThemeSide,
+    val shape: ThemeShape,
+) {
+    fun side(night: Boolean): ThemeSide = if (night) dark else light
+
+    /** True while both sides still carry the stock paper colors. The shape does not matter here. */
+    val isDefaultPaper: Boolean
+        get() {
+            val paper = of(KeyboardTheme.paper())
+            return light == paper.light && dark == paper.dark
+        }
+
+    fun resolved(night: Boolean, appearanceDir: File?): ResolvedKeyboard {
+        val s = side(night)
+        val palette = KeyboardPalette(
+            background = s.background,
+            key = s.key,
+            keyPressed = s.keyPressed,
+            keyAction = s.keyAction,
+            text = s.text,
+            hint = s.hint,
+            accent = s.accent,
+            keyPreview = s.keyPreview,
+        )
+        val drawBorder = shape.keyBorderStyle == KeyBorderStyle.FULL
+        val borderDp = if (drawBorder) shape.keyBorderDp.roundToInt().coerceAtLeast(1) else 0
+        val image = if (shape.backgroundKind == BackgroundKind.IMAGE && appearanceDir != null) {
+            File(appearanceDir, APPEARANCE_IMAGE_FILE)
+        } else {
+            null
+        }
+        return ResolvedKeyboard(
+            palette = palette,
+            drawBorder = drawBorder,
+            borderDp = borderDp,
+            borderColor = s.keyBorder,
+            labelColor = s.label,
+            labelOverridden = s.spaceLabel != s.hint,
+            alphaPercent = shape.windowAlphaPercent,
+            animation = shape.animation,
+            imageFile = image,
+            cornerDp = shape.keyCornerDp,
+            previewLingerMs = shape.previewLingerMs,
+        )
+    }
+
+    fun candidateChrome(night: Boolean): CandidateChrome {
+        val s = side(night)
+        return CandidateChrome(
+            bar = s.candidateBar,
+            selected = s.candidateSelected,
+            unselected = s.candidateUnselected,
+            text = s.candidateText,
+            prediction = predictionOf(s.candidateBar, s.candidateUnselected, KeyboardPalette.of(false)),
+            pressed = s.candidatePressed,
+            hint = s.candidateHint,
+        )
+    }
+
+    /** Emoji, handwriting, voice, the weight menu and the composition bubble. */
+    fun panelColors(night: Boolean): PanelColors {
+        if (isDefaultPaper) return PanelColors.stock(night)
+        val s = side(night)
+        return PanelColors(
+            background = s.background,
+            key = s.key,
+            keyAction = s.keyAction,
+            text = s.label,
+            hint = s.hint,
+            emojiBackground = s.background,
+            emojiTabSelected = s.label,
+            emojiTab = s.hint,
+            inkPad = s.key,
+            wave = s.hint,
+            bubbleFill = s.keyPreview,
+            bubbleText = s.label,
+            bubbleHint = s.hint,
+        )
+    }
+
+    /** The legacy override view of this theme, for the key editor in settings. */
+    internal fun toOverrides(theme: KeyboardTheme, night: Boolean): AppearanceOverrides {
+        val s = side(night)
+        val base = of(theme).side(night)
+        val baseShape = of(theme).shape
+        fun differs(now: Int, was: Int): Int? = if (now != was) now else null
+        return AppearanceOverrides(
+            backgroundColor = differs(s.background, base.background),
+            keyFill = differs(s.key, base.key),
+            keyBorderEnabled = if (shape.keyBorderStyle != baseShape.keyBorderStyle) {
+                shape.keyBorderStyle == KeyBorderStyle.FULL
+            } else {
+                null
+            },
+            keyBorderColor = differs(s.keyBorder, base.keyBorder),
+            keyLabelColor = differs(s.label, base.label),
+            alphaPercent = shape.windowAlphaPercent,
+            animation = if (shape.animation != KeyAnimation.NONE) shape.animation else null,
+            imageName = if (shape.backgroundKind == BackgroundKind.IMAGE) APPEARANCE_IMAGE_FILE else null,
+            candidateBar = differs(s.candidateBar, base.candidateBar),
+            candidateSelected = differs(s.candidateSelected, base.candidateSelected),
+            candidateUnselected = differs(s.candidateUnselected, base.candidateUnselected),
+            candidateText = differs(s.candidateText, base.candidateText),
+        )
+    }
+
+    fun encode(): String = ThemeSpecCodec.encode(this)
+
+    /**
+     * Keeps what the user changed when the base theme flips. A value that still equals the old
+     * base follows the new base. A value that differs from it was chosen, so it stays.
+     */
+    fun rebase(from: KeyboardTheme, to: KeyboardTheme): ThemeSpec {
+        val old = ThemeSpecCodec.fields(this)
+        val was = ThemeSpecCodec.fields(of(from))
+        val now = ThemeSpecCodec.fields(of(to))
+        val merged = LinkedHashMap<String, String>()
+        for ((key, value) in old) {
+            merged[key] = if (value == was[key]) now[key] ?: value else value
+        }
+        return ThemeSpecCodec.fromFields(merged, of(to)) ?: of(to)
+    }
+
+    companion object {
+        const val PREF_KEY = "theme_spec_v1"
+
+        /** A theme with nothing overridden. Image off, border and corner as the theme says. */
+        fun of(theme: KeyboardTheme): ThemeSpec = fromLegacy(theme, AppearanceOverrides.NONE)
+
+        fun decode(raw: String?): ThemeSpec? = ThemeSpecCodec.decode(raw, of(KeyboardTheme.paper()))
+
+        /**
+         * The same picture the old theme id and the twelve override keys drew. Both sides come from
+         * [resolveKeyboard] and [CandidateChrome.resolve], so nothing moves on first read.
+         */
+        fun fromLegacy(theme: KeyboardTheme, overrides: AppearanceOverrides): ThemeSpec {
+            fun side(night: Boolean): ThemeSide {
+                val r = resolveKeyboard(theme, night, overrides, appearanceDir = null)
+                val c = CandidateChrome.resolve(night, overrides)
+                val p = r.palette
+                return ThemeSide(
+                    background = p.background,
+                    backgroundEnd = p.background,
+                    key = p.key,
+                    keyPressed = p.keyPressed,
+                    keyAction = p.keyAction,
+                    keyPreview = p.keyPreview,
+                    label = r.labelColor,
+                    hint = p.hint,
+                    keyBorder = r.borderColor,
+                    frame = p.hint,
+                    candidateBar = c.bar,
+                    candidateSelected = c.selected,
+                    candidateUnselected = c.unselected,
+                    candidateText = c.text,
+                    candidatePressed = c.pressed,
+                    spaceLabel = if (r.labelOverridden) r.labelColor else p.hint,
+                    text = p.text,
+                    accent = p.accent,
+                    candidateHint = c.hint,
+                ).opaque()
+            }
+            val light = side(false)
+            val borderDp = if (theme.borderDp > 0) theme.borderDp else 1
+            val shape = ThemeShape(
+                backgroundKind = if (acceptedImageName(overrides.imageName) != null) {
+                    BackgroundKind.IMAGE
+                } else {
+                    BackgroundKind.SOLID
+                },
+                windowAlphaPercent = overrides.alphaPercent ?: 100,
+                keyBorderStyle = if (overrides.keyBorderEnabled ?: (theme.borderDp > 0)) {
+                    KeyBorderStyle.FULL
+                } else {
+                    KeyBorderStyle.NONE
+                },
+                keyBorderDp = borderDp.toFloat(),
+                keyCornerDp = theme.cornerDp,
+                candidateBarOwn = light.candidateBar != light.background,
+                animation = overrides.animation ?: KeyAnimation.NONE,
+                previewLingerMs = theme.pressMs,
+            ).clamped()
+            return ThemeSpec(light = light, dark = side(true), shape = shape)
+        }
+    }
+}
+
+/**
+ * `key=value` lines, first line `v=1`. Written by hand because org.json is a stub in JVM tests.
+ * A missing or unreadable field takes the fallback's value. Content that is not this format at all
+ * decodes to null, and the caller uses the default.
+ */
+internal object ThemeSpecCodec {
+    private const val VERSION_LINE = "v=1"
+
+    fun encode(spec: ThemeSpec): String {
+        val lines = ArrayList<String>()
+        lines += VERSION_LINE
+        for ((key, value) in fields(spec)) lines += "$key=$value"
+        return lines.joinToString("\n")
+    }
+
+    fun decode(raw: String?, fallback: ThemeSpec): ThemeSpec? {
+        if (raw.isNullOrBlank()) return null
+        val lines = raw.split('\n').map { it.trim() }.filter { it.isNotEmpty() }
+        if (lines.firstOrNull() != VERSION_LINE) return null
+        val map = LinkedHashMap<String, String>()
+        for (line in lines.drop(1)) {
+            val cut = line.indexOf('=')
+            if (cut <= 0) return null
+            map[line.substring(0, cut)] = line.substring(cut + 1)
+        }
+        return fromFields(map, fallback)
+    }
+
+    fun fields(spec: ThemeSpec): LinkedHashMap<String, String> {
+        val out = LinkedHashMap<String, String>()
+        for ((prefix, side) in listOf("l" to spec.light, "d" to spec.dark)) {
+            for ((name, get) in COLORS) out["$prefix.$name"] = hex(get(side))
+        }
+        val s = spec.shape
+        out["backgroundKind"] = s.backgroundKind.name
+        out["dimPercent"] = s.dimPercent.toString()
+        out["blur"] = s.blur.toString()
+        out["windowAlphaPercent"] = s.windowAlphaPercent.toString()
+        out["keyThroughPercent"] = s.keyThroughPercent.toString()
+        out["keyBorderStyle"] = s.keyBorderStyle.name
+        out["keyBorderDp"] = s.keyBorderDp.toString()
+        out["keyCornerDp"] = s.keyCornerDp.toString()
+        out["frameEnabled"] = s.frameEnabled.toString()
+        out["frameDp"] = s.frameDp.toString()
+        out["frameCornerDp"] = s.frameCornerDp.toString()
+        out["candidateBarOwn"] = s.candidateBarOwn.toString()
+        out["candidateThroughPercent"] = s.candidateThroughPercent.toString()
+        out["animation"] = s.animation.stored()
+        out["previewLingerMs"] = s.previewLingerMs.toString()
+        return out
+    }
+
+    fun fromFields(map: Map<String, String>, fallback: ThemeSpec): ThemeSpec? {
+        fun side(prefix: String, base: ThemeSide): ThemeSide {
+            var next = base
+            for ((name, get) in COLORS) {
+                val parsed = parseHex(map["$prefix.$name"]) ?: continue
+                if (parsed != get(next)) next = withColor(next, name, parsed)
+            }
+            return next.opaque()
+        }
+        val d = fallback.shape
+        fun int(key: String, default: Int): Int = map[key]?.trim()?.toIntOrNull() ?: default
+        fun float(key: String, default: Float): Float {
+            val value = map[key]?.trim()?.toFloatOrNull() ?: return default
+            return if (value.isNaN() || value.isInfinite()) default else value
+        }
+        fun bool(key: String, default: Boolean): Boolean = when (map[key]?.trim()) {
+            "true" -> true
+            "false" -> false
+            else -> default
+        }
+        val shape = ThemeShape(
+            backgroundKind = BackgroundKind.of(map["backgroundKind"]?.trim()) ?: d.backgroundKind,
+            dimPercent = int("dimPercent", d.dimPercent),
+            blur = int("blur", d.blur),
+            windowAlphaPercent = int("windowAlphaPercent", d.windowAlphaPercent),
+            keyThroughPercent = int("keyThroughPercent", d.keyThroughPercent),
+            keyBorderStyle = KeyBorderStyle.of(map["keyBorderStyle"]?.trim()) ?: d.keyBorderStyle,
+            keyBorderDp = float("keyBorderDp", d.keyBorderDp),
+            keyCornerDp = int("keyCornerDp", d.keyCornerDp),
+            frameEnabled = bool("frameEnabled", d.frameEnabled),
+            frameDp = float("frameDp", d.frameDp),
+            frameCornerDp = int("frameCornerDp", d.frameCornerDp),
+            candidateBarOwn = bool("candidateBarOwn", d.candidateBarOwn),
+            candidateThroughPercent = int("candidateThroughPercent", d.candidateThroughPercent),
+            animation = map["animation"]?.trim()?.let { KeyAnimation.of(it) } ?: d.animation,
+            previewLingerMs = int("previewLingerMs", d.previewLingerMs),
+        ).clamped()
+        return ThemeSpec(
+            light = side("l", fallback.light),
+            dark = side("d", fallback.dark),
+            shape = shape,
+        )
+    }
+
+    private val COLORS: List<Pair<String, (ThemeSide) -> Int>> = listOf(
+        "background" to { s -> s.background },
+        "backgroundEnd" to { s -> s.backgroundEnd },
+        "key" to { s -> s.key },
+        "keyPressed" to { s -> s.keyPressed },
+        "keyAction" to { s -> s.keyAction },
+        "keyPreview" to { s -> s.keyPreview },
+        "label" to { s -> s.label },
+        "hint" to { s -> s.hint },
+        "keyBorder" to { s -> s.keyBorder },
+        "frame" to { s -> s.frame },
+        "candidateBar" to { s -> s.candidateBar },
+        "candidateSelected" to { s -> s.candidateSelected },
+        "candidateUnselected" to { s -> s.candidateUnselected },
+        "candidateText" to { s -> s.candidateText },
+        "candidatePressed" to { s -> s.candidatePressed },
+        "spaceLabel" to { s -> s.spaceLabel },
+        "text" to { s -> s.text },
+        "accent" to { s -> s.accent },
+        "candidateHint" to { s -> s.candidateHint },
+    )
+
+    private fun withColor(side: ThemeSide, name: String, value: Int): ThemeSide = when (name) {
+        "background" -> side.copy(background = value)
+        "backgroundEnd" -> side.copy(backgroundEnd = value)
+        "key" -> side.copy(key = value)
+        "keyPressed" -> side.copy(keyPressed = value)
+        "keyAction" -> side.copy(keyAction = value)
+        "keyPreview" -> side.copy(keyPreview = value)
+        "label" -> side.copy(label = value)
+        "hint" -> side.copy(hint = value)
+        "keyBorder" -> side.copy(keyBorder = value)
+        "frame" -> side.copy(frame = value)
+        "candidateBar" -> side.copy(candidateBar = value)
+        "candidateSelected" -> side.copy(candidateSelected = value)
+        "candidateUnselected" -> side.copy(candidateUnselected = value)
+        "candidateText" -> side.copy(candidateText = value)
+        "candidatePressed" -> side.copy(candidatePressed = value)
+        "spaceLabel" -> side.copy(spaceLabel = value)
+        "text" -> side.copy(text = value)
+        "accent" -> side.copy(accent = value)
+        "candidateHint" -> side.copy(candidateHint = value)
+        else -> side
+    }
+
+    private fun hex(color: Int): String {
+        val digits = (color and 0xFFFFFF).toString(16).uppercase()
+        return digits.padStart(6, '0')
+    }
+
+    private fun parseHex(raw: String?): Int? {
+        val text = raw?.trim() ?: return null
+        if (text.length != 6) return null
+        val value = text.toIntOrNull(16) ?: return null
+        if (value < 0) return null
+        return value or 0xFF000000.toInt()
+    }
+}
