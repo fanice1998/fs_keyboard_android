@@ -86,7 +86,7 @@ class KeyEffectsTest {
         }.joinToString("\n")
         val back = ThemeSpec.decode(old)!!
         assertEquals(paper, back)
-        assertEquals(paper.light.accent, back.light.effectColor)
+        assertEquals(paper.light.defaultEffect, back.light.effectColor)
         assertEquals(null, back.resolved(false, null).effectColor)
     }
 

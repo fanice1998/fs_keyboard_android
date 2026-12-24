@@ -34,8 +34,8 @@ class BackgroundExtrasTest {
         assertEquals(16, read.shape.patternSizeDp)
         assertEquals(0, read.shape.sidePaddingDp)
         assertEquals(0, read.shape.bottomPaddingDp)
-        assertEquals(read.light.accent, read.light.patternColor)
-        assertEquals(read.dark.accent, read.dark.patternColor)
+        assertEquals(read.light.defaultPattern, read.light.patternColor)
+        assertEquals(read.dark.defaultPattern, read.dark.patternColor)
     }
 
     @Test

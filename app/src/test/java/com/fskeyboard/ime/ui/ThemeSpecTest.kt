@@ -87,7 +87,9 @@ class ThemeSpecTest {
         val paper = ThemeSpec.of(KeyboardTheme.paper())
         val decoded = ThemeSpec.decode("v=1\nl.background=112233\ndimPercent=20")!!
         assertEquals(0xFF112233.toInt(), decoded.light.background)
-        assertEquals(paper.light.copy(background = 0xFF112233.toInt()), decoded.light)
+        // The effect and pattern colors are worked out against the background, so they move with it.
+        val dark = paper.light.copy(background = 0xFF112233.toInt())
+        assertEquals(dark.copy(effectColor = dark.defaultEffect, patternColor = dark.defaultPattern), decoded.light)
         assertEquals(paper.dark, decoded.dark)
         assertEquals(paper.shape.copy(dimPercent = 20), decoded.shape)
         assertEquals(paper, ThemeSpec.decode("v=1"))
