@@ -13,7 +13,6 @@ struct Mat {
     group: usize,
     out_scale: Vec<f32>,
     in_scale: Vec<f32>,
-    sums: Vec<i32>,
 }
 
 #[cfg(target_arch = "aarch64")]
@@ -24,7 +23,7 @@ fn group_size() -> usize { 4 }
 impl Mat {
     fn float(n_in: usize, n_out: usize, f: Vec<f32>) -> Mat {
         assert_eq!(f.len(), n_in * n_out);
-        Mat { n_in, n_out, f, q: vec![], group: 0, out_scale: vec![], in_scale: vec![], sums: vec![] }
+        Mat { n_in, n_out, f, q: vec![], group: 0, out_scale: vec![], in_scale: vec![] }
     }
     /// `at(i, o)` is the weight from input i to output o.
     fn int8(n_in: usize, n_out: usize, at: impl Fn(usize, usize) -> i8, out_scale: Vec<f32>, in_scale: Vec<f32>) -> Mat {
@@ -36,15 +35,13 @@ impl Mat {
         let g = group_size();
         assert_eq!(n_in % g, 0);
         let mut q = vec![0i8; n_out.div_ceil(P) * P * n_in];
-        let mut sums = vec![0i32; n_out.div_ceil(P) * P];
         for o in 0..n_out {
             for i in 0..n_in {
                 let w = at(i, o);
                 q[(o / P) * P * n_in + (i / g) * P * g + (o % P) * g + i % g] = w;
-                sums[o] += w as i32;
             }
         }
-        Mat { n_in, n_out, f: vec![], q, group: g, out_scale, in_scale, sums }
+        Mat { n_in, n_out, f: vec![], q, group: g, out_scale, in_scale }
     }
     /// The weights of one output: the embedding, when input and output share it.
     fn output(&self, o: usize, y: &mut [f32]) {
@@ -64,34 +61,43 @@ impl Mat {
             }
             return;
         }
-        // Each row gets a scale of its own, so what else is in a run never changes a score.
+        // Each row gets scales of its own, so what else is in a run never changes a score, and one for every
+        // BLOCK inputs, so one big value costs precision only next to it.
+        let block = std::env::var("BLOCK").map_or(128, |b| b.parse().unwrap()).min(self.n_in);
+        let blocks = self.n_in.div_ceil(block);
         let mut xq = vec![0i8; x.len()];
-        let mut scales = vec![0f32; rows];
+        let mut scales = vec![0f32; rows * blocks];
         let mut t = vec![0f32; self.n_in];
         for r in 0..rows {
             let row = &x[r * self.n_in..][..self.n_in];
             if self.in_scale.is_empty() { t.copy_from_slice(row); } else { for ((t, x), s) in t.iter_mut().zip(row).zip(&self.in_scale) { *t = x * s; } }
-            let mut lanes = [0f32; 16];
-            for c in t.chunks_exact(16) { for (l, v) in lanes.iter_mut().zip(c) { let v = v.abs(); *l = if v > *l { v } else { *l }; } }
-            let top = lanes.iter().fold(1e-12f32, |a, &b| a.max(b));
-            let k = 127.0 / top;
-            scales[r] = top / 127.0;
-            for (q, v) in xq[r * self.n_in..][..self.n_in].iter_mut().zip(&t) { *q = (v * k + 12582912.0).to_bits() as u8 as i8; }
+            for ((t, q), s) in t.chunks(block).zip(xq[r * self.n_in..][..self.n_in].chunks_mut(block)).zip(&mut scales[r * blocks..]) {
+                let mut lanes = [0f32; 16];
+                for c in t.chunks_exact(16) { for (l, v) in lanes.iter_mut().zip(c) { let v = v.abs(); *l = if v > *l { v } else { *l }; } }
+                let top = lanes.iter().fold(1e-12f32, |a, &b| a.max(b));
+                let k = 127.0 / top;
+                *s = top / 127.0;
+                for (q, v) in q.iter_mut().zip(t) { *q = (v * k + 12582912.0).to_bits() as u8 as i8; }
+            }
         }
         let panels = self.n_out.div_ceil(P);
-        let size = P * self.n_in;
         let mut acc = [[0i32; P]; 4];
         for p in 0..panels {
-            let w = &self.q[p * size..][..size];
             let wide = P.min(self.n_out - p * P);
             let mut r = 0;
             while r < rows {
                 let n = 4.min(rows - r);
-                unsafe { kernel(&xq[r * self.n_in..][..n * self.n_in], n, self.n_in, w, &self.sums[p * P..][..P], self.group, &mut acc); }
+                let mut sum = [[0f32; P]; 4];
+                for b in 0..blocks {
+                    let len = block.min(self.n_in - b * block);
+                    let w = &self.q[(p * self.n_in + b * block) * P..][..len * P];
+                    unsafe { kernel(&xq[r * self.n_in + b * block..], n, self.n_in, len, w, self.group, &mut acc); }
+                    for k in 0..n { let s = scales[(r + k) * blocks + b]; for (y, a) in sum[k].iter_mut().zip(&acc[k]) { *y += *a as f32 * s; } }
+                }
                 for k in 0..n {
                     let out = &mut y[(r + k) * self.n_out + p * P..][..wide];
-                    if self.out_scale.is_empty() { for (o, a) in out.iter_mut().zip(&acc[k]) { *o = *a as f32 * scales[r + k]; } }
-                    else { for ((o, a), s) in out.iter_mut().zip(&acc[k]).zip(&self.out_scale[p * P..]) { *o = *a as f32 * scales[r + k] * s; } }
+                    if self.out_scale.is_empty() { out.copy_from_slice(&sum[k][..wide]); }
+                    else { for ((o, a), s) in out.iter_mut().zip(&sum[k]).zip(&self.out_scale[p * P..]) { *o = a * s; } }
                 }
                 r += n;
             }
@@ -101,44 +107,47 @@ impl Mat {
 
 #[cfg(target_arch = "x86_64")]
 #[target_feature(enable = "avx512f,avx512bw,avx512vnni")]
-unsafe fn vnni(x: &[i8], n: usize, len: usize, w: &[i8], sums: &[i32], out: &mut [[i32; P]; 4]) {
+unsafe fn vnni(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
     use std::arch::x86_64::*;
     let mut acc = [_mm512_setzero_si512(); 4];
+    let mut all = _mm512_setzero_si512();
+    let ones = _mm512_set1_epi8(1);
     let flip = _mm512_set1_epi8(-128);
     for g in 0..len / 4 {
         let w = _mm512_loadu_si512(w.as_ptr().add(g * 64) as *const _);
+        all = _mm512_dpbusd_epi32(all, ones, w);
         for r in 0..n {
-            let v = _mm512_set1_epi32((x.as_ptr().add(r * len + g * 4) as *const i32).read_unaligned());
+            let v = _mm512_set1_epi32((x.as_ptr().add(r * stride + g * 4) as *const i32).read_unaligned());
             acc[r] = _mm512_dpbusd_epi32(acc[r], _mm512_xor_si512(v, flip), w);
         }
     }
-    let less = _mm512_slli_epi32(_mm512_loadu_si512(sums.as_ptr() as *const _), 7);
+    let less = _mm512_slli_epi32(all, 7);
     for r in 0..n { _mm512_storeu_si512(out[r].as_mut_ptr() as *mut _, _mm512_sub_epi32(acc[r], less)); }
 }
 #[cfg(target_arch = "x86_64")]
-unsafe fn kernel(x: &[i8], n: usize, len: usize, w: &[i8], sums: &[i32], group: usize, out: &mut [[i32; P]; 4]) {
-    if std::is_x86_feature_detected!("avx512vnni") { return vnni(x, n, len, w, sums, out); }
-    plain(x, n, len, w, group, out)
+unsafe fn kernel(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], group: usize, out: &mut [[i32; P]; 4]) {
+    if std::is_x86_feature_detected!("avx512vnni") { return vnni(x, n, stride, len, w, out); }
+    plain(x, n, stride, len, w, group, out)
 }
 #[allow(dead_code)]
-fn plain(x: &[i8], n: usize, len: usize, w: &[i8], group: usize, out: &mut [[i32; P]; 4]) {
+fn plain(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], group: usize, out: &mut [[i32; P]; 4]) {
     for r in 0..n {
         out[r] = [0; P];
         for g in 0..len / group { for o in 0..P { for i in 0..group {
-            out[r][o] += x[r * len + g * group + i] as i32 * w[g * P * group + o * group + i] as i32;
+            out[r][o] += x[r * stride + g * group + i] as i32 * w[g * P * group + o * group + i] as i32;
         } } }
     }
 }
 
 #[cfg(target_arch = "aarch64")]
-unsafe fn kernel(x: &[i8], n: usize, len: usize, w: &[i8], _sums: &[i32], group: usize, out: &mut [[i32; P]; 4]) {
-    if group == 8 { return mm(x, n, len, w, out); }
-    if std::arch::is_aarch64_feature_detected!("dotprod") { return dot(x, n, len, w, out); }
-    plain(x, n, len, w, group, out)
+unsafe fn kernel(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], group: usize, out: &mut [[i32; P]; 4]) {
+    if group == 8 { return mm(x, n, stride, len, w, out); }
+    if std::arch::is_aarch64_feature_detected!("dotprod") { return dot(x, n, stride, len, w, out); }
+    plain(x, n, stride, len, w, group, out)
 }
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon,dotprod")]
-unsafe fn dot(x: &[i8], n: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
+unsafe fn dot(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
     use std::arch::aarch64::*;
     use std::arch::asm;
     let mut acc = [[vdupq_n_s32(0); 4]; 4];
@@ -146,7 +155,7 @@ unsafe fn dot(x: &[i8], n: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4])
         let w = vld1q_s8_x4(w.as_ptr().add(g * 64));
         let w = [w.0, w.1, w.2, w.3];
         for r in 0..n {
-            let v = vdupq_n_s32((x.as_ptr().add(r * len + g * 4) as *const i32).read_unaligned());
+            let v = vdupq_n_s32((x.as_ptr().add(r * stride + g * 4) as *const i32).read_unaligned());
             for k in 0..4 {
                 asm!("sdot {a:v}.4s, {b:v}.16b, {c:v}.16b", a = inout(vreg) acc[r][k], b = in(vreg) w[k], c = in(vreg) v, options(pure, nomem, nostack));
             }
@@ -156,16 +165,16 @@ unsafe fn dot(x: &[i8], n: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4])
 }
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon,i8mm")]
-unsafe fn mm(x: &[i8], n: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
-    if n > 2 { mm_rows::<2>(x, n, len, w, out) } else { mm_rows::<1>(x, n, len, w, out) }
+unsafe fn mm(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
+    if n > 2 { mm_rows::<2>(x, n, stride, len, w, out) } else { mm_rows::<1>(x, n, stride, len, w, out) }
 }
 #[cfg(target_arch = "aarch64")]
 #[target_feature(enable = "neon,i8mm")]
-unsafe fn mm_rows<const PAIRS: usize>(x: &[i8], n: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
+unsafe fn mm_rows<const PAIRS: usize>(x: &[i8], n: usize, stride: usize, len: usize, w: &[i8], out: &mut [[i32; P]; 4]) {
     use std::arch::aarch64::*;
     use std::arch::asm;
     let mut acc = [[vdupq_n_s32(0); 8]; PAIRS];
-    let row = |r: usize| x.as_ptr().add(r.min(n - 1) * len); // an odd last row is done twice
+    let row = |r: usize| x.as_ptr().add(r.min(n - 1) * stride); // an odd last row is done twice
     for g in 0..len / 8 {
         let mut v = [vdupq_n_s8(0); PAIRS];
         for p in 0..PAIRS { v[p] = vcombine_s8(vld1_s8(row(2 * p).add(g * 8)), vld1_s8(row(2 * p + 1).add(g * 8))); }

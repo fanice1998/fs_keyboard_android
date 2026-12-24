@@ -56,17 +56,13 @@ jobs:
           $P -I $W/bench/ref.py $W/data $W/set write r; $P -I $W/bench/ref.py $W/data $W/set write t
           {
           for turn in 1 2; do
-            $P -I $W/bench/ref.py $W/data $W/set time r; $P -I $W/bench/ref.py $W/data-int8 $W/set time r; $P -I $W/bench/ref.py $W/data $W/set time t
-            $T/rten-run bench $W/data/model.onnx $W/set r; $T/rten-run bench $W/data-int8/model.onnx $W/set r; $T/rten-run bench $W/data/tinylm.onnx $W/set t
-            PREPACK=1 $T/rten-run bench $W/data/model.onnx $W/set r
-            $T/own-run bench $W/own/model.f32 $W/set r; $T/own-run bench $W/own/model.i8 $W/set r; $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t
-            NOI8MM=1 $T/own-run bench $W/own/model.i8 $W/set r; NOI8MM=1 $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t
+            taskset -c 1 $P -I $W/bench/ref.py $W/data $W/set time r; taskset -c 1 $P -I $W/bench/ref.py $W/data $W/set time t
+            taskset -c 1 $T/own-run bench $W/own/model.f32 $W/set r
+            for b in 64 128 9999; do echo block $b; BLOCK=$b taskset -c 1 $T/own-run bench $W/own/model.i8 $W/set r; BLOCK=$b taskset -c 1 $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t; done
+            BLOCK=64 NOI8MM=1 taskset -c 1 $T/own-run bench $W/own/model.i8 $W/set r
+            taskset -c 1 $T/rten-run bench $W/data/model.onnx $W/set r; taskset -c 1 $T/rten-run bench $W/data/tinylm.onnx $W/set t
+            echo one core; timeout 200 taskset -c 1 $W/et-v/bin/python $W/bench/etb.py $W/et/select.pte $W/set || true
           done
-          timeout 300 $P $W/bench/mnnb.py $W/mnn/model.mnn r $W/set || true
-          timeout 200 $P $W/bench/mnnb.py $W/mnn/model-i8.mnn r $W/set normal low || true
-          timeout 200 $P $W/bench/mnnb.py $W/mnn/model.mnn r $W/set low || true
-          timeout 200 $P $W/bench/mnnb.py $W/mnn/tinylm-i8.mnn t $W/set normal low || true
-          timeout 200 $W/et-v/bin/python $W/bench/etb.py $W/et/select.pte $W/set || true
           } 2>&1 | tee -a $O
           ls -la $W/mnn $W/own $W/et | tee -a $O
   size:
