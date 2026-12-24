@@ -11,7 +11,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
-import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -81,9 +80,10 @@ internal class ThemeEditorPage(
     private val nav = ThemeEditorNav()
     private var panelChoice = PreviewPanel.ZHUYIN
     private var expanded = false
-    private val undo = ThemeUndoStack()
+    private var undo = ThemeUndoStack()
     private var released = false
     private var active = false
+    private var typing = false
 
     private val deviceLandscape: Boolean =
         activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -192,17 +192,54 @@ internal class ThemeEditorPage(
     // Lifecycle, called by the settings activity
     // ---------------------------------------------------------------
 
-    /** The page was opened. Starts from what is stored, with a fresh undo list. */
-    fun onShown() {
+    /**
+     * The page was opened. Starts from what is stored, with a fresh undo list. After the phone was
+     * turned, [state] is what [saveState] gave and [kept] what [keepSteps] gave, and the page is
+     * back where it was.
+     */
+    fun onShown(state: String? = null, kept: Any? = null) {
         if (released) return
         active = true
         current = loadThemeSpec(activity)
         night = activity.isNightMode()
+        preview.rowDp = prefs.rowHeightDp()
+        preview.landscapeRowDp = prefs.landscapeRowHeightDp()
         undo.clear()
         closePosition()
+        val place = ThemeEditorPlace.decode(state)
+        if (place != null) {
+            nav.restore(place)
+            night = place.night
+            panelChoice = PreviewPanel.values().firstOrNull { it.name == place.panel } ?: panelChoice
+            expanded = place.expanded
+        }
+        if (kept is KeptSteps) {
+            undo = kept.undo
+            shelf.adoptPhotoSteps(kept.photos)
+        }
         refreshAll()
         preview.setActive(true)
+        if (place == null) return
+        listScroll.post { listScroll.scrollTo(0, place.scroll) }
+        if (place.positionOpen && imageAvailable(current.image(night), dir(), night)) openPosition()
     }
+
+    /** Where the user is on the page, for [onShown] after the phone was turned. */
+    fun saveState(): String = ThemeEditorPlace(
+        tab = nav.tab.name,
+        sections = nav.remembered().map { it.name },
+        keyGroup = nav.keyGroup.name,
+        panel = panelChoice.name,
+        night = night,
+        expanded = expanded,
+        scroll = listScroll.scrollY,
+        positionOpen = positionScreen != null,
+    ).encode()
+
+    private class KeptSteps(val undo: ThemeUndoStack, val photos: Map<ThemeSpec, String>)
+
+    /** The undo steps, and the photos that go with them. */
+    fun keepSteps(): Any = KeptSteps(undo, shelf.photoSteps())
 
     /** The page was left. */
     fun onHidden() {
@@ -218,6 +255,8 @@ internal class ThemeEditorPage(
      */
     fun onPaused() {
         if (released) return
+        // The boxes are built again after a turn of the phone, so a text still being typed is saved now.
+        if (activity.isChangingConfigurations) activity.currentFocus?.clearFocus()
         preview.setActive(false)
         positionScreen?.setActive(false)
     }
@@ -465,10 +504,11 @@ internal class ThemeEditorPage(
     }
 
     private fun rebuildSections() {
+        val rows = ChipScroller.places(sectionRow)
         sectionRow.removeAllViews()
         val sections = ThemeEditorRules.sections(nav.tab, current.shape)
         // One small category needs no row of its own.
-        sectionRow.visibility = if (sections.size > 1) View.VISIBLE else View.GONE
+        sectionRow.visibility = if (sections.size > 1 && !typing) View.VISIBLE else View.GONE
         if (sections.size <= 1) return
         sectionRow.addView(
             ThemeViews.chipRow(activity, sections.map { sectionName(it) }, sections.indexOf(nav.section(current.shape))) { index ->
@@ -476,6 +516,27 @@ internal class ThemeEditorPage(
                 showCategory(sameTab = true)
             },
         )
+        ChipScroller.restore(sectionRow, rows)
+    }
+
+    /**
+     * The phone's keyboard is up for a box in the list. Half the screen is gone, so what is not
+     * needed while typing makes room, and the box is brought back into view.
+     */
+    fun setTyping(on: Boolean) {
+        if (typing == on || released) return
+        typing = on
+        val rest = if (on) View.GONE else View.VISIBLE
+        toggles.visibility = rest
+        tabRow.visibility = rest
+        rebuildSections()
+        // The space key's text shows on the preview. A theme code does not.
+        if (!deviceLandscape) preview.visibility = if (on && nav.tab == ThemeTab.THEME) View.GONE else View.VISIBLE
+        if (!on) return
+        listScroll.post {
+            val box = activity.currentFocus ?: return@post
+            box.requestRectangleOnScreen(android.graphics.Rect(0, 0, box.width, box.height), true)
+        }
     }
 
     /** The tab or small category changed: the list starts again from the top. */
@@ -500,12 +561,14 @@ internal class ThemeEditorPage(
 
     private fun rebuildList() {
         val keep = listScroll.scrollY
+        val rows = ChipScroller.places(list)
         list.removeAllViews()
         pickTile = null
         val section = nav.section(current.shape)
         if (section != null) {
             for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) addItem(item)
         }
+        ChipScroller.restore(list, rows)
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
 
@@ -1262,12 +1325,7 @@ internal class ThemeEditorPage(
                 params,
             )
         }
-        list.addView(
-            HorizontalScrollView(activity).apply {
-                isHorizontalScrollBarEnabled = false
-                addView(row)
-            },
-        )
+        list.addView(ChipScroller(activity, "tools").apply { addView(row) })
     }
 
     private fun idleToolName(tool: IdleTool): Int = when (tool) {
@@ -1341,10 +1399,7 @@ internal class ThemeEditorPage(
         }
         pickTile = own
         row.addView(own, tileParams())
-        list.addView(HorizontalScrollView(activity).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        })
+        list.addView(ChipScroller(activity, "pictures").apply { addView(row) })
     }
 
     private fun tileParams() = LinearLayout.LayoutParams(activity.dp(TILE_DP), activity.dp(TILE_DP)).apply {

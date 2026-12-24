@@ -101,6 +101,8 @@
     <string name="gesture_log_count">目前已記錄 %1$d 筆筆勢</string>
     <string name="gesture_log_clear">清除筆勢紀錄</string>
     <string name="gesture_log_export">匯出筆勢紀錄</string>
+    <string name="log_clear_ask">清除後就找不回來了。要清除嗎？</string>
+    <string name="log_clear_ok">清除</string>
     <string name="zhuyin_sense_switch">依前文調整按鍵感應</string>
     <string name="zhuyin_sense_summary">依目前正在打的音節，暗中放大接下來合法、常用的鍵的感應範圍。畫面上的鍵大小不變，只影響按在兩鍵交界時的判斷。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
@@ -119,6 +121,7 @@
     <string name="computer_key_letter">正在設定 %1$s</string>
     <string name="computer_key_clear">清除</string>
     <string name="computer_key_reset">還原預設</string>
+    <string name="computer_key_reset_ask">自己指定的快捷鍵都會換回預設。要還原嗎？</string>
     <string name="computer_key_assign_title">%1$s 的 %2$s</string>
     <string name="computer_key_used">%1$s（已用於 %2$s 的 %3$s）</string>
     <string name="computer_key_taken">%1$s 已用於 %2$s 的 %3$s</string>

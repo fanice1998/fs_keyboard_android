@@ -9,13 +9,16 @@ import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsets
 import android.widget.Button
+import android.widget.CompoundButton
 import android.widget.EditText
 import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.RadioGroup
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
@@ -85,6 +88,9 @@ class ImeSettingsActivity : Activity() {
     // Appearance page: the theme editor builds its own views inside the page.
     private var themeEditor: ThemeEditorPage? = null
 
+    /** Where the editor was before the phone was turned. Only set while the screen is being built. */
+    private var editorState: String? = null
+
     // System page
     private lateinit var latencyValue: TextView
     private var lexiconWorkLiveData: androidx.lifecycle.LiveData<List<androidx.work.WorkInfo>>? = null
@@ -117,6 +123,9 @@ class ImeSettingsActivity : Activity() {
     )
 
     private var settingsRoot: View? = null
+
+    /** The four records on the input page. */
+    private var logRows: List<SettingsLogRow> = emptyList()
     private val onLayout = ViewTreeObserver.OnGlobalLayoutListener { applySafeArea() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -149,7 +158,41 @@ class ImeSettingsActivity : Activity() {
         initSystemPage()
         initGesturesPage()
 
-        showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT)
+        // What the switches and sliders show comes from the preferences, never from a saved screen.
+        // A saved one can be older, and putting it back would write the old value over the new one.
+        dropSavedControls(root)
+        val saved = savedInstanceState?.getString(STATE_PAGE)?.let { name -> SettingsPage.values().firstOrNull { it.name == name } }
+        if (saved != null) {
+            editorState = savedInstanceState?.getString(STATE_EDITOR)
+            showPage(saved, entering = false)
+            editorState = null
+        } else {
+            showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT)
+        }
+    }
+
+    /** The screen was already open. Only the stylus help asks for a page, so anything else stays where it is. */
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (openedFromStylusSettings()) showPage(SettingsPage.GESTURES)
+    }
+
+    /** A turn of the phone builds the screen again. It comes back to the same page and the same place. */
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(STATE_PAGE, currentPage.name)
+        if (currentPage == SettingsPage.APPEARANCE) outState.putString(STATE_EDITOR, themeEditor?.saveState())
+    }
+
+    /** The undo steps of the theme editor outlive a turn of the phone too. */
+    @Deprecated("Deprecated in Java")
+    override fun onRetainNonConfigurationInstance(): Any? =
+        if (currentPage == SettingsPage.APPEARANCE) themeEditor?.keepSteps() else null
+
+    private fun dropSavedControls(view: View) {
+        if (view is CompoundButton || view is SeekBar) view.isSaveEnabled = false
+        if (view is ViewGroup) for (i in 0 until view.childCount) dropSavedControls(view.getChildAt(i))
     }
 
     // ---------------------------------------------------------------
@@ -163,7 +206,11 @@ class ImeSettingsActivity : Activity() {
         menuView.findViewById<View>(R.id.menu_system).setOnClickListener { showPage(SettingsPage.SYSTEM) }
     }
 
-    private fun showPage(page: SettingsPage) {
+    /**
+     * [entering] is true when the page is opened from the one above it: it starts at the top. Going
+     * back to a page, or turning the phone, leaves it where it was.
+     */
+    private fun showPage(page: SettingsPage, entering: Boolean = true) {
         val leavingAppearance = currentPage == SettingsPage.APPEARANCE && page != SettingsPage.APPEARANCE
         currentPage = page
         backGate.update(page.parent != null)
@@ -173,21 +220,35 @@ class ImeSettingsActivity : Activity() {
         pageInput.visibility = if (page == SettingsPage.INPUT) View.VISIBLE else View.GONE
         pageSystem.visibility = if (page == SettingsPage.SYSTEM) View.VISIBLE else View.GONE
         pageGestures.visibility = if (page == SettingsPage.GESTURES) View.VISIBLE else View.GONE
-        // Scroll to top when entering a sub-page
-        val target = when (page) {
-            SettingsPage.ROOT -> menuView
-            SettingsPage.KEYBOARD -> pageKeyboard
-            SettingsPage.APPEARANCE -> pageAppearance
-            SettingsPage.INPUT -> pageInput
-            SettingsPage.SYSTEM -> pageSystem
-            SettingsPage.GESTURES -> pageGestures
-        }
-        target.post { (target as? android.widget.ScrollView)?.smoothScrollTo(0, 0) }
+        if (entering) startAtTop(viewOf(page))
         if (leavingAppearance) themeEditor?.onHidden()
-        if (page == SettingsPage.APPEARANCE) themeEditor?.onShown()
-        if (page == SettingsPage.KEYBOARD) refreshKeyboardPreview()
+        if (page == SettingsPage.APPEARANCE) {
+            @Suppress("DEPRECATION")
+            themeEditor?.onShown(editorState, if (entering) null else lastNonConfigurationInstance)
+        }
+        if (page == SettingsPage.KEYBOARD) {
+            showStoredKeyboardSettings()
+            refreshKeyboardPreview()
+        }
+        if (page == SettingsPage.INPUT) showStoredInputSettings()
         if (page == SettingsPage.SYSTEM) showLatency()
         if (page == SettingsPage.GESTURES) playGestureDemos()
+    }
+
+    private fun viewOf(page: SettingsPage): View = when (page) {
+        SettingsPage.ROOT -> menuView
+        SettingsPage.KEYBOARD -> pageKeyboard
+        SettingsPage.APPEARANCE -> pageAppearance
+        SettingsPage.INPUT -> pageInput
+        SettingsPage.SYSTEM -> pageSystem
+        SettingsPage.GESTURES -> pageGestures
+    }
+
+    /** At once, with no scrolling to watch. Again after the layout, which can put an old place back. */
+    private fun startAtTop(page: View) {
+        if (page !is ScrollView) return
+        page.scrollTo(0, 0)
+        page.post { page.scrollTo(0, 0) }
     }
 
     /**
@@ -197,7 +258,7 @@ class ImeSettingsActivity : Activity() {
     private fun goBack(): Boolean {
         if (currentPage == SettingsPage.APPEARANCE && themeEditor?.onBack() == true) return true
         val up = currentPage.parent ?: return false
-        showPage(up)
+        showPage(up, entering = false)
         return true
     }
 
@@ -329,6 +390,20 @@ class ImeSettingsActivity : Activity() {
         })
     }
 
+    /** The theme editor changes the height and the vibration too, so this page shows what is stored now. */
+    private fun showStoredKeyboardSettings() {
+        heightSeek.progress = keyboardPreferences.rowHeightDp()
+        landscapeSeek.progress = keyboardPreferences.landscapeRowHeightDp()
+        strengthSeek.progress = keyboardPreferences.vibrationScale()
+        pageKeyboard.findViewById<Switch>(R.id.vibration_switch).isChecked = keyboardPreferences.vibrationEnabled()
+    }
+
+    /** The key preview switch is in the theme editor too. */
+    private fun showStoredInputSettings() {
+        pageInput.findViewById<Switch>(R.id.key_preview_switch).isChecked = keyboardPreferences.keyPreviewEnabled()
+        refreshLogCounts()
+    }
+
     private fun showStrength(percent: Int) {
         strengthValue.text = getString(R.string.vibration_strength_value, percent)
     }
@@ -349,7 +424,7 @@ class ImeSettingsActivity : Activity() {
 
     private fun installPreview(rowDp: Int) {
         val host = pageKeyboard.findViewById<LinearLayout>(R.id.keyboard_height_preview)
-        val stack = LinearLayout(this).apply {
+        val stack = ScrollThroughLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
@@ -395,16 +470,17 @@ class ImeSettingsActivity : Activity() {
             keyboard.markedLetter = letter
             refreshComputerPad()
         }
-        host.addView(
-            keyboard,
-            LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-            ),
-        )
+        val through = ScrollThroughLayout(this)
+        val params = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        through.addView(keyboard, params)
+        host.addView(through, LinearLayout.LayoutParams(params))
         editorKeyboard = keyboard
         pageKeyboard.findViewById<Button>(R.id.computer_key_reset).setOnClickListener {
-            updateComputerMap(ComputerKeyMap.DEFAULT)
+            AlertDialog.Builder(this)
+                .setMessage(R.string.computer_key_reset_ask)
+                .setPositiveButton(R.string.computer_key_reset) { _, _ -> updateComputerMap(ComputerKeyMap.DEFAULT) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
         }
         buildComputerPad()
     }
@@ -611,97 +687,52 @@ class ImeSettingsActivity : Activity() {
         senseSwitch.setOnCheckedChangeListener { _, checked ->
             keyboardPreferences.setSenseByContextEnabled(checked)
         }
-        val touchSwitch = pageInput.findViewById<Switch>(R.id.touch_log_switch)
-        touchSwitch.isChecked = keyboardPreferences.touchLogEnabled()
-        touchSwitch.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setTouchLogEnabled(checked)
-        }
-        val touchFile = java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME)
-        val touchCount = pageInput.findViewById<TextView>(R.id.touch_log_count)
-        fun showTouchCount() {
-            touchCount.text = getString(
+        bindSwitch(R.id.touch_log_switch, keyboardPreferences.touchLogEnabled(), keyboardPreferences::setTouchLogEnabled)
+        bindSwitch(R.id.selection_log_switch, keyboardPreferences.selectionLogEnabled(), keyboardPreferences::setSelectionLogEnabled)
+        bindSwitch(R.id.delete_log_switch, keyboardPreferences.deleteLogEnabled(), keyboardPreferences::setDeleteLogEnabled)
+        bindSwitch(R.id.gesture_log_switch, keyboardPreferences.gestureLogEnabled(), keyboardPreferences::setGestureLogEnabled)
+        logRows = listOf(
+            SettingsLogRow(
+                File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME),
+                { file -> com.fskeyboard.ime.keyboard.TouchLog.count(file) },
                 R.string.touch_log_count,
-                com.fskeyboard.ime.keyboard.TouchLog.count(touchFile),
-            )
-        }
-        showTouchCount()
-        pageInput.findViewById<android.widget.Button>(R.id.touch_log_clear).setOnClickListener {
-            touchFile.delete()
-            keyboardPreferences.noteTouchLogCleared()
-            showTouchCount()
-        }
-        val selectionSwitch = pageInput.findViewById<Switch>(R.id.selection_log_switch)
-        selectionSwitch.isChecked = keyboardPreferences.selectionLogEnabled()
-        selectionSwitch.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setSelectionLogEnabled(checked)
-        }
-        val selectionFile = File(filesDir, com.fskeyboard.ime.keyboard.SelectionLog.FILE_NAME)
-        val selectionCount = pageInput.findViewById<TextView>(R.id.selection_log_count)
-        selectionCount.text = getString(
-            R.string.selection_log_count,
-            com.fskeyboard.ime.keyboard.SelectionLog.count(selectionFile),
+                pageInput.findViewById(R.id.touch_log_count),
+                pageInput.findViewById(R.id.touch_log_clear),
+                null,
+                keyboardPreferences::noteTouchLogCleared,
+            ),
+            SettingsLogRow(
+                File(filesDir, com.fskeyboard.ime.keyboard.SelectionLog.FILE_NAME),
+                { file -> com.fskeyboard.ime.keyboard.SelectionLog.count(file) },
+                R.string.selection_log_count,
+                pageInput.findViewById(R.id.selection_log_count),
+                pageInput.findViewById(R.id.selection_log_clear),
+                pageInput.findViewById(R.id.selection_log_export),
+                keyboardPreferences::noteSelectionLogCleared,
+            ),
+            SettingsLogRow(
+                File(filesDir, com.fskeyboard.ime.keyboard.DeleteLog.FILE_NAME),
+                { file -> com.fskeyboard.ime.keyboard.DeleteLog.count(file) },
+                R.string.delete_log_count,
+                pageInput.findViewById(R.id.delete_log_count),
+                pageInput.findViewById(R.id.delete_log_clear),
+                pageInput.findViewById(R.id.delete_log_export),
+                keyboardPreferences::noteDeleteLogCleared,
+            ),
+            SettingsLogRow(
+                File(filesDir, com.fskeyboard.ime.handwriting.GestureLog.FILE_NAME),
+                { file -> com.fskeyboard.ime.handwriting.GestureLog.count(file) },
+                R.string.gesture_log_count,
+                pageInput.findViewById(R.id.gesture_log_count),
+                pageInput.findViewById(R.id.gesture_log_clear),
+                pageInput.findViewById(R.id.gesture_log_export),
+                keyboardPreferences::noteGestureLogCleared,
+            ),
         )
-        pageInput.findViewById<Button>(R.id.selection_log_clear).setOnClickListener {
-            selectionFile.delete()
-            keyboardPreferences.noteSelectionLogCleared()
-            selectionCount.text = getString(R.string.selection_log_count, 0)
-        }
-        pageInput.findViewById<Button>(R.id.selection_log_export).setOnClickListener {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TITLE, "selection-log.txt")
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQUEST_EXPORT_SELECTION)
-        }
-        val deleteSwitch = pageInput.findViewById<Switch>(R.id.delete_log_switch)
-        deleteSwitch.isChecked = keyboardPreferences.deleteLogEnabled()
-        deleteSwitch.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setDeleteLogEnabled(checked)
-        }
-        val deleteFile = File(filesDir, com.fskeyboard.ime.keyboard.DeleteLog.FILE_NAME)
-        val deleteCount = pageInput.findViewById<TextView>(R.id.delete_log_count)
-        deleteCount.text = getString(
-            R.string.delete_log_count,
-            com.fskeyboard.ime.keyboard.DeleteLog.count(deleteFile),
-        )
-        pageInput.findViewById<Button>(R.id.delete_log_clear).setOnClickListener {
-            deleteFile.delete()
-            keyboardPreferences.noteDeleteLogCleared()
-            deleteCount.text = getString(R.string.delete_log_count, 0)
-        }
-        pageInput.findViewById<Button>(R.id.delete_log_export).setOnClickListener {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TITLE, "delete-log.txt")
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQUEST_EXPORT_DELETE)
-        }
-        val gestureSwitch = pageInput.findViewById<Switch>(R.id.gesture_log_switch)
-        gestureSwitch.isChecked = keyboardPreferences.gestureLogEnabled()
-        gestureSwitch.setOnCheckedChangeListener { _, checked ->
-            keyboardPreferences.setGestureLogEnabled(checked)
-        }
-        val gestureFile = File(filesDir, com.fskeyboard.ime.handwriting.GestureLog.FILE_NAME)
-        val gestureCount = pageInput.findViewById<TextView>(R.id.gesture_log_count)
-        gestureCount.text = getString(
-            R.string.gesture_log_count,
-            com.fskeyboard.ime.handwriting.GestureLog.count(gestureFile),
-        )
-        pageInput.findViewById<Button>(R.id.gesture_log_clear).setOnClickListener {
-            gestureFile.delete()
-            keyboardPreferences.noteGestureLogCleared()
-            gestureCount.text = getString(R.string.gesture_log_count, 0)
-        }
-        pageInput.findViewById<Button>(R.id.gesture_log_export).setOnClickListener {
-            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
-                .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("text/plain")
-                .putExtra(Intent.EXTRA_TITLE, "gesture-log.txt")
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQUEST_EXPORT_GESTURE)
-        }
+        for (row in logRows) row.clear.setOnClickListener { askToClear(row) }
+        bindExport(R.id.selection_log_export, "selection-log.txt", REQUEST_EXPORT_SELECTION)
+        bindExport(R.id.delete_log_export, "delete-log.txt", REQUEST_EXPORT_DELETE)
+        bindExport(R.id.gesture_log_export, "gesture-log.txt", REQUEST_EXPORT_GESTURE)
         val otpSwitch = pageInput.findViewById<Switch>(R.id.otp_switch)
         otpSwitch.isChecked = keyboardPreferences.otpDetectionEnabled()
         otpSwitch.setOnCheckedChangeListener { _, checked ->
@@ -713,6 +744,51 @@ class ImeSettingsActivity : Activity() {
         pageInput.findViewById<View>(R.id.handwriting_gestures_row).setOnClickListener {
             showPage(SettingsPage.GESTURES)
         }
+    }
+
+    private fun bindSwitch(id: Int, checked: Boolean, save: (Boolean) -> Unit) {
+        val switch = pageInput.findViewById<Switch>(id)
+        switch.isChecked = checked
+        switch.setOnCheckedChangeListener { _, on -> save(on) }
+    }
+
+    private fun bindExport(id: Int, fileName: String, request: Int) {
+        pageInput.findViewById<Button>(id).setOnClickListener {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("text/plain")
+                .putExtra(Intent.EXTRA_TITLE, fileName)
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, request)
+        }
+    }
+
+    /** A record that took weeks to collect must not go with one stray tap. */
+    private fun askToClear(row: SettingsLogRow) {
+        AlertDialog.Builder(this)
+            .setTitle(row.clear.text)
+            .setMessage(R.string.log_clear_ask)
+            .setPositiveButton(R.string.log_clear_ok) { _, _ ->
+                row.file.delete()
+                row.onCleared()
+                row.show(0)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    /**
+     * Typing goes on while this screen is in the background, so the counts are read again each time
+     * the page shows. The files are read on another thread: the touch log alone can be 20,000 lines.
+     */
+    private fun refreshLogCounts() {
+        val rows = logRows
+        Thread({
+            val counts = rows.map { it.count(it.file) }
+            runOnUiThread {
+                if (!isDestroyed) rows.forEachIndexed { i, row -> row.show(counts[i]) }
+            }
+        }, "fskeyboard-log-counts").start()
     }
 
     private fun initHandwritingSettings() {
@@ -1003,20 +1079,12 @@ class ImeSettingsActivity : Activity() {
     override fun onResume() {
         super.onResume()
         showLatency()
+        if (currentPage == SettingsPage.INPUT) refreshLogCounts()
         AppearancePipeline.scheduleRecovery(this)
         themeEditor?.onResumed()
     }
 
     override fun onPause() {
-        if (::keyboardPreferences.isInitialized && ::heightSeek.isInitialized) {
-            keyboardPreferences.setRowHeightDp(heightSeek.progress, flush = true)
-        }
-        if (::keyboardPreferences.isInitialized && ::landscapeSeek.isInitialized) {
-            keyboardPreferences.setLandscapeRowHeightDp(landscapeSeek.progress, flush = true)
-        }
-        if (::keyboardPreferences.isInitialized && ::strengthSeek.isInitialized) {
-            keyboardPreferences.setVibrationScale(strengthSeek.progress, flush = true)
-        }
         themeEditor?.onPaused()
         super.onPause()
     }
@@ -1170,7 +1238,12 @@ class ImeSettingsActivity : Activity() {
             val bars = insets.getInsets(
                 WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout(),
             )
-            return SettingsPadding(bars.left, bars.top, bars.right, bars.bottom)
+            // Edge to edge, the system no longer shrinks the page for the keyboard. Only a box on this
+            // page counts: a dialog has a window of its own.
+            val typing = currentFocus is EditText && insets.isVisible(WindowInsets.Type.ime())
+            val keyboard = if (typing) insets.getInsets(WindowInsets.Type.ime()).bottom else 0
+            themeEditor?.setTyping(typing)
+            return SettingsPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, keyboard))
         }
         @Suppress("DEPRECATION")
         var left = insets.systemWindowInsetLeft
@@ -1218,6 +1291,8 @@ class ImeSettingsActivity : Activity() {
     }
 
     private companion object {
+        const val STATE_PAGE = "settings_page"
+        const val STATE_EDITOR = "theme_editor"
         const val REQUEST_BACKGROUND = 41
         const val REQUEST_EXPORT_SELECTION = 42
         const val REQUEST_EXPORT_DELETE = 43
