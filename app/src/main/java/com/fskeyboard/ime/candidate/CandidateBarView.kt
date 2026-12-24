@@ -1,7 +1,11 @@
 package com.fskeyboard.ime.candidate
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.os.Bundle
 import android.util.TypedValue
 import android.view.Gravity
@@ -13,6 +17,8 @@ import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.keyboard.KeyIcon
+import com.fskeyboard.ime.keyboard.KeyIcons
 import com.fskeyboard.ime.ui.CandidateChrome
 import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.IdleTool
@@ -31,6 +37,12 @@ import com.fskeyboard.ime.ui.dp
 internal class CandidateBarView(context: Context) : LinearLayout(context) {
     var onCandidate: (Candidate) -> Unit = {}
     var onExpand: () -> Unit = {}
+
+    /** The fixed microphone was pressed. */
+    var onMic: () -> Unit = {}
+
+    /** Time source for the microphone's guard. Tests replace it. */
+    var clock: () -> Long = SystemClock::uptimeMillis
 
     /** Clears the system clipboard after the user confirms the long-press prompt. */
     var onClearClipboard: () -> Unit = {}
@@ -65,6 +77,9 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     private val strip = CandidateStrip(context)
     private val scroll = LockableScrollView(context)
     private val expand = TextView(context)
+    private val mic = MicButton(context)
+    private var micOn = false
+    private var micShownAt = Long.MIN_VALUE / 2
     /** System inline autofill suggestions, in front of the candidates. */
     private val inline = LinearLayout(context)
     private var shown: List<Candidate> = emptyList()
@@ -104,6 +119,12 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
 
         sideKey(expand, "▾", "展開候選字") { onExpand() }
         expand.visibility = INVISIBLE
+        mic.visibility = GONE
+        mic.setOnClickListener { onMic() }
+        addView(
+            mic,
+            LayoutParams(dp(MIC_WIDTH_DP), LayoutParams.MATCH_PARENT).apply { marginStart = dp(4) },
+        )
     }
 
     /**
@@ -118,8 +139,12 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         readingText: String = "",
         idle: List<IdleTool> = emptyList(),
         composing: Boolean = false,
+        mic: Boolean = false,
     ) {
+        // The fixed microphone replaces a voice tool, so there is never a second one.
+        val barTools = if (mic) idle.filter { it != IdleTool.VOICE } else idle
         setBackgroundColor(chrome.barFill)
+        // From the unfiltered list: the microphone comes and goes while typing, and the height must not.
         val wantedMin = dp(CandidateRules.barMinDp(chrome.look, hasTools = idle.isNotEmpty()))
         if (minimumHeight != wantedMin) minimumHeight = wantedMin
         val barReading = CandidateRules.readingForBar(readingText)
@@ -128,13 +153,13 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         reading.setTextColor(chrome.text)
         reading.visibility = if (readingOn) VISIBLE else GONE
         val toolsOn = IdleTools.showing(
-            tools = idle,
+            tools = barTools,
             candidatesEmpty = state.candidates.isEmpty(),
             messageEmpty = state.message.isEmpty(),
             inlineSuggestions = hasInlineSuggestions,
             composing = composing,
         )
-        showTools(idle, chrome, toolsOn)
+        showTools(barTools, chrome, toolsOn)
         status.setTextColor(chrome.hint)
         status.text = state.message
         status.visibility = if (state.message.isEmpty()) GONE else VISIBLE
@@ -151,12 +176,35 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
             state.candidates.isEmpty() -> INVISIBLE
             else -> VISIBLE
         }
+        foldExpand(mic && state.candidates.isEmpty())
+        showMic(mic, chrome)
         placeStrip(clipboard)
         if (!clipboard) clipboardPrompt.dismiss()
         val changed = shown != state.candidates
         shown = state.candidates
         strip.show(state.candidates, chrome, state.openSyllables)
         if (changed) scroll.scrollTo(0, 0)
+    }
+
+    /**
+     * Gives the hidden arrow's width to the tools. It stays in the row with no width instead of
+     * going away, because its text height is part of the bar height and the keys must not jump.
+     */
+    private fun foldExpand(folded: Boolean) {
+        val params = expand.layoutParams as LayoutParams
+        val width = if (folded) 0 else LayoutParams.WRAP_CONTENT
+        if (params.width == width) return
+        params.width = width
+        params.marginStart = if (folded) 0 else dp(4)
+        expand.layoutParams = params
+    }
+
+    private fun showMic(on: Boolean, chrome: CandidateChrome) {
+        // A press right after it appeared is a double tap on the arrow, not a request.
+        if (on && !micOn) micShownAt = clock()
+        micOn = on
+        mic.bind(chrome, { micShownAt })
+        mic.visibility = if (on) VISIBLE else GONE
     }
 
     val hasInlineSuggestions: Boolean get() = inline.childCount > 0
@@ -288,5 +336,88 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
                 marginStart = dp(4)
             },
         )
+    }
+
+    /**
+     * The microphone, drawn here. A finger counts only if it went down at least [BarMic.GUARD_MS]
+     * after the button appeared. A screen reader's click goes straight to [performClick].
+     * It has no height of its own, so the bar does not grow.
+     */
+    private class MicButton(context: Context) : View(context) {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val box = RectF()
+        private var faceColor = 0
+        private var pressedColor = 0
+        private var iconColor = 0
+        private var radius = 0f
+        private var shownAt: () -> Long = { 0L }
+        private var accepted = false
+        private var down = false
+
+        init {
+            isClickable = true
+            contentDescription = context.getString(R.string.idle_tool_voice)
+        }
+
+        fun bind(chrome: CandidateChrome, shownAt: () -> Long) {
+            this.shownAt = shownAt
+            faceColor = chrome.selected
+            pressedColor = chrome.pressed
+            iconColor = chrome.text
+            radius = chrome.look.cornerDp * resources.displayMetrics.density
+            invalidate()
+        }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val mode = MeasureSpec.getMode(heightMeasureSpec)
+            // Zero unless the bar already knows its height. The bar is as tall as its other children.
+            val height = if (mode == MeasureSpec.EXACTLY) MeasureSpec.getSize(heightMeasureSpec) else 0
+            setMeasuredDimension(dp(MIC_WIDTH_DP), height)
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            val inset = dp(MIC_INSET_DP).toFloat()
+            box.set(0f, inset, w.toFloat(), (h - inset).coerceAtLeast(inset))
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            fill.color = if (down) pressedColor else faceColor
+            val corner = minOf(radius, box.height() / 2f)
+            canvas.drawRoundRect(box, corner, corner, fill)
+            KeyIcons.draw(canvas, KeyIcon.MICROPHONE, box, iconColor, iconPaint, scale = 0.5f)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    // The time the finger went down, not the time it lifted.
+                    accepted = BarMic.accepts(shownAt(), event.eventTime)
+                    down = true
+                    invalidate()
+                }
+                MotionEvent.ACTION_UP -> {
+                    val inside = event.x >= 0f && event.x <= width && event.y >= 0f && event.y <= height
+                    val fire = down && accepted && inside
+                    down = false
+                    invalidate()
+                    if (fire) performClick()
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    down = false
+                    invalidate()
+                }
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            return super.performClick()
+        }
+    }
+
+    private companion object {
+        const val MIC_WIDTH_DP = 48
+        const val MIC_INSET_DP = 2
     }
 }
