@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.emoji
 
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
@@ -14,17 +15,6 @@ internal fun emojiOpeningCategory(historyEmpty: Boolean, categoryCount: Int): In
     if (categoryCount <= 0) return 0
     val preferred = if (historyEmpty) 1 else 0
     return preferred.coerceAtMost(categoryCount - 1)
-}
-
-/**
- * Label of the key that leaves the emoji keyboard for [base].
- * English returns to ABC and handwriting to its page. Zhuyin, and every other base, returns to 注.
- * That matches `pending?.home ?: KeyboardMode.ZHUYIN`.
- */
-internal fun emojiReturnLabel(base: KeyboardMode): String = when (base) {
-    KeyboardMode.LATIN -> "ABC"
-    KeyboardMode.HANDWRITING -> "返回"
-    else -> "注"
 }
 
 /**
@@ -89,4 +79,20 @@ internal fun emojiTabIcon(id: String): KeyIcon = when (id) {
     "Travel" -> KeyIcon.CAR
     "Flags" -> KeyIcon.FLAG
     else -> KeyIcon.SYMBOLS
+}
+
+/** What a category is called, for a screen reader. */
+internal fun emojiTabName(id: String): Int = when (id) {
+    EmojiCatalog.HISTORY_ID -> R.string.emoji_tab_history
+    "Smileys" -> R.string.emoji_tab_smileys
+    "Gestures" -> R.string.emoji_tab_gestures
+    "People" -> R.string.emoji_tab_people
+    "Animals" -> R.string.emoji_tab_animals
+    "Food" -> R.string.emoji_tab_food
+    "Activities" -> R.string.emoji_tab_activities
+    "Objects" -> R.string.emoji_tab_objects
+    "Symbols" -> R.string.emoji_tab_symbols
+    "Travel" -> R.string.emoji_tab_travel
+    "Flags" -> R.string.emoji_tab_flags
+    else -> R.string.emoji_tab_symbols
 }

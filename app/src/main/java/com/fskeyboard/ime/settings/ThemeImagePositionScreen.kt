@@ -159,7 +159,7 @@ internal class ThemeImagePositionScreen(
 
     private fun bar(range: IntRange, name: Int) = SettingsSlider(
         activity, View.NO_ID, activity.getString(name), "", range, null, range.first,
-        describe = { "$it%" },
+        describe = { activity.getString(R.string.percent, it) },
         onMove = {
             val place = ImagePosition(xBar.value, yBar.value, zoomBar.value / 100f)
             host.setSpec(ThemeEdits.position(host.spec(), host.night(), landscape, place))

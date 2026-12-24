@@ -232,9 +232,11 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         column.isClickable = true
         column.isFocusable = true
         ThemeViews.markSelected(column, current)
-        column.contentDescription = tile.name +
-            (if (current) s(R.string.theme_shelf_current) else "") +
-            (if (tile.hasPhoto) s(R.string.theme_shelf_has_photo) else "")
+        column.contentDescription = listOfNotNull(
+            tile.name,
+            if (current) s(R.string.theme_shelf_current) else null,
+            if (tile.hasPhoto) s(R.string.theme_shelf_has_photo) else null,
+        ).joinToString(s(R.string.summary_separator))
         column.setOnClickListener { tile.onTap() }
         if (onMenu != null) {
             column.setOnLongClickListener {

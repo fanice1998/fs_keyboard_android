@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.voice
 
+import com.fskeyboard.ime.R
+
 /**
  * One way to start the recognizer. [service] is a flattened component name, or null for the
  * phone's own default. The component is only tried online, where no language pack is needed.
@@ -43,12 +45,12 @@ internal data class VoicePlan(val service: String?, val offline: Boolean) {
 
         fun packageOf(component: String): String = component.substringBefore('/')
 
-        /** Short name for the small print of a failure. */
-        fun label(plan: VoicePlan): String = when {
-            plan.service == null -> if (plan.offline) "離線" else "連線"
-            packageOf(plan.service) == GOOGLE_APP -> "Google"
-            packageOf(plan.service) == GOOGLE_SPEECH -> "Google 語音"
-            else -> packageOf(plan.service)
+        /** Short name for the small print of a failure, as a string resource. 0 has only its package name. */
+        fun label(plan: VoicePlan): Int = when {
+            plan.service == null -> if (plan.offline) R.string.voice_way_offline else R.string.voice_way_online
+            packageOf(plan.service) == GOOGLE_APP -> R.string.voice_way_google
+            packageOf(plan.service) == GOOGLE_SPEECH -> R.string.voice_way_google_speech
+            else -> 0
         }
     }
 }
@@ -107,9 +109,4 @@ internal data class VoiceFailure(val tries: List<Pair<VoicePlan, Int>>) {
                 else -> VoiceReason.OTHER
             }
         }
-
-    /** Small print, so a screenshot tells which one it was. */
-    fun detail(): String = tries.joinToString("、", prefix = "代碼：") { (plan, code) ->
-        "${VoicePlan.label(plan)} $code"
-    }
 }

@@ -886,7 +886,7 @@ internal class ThemeEditorPage(
                     0,
                     KeyboardPreferences.VIBRATION_SCALE_MAX,
                     prefs.vibrationScale(),
-                    describe = { "$it%" },
+                    describe = { activity.getString(R.string.percent, it) },
                     begin = {},
                     change = { v ->
                         prefs.setVibrationScale(v)
@@ -1164,7 +1164,7 @@ internal class ThemeEditorPage(
                             else -> 1
                         },
                     ) { index ->
-                        edit { ThemeEdits.spaceText(it, listOf(null, SPACE_FIRST_WORDS, "")[index]) }
+                        edit { ThemeEdits.spaceText(it, listOf(null, s(R.string.theme_space_first_words), "")[index]) }
                     },
                 )
                 if (!own.isNullOrEmpty()) {
@@ -1712,9 +1712,9 @@ internal class ThemeEditorPage(
         val issue = ThemeLegibilityCheck.issue(current, night, samplesFor(night))
         legibilityText.text = when (issue) {
             LegibilityIssue.NONE -> s(R.string.theme_legibility_ok)
-            LegibilityIssue.KEYS -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_keys))
-            LegibilityIssue.CANDIDATES -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_candidates))
-            LegibilityIssue.BOTH -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_both))
+            LegibilityIssue.KEYS -> s(R.string.theme_legibility_bad_keys)
+            LegibilityIssue.CANDIDATES -> s(R.string.theme_legibility_bad_candidates)
+            LegibilityIssue.BOTH -> s(R.string.theme_legibility_bad_both)
         }
         legibilityFix.visibility = if (issue.ok) View.GONE else View.VISIBLE
         // The row only takes room when there is something to say.
@@ -1737,8 +1737,5 @@ internal class ThemeEditorPage(
         /** How far the vibration slider moves between two clicks. */
         const val VIBRATION_STEP = 8
 
-        /** What the space key says until the user types something else. */
-        /** What the box starts with when someone wants words on the space bar. */
-        const val SPACE_FIRST_WORDS = "空格"
     }
 }

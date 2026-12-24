@@ -106,8 +106,8 @@ internal object ThemeColorPicker {
             saturationBar.progress = (hsv[1] * 100f).roundToInt().coerceIn(0, 100)
             valueBar.progress = (hsv[2] * 100f).roundToInt().coerceIn(0, 100)
             spoken(hueBar, "${hueBar.progress}")
-            spoken(saturationBar, "${saturationBar.progress}%")
-            spoken(valueBar, "${valueBar.progress}%")
+            spoken(saturationBar, activity.getString(R.string.percent, saturationBar.progress))
+            spoken(valueBar, activity.getString(R.string.percent, valueBar.progress))
             if (!fromHex) hex.setText(hexOf(color))
             paint()
             updating = false

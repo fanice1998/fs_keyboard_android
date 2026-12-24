@@ -1,12 +1,19 @@
 package com.fskeyboard.ime.settings
 
+import com.fskeyboard.ime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class GestureCatalogTest {
-    private fun entry(id: String, enabled: Boolean, action: String = "刪除") = GestureEntry(
+    private fun entry(id: String, enabled: Boolean, action: Int = R.string.gesture_action_delete) = GestureEntry(
         id = id,
         name = 1,
         description = 2,
@@ -16,16 +23,18 @@ class GestureCatalogTest {
     )
 
     @Test
+    @Config(sdk = [34], qualifiers = "zh-rTW")
     fun summaryListsOnlyEnabledActions() {
-        assertEquals("用筆在字上刪除、選取、插入、換行、合併／分開", GestureCatalog.summary())
+        val context = RuntimeEnvironment.getApplication()
+        assertEquals("用筆在字上刪除、選取、插入、換行、合併／分開", GestureCatalog.summary(context))
         val entries = listOf(
-            entry("select", true, "選取"),
-            entry("insert", false, "插入"),
-            entry("delete", true, "刪除"),
-            entry("delete2", true, "刪除"),
+            entry("select", true, R.string.gesture_action_select),
+            entry("insert", false, R.string.gesture_action_insert),
+            entry("delete", true),
+            entry("delete2", true),
         )
-        assertEquals("用筆在字上選取、刪除", GestureCatalog.summary(entries))
-        assertEquals("", GestureCatalog.summary(listOf(entry("x", false))))
+        assertEquals("用筆在字上選取、刪除", GestureCatalog.summary(context, entries))
+        assertEquals("", GestureCatalog.summary(context, listOf(entry("x", false))))
     }
 
     @Test

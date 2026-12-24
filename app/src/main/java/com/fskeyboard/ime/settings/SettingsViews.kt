@@ -78,7 +78,7 @@ internal class SettingsLogRow(private val shown: TextView, private val clear: Bu
         shown.text = if (lines == 0) {
             shown.context.getString(R.string.log_none)
         } else {
-            shown.context.getString(R.string.log_count, lines)
+            shown.resources.getQuantityString(R.plurals.log_count, lines, lines)
         }
         clear.isEnabled = lines > 0
         export?.isEnabled = lines > 0

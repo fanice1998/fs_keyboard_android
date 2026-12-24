@@ -5,6 +5,7 @@ import android.text.InputType
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.otp.MailOtp
@@ -47,7 +48,7 @@ class ClipboardCandidateTest {
             imageMime = "image/png",
             coerced = "content://clipboard/picture",
         )
-        assertEquals(IMAGE_LABEL, image!!.label)
+        assertEquals("", image!!.label)
         assertNull(image.text)
         assertEquals("content://clipboard/picture", image.imageUri)
         assertEquals("from html", clipOffer(text = null, coerced = "from html")!!.text)
@@ -401,13 +402,13 @@ class ClipboardCandidateTest {
 
         controller.onStartInput(restarting = false)
         val chip = states.last().candidates.candidates.single()
-        assertEquals(IMAGE_LABEL, chip.text)
+        assertEquals("圖片", chip.text)
         assertEquals(CandidateSource.CLIPBOARD, chip.source)
 
         controller.onCandidate(chip)
 
         assertTrue(handler.committed.isEmpty())
-        assertEquals(IMAGE_LABEL, states.last().candidates.candidates.single().text)
+        assertEquals("圖片", states.last().candidates.candidates.single().text)
     }
 
     @Test
@@ -517,7 +518,7 @@ class ClipboardCandidateTest {
         controller.onStartInput(restarting = false)
         controller.onCandidate(states.last().candidates.candidates.single())
         controller.onStartInput(restarting = false)
-        assertEquals(listOf(IMAGE_LABEL), shown(states))
+        assertEquals(listOf("圖片"), shown(states))
     }
 
     @Test
@@ -713,6 +714,13 @@ class ClipboardCandidateTest {
             clipShowMillis = limit,
             clipTimer = clock?.timer,
             now = { clock?.time ?: System.currentTimeMillis() },
+            words = { id, part ->
+                when (id) {
+                    R.string.otp_chip_label -> "驗證碼 $part"
+                    R.string.clipboard_image -> "圖片"
+                    else -> error("no text for $id")
+                }
+            },
         ).also { it.onLetterMode = onLetterMode }
     }
 }
