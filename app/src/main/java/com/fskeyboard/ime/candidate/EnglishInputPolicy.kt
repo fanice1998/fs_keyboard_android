@@ -31,6 +31,15 @@ internal object EnglishInputPolicy {
         return true
     }
 
+    /**
+     * Whether anything typed in the field may be remembered. Never in a password field, and not where
+     * the app asks for no learning, as a private browser tab does.
+     */
+    fun mayLearn(info: EditorInfo?): Boolean {
+        if (info == null) return true
+        return !isPassword(info) && info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
+    }
+
     fun isPassword(info: EditorInfo?): Boolean {
         if (info == null) return false
         val clazz = info.inputType and InputType.TYPE_MASK_CLASS
