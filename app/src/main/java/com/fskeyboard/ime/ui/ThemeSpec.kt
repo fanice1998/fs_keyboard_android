@@ -323,7 +323,6 @@ internal data class PanelColors(
     val wave: Int,
     val bubbleFill: Int,
     val bubbleText: Int,
-    val bubbleHint: Int,
     /** What the handwriting and voice panels fill with. Transparent over a gradient or picture. */
     val surface: Int = background,
     /** Corner of the panel keys. 0 keeps the stock square fill. */
@@ -353,7 +352,6 @@ internal data class PanelColors(
                 wave = if (night) 0xFF9BB6E0.toInt() else 0xFF5C7CBA.toInt(),
                 bubbleFill = 0xB32C2C2E.toInt(),
                 bubbleText = 0xFFFFFFFF.toInt(),
-                bubbleHint = 0x73FFFFFF.toInt(),
             )
         }
     }
@@ -506,7 +504,6 @@ internal data class ThemeSpec(
                 (100 - shape.candidateThroughPercent.coerceIn(0, 80)).coerceAtLeast(MIN_BUBBLE_PERCENT),
             ),
             bubbleText = if (shape.bubbleOwn) s.bubbleText else s.candidateText,
-            bubbleHint = s.hint,
             surface = if (clear) see else s.background,
             candidateFace = s.candidateUnselected,
             candidateText = s.candidateText,

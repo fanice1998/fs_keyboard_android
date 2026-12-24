@@ -6,7 +6,6 @@ import com.fskeyboard.ime.keyboard.ZhuyinTone
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -130,12 +129,10 @@ internal abstract class DecoderContract {
     }
 
     @Test
-    fun aLongerWordIsPredictedOnlyWhenTheContextKnowsIt() {
-        val decoder = decoder(small)
-        val found = decoder.ask("ㄊㄧㄢ- ㄑㄧˋ", context = "今天")
-        assertEquals(Completion("天氣預報", "預報", "ㄊㄧㄢㄑㄧˋㄩˋㄅㄠˋ"), found.completion)
-        assertFalse("天氣預報" in found.texts())
-        assertNull(decoder.ask("ㄊㄧㄢ- ㄑㄧˋ").completion)
+    fun aLongerWordIsNotOfferedEvenWhenTheContextKnowsIt() {
+        val texts = decoder(small).ask("ㄊㄧㄢ- ㄑㄧˋ", context = "今天").texts()
+        assertEquals("天氣", texts.first())
+        assertFalse("天氣預報" in texts)
     }
 
     @Test

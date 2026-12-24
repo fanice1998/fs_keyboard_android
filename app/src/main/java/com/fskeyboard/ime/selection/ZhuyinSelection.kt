@@ -42,12 +42,11 @@ internal class SelectionRequest(
 /**
  * The row to show.
  * [rankLocked] says a decoder ranked it, so preference and length leave it alone.
- * [hint] is the untyped tail the bubble draws. [reorder] is set only when a decoder ran.
+ * [reorder] is set only when a decoder ran.
  */
 internal data class SelectionResult(
     val candidates: List<Candidate>,
     val rankLocked: Boolean,
-    val hint: String = "",
     val reorder: String? = null,
 )
 
@@ -85,9 +84,6 @@ internal class ZhuyinSelection(
     /** Text before the caret when the last row was asked for. A pick is learned under it. */
     var context = ""
         private set
-
-    /** The untyped tail offered last. */
-    private var lastHint = ""
 
     /** The full lookup came due while the finger was still on the delete key. */
     private var owed: (() -> Unit)? = null
@@ -128,7 +124,6 @@ internal class ZhuyinSelection(
         owed = null
         decoder?.cancel()
         front?.clear()
-        lastHint = ""
     }
 
     fun close() {
@@ -138,7 +133,6 @@ internal class ZhuyinSelection(
 
     private fun look(request: SelectionRequest): SelectionResult {
         val row = decode(request)
-        lastHint = row.hint
         return front?.typed(request.reading, row) ?: row
     }
 
@@ -161,16 +155,12 @@ internal class ZhuyinSelection(
             ) { better -> improve(row(reading, better, shorter)) }
         }
         if (decoded.sentences.isEmpty()) {
-            // An unfinished next syllable keeps the bubble's tail, so it does not blank mid-word.
-            val hint = if (reading.size > 1) lastHint else ""
-            val rows = if (hint.isEmpty()) listOf(literal(reading)) else emptyList()
-            return SelectionResult(rows, rankLocked = true, hint = hint, reorder = decoded.note)
+            return SelectionResult(listOf(literal(reading)), rankLocked = true, reorder = decoded.note)
         }
         return row(reading, decoded, shorter)
     }
 
     private fun improve(row: SelectionResult) {
-        lastHint = row.hint
         onUpdate(if (front == null) row else front.reordered(row) ?: return)
     }
 
@@ -197,21 +187,11 @@ internal class ZhuyinSelection(
     private fun row(reading: List<SyllableReading>, decoded: Decoded, shorter: List<Candidate>): SelectionResult {
         val long = reading.size >= LONG_READING_SYLLABLES && !isAbbreviated(reading.map { it.body })
         val sentences = if (long) decoded.sentences.take(LONG_SENTENCE_LIMIT) else decoded.sentences
-        val prediction = decoded.completion?.let {
-            // Learned under the whole word's reading, not under the part typed so far.
-            word(it.text, it.reading, reading.size).copy(
-                completion = true,
-                labelReading = reading.joinToString("") { typed -> typed.marked },
-                labelTail = it.tail,
-            )
-        }
         return SelectionResult(
-            candidates = listOfNotNull(prediction) +
-                sentences.map { word(it.text, it.reading, reading.size) } +
+            candidates = sentences.map { word(it.text, it.reading, reading.size) } +
                 shorter +
                 literal(reading),
             rankLocked = true,
-            hint = decoded.completion?.tail.orEmpty(),
             reorder = decoded.note,
         )
     }

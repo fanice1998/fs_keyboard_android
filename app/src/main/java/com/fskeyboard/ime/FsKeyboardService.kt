@@ -1534,12 +1534,11 @@ class FsKeyboardService : InputMethodService() {
                     state.candidates,
                     // Landscape keeps its own reading row. Only "off" applies there.
                     if (themeSpec.shape.readingPlace == ReadingPlace.OFF) "" else state.preview,
-                    if (themeSpec.shape.readingPlace == ReadingPlace.OFF) "" else state.previewHint,
                     candidateChrome,
                 )
             } else {
                 centerCandidates?.visibility = View.GONE
-                centerCandidates?.render(CandidateUiState(), "", "", candidateChrome)
+                centerCandidates?.render(CandidateUiState(), "", candidateChrome)
                 val place = themeSpec.shape.readingPlace
                 candidateBar?.render(
                     state.candidates,
@@ -1556,7 +1555,7 @@ class FsKeyboardService : InputMethodService() {
                     ),
                 )
                 // The floating bubble only shows while the theme puts the reading there.
-                if (place == ReadingPlace.BUBBLE) compositionPreview?.show(state.preview, state.previewHint) else compositionPreview?.hide()
+                if (place == ReadingPlace.BUBBLE) compositionPreview?.show(state.preview) else compositionPreview?.hide()
             }
             updateBarVisibility()
             val clipboardOnly = state.candidates.candidates.let { shown ->

@@ -66,10 +66,9 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context), Th
     fun render(
         state: CandidateUiState,
         reading: String,
-        hint: String,
         chrome: CandidateChrome,
     ) {
-        line.set(reading, hint, state.message, chrome)
+        line.set(reading, state.message, chrome)
         val candidates = state.candidates
         val listChanged = shown != candidates || shownSyllables != state.openSyllables
         if (!listChanged && shownChrome == chrome) return
@@ -115,7 +114,6 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context), Th
     /** The reading in the same card as the bubble above the bar, or a plain status message. */
     private class ReadingLine(context: Context) : View(context) {
         private var reading = ""
-        private var hint = ""
         private var message = ""
         private var messageColor = 0
         var colors: PanelColors = PanelColors.stock(false)
@@ -132,14 +130,9 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context), Th
             importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
 
-        fun set(reading: String, hint: String, message: String, chrome: CandidateChrome) {
-            if (this.reading == reading && this.hint == hint &&
-                this.message == message && messageColor == chrome.hint
-            ) {
-                return
-            }
+        fun set(reading: String, message: String, chrome: CandidateChrome) {
+            if (this.reading == reading && this.message == message && messageColor == chrome.hint) return
             this.reading = reading
-            this.hint = hint
             this.message = message
             messageColor = chrome.hint
             invalidate()
@@ -160,8 +153,7 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context), Th
             }
             if (reading.isEmpty()) return
             val padX = dp(10).toFloat()
-            val label = CompositionPreview.measuredLabel(reading, hint)
-            val cardWidth = (paint.measureText(label) + padX * 2).coerceAtMost(width.toFloat())
+            val cardWidth = (paint.measureText(reading) + padX * 2).coerceAtMost(width.toFloat())
             val left = (width - cardWidth) / 2f
             card.set(left, dp(2).toFloat(), left + cardWidth, height - dp(2).toFloat())
             fill.color = colors.bubbleFill
@@ -171,14 +163,6 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context), Th
             paint.color = colors.bubbleText
             val head = TextUtils.ellipsize(reading, paint, available, TextUtils.TruncateAt.END)
             canvas.drawText(head, 0, head.length, left + padX, baseline, paint)
-            if (hint.isNotEmpty() && head.length == reading.length) {
-                val used = paint.measureText(reading)
-                paint.color = colors.bubbleHint
-                val tail = TextUtils.ellipsize(
-                    hint, paint, (available - used).coerceAtLeast(0f), TextUtils.TruncateAt.END,
-                )
-                canvas.drawText(tail, 0, tail.length, left + padX + used, baseline, paint)
-            }
         }
     }
 

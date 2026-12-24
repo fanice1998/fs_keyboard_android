@@ -47,18 +47,6 @@ internal class WordTable(
         return if (compare(id, text) == 0) id else -1
     }
 
-    /** The ids of all words that start with [prefix], itself included, in the order of their text. */
-    fun startingWith(prefix: String): IntArray {
-        val from = firstNotBefore(prefix)
-        var low = from
-        var high = size
-        while (low < high) {
-            val middle = (low + high) ushr 1
-            if (startsWith(atRank(middle), prefix)) low = middle + 1 else high = middle
-        }
-        return IntArray(low - from) { atRank(from + it) }
-    }
-
     private fun firstNotBefore(text: CharSequence): Int {
         var low = 0
         var high = size
@@ -78,11 +66,6 @@ internal class WordTable(
             if (order != 0) return order
         }
         return length - text.length
-    }
-
-    private fun startsWith(id: Int, prefix: String): Boolean {
-        val at = record(id)
-        return length(at) >= prefix.length && prefix.indices.all { charAt(at, it) == prefix[it] }
     }
 
     private fun atRank(rank: Int): Int = byText.getInt(rank * Int.SIZE_BYTES)

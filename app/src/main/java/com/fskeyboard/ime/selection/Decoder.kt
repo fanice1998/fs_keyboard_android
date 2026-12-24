@@ -49,17 +49,12 @@ internal class DecodeQuery(
 /** One answer. [sentences] cover every syllable, best first. */
 internal class Decoded(
     val sentences: List<DecodedWord>,
-    /** A longer word that starts with the first sentence. */
-    val completion: Completion? = null,
     /** How the order was decided, for the latency log. */
     val note: String = "skip",
 )
 
 /** [reading] is what [text] is learned under. It differs from the typed one after a neighbour key. */
 internal data class DecodedWord(val text: String, val reading: String)
-
-/** [tail] is the part of [text] past the typed syllables, [reading] the reading of all of it. */
-internal data class Completion(val text: String, val tail: String, val reading: String)
 
 /** A replacement for one typed syllable (tone mark included) and its log confusion score; the typed one scores 0. */
 internal class SyllableAlt(val syllable: String, val log: Double)

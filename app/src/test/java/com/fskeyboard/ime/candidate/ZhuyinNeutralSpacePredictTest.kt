@@ -262,14 +262,18 @@ class ZhuyinNeutralSpacePredictTest {
     }
 
     @Test
-    fun `打完整ㄕㄨˋ時曙光完成片與下一詞曙同時出現`() {
+    fun `打完整ㄕㄨˋ時不多猜曙光，第一片就是曙，下一詞在最後`() {
         val rig = rig(initialField = "今天", withLm = true)
         rig.controller.onStartInput(false)
         type(rig.controller, "ㄕㄨˋ")
         val row = rig.states.last().candidates.candidates
-        assertTrue("既有灰色完成片曙光仍在: ${row.map { it.text }}", row.any { it.completion && it.text == "曙光" })
-        assertTrue("下一詞曙也要出現: ${row.map { it.text }}", row.any { it.completion && it.text == "曙" })
-        assertTrue("一般候選曙仍在", row.any { !it.completion && !it.literal && it.text == "曙" })
+        assertEquals("ㄕㄨˋ", rig.states.last().preview)
+        assertFalse("比打的字長的詞不出現: ${row.map { it.text }}", row.any { it.text == "曙光" })
+        assertEquals(listOf("曙", "ㄕㄨˋ", "曙"), row.map { it.text })
+        assertEquals("Enter 送的就是第一片", 0, accentIndex(row, rig.states.last().candidates.openSyllables))
+        assertEquals("只有最後一片是下一詞", listOf(false, false, true), row.map { it.completion })
+        rig.controller.onKey(KeyAction.Enter)
+        assertEquals("今天曙", rig.field.toString())
     }
 
     @Test

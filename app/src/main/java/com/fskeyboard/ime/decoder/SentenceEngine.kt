@@ -1,14 +1,11 @@
 package com.fskeyboard.ime.decoder
 
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.selection.Completion
 import com.fskeyboard.ime.selection.SyllableAlt
 
 /** What the word tables say about one reading, before a model or the user's picks change the order. */
 internal class Proposal(
     val reading: TypedReading,
-    /** The word in front, see [WordLookup.wordBefore]. */
-    val before: Int,
     /** Sentences for what was typed, best first; those with rare words last. */
     val typed: List<Sentence>,
     /** Sentences that need a neighbouring key, best first. */
@@ -45,7 +42,7 @@ internal class SentenceEngine(
             common
         }
         val swapped = if (reading.hasSwaps) ordered(search.best(columns, Column.MARKED, SENTENCES)) else emptyList()
-        return Proposal(reading, before, typed.distinctBy { it.text }, swapped, lookup.whole(reading, before))
+        return Proposal(reading, typed.distinctBy { it.text }, swapped, lookup.whole(reading, before))
     }
 
     fun reading(syllables: List<SyllableReading>, neighbours: List<List<SyllableAlt>>? = null): TypedReading =
@@ -53,9 +50,6 @@ internal class SentenceEngine(
 
     fun words(reading: TypedReading, context: String): List<String> =
         lookup.whole(reading, lookup.wordBefore(context)).filter { !it.supplement }.map { it.text }
-
-    fun completion(proposal: Proposal, sentence: String): Completion? =
-        lookup.completion(proposal.reading, sentence, proposal.before)
 
     fun readingsOf(word: String): List<String> {
         val id = pack.words.find(word)
