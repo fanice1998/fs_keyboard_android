@@ -53,6 +53,7 @@ import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
 import java.io.File
+import com.fskeyboard.ime.feixue.Feixue
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
@@ -78,6 +79,7 @@ import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
 import com.fskeyboard.ime.voice.voiceFailureText
+import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.AppearancePipeline
@@ -108,9 +110,6 @@ import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.ui.resolveKeyboard
 
 class FsKeyboardService : InputMethodService() {
-    /** 靈犀 pickup after a settings-page download. Null for a merged pack. */
-    private var lingxiPickup: (() -> Unit)? = null
-    private var lingxiSlot: com.fskeyboard.ime.lingxi.LingxiSlot? = null
     private var touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null
     private var selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null
     private var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
@@ -203,8 +202,6 @@ class FsKeyboardService : InputMethodService() {
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
-        val lingxi = com.fskeyboard.ime.lingxi.LingxiSlot()
-        lingxiSlot = lingxi
         // Layer 3: the touch record stays in this app's private files and is never sent anywhere.
         val touchLog = com.fskeyboard.ime.keyboard.TouchLog(
             java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME),
@@ -240,8 +237,12 @@ class FsKeyboardService : InputMethodService() {
             onUi = ::render,
             letterMode = { KeyboardPreferences(this).letterMode() },
             otpEnabled = { KeyboardPreferences(this).otpDetectionEnabled() },
+            clipShowMillis = { KeyboardPreferences(this).clipShowMillis() },
+            clipTimer = Handler(Looper.getMainLooper()).let { handler ->
+                DelayedJob({ job, ms -> handler.postDelayed(job, ms) }, { job -> handler.removeCallbacks(job) })
+            },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
-            decoder = com.fskeyboard.ime.lingxi.LingxiDecoder(lingxi) { Handler(Looper.getMainLooper()).post(it) },
+            decoder = Feixue.attach(this) { if (::controller.isInitialized) controller.onDecoderReady() },
             touchLearning = learning,
             selectionLog = selectionLog,
             holdSentenceFront = true,
@@ -256,20 +257,12 @@ class FsKeyboardService : InputMethodService() {
         }
         listHandwriting()
         controller.onInstallUpdate = { offer -> updater.install(offer) }
-        startLingxi(lingxi)
         controller.onLetterMode = { mode -> KeyboardPreferences(this).setLetterMode(mode) }
         controller.start()
         followMailCodes()
         // Live clipboard monitoring: a copied OTP shows up in the candidate bar at once.
         clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
-        lingxiPickup = {
-            if (lingxi.engine == null &&
-                com.fskeyboard.ime.lexicon.LexiconDownload.lingxiInstalled(this)
-            ) {
-                startLingxi(lingxi)
-            }
-        }
     }
 
     /** Codes from mail notifications show up at once, also while the keyboard is open. */
@@ -303,35 +296,22 @@ class FsKeyboardService : InputMethodService() {
         window?.window?.decorView?.viewTreeObserver?.let { observer ->
             if (observer.isAlive) observer.removeOnGlobalLayoutListener(relayoutInsets)
         }
+        // The word engine stays in the process for the next service.
         if (::controller.isInitialized) {
             controller.close()
         }
-        // The engine stays in the process. The next service attaches to it.
-        lingxiSlot?.let { com.fskeyboard.ime.lingxi.LingxiRuntime.detach(it) }
-        lingxiSlot = null
         super.onDestroy()
     }
 
     /**
-     * Gives back the Lingxi session when the process is under real pressure
-     * and the keyboard is not on screen. A later [onStartInputView] loads Lingxi again.
+     * Gives the memory of the word engine back when the process is under real pressure
+     * and the keyboard is not on screen. The next [onStartInputView] opens it again.
      */
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (!shouldReleaseLingxi(level, isInputViewShown)) return
-        com.fskeyboard.ime.lingxi.LingxiRuntime.release()
-        Log.i(TAG, "lingxi released trim=$level")
-    }
-
-    /**
-     * A trim dropped the resident engine. Load it again now that the keyboard
-     * is showing. An engine already published, or a load still running, is left alone.
-     */
-    private fun restoreLingxiAfterTrim() {
-        val slot = lingxiSlot ?: return
-        if (slot.engine != null) return
-        if (!com.fskeyboard.ime.lingxi.LingxiRuntime.releasedForTrim()) return
-        startLingxi(slot)
+        if (!shouldReleaseEngine(level, isInputViewShown)) return
+        Feixue.release()
+        Log.i(TAG, "word engine released trim=$level")
     }
 
     /** PSS and the Java heap, at most once a minute, off the main thread. */
@@ -360,26 +340,6 @@ class FsKeyboardService : InputMethodService() {
                 Log.w(TAG, "last process exit unavailable ${error.javaClass.simpleName}")
             }
         }, "fskeyboard-exit").apply { isDaemon = true }.start()
-    }
-
-    /** Starts 靈犀: from the bundled pack, or from one the settings page downloaded. */
-    private fun startLingxi(slot: com.fskeyboard.ime.lingxi.LingxiSlot) {
-        com.fskeyboard.ime.lingxi.LingxiRuntime.start(this, slot) { line ->
-            if (line.startsWith("lingxi resident kb=") || line.startsWith("lingxi pack refused")) {
-                Log.i(TAG, line)
-            }
-            // The decode thread publishes the engine, then this line. An open
-            // syllable typed during that decode still holds only the literal chip
-            // until something asks for the row again.
-            if (line.startsWith("lingxi resident kb=") && ::controller.isInitialized) {
-                controller.onLingxiResident()
-            }
-        }
-    }
-
-    /** Opens the engine for a lexicon the settings page downloaded while this process was running. */
-    private fun pickupDownloadedLexicon() {
-        lingxiPickup?.invoke()
     }
 
     override fun onCreateInputView(): View {
@@ -1387,7 +1347,7 @@ class FsKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
-        restoreLingxiAfterTrim()
+        Feixue.load()
         logMemory()
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)
@@ -1470,8 +1430,6 @@ class FsKeyboardService : InputMethodService() {
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
-        // A lexicon the settings page downloaded while this process was alive.
-        pickupDownloadedLexicon()
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
         // The microphone permission may have just been granted for this very field.

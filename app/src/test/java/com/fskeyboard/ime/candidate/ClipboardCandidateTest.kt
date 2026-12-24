@@ -9,6 +9,7 @@ import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.otp.MailOtp
 import com.fskeyboard.ime.otp.MailOtpBox
+import com.fskeyboard.ime.selection.DelayedJob
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -430,6 +431,153 @@ class ClipboardCandidateTest {
         assertTrue(primaryClipHasContent(null, hasUri = true))
     }
 
+    /** A clock and one waiting job, moved by hand. */
+    private class HandClock(var time: Long = 1_000_000L) {
+        private var job: Runnable? = null
+        private var due = 0L
+        val waiting get() = job != null
+        val timer = DelayedJob(
+            postDelayed = { runnable, ms ->
+                job = runnable
+                due = time + ms
+            },
+            removeCallbacks = { job = null },
+        )
+
+        fun pass(ms: Long) {
+            time += ms
+            val ready = job?.takeIf { time >= due } ?: return
+            job = null
+            ready.run()
+        }
+    }
+
+    private fun shown(states: List<ImeUiState>): List<String> = states.last().candidates.candidates.map { it.text }
+
+    @Test
+    fun theChipGoesAwayWhenItsTimeIsUpAndDoesNotComeBack() {
+        val clock = HandClock()
+        val states = mutableListOf<ImeUiState>()
+        val copiedAt = clock.time - 20_000L
+        val controller = controller(states = states, clock = clock, limit = { 60_000L }, clipboard = { clipOffer("地址", copiedAt = copiedAt) })
+
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf("地址"), shown(states))
+        clock.pass(39_999L)
+        assertEquals(listOf("地址"), shown(states))
+        clock.pass(1L)
+        assertTrue(shown(states).isEmpty())
+
+        for (restarting in listOf(false, true)) {
+            controller.onStartInput(restarting)
+            assertTrue(shown(states).isEmpty())
+        }
+        assertFalse(clock.waiting)
+    }
+
+    @Test
+    fun aPastedClipIsNotOfferedInTheNextFieldButANewCopyIs() {
+        val clock = HandClock()
+        val states = mutableListOf<ImeUiState>()
+        val handler = RecordingConnection()
+        var copiedAt = clock.time
+        val controller = controller(handler, states = states, clock = clock, limit = { 60_000L }, clipboard = { clipOffer("地址", copiedAt = copiedAt) })
+
+        controller.onStartInput(restarting = false)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        assertEquals(listOf("地址"), shown(states))
+        // Some apps start the field again after each commit. It is still the same field.
+        controller.onStartInput(restarting = true)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        assertEquals(listOf("地址", "地址"), handler.committed)
+
+        controller.onStartInput(restarting = false)
+        assertTrue(shown(states).isEmpty())
+        controller.onStartInput(restarting = true)
+        assertTrue(shown(states).isEmpty())
+
+        clock.pass(5_000L)
+        copiedAt = clock.time
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf("地址"), shown(states))
+    }
+
+    @Test
+    fun aPictureTheFieldRefusedIsStillOfferedInTheNextField() {
+        val clock = HandClock()
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(
+            states = states,
+            clock = clock,
+            limit = { 60_000L },
+            clipboard = {
+                clipOffer(text = null, imageUri = "content://clipboard/picture", imageMime = "image/png", copiedAt = 1_000_000L)
+            },
+        )
+        controller.onStartInput(restarting = false)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf(IMAGE_LABEL), shown(states))
+    }
+
+    @Test
+    fun withNoLimitAnOldOrPastedClipIsAlwaysOffered() {
+        val clock = HandClock()
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(states = states, clock = clock, limit = { null }, clipboard = { clipOffer("地址", copiedAt = 1L) })
+        controller.onStartInput(restarting = false)
+        controller.onCandidate(states.last().candidates.candidates.single())
+        controller.onStartInput(restarting = false)
+        assertEquals(listOf("地址"), shown(states))
+        assertFalse(clock.waiting)
+    }
+
+    @Test
+    fun aClipWithoutAUsableCopyTimeCountsFromWhenItWasFirstSeen() {
+        for (stamp in listOf(null, 9_000_000L)) {
+            val clock = HandClock()
+            val states = mutableListOf<ImeUiState>()
+            val controller = controller(states = states, clock = clock, limit = { 60_000L }, clipboard = { clipOffer("地址", copiedAt = stamp) })
+            controller.onStartInput(restarting = false)
+            assertEquals(listOf("地址"), shown(states))
+            controller.onFinishInput()
+            assertFalse(clock.waiting)
+            clock.pass(30_000L)
+            controller.onStartInput(restarting = false)
+            assertEquals(listOf("地址"), shown(states))
+            clock.pass(30_000L)
+            assertTrue(shown(states).isEmpty())
+            controller.onStartInput(restarting = false)
+            assertTrue(shown(states).isEmpty())
+        }
+    }
+
+    @Test
+    fun theToolbarButtonPastesAClipOfAnyAge() {
+        val handler = RecordingConnection()
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(handler, states = states, clock = HandClock(), limit = { 60_000L }, clipboard = { clipOffer("地址", copiedAt = 1L) })
+        controller.onStartInput(restarting = false)
+        assertTrue(shown(states).isEmpty())
+        controller.pasteFromTool()
+        assertEquals(listOf("地址"), handler.committed)
+    }
+
+    @Test
+    fun theTimeLimitDoesNotTouchTheOtpChip() {
+        val states = mutableListOf<ImeUiState>()
+        val threeMinutesAgo = System.currentTimeMillis() - 3 * 60 * 1000L
+        val controller = controller(
+            states = states,
+            editorInfo = { EditorInfo().apply { hintText = "OTP" } },
+            clock = HandClock(System.currentTimeMillis()),
+            limit = { 60_000L },
+            clipboard = { clipOffer("驗證碼 482913", copiedAt = threeMinutesAgo) },
+        )
+        controller.onStartInput(restarting = false)
+        assertEquals(CandidateSource.OTP, states.last().candidates.candidates.single().source)
+    }
+
     @Test
     fun anImagePreviewFitsInsideTheCandidateRow() {
         val portrait = clipboardPreviewSize(1000, 2000, maxHeight = 100f)
@@ -545,6 +693,8 @@ class ClipboardCandidateTest {
         letterMode: () -> KeyboardMode = { KeyboardMode.ZHUYIN },
         clipboard: () -> ClipOffer? = { null },
         onLetterMode: (KeyboardMode) -> Unit = {},
+        clock: HandClock? = null,
+        limit: () -> Long? = { null },
     ): CandidateController {
         val connection = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
@@ -560,6 +710,9 @@ class ClipboardCandidateTest {
             post = { it.run() },
             letterMode = letterMode,
             clipboard = clipboard,
+            clipShowMillis = limit,
+            clipTimer = clock?.timer,
+            now = { clock?.time ?: System.currentTimeMillis() },
         ).also { it.onLetterMode = onLetterMode }
     }
 }

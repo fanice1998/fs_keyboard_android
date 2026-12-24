@@ -36,7 +36,6 @@ class ImeSettingsBackTest {
 
     @Before
     fun openSettings() {
-        setUpQuietWorkManager(RuntimeEnvironment.getApplication())
         val spec = BuiltinTheme.PAPER.spec()
         KeyboardPreferences(RuntimeEnvironment.getApplication()).setThemeSpec(
             spec.copy(

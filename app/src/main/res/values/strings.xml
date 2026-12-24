@@ -77,6 +77,11 @@
     <string name="mail_otp_no_access">還沒開通知存取，所以讀不到。請在系統的通知存取裡允許飛雪。</string>
     <string name="mail_otp_hidden">通知存取開了，但系統會對飛雪遮住驗證碼。要用 Shizuku 或電腦執行一行指令才讀得到。</string>
     <string name="mail_otp_ready">已經開好。只看 Gmail 的通知，也只留驗證碼，五分鐘後忘掉。</string>
+    <string name="clip_show_label">剪貼簿提示</string>
+    <string name="clip_show_summary">複製後，內容在候選列顯示多久。選「一直」的話，貼過的內容也會再出現。</string>
+    <string name="clip_show_seconds">%1$d 秒</string>
+    <string name="clip_show_minutes">%1$d 分鐘</string>
+    <string name="clip_show_always">一直</string>
     <string name="touch_log_switch">觸控紀錄</string>
     <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
     <string name="selection_log_switch">選字紀錄</string>
@@ -325,15 +330,8 @@
     <string name="unused_habit_summary">同一個詞出現二十次都沒選，就不再優先。</string>
     <string name="key_latency_label">按鍵反應時間</string>
     <string name="key_latency_value">最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，很慢 %4$.0f，最慢 %5$.0f。</string>
+    <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>
     <string name="key_latency_empty">還沒有資料。先用鍵盤打幾個字，再回來看。</string>
-    <string name="lexicon_section">注音詞庫</string>
-    <string name="lexicon_missing">還沒安裝，注音鍵盤不能選字。下載後關閉鍵盤再打開就能用。</string>
-    <string name="lexicon_installed">已安裝，可以選字。</string>
-    <string name="lexicon_download">下載</string>
-    <string name="lexicon_downloading">正在下載詞庫 %1$d%%</string>
-    <string name="lexicon_downloading_plain">正在下載詞庫…</string>
-    <string name="lexicon_done">下載完成。關閉鍵盤再打開就能用。</string>
-    <string name="lexicon_failed">下載失敗，稍後再試一次。</string>
     <string name="update_section">版本</string>
     <string name="crash_section">上次當機</string>
     <string name="crash_share">分享</string>
@@ -370,7 +368,6 @@
     <string name="computer_keys_how_title">怎麼用</string>
     <string name="computer_keys_how">左下角點一下是 Ctrl，語言鍵往左上滑是 Alt、往右下滑是 Fn，逗號往左上滑是反引號、往右下滑是 ⌘。\n\n這些鍵點一下只加在下一個鍵上，再點一次就取消。按住約 0.4 秒再放開會一直按著，再點一次原來的鍵才放開。\n\nFn 加 1 到 9 是 F1 到 F9，0 是 F10，o 是 F11，p 是 F12。</string>
     <string name="handwriting_models_note">由 Google ML Kit 提供，下載後在手機上辨識。</string>
-    <string name="lexicon_name">詞庫</string>
     <string name="update_name">版本 %1$s</string>
     <string name="update_idle">還沒檢查有沒有新版本。</string>
     <string name="log_count">%1$,d 筆</string>
@@ -392,7 +389,6 @@
     <string name="summary_pen_both">鍵盤和筆都開著</string>
     <string name="summary_pen_board">只開手寫鍵盤</string>
     <string name="summary_pen_only">只用筆</string>
-    <string name="summary_lexicon_missing">還沒有詞庫，不能選字</string>
     <string name="summary_version">版本 %1$s</string>
     <string name="summary_logging">正在記錄 %1$d 種</string>
     <string name="summary_not_logging">沒有在記錄</string>
@@ -400,12 +396,6 @@
     <string name="summary_look_solid">純色背景</string>
     <string name="summary_look_gradient">漸層背景</string>
     <string name="settings_back">返回</string>
-    <string name="lexicon_channel_name">詞庫下載</string>
-    <string name="lexicon_channel_desc">在背景下載注音詞庫</string>
-    <string name="lexicon_done_channel_name">詞庫下載完成</string>
-    <string name="lexicon_notification_title">正在下載詞庫</string>
-    <string name="lexicon_notification_starting">準備下載…</string>
-    <string name="lexicon_notification_progress">%1$d%% — %2$s</string>
     <string name="theme_section_cand_style">樣子</string>
     <string name="theme_section_cand_reading">拼音泡泡</string>
     <string name="theme_section_cand_tools">工具列</string>

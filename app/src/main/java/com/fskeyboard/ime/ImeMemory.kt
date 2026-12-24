@@ -15,14 +15,14 @@ internal fun memoryLogDue(lastElapsedMs: Long, nowElapsedMs: Long, intervalMs: L
 }
 
 /**
- * Lingxi is safe to drop only when the keyboard is not on screen and the
+ * The word engine is safe to drop only when the keyboard is not on screen and the
  * process is under real pressure. A hidden keyboard, or a moderate running
  * trim, keeps the engine so the next key does not wait on a reload.
  * [ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL] is below the background
  * levels, so it is named on its own.
  */
 @Suppress("DEPRECATION")
-internal fun shouldReleaseLingxi(level: Int, keyboardVisible: Boolean): Boolean {
+internal fun shouldReleaseEngine(level: Int, keyboardVisible: Boolean): Boolean {
     if (keyboardVisible) return false
     return level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
         level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL

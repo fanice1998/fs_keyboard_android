@@ -2,7 +2,7 @@
 
 Android 台灣注音輸入法。Kotlin `InputMethodService` 負責鍵盤與候選列。
 
-程式授權是 Apache-2.0，第三方的程式、資料和字型各有自己的授權，見 `NOTICE.md`。`app/src/main/assets/lingxi/PROGRAM.txt` 說明選字引擎目前的來源和授權限制。
+程式授權是 Apache-2.0，第三方的程式、資料和字型各有自己的授權，見 `NOTICE.md`。注音詞庫和模型的來源和授權見 `docs/feixue.md`。
 
 ## 資料流
 
@@ -12,7 +12,7 @@ Android 台灣注音輸入法。Kotlin `InputMethodService` 負責鍵盤與候�
   -> CandidateController
   -> ZhuyinCompositionSession（組字中的注音和已選的字）
   -> ZhuyinSelection（學過的字優先，加上前段的詞和注音）
-  -> Decoder（注音變成詞；現在是靈犀詞庫、語言模型和選字模型）
+  -> Decoder（注音變成詞；飛雪引擎，用詞庫和模型找句子）
   -> CandidatePresenter（使用者偏好，再依長度分段）
   -> 候選列
 ```
@@ -28,9 +28,9 @@ app/src/main/java/com/fskeyboard/ime/
   candidate/                    候選列、點選、上屏
   compose/                      組字狀態
   selection/                    選字，和引擎要符合的介面 Decoder
-  lingxi/                       靈犀詞庫、語言模型、選字模型
-  decoder/                      飛雪自己的選字引擎，還沒接上鍵盤
-  lexicon/                      下一個詞、使用者詞、詞庫下載
+  decoder/                      飛雪選字引擎：詞庫、找句子、模型
+  feixue/                       從 APK 打開飛雪的檔案，整個 App 共用一個引擎
+  lexicon/                      下一個詞、使用者詞
   handwriting/、ink/、pen/      手寫
   voice/                        語音輸入
   settings/                     設定頁
@@ -58,7 +58,7 @@ data/lexicon/                   lexicon.bin 的來源
 
 底部可切到英文或符號。英文版面的「注」回到注音。
 
-注音詞庫載入前，打的注音照樣留在畫面上，載入完成就補上候選。沒有附詞庫的版本可以在設定頁下載。
+注音詞庫載入前，打的注音照樣留在畫面上，載入完成就補上候選。
 
 ## 資料
 
@@ -69,9 +69,7 @@ data/lexicon/                   lexicon.bin 的來源
 
 `tools/build-lexicon.sh` 把前三項編成 `assets/lexicon/lexicon.bin`。
 
-飛雪的詞庫檔由 `decoder/tool/PackTool.kt` 從三張文字表（詞和讀音、詞頻、詞與詞相鄰的機率）編成，欄位寫在那個檔的開頭。把 `words.pack`、`model.onnx`、`vocab.json` 和會意的三個 `tinylm` 檔放在 `data/feixue/`，`FeixueBenchmarkTest` 就會印出跑分。
-
-注音詞庫不進 git。放在 `data/lingxi/`，或加 `-PbundleLingxi=false` 建出不附詞庫的版本。
+飛雪的詞庫檔由 `decoder/tool/PackTool.kt` 從三張文字表（詞和讀音、詞頻、詞與詞相鄰的機率）編成，欄位寫在那個檔的開頭。詞庫和模型不進 git，由 `tools/fetch-feixue.sh` 下載，見 `docs/feixue.md`。
 
 ## 建置
 
@@ -79,6 +77,7 @@ data/lexicon/                   lexicon.bin 的來源
 
 ```sh
 bash tools/build-lexicon.sh
+tools/fetch-feixue.sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 

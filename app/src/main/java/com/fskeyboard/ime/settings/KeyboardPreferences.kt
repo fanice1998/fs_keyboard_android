@@ -1,6 +1,9 @@
 package com.fskeyboard.ime.settings
 
 import android.content.Context
+import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
+import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
+import com.fskeyboard.ime.candidate.CLIP_SHOW_DEFAULT_SECONDS
 import com.fskeyboard.ime.keyboard.ComputerKeyMap
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
@@ -441,6 +444,17 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_MAIL_OTP, enabled).apply()
     }
 
+    /** How long the clipboard chip is offered after a copy. [CLIP_SHOW_ALWAYS] has no limit. */
+    fun clipShowSeconds(): Int = prefs.getInt(KEY_CLIP_SHOW_SECONDS, CLIP_SHOW_DEFAULT_SECONDS)
+        .takeIf { it in CLIP_SHOW_CHOICES } ?: CLIP_SHOW_DEFAULT_SECONDS
+
+    fun setClipShowSeconds(seconds: Int) {
+        if (seconds !in CLIP_SHOW_CHOICES) return
+        prefs.edit().putInt(KEY_CLIP_SHOW_SECONDS, seconds).apply()
+    }
+
+    fun clipShowMillis(): Long? = clipShowSeconds().takeIf { it != CLIP_SHOW_ALWAYS }?.let { it * 1000L }
+
     /**
      * The letter keyboard last chosen by the user. Missing or unknown values are zhuyin.
      * Symbol pages are not stored. An email field must not call [setLetterMode].
@@ -490,6 +504,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_GESTURE_LOG_CLEARS = "gesture_log_clears"
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_MAIL_OTP = "mail_otp_enabled"
+        const val KEY_CLIP_SHOW_SECONDS = "clipboard_show_seconds"
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_PEN_WRITING = "pen_writing_enabled"
         const val KEY_HANDWRITING_CHOSEN = "handwriting_chosen"

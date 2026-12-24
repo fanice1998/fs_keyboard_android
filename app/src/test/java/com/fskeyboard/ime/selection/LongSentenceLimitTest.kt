@@ -1,177 +1,76 @@
 package com.fskeyboard.ime.selection
 
-import com.fskeyboard.ime.lingxi.LingxiDecoder
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.lingxi.LexiconRow
-import com.fskeyboard.ime.lingxi.LingxiCensus
-import com.fskeyboard.ime.lingxi.LingxiEngine
-import com.fskeyboard.ime.lingxi.LingxiLm
-import com.fskeyboard.ime.lingxi.LingxiManifest
-import com.fskeyboard.ime.lingxi.LingxiScorer
-import com.fskeyboard.ime.lingxi.LingxiSlot
-import com.fskeyboard.ime.lingxi.LingxiTables
-import com.fskeyboard.ime.lingxi.decodeLexicon
-import com.fskeyboard.ime.lingxi.encodeLexicon
-import java.util.concurrent.LinkedBlockingQueue
-import java.util.concurrent.TimeUnit
-import org.junit.After
+import com.fskeyboard.ime.selection.DecoderContract.Word
+import com.fskeyboard.ime.selection.DecoderContract.Words
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Four syllables or more list at most 3 whole sentences; two or three keep the full list. */
 class LongSentenceLimitTest {
-    private val symbols = listOf("ㄅㄚˇ", "ㄆㄚˇ", "ㄇㄚˇ", "ㄈㄚˇ", "ㄋㄚˇ")
-    private val typed = listOf(0, 1, 2, 3)
+    private val eight = listOf("天地玄黃", "天地玄皇", "天地懸黃", "天底玄黃", "添地玄黃", "天地炫黃", "天地絢黃", "天地選黃")
+    private val four = readings("ㄅㄚ", "ㄆㄚ", "ㄇㄚ", "ㄈㄚ")
 
-    private val fourSyllable = listOf("天地玄黃", "天地玄皇", "天地懸黃", "天底玄黃", "添地玄黃", "天地炫黃")
-    private val threeSyllable = listOf("天地玄", "天地懸", "天底玄", "添地玄", "天地炫", "天地絢")
+    private fun readings(vararg bodies: String) = bodies.map { SyllableReading(it, ZhuyinTone.THIRD) }
 
-    private fun rows(): List<LexiconRow> {
-        val out = ArrayList<LexiconRow>()
-        fourSyllable.forEachIndexed { i, s -> out += LexiconRow(intArrayOf(0, 1, 2, 3), s, 0.9f - i * 0.1f, 0) }
-        threeSyllable.forEachIndexed { i, s -> out += LexiconRow(intArrayOf(0, 1, 2), s, 0.9f - i * 0.1f, 0) }
-        out += LexiconRow(intArrayOf(0, 1), "天地", 0.8f, 0)
-        out += LexiconRow(intArrayOf(0), "天", 0.8f, 0)
-        out += LexiconRow(intArrayOf(0), "添", 0.4f, 0)
-        return out
-    }
-
-    private fun engine(rows: List<LexiconRow> = rows(), scorer: LingxiScorer? = null): LingxiEngine {
-        val lexicon = decodeLexicon(encodeLexicon(symbols, rows))
-        val lm = LingxiLm(byteArrayOf(), intArrayOf(0), floatArrayOf(), intArrayOf(0), byteArrayOf(), byteArrayOf())
-        return LingxiEngine(LingxiTables(lexicon, lm, LingxiCensus(1, 1, 1, 1, 1, 1)), scorer)
-    }
-
-    private fun readings(count: Int, from: List<Int> = typed): List<SyllableReading> =
-        from.take(count).map { SyllableReading(symbols[it].dropLast(1), ZhuyinTone.THIRD) }
-
-    private fun syllables(count: Int, from: List<Int> = typed): List<String> = from.take(count).map { symbols[it] }
-
-    private fun request(reading: List<SyllableReading>, startedNs: Long = 0L) =
-        SelectionRequest(reading, startedNs = startedNs)
-
-    private fun selection(
-        engine: LingxiEngine,
-        alternatives: ((List<SyllableReading>) -> List<List<SyllableAlt>>?)? = null,
-        post: ((Runnable) -> Unit)? = null,
-        onDeferred: (SelectionResult) -> Unit = {},
-    ): ZhuyinSelection {
-        val slot = LingxiSlot()
-        slot.engine = engine
-        return ZhuyinSelection(LingxiDecoder(slot, post), neighbours = alternatives).also { it.onUpdate = onDeferred }
-    }
-
-    private fun sentences(candidates: List<Candidate>, span: Int): List<Candidate> =
-        candidates.filter { it.span == span && !it.completion && !it.literal }
+    private fun sentences(candidates: List<Candidate>, span: Int): List<String> =
+        candidates.filter { it.span == span && !it.completion && !it.literal }.map { it.text }
 
     @Test
     fun fourSyllablesListOnlyTheFirstThreeSentences() {
-        val engine = engine()
-        val expected = engine.select(syllables(4), "", null, useModel = false).candidates
-        assertTrue(expected.toString(), expected.size >= 5)
-        val result = selection(engine).select(request(readings(4)))
-        assertEquals(expected.take(3), sentences(result.candidates, 4).map { it.text })
-    }
-
-    @Test
-    fun shortWordsSingleCharsAndTheReadingStayWithTheShortList() {
-        val result = selection(engine()).select(request(readings(4)))
-        val texts = result.candidates.map { it.text }
-        assertTrue(texts.toString(), "天地" in texts)
-        assertTrue(texts.toString(), "天" in texts)
-        assertTrue(texts.toString(), "添" in texts)
-        assertTrue(result.candidates.any { it.literal })
+        val row = ZhuyinSelection(ScriptedDecoder { eight }).select(SelectionRequest(four)).candidates
+        assertEquals(eight.take(3), sentences(row, 4))
+        assertTrue(row.any { it.literal })
     }
 
     @Test
     fun threeSyllablesAreNotCut() {
-        val engine = engine()
-        val expected = engine.select(syllables(3), "", null, useModel = false).candidates
-        assertTrue(expected.toString(), expected.size >= 5)
-        val result = selection(engine).select(request(readings(3)))
-        assertEquals(expected, sentences(result.candidates, 3).map { it.text })
+        val three = eight.map { it.take(3) }.distinct()
+        val row = ZhuyinSelection(ScriptedDecoder { three }).select(SelectionRequest(four.take(3))).candidates
+        assertEquals(three, sentences(row, 3))
     }
 
     @Test
-    fun theTypedReadingsFirstChoiceSurvivesWhenANeighbourReadingWins() {
-        // ㄇㄚˇ could have been ㄋㄚˇ: four strong sentences sit behind the neighbour reading.
-        val neighbour = listOf(
-            LexiconRow(intArrayOf(0, 1, 4, 3), "八爬拿發", 0.9f, 0),
-            LexiconRow(intArrayOf(0, 1, 4, 3), "八爬那發", 0.8f, 0),
-            LexiconRow(intArrayOf(0, 1, 4, 3), "八爬哪發", 0.7f, 0),
-            LexiconRow(intArrayOf(0, 1, 4, 3), "八爬娜發", 0.6f, 0),
-        )
-        // 1e-5 (about 11.5 in log) clears altWin (6.0) plus the swap cost (1.5 * altLambda).
-        val engine = engine(rows().map { LexiconRow(it.reading, it.surface, it.prw * 1e-5f, 0) } + neighbour)
-        val alts = { r: List<SyllableReading> ->
-            List(r.size) { i -> if (i == 2) listOf(SyllableAlt("ㄋㄚˇ", -1.5)) else emptyList() }
+    fun shorterWordsStayWithTheShortList() {
+        val decoder = ScriptedDecoder { typed ->
+            when (typed) {
+                "ㄅㄚˇㄆㄚˇㄇㄚˇㄈㄚˇ" -> eight
+                "ㄅㄚˇㄆㄚˇ" -> listOf("天地")
+                "ㄅㄚˇ" -> listOf("天", "添")
+                else -> emptyList()
+            }
         }
-        val raw = engine.select(syllables(4), "", null, useModel = false, alternatives = alts(readings(4)))
-        assertTrue(raw.altReadings.toString(), raw.altReadings.isNotEmpty())
-        assertTrue(raw.candidates.first() !in fourSyllable)
-        val result = selection(engine, alternatives = alts).select(request(readings(4)))
-        val kept = sentences(result.candidates, 4)
-        assertEquals(3, kept.size)
-        assertTrue(kept.map { it.text }.toString(), "天地玄黃" in kept.map { it.text })
-    }
-
-    private class BoostScorer(private val boost: String) : LingxiScorer {
-        override val manifest = LingxiManifest(
-            weight = 1.0,
-            textWeight = 0.0,
-            neutralExpand = false,
-            neutralBases = emptySet(),
-            neutralExact = emptySet(),
-            warmContext = "",
-            warmBase = "",
-            warmCandidates = emptyList(),
-            sureGap = 99.0,
-            winMargin = 0.0,
-        )
-
-        override fun score(
-            context: String,
-            reading: List<String>,
-            candidates: List<String>,
-            textOnly: Boolean,
-        ): DoubleArray = DoubleArray(candidates.size) { if (candidates[it] == boost) 5.0 else 0.0 }
-
-        override fun warm() = Unit
-        override fun close() = Unit
-    }
-
-    private val posted = LinkedBlockingQueue<Runnable>()
-    private var selectionToClose: ZhuyinSelection? = null
-
-    @After
-    fun tearDown() {
-        selectionToClose?.close()
+        val row = ZhuyinSelection(decoder).select(SelectionRequest(four)).candidates
+        assertEquals(listOf("天地"), sentences(row, 2))
+        assertEquals(listOf("天", "添"), sentences(row, 1))
     }
 
     @Test
-    fun theBackgroundReorderIsCutAfterTheModelHasPickedFromAllEight() {
-        val statistical = engine().select(syllables(4), "", null, useModel = false).candidates
-        assertTrue(statistical.toString(), statistical.size >= 5)
-        val boosted = statistical[3] // behind the first three, so only a reorder can bring it up
-        val engine = engine(scorer = BoostScorer(boosted))
+    fun aLaterOrderIsCutAfterAllEightWereSorted() {
+        val decoder = ScriptedDecoder { eight }
         val published = ArrayList<SelectionResult>()
-        val selection = selection(engine, post = { posted.add(it) }, onDeferred = { published += it })
-        selectionToClose = selection
-        // The key budget is gone already, so the model runs in the background.
-        val first = selection.select(request(readings(4), startedNs = System.nanoTime() - KEY_BUDGET_NS * 10))
-        assertEquals(statistical.take(3), sentences(first.candidates, 4).map { it.text })
-        val run = posted.poll(5, TimeUnit.SECONDS)
-        assertNotNull(run)
-        run!!.run()
-        assertEquals(1, published.size)
-        val late = sentences(published[0].candidates, 4)
-        assertEquals(boosted, late.first().text)
-        assertEquals(3, late.size)
-        assertFalse(late.map { it.text }.toString(), late.size > 3)
+        val selection = ZhuyinSelection(decoder).also { it.onUpdate = { row -> published += row } }
+        selection.select(SelectionRequest(four))
+        decoder.improve(*(listOf(eight[5]) + (eight - eight[5])).toTypedArray())
+        assertEquals(listOf(eight[5], eight[0], eight[1]), sentences(published.single().candidates, 4))
+    }
+
+    /** ㄇㄚˇ could have been ㄋㄚˇ, and four strong sentences need that. */
+    @Test
+    fun theFirstChoiceForWhatWasTypedIsAmongTheThree() {
+        val typed = eight.take(4).mapIndexed { at, it -> Word(it, "ㄅㄚˇ ㄆㄚˇ ㄇㄚˇ ㄈㄚˇ", prior = 0.4 - at * 0.1) }
+        val swapped = listOf("八爬拿發", "八爬那發", "八爬哪發", "八爬娜發").map { Word(it, "ㄅㄚˇ ㄆㄚˇ ㄋㄚˇ ㄈㄚˇ", prior = 0.25) }
+        val decoder = feixueOf(Words(typed + swapped, eight.take(4).associateWith { 1e-7 } + swapped.associate { it.text to 0.1 }))
+        val neighbours = { reading: List<SyllableReading> ->
+            List(reading.size) { if (it == 2) listOf(SyllableAlt("ㄋㄚˇ", -1.5)) else emptyList() }
+        }
+        val row = ZhuyinSelection(decoder, neighbours = neighbours).select(SelectionRequest(four)).candidates
+        val shown = sentences(row, 4)
+        assertEquals(3, shown.size)
+        assertTrue("$shown", shown.first() !in eight)
+        assertTrue("$shown", eight[0] in shown)
     }
 }

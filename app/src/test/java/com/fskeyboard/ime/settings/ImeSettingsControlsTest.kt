@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -37,7 +38,6 @@ class ImeSettingsControlsTest {
 
     @Before
     fun openSettings() {
-        setUpQuietWorkManager(RuntimeEnvironment.getApplication())
         control = Robolectric.buildActivity(ImeSettingsActivity::class.java).setup()
         settle()
     }
@@ -109,25 +109,13 @@ class ImeSettingsControlsTest {
         assertEquals(activity.getString(R.string.log_none), count.text.toString())
     }
 
-    /** The version is on the menu whether or not there is a dictionary, and first on its own page. */
+    /** People look for the version on the menu itself. */
     @Test
-    fun theVersionIsAlwaysOnTheMenu() {
+    fun theVersionIsOnTheMenu() {
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
         assertNotEquals("", version)
-        val shown = activity.getString(R.string.summary_version, version)
-        val summaries = SettingsSummaries(activity, KeyboardPreferences(activity))
-        assertEquals(shown, summaries.system(lexiconMissing = false))
-        assertEquals("$shown，" + activity.getString(R.string.summary_lexicon_missing), summaries.system(lexiconMissing = true))
         val row = activity.findViewById<SettingsLink>(R.id.menu_system)
-        assertTrue(row.summary, row.summary.startsWith(shown))
-
-        fun top(id: Int): Int {
-            val place = IntArray(2)
-            activity.findViewById<View>(id).getLocationInWindow(place)
-            return place[1]
-        }
-        tap(R.id.menu_system)
-        assertTrue(top(R.id.update_status) < top(R.id.lexicon_status))
+        assertEquals(activity.getString(R.string.summary_version, version), row.summary)
     }
 
     /** Every switch and slider shows what is stored, and a change is stored at once. */
@@ -163,6 +151,22 @@ class ImeSettingsControlsTest {
             assertEquals(name, !before, read())
             switch.performClick()
             assertEquals(name, before, read())
+        }
+        settle()
+    }
+
+    @Test
+    fun theClipboardTimeShowsWhatIsStoredAndMovesItsMarkInPlace() {
+        val prefs = KeyboardPreferences(activity)
+        val row = activity.findViewById<ViewGroup>(R.id.clip_show_choice)
+        fun chosen() = (0 until row.childCount).filter { row.getChildAt(it).isSelected }
+        assertEquals(60_000L, prefs.clipShowMillis())
+        assertEquals(listOf("30 秒", "1 分鐘", "5 分鐘", "一直"), (0 until row.childCount).map { (row.getChildAt(it) as TextView).text.toString() })
+        assertEquals(listOf(1), chosen())
+        for ((index, millis) in listOf(30_000L, 60_000L, 300_000L, null).withIndex()) {
+            row.getChildAt(index).performClick()
+            assertEquals(listOf(index), chosen())
+            assertEquals(millis, prefs.clipShowMillis())
         }
         settle()
     }

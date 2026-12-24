@@ -8,6 +8,8 @@ import android.widget.GridLayout
 import android.widget.Switch
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
+import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
 import com.fskeyboard.ime.otp.MailOtpAccess
@@ -51,6 +53,10 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
                     showMailOtp()
                     if (on && MailOtpAccess.of(activity) == MailOtpAccess.MISSING) openNotificationAccess()
                 }
+                choice(
+                    R.id.clip_show_choice, R.string.clip_show_label, R.string.clip_show_summary,
+                    CLIP_SHOW_CHOICES.map(::clipTime), CLIP_SHOW_CHOICES.indexOf(prefs.clipShowSeconds()),
+                ) { prefs.setClipShowSeconds(CLIP_SHOW_CHOICES[it]) }
             }
         }
         showMailOtp()
@@ -81,6 +87,12 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
         } catch (_: android.content.ActivityNotFoundException) {
             // The note under the switch already says what is missing.
         }
+    }
+
+    private fun clipTime(seconds: Int): String = when {
+        seconds == CLIP_SHOW_ALWAYS -> s(R.string.clip_show_always)
+        seconds < 60 -> s(R.string.clip_show_seconds, seconds)
+        else -> s(R.string.clip_show_minutes, seconds / 60)
     }
 }
 

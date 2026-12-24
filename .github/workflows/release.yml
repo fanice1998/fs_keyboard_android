@@ -45,6 +45,10 @@ jobs:
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
 
+      # 飛雪: the word tables, the select model and 會意, 270 MB. See docs/feixue.md.
+      - name: Fetch the word tables and models of 飛雪
+        run: tools/fetch-feixue.sh
+
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build Signed Release APK & Bundle
@@ -68,7 +72,7 @@ jobs:
             VERSION_NAME="${VERSION_NAME#v}"
           fi
 
-          ./gradlew :app:assembleRelease :app:bundleRelease -PversionName="$VERSION_NAME" -PbundleLingxi=false
+          ./gradlew :app:assembleRelease :app:bundleRelease -PversionName="$VERSION_NAME"
 
       - name: Create GitHub Release
         env:
