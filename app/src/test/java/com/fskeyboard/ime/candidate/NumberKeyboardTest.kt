@@ -43,7 +43,7 @@ class NumberKeyboardTest {
         assertEquals(KeyboardMode.NUMBER, states.last().mode)
         assertEquals(KeyboardMode.ZHUYIN, states.last().base)
         assertEquals(NumberPad(decimal = true), states.last().numberPad)
-        // An unlabeled number field takes only a keyword code, so a bare "9021" gives no
+        // An unlabeled number field takes a bare number only with six digits, so "9021" gives no
         // OTP chip, and the pad never shows the plain clipboard chip.
         assertEquals(
             emptyList<CandidateSource>(),

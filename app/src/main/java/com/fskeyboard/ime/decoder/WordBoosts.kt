@@ -3,7 +3,7 @@ package com.fskeyboard.ime.decoder
 import kotlin.math.ln
 
 /**
- * Words a person asked to put further up, by reading: `assets/lingxi-rules/word-boost.tsv`. A tone that
+ * Words a person asked to put further up, by reading: `assets/word-rules/word-boost.tsv`. A tone that
  * was typed has to be the one in the table, because only then does the lattice find the word.
  */
 internal class WordBoosts(pack: WordPack, rows: List<WordRule>) {

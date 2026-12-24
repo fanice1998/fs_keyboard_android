@@ -95,12 +95,14 @@ the readings that table lacks, ranked below every table row. Both are compiled
 into app/src/main/assets/lexicon/lexicon.bin at build time.
 
 ONNX Runtime for Android (com.microsoft.onnxruntime:onnxruntime-android) is
-MIT. The zhuyin selection model calls its public Java API. No model file is vendored.
+MIT. The word engine calls its public Java API.
 
-The zhuyin selection pack is not in git. Its sources and terms, and the terms
-of the code that reads it, are in app/src/main/assets/lingxi/PROGRAM.txt and
-NOTICE.txt beside it. Typed text is not uploaded, and what the keyboard learns
-stays in the app's private files.
+The word tables and models of the word engine are not in git. tools/fetch-feixue.sh
+downloads them, and the build puts them into the app. They are under CC BY-SA 4.0.
+Their sources, what was changed and every notice they need are in the NOTICE.txt
+that comes with them, which ships in the app as assets/feixue/NOTICE.txt.
+
+app/src/main/assets/word-rules/*.tsv are from BopoMola v1.0.0, CC0 1.0.
 
 app/src/main/assets/themes/*.webp are the default keyboard backgrounds. They
 were computed for this project by tools/theme-backgrounds/make.py. No photo,

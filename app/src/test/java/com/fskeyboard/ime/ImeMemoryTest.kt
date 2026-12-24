@@ -16,14 +16,14 @@ class ImeMemoryTest {
 
     @Suppress("DEPRECATION")
     @Test
-    fun lingxiIsReleasedOnlyWhenHiddenAndUnderHighPressure() {
-        assertFalse(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, keyboardVisible = true))
-        assertFalse(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL, keyboardVisible = true))
-        assertFalse(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, keyboardVisible = false))
-        assertFalse(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND, keyboardVisible = false))
-        assertFalse(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, keyboardVisible = false))
-        assertTrue(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL, keyboardVisible = false))
-        assertTrue(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_MODERATE, keyboardVisible = false))
-        assertTrue(shouldReleaseLingxi(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, keyboardVisible = false))
+    fun theEngineIsReleasedOnlyWhenHiddenAndUnderHighPressure() {
+        assertFalse(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, keyboardVisible = true))
+        assertFalse(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL, keyboardVisible = true))
+        assertFalse(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, keyboardVisible = false))
+        assertFalse(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_BACKGROUND, keyboardVisible = false))
+        assertFalse(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW, keyboardVisible = false))
+        assertTrue(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL, keyboardVisible = false))
+        assertTrue(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_MODERATE, keyboardVisible = false))
+        assertTrue(shouldReleaseEngine(ComponentCallbacks2.TRIM_MEMORY_COMPLETE, keyboardVisible = false))
     }
 }

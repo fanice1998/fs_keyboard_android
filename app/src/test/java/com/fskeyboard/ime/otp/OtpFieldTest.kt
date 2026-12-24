@@ -52,12 +52,34 @@ class OtpFieldTest {
         // 2. OTP field: clipboard code, keyword or not.
         assertEquals(OtpHint.CLIP_OTP, otpHint(OtpFieldKind.OTP, 0, "482913", false))
         assertEquals(OtpHint.NONE, otpHint(OtpFieldKind.OTP, 0, null, false))
-        // 3. MAYBE field: only a keyword-anchored code.
+        // 3. MAYBE field: only a code that fits an unlabeled field.
         assertEquals(OtpHint.CLIP_OTP, otpHint(OtpFieldKind.MAYBE, 0, "482913", true))
         assertEquals(OtpHint.NONE, otpHint(OtpFieldKind.MAYBE, 0, "2024", false))
         // 4. NONE field: never.
         assertEquals(OtpHint.NONE, otpHint(OtpFieldKind.NONE, 0, "482913", true))
         assertEquals(OtpHint.NONE, otpHint(OtpFieldKind.NONE, 3, "482913", true))
+    }
+
+    @Test
+    fun anUnlabeledFieldTakesAKeywordCodeSixDigitsOrASensitiveClip() {
+        fun fits(text: String, sensitive: Boolean = false) =
+            OtpExtractor.extractOtp(text, 0L)!!.copy(sensitive = sensitive).fitsUnlabeledField
+        assertEquals(true, fits("482913"))
+        assertEquals(true, fits("482 913"))
+        assertEquals(true, fits("驗證碼 4829"))
+        // A year, a price, a landline or company number, a date.
+        for (other in listOf("2024", "5000", "23456789", "20241224")) {
+            assertEquals(other, false, fits(other))
+            assertEquals(other, true, fits(other, sensitive = true))
+        }
+    }
+
+    @Test
+    fun onlyATextFieldTakesLetters() {
+        assertEquals(true, takesLetters(info()))
+        assertEquals(false, takesLetters(info(InputType.TYPE_CLASS_NUMBER)))
+        assertEquals(false, takesLetters(info(InputType.TYPE_CLASS_PHONE)))
+        assertEquals(false, takesLetters(null))
     }
 
     @Test

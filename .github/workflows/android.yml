@@ -49,19 +49,6 @@ jobs:
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
 
-      # The 靈犀 pack is not in git (it is in .gitignore). Download it from the repo's `lexicon` release so the
-      # lexicon-backed unit tests can run green on CI.
-      - name: Download lexicon data for tests
-        run: |
-          mkdir -p data/lingxi/data/english data/lingxi/select
-          curl -sfL -o /tmp/lingxi-pack.zip \
-            "https://github.com/${{ github.repository }}/releases/download/lexicon/lingxi-pack.zip"
-          unzip -oq /tmp/lingxi-pack.zip -d /tmp/lingxi-x
-          cp /tmp/lingxi-x/lingxi/lexicon.bin /tmp/lingxi-x/lingxi/lm.bin data/lingxi/data/
-          cp /tmp/lingxi-x/lingxi/english/words.bin data/lingxi/data/english/
-          cp /tmp/lingxi-x/lingxi/select/* data/lingxi/select/
-          ls -lh data/lingxi/data data/lingxi/select
-
       # 飛雪: the word tables, the select model and 會意, 270 MB. See docs/feixue.md.
       - uses: actions/cache@v6
         with:
@@ -90,13 +77,10 @@ jobs:
           done
           rm -f "$JAR"
 
-      # Lexicon data is present now, so bundle flags stay on and the full
-      # test suite runs.
       - run: ./gradlew -Dorg.gradle.internal.repository.max.retries=10 :app:testDebugUnitTest :app:assembleDebug
 
-      # SelectionBenchmarkTest writes the 選字評測 table (首選率, 字準確率,
-      # select p50/p95). Show it on the run page and keep it as an artifact,
-      # also when the test failed because 首選 dropped below baseline.tsv.
+      # AccuracyTest writes a table of the sentences it got right. Show it on the run page and keep it as
+      # an artifact, also when the test failed because there are fewer than in data/eval/baseline.tsv.
       - name: Selection benchmark report
         if: always()
         run: |
@@ -104,7 +88,7 @@ jobs:
           if [ -f "$REPORT" ]; then
             cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "選字評測沒有跑（缺靈犀包或評測檔）。" >> "$GITHUB_STEP_SUMMARY"
+            echo "選字準確度沒有量到。" >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - uses: actions/upload-artifact@v7

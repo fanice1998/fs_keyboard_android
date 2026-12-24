@@ -15,7 +15,7 @@ class ModelRunnerTest {
     private val editor = LinkedBlockingQueue<Runnable>()
 
     /** Answers with the number of the run once it is let go. */
-    private class SlowModel : SentenceModel {
+    private class SlowModel : SentenceModel<String> {
         val started = LinkedBlockingQueue<Int>()
         val go = LinkedBlockingQueue<Boolean>()
         val closed = CountDownLatch(1)
@@ -27,7 +27,7 @@ class ModelRunnerTest {
         private var running = false
         private var runs = -1
 
-        override fun score(input: RerankInput): FloatArray {
+        override fun score(input: String): FloatArray {
             // The first run is the warm-up.
             if (++runs == 0) return FloatArray(1)
             running = true
@@ -48,8 +48,13 @@ class ModelRunnerTest {
         }
     }
 
+    private val runs = LinkedBlockingQueue<Long>()
+
+    private fun runner(open: () -> SentenceModel<String>, onFailure: (Throwable) -> Unit = {}) =
+        ModelRunner("test-model", open, "warm-up", { editor += it }, onFailure = onFailure, onRun = { runs += it })
+
     private val model = SlowModel()
-    private val runner = ModelRunner({ model }, { editor += it })
+    private val runner = runner({ model })
     private val arrived = ArrayList<Float>()
 
     @After
@@ -59,8 +64,8 @@ class ModelRunnerTest {
         assertEquals(false, model.closedWhileRunning)
     }
 
-    private fun ask(deadlineNs: Long = 0, delayMs: Long = 0): FloatArray? =
-        runner.score(RerankInput.WARM_UP, deadlineNs, delayMs) { arrived += it[0] }
+    private fun ask(deadlineNs: Long? = 0, delayMs: Long = 0): ModelRunner.Answer? =
+        runner.score("input", deadlineNs, delayMs) { arrived += requireNotNull(it.scores)[0] }
 
     private fun started(): Int? = model.started.poll(5, TimeUnit.SECONDS)
 
@@ -69,8 +74,25 @@ class ModelRunnerTest {
     @Test
     fun withoutADeadlineItWaits() {
         model.go += true
-        assertArrayEquals(floatArrayOf(1f), ask(Long.MAX_VALUE), 0f)
+        assertArrayEquals(floatArrayOf(1f), ask(Long.MAX_VALUE)?.scores, 0f)
         assertTrue(editor.isEmpty())
+    }
+
+    @Test
+    fun theTimeOfEveryFinishedRunIsReported() {
+        model.go += true
+        ask(Long.MAX_VALUE)
+        assertEquals("the warm-up is not a run", 1, runs.size)
+        assertTrue(runs.single() > 0)
+    }
+
+    @Test
+    fun withoutAnyDeadlineItIsNotWaitedFor() {
+        while (!runner.isOpen) Thread.sleep(1)
+        assertNull(ask(deadlineNs = null))
+        model.go += true
+        nextJob().run()
+        assertEquals(listOf(1f), arrived)
     }
 
     @Test
@@ -126,7 +148,7 @@ class ModelRunnerTest {
         ask()
         started()
         runner.close()
-        assertNull(ask(Long.MAX_VALUE))
+        assertNull(requireNotNull(ask(Long.MAX_VALUE)).scores)
         assertTrue(model.closed.await(5, TimeUnit.SECONDS))
         assertTrue(editor.isEmpty())
     }
@@ -135,9 +157,9 @@ class ModelRunnerTest {
     fun aModelStillOpeningDoesNotHoldUpTheKeys() {
         val opened = CountDownLatch(1)
         val late = SlowModel()
-        val opening = ModelRunner({ opened.await(); late }, { editor += it })
+        val opening = runner({ opened.await(); late })
         val start = System.nanoTime()
-        assertNull(opening.score(RerankInput.WARM_UP, start + TimeUnit.SECONDS.toNanos(60)) { arrived += it[0] })
+        assertNull(opening.score("input", start + TimeUnit.SECONDS.toNanos(60)) { arrived += requireNotNull(it.scores)[0] })
         assertTrue(System.nanoTime() - start < TimeUnit.SECONDS.toNanos(30))
         late.go += true
         opened.countDown()
@@ -149,12 +171,12 @@ class ModelRunnerTest {
     @Test
     fun aModelThatFailsItsFirstRunIsClosed() {
         val closed = CountDownLatch(1)
-        val failing = object : SentenceModel {
-            override fun score(input: RerankInput): FloatArray = error("broken")
+        val failing = object : SentenceModel<String> {
+            override fun score(input: String): FloatArray = error("broken")
             override fun interrupt() = Unit
             override fun close() = closed.countDown()
         }
-        val broken = ModelRunner({ failing }, { editor += it })
+        val broken = runner({ failing })
         assertTrue(closed.await(5, TimeUnit.SECONDS))
         broken.close()
     }
@@ -162,8 +184,8 @@ class ModelRunnerTest {
     @Test
     fun aModelThatDoesNotOpenIsReportedAndAnswersNothing() {
         val failures = LinkedBlockingQueue<Throwable>()
-        val broken = ModelRunner({ throw OutOfMemoryError() }, { editor += it }, { failures += it })
-        assertNull(broken.score(RerankInput.WARM_UP, Long.MAX_VALUE) { arrived += it[0] })
+        val broken = runner({ throw OutOfMemoryError() }, { failures += it })
+        assertNull(requireNotNull(broken.score("input", Long.MAX_VALUE) { error("answered at once") }).scores)
         assertTrue(failures.poll(5, TimeUnit.SECONDS) is OutOfMemoryError)
         broken.close()
     }

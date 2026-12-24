@@ -21,9 +21,15 @@ internal class Proposal(
  * Finds sentences and words in a [WordPack]. No model, no threads: the same question gets the same
  * answer. It keeps the last lattice to go on from, so one instance belongs to one thread.
  */
-internal class SentenceEngine(private val pack: WordPack, boosts: List<WordRule> = emptyList()) {
+internal class SentenceEngine(
+    private val pack: WordPack,
+    boosts: List<WordRule> = emptyList(),
+    /** More supplement words than the pack has. */
+    extra: List<ExtraWord> = emptyList(),
+) {
+    private val extra = ExtraWords(extra, pack.syllables)
     private val boosted = WordBoosts(pack, boosts)
-    private val lookup = WordLookup(pack, boosted)
+    private val lookup = WordLookup(pack, boosted, this.extra)
     private val lattice = Lattice(pack, boosted, Lattice.Marks.SWAPS)
     private val withRareWords = Lattice(pack, boosted, Lattice.Marks.RARE)
     private val search = SentenceSearch(pack)
@@ -53,8 +59,8 @@ internal class SentenceEngine(private val pack: WordPack, boosts: List<WordRule>
 
     fun readingsOf(word: String): List<String> {
         val id = pack.words.find(word)
-        if (id < 0) return emptyList()
-        return pack.words.readings(id).map { reading -> reading.joinToString("") { pack.syllables.marked(it) } }
+        val listed = if (id < 0) emptyList() else pack.words.readings(id)
+        return (listed.map { reading -> reading.joinToString("") { pack.syllables.marked(it) } } + extra.readingsOf(word)).distinct()
     }
 
     fun isSyllable(syllable: SyllableReading): Boolean = lookup.isSyllable(syllable)

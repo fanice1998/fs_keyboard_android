@@ -22,15 +22,9 @@ third_party/librime/jniLibs/**
 # Text corpora for the bigram model; tools/fetch-corpus.sh downloads them.
 /data/corpus/
 
-# Public 靈犀 dictionary and select weights. Packaged into the APK from here. Do not commit.
-/data/lingxi/
-
 # 飛雪: word tables, models and the word pack made from them; tools/fetch-feixue.sh downloads them.
 # Too big for git.
 /data/feixue/
-
-# BopoMola data for the old build of 飛雪; tools/fetch-bopomola.sh downloads it.
-/data/bopomola/
 
 # Local Telegram inbox. The file contains a bot token.
 /tools/telegram_inbox.py

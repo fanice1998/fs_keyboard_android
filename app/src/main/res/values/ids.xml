@@ -48,8 +48,6 @@
     <item name="handwriting_en_download" type="id" />
     <item name="handwriting_en_delete" type="id" />
     <item name="gestures_grid" type="id" />
-    <item name="lexicon_status" type="id" />
-    <item name="lexicon_download" type="id" />
     <item name="update_status" type="id" />
     <item name="update_check" type="id" />
     <item name="update_install" type="id" />

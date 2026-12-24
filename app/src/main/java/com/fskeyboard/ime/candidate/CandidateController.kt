@@ -40,6 +40,7 @@ import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
+import com.fskeyboard.ime.otp.takesLetters
 import com.fskeyboard.ime.selection.Decoder
 import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.selection.PickMemory
@@ -376,7 +377,8 @@ internal class CandidateController(
                         text,
                         copiedTime(offer, text),
                         lenient = otpFieldKind == OtpFieldKind.OTP,
-                    )
+                        letters = otpFieldKind == OtpFieldKind.OTP && takesLetters(editorInfo()),
+                    )?.copy(sensitive = offer.sensitive)
                 }
             } catch (_: Exception) {
                 null
@@ -1503,7 +1505,7 @@ internal class CandidateController(
             otpFieldKind,
             inlineSuggestionCount,
             otp?.takeIf { it.isFresh() }?.code,
-            otp?.matchedKeyword?.isNotEmpty() == true,
+            otp?.fitsUnlabeledField == true,
         )
         // Only one hint: inline autofill, or the clipboard code, never both
         // and never the plain clipboard chip next to a code chip.
@@ -1935,10 +1937,10 @@ internal class CandidateController(
     }
 
     /**
-     * 靈犀 finished decoding. The key that arrived first still shows the literal
-     * bopomofo; ask for that row again so the Hanzi replaces it without another key.
+     * The word engine is open. A key that came before that still shows the bopomofo;
+     * ask for its row again so the Hanzi replaces it without another key.
      */
-    fun onLingxiResident() {
+    fun onDecoderReady() {
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
             if (zhuyin.hasComposition) zhuyin.reload()

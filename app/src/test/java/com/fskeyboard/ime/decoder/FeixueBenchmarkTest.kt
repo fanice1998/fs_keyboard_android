@@ -9,7 +9,7 @@ import org.junit.Test
 
 /**
  * Prints [DecoderBenchmark] for the real pack and model, which are not in git: put `words.pack` (made by
- * PackTool), `model.onnx` and `vocab.json` into `data/feixue`. Without them it is skipped.
+ * PackTool), `model.onnx`, `vocab.json` and 會意's three `tinylm` files into `data/feixue`. Without them it is skipped.
  */
 class FeixueBenchmarkTest {
     @Test
@@ -18,7 +18,7 @@ class FeixueBenchmarkTest {
         val data = root.resolve("data/feixue")
         assumeTrue("no pack in $data", data.resolve("words.pack").isFile)
         benchmark(
-            DecoderFolder(data, root.resolve("app/src/main/assets/lingxi-rules")),
+            DecoderFolder(data, root.resolve("app/src/main/assets/word-rules")),
             root.resolve("app/src/main/assets/zhuyin/syllables.tsv"),
             listOf(root.resolve("data/eval/typo/typo.txt")),
         )
@@ -30,8 +30,8 @@ internal fun benchmark(data: DecoderData, syllables: File, files: List<File>) {
     val editor = LinkedBlockingQueue<Runnable>()
     val decoder = FeixueDecoder()
     DecoderLoader(data, { editor += it }, { throw AssertionError(it) }).load(decoder)
-    // The tables, then the model.
-    repeat(2) { requireNotNull(editor.poll(60, TimeUnit.SECONDS)) { "the files did not open" }.run() }
+    // The tables, the reranker, 會意.
+    repeat(3) { requireNotNull(editor.poll(60, TimeUnit.SECONDS)) { "the files did not open" }.run() }
     try {
         DecoderBenchmark.report(decoder, syllables, files)
     } finally {

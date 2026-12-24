@@ -55,6 +55,10 @@ internal fun otpFieldKind(info: EditorInfo?): OtpFieldKind {
     return OtpFieldKind.NONE
 }
 
+/** False for a number or phone field, which cannot take a code with letters in it. */
+internal fun takesLetters(info: EditorInfo?): Boolean =
+    info != null && (info.inputType and InputType.TYPE_MASK_CLASS) == InputType.TYPE_CLASS_TEXT
+
 internal fun hasOtpKeyword(text: String): Boolean {
     if (text.isBlank()) return false
     val lowered = text.lowercase()
@@ -99,20 +103,20 @@ private fun splitWords(text: String): List<String> {
 /**
  * Which single hint to show, first match wins:
  * inline autofill in an OTP/MAYBE field, then the clipboard code in an OTP field,
- * then a keyword-anchored clipboard code in a MAYBE field. A NONE field gets none.
+ * then a clipboard code that [OtpCode.fitsUnlabeledField] in a MAYBE field. A NONE field gets none.
  */
 internal fun otpHint(
     kind: OtpFieldKind,
     inlineCount: Int,
     clipCode: String?,
-    clipHasKeyword: Boolean,
+    fitsUnlabeled: Boolean,
 ): OtpHint {
     if (kind == OtpFieldKind.NONE) return OtpHint.NONE
     if (inlineCount > 0) return OtpHint.INLINE
     if (clipCode == null) return OtpHint.NONE
     return when (kind) {
         OtpFieldKind.OTP -> OtpHint.CLIP_OTP
-        OtpFieldKind.MAYBE -> if (clipHasKeyword) OtpHint.CLIP_OTP else OtpHint.NONE
+        OtpFieldKind.MAYBE -> if (fitsUnlabeled) OtpHint.CLIP_OTP else OtpHint.NONE
         OtpFieldKind.NONE -> OtpHint.NONE
     }
 }

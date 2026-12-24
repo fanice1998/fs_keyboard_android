@@ -4,13 +4,8 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
-import org.gradle.api.provider.Property
-import org.gradle.api.tasks.Classpath
-import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
@@ -94,7 +89,8 @@ android {
     }
 
     androidResources {
-        noCompress += listOf("bin", "onnx")
+        // Read where they are in the APK, without unpacking.
+        noCompress += listOf("pack", "onnx")
     }
 
     testOptions {
@@ -110,7 +106,6 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
-    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
     // On-device handwriting. Models download on first use through RemoteModelManager.
     implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
@@ -139,95 +134,50 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     }
 }
 
-// The public 靈犀 pack is local. -PbundleLingxi=false skips the copy so CI can build without it.
-val bundleLingxiFlag = (
-    findProperty("bundleLingxi") ?: rootProject.findProperty("bundleLingxi")
-)?.toString()
-val bundleLingxi = !bundleLingxiFlag.orEmpty().equals("false", ignoreCase = true)
+// 飛雪, the word engine's tables and models. tools/fetch-feixue.sh puts them into data/feixue, and an APK
+// with them can turn bopomofo into Hanzi. -PbundleFeixue=false builds one without. See docs/feixue.md.
+val bundleFeixue = !(findProperty("bundleFeixue")?.toString()).equals("false", ignoreCase = true)
 
-// -PbundleFsModel=true packages the old build of 飛雪 (fs_model) for the 靈犀 engine: its pack mixed with
-// BopoMola's language model and supplement words (fetched by tools/fetch-bopomola.sh into
-// data/bopomola). Goes away with that engine. See docs/fs-model.md.
-val bundleFsModelFlag = (
-    findProperty("bundleFsModel") ?: rootProject.findProperty("bundleFsModel")
-)?.toString()
-val bundleFsModel = bundleLingxi && bundleFsModelFlag.orEmpty().equals("true", ignoreCase = true)
-
-val lingxiLexiconFile = rootProject.layout.projectDirectory.file("data/lingxi/data/lexicon.bin")
-
-// Writes 飛雪's lm.bin, lexicon.bin and supplement marker into build/generated/fs_model.
-// The classpath is the debug Kotlin output of this AGP version; an AGP upgrade may move it.
-// FsModel.kt and LingxiFormat.kt use no Android API.
-val buildFsModel = if (bundleFsModel) {
-    tasks.register<BuildFsModelTask>("buildFsModel") {
-        val bopomola = rootProject.layout.projectDirectory.dir("data/bopomola")
-        lexicon.set(lingxiLexiconFile)
-        lm.set(rootProject.layout.projectDirectory.file("data/lingxi/data/lm.bin"))
-        bopomolaFiles.from(
-            bopomola.file("bigram.sjlm"),
-            bopomola.file("overlay-add.tsv"),
-            bopomola.file("sandhi-add.tsv"),
-            bopomola.file("names-add.tsv"),
-        )
-        bopomolaDirectory.set(bopomola)
-        mergedLexicon.set(layout.buildDirectory.file("generated/fs_model/lexicon.bin"))
-        mixedLm.set(layout.buildDirectory.file("generated/fs_model/lm.bin"))
-        marker.set(layout.buildDirectory.file("generated/fs_model/lexicon.merged"))
-        classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
-        classpath.from(configurations.named("debugCompileClasspath"))
-        algorithmFiles.from(
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/FsModel.kt"),
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiLexiconMerge.kt"),
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiFormat.kt"),
-        )
-        dependsOn("compileDebugKotlin")
-    }
-} else {
-    null
-}
-
-if (bundleLingxi) {
-    val copyLingxiPack = tasks.register<CopyLingxiPackTask>("copyLingxiPack") {
-        val root = rootProject.layout.projectDirectory.dir("data/lingxi")
-        sourceDirectory.set(root)
-        outputDirectory.set(layout.buildDirectory.dir("generated/lingxiAssets"))
-        val lexicon = root.file("data/lexicon.bin").asFile
-        sourcePresent.set(lexicon.isFile)
-        if (lexicon.isFile) sourceStamp.set("${lexicon.length()}:${lexicon.lastModified()}")
-        if (buildFsModel != null) {
-            mergedLexicon.set(buildFsModel.flatMap { it.mergedLexicon })
-            mergedMarker.set(buildFsModel.flatMap { it.marker })
-            mixedLm.set(buildFsModel.flatMap { it.mixedLm })
-        }
-    }
-    androidComponents.onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(
-            copyLingxiPack,
-            CopyLingxiPackTask::outputDirectory,
-        )
-    }
-}
-
-// 飛雪's word tables, fetched by tools/fetch-feixue.sh, become the word pack that the engine reads. Without
-// them there is no pack, and the test that measures the engine is skipped.
-val feixue = rootProject.layout.projectDirectory.dir("data/feixue")
-val wordTables = listOf("words", "unigrams", "bigrams").map { feixue.file("$it.tsv.gz") }
-if (wordTables.all { it.asFile.isFile }) {
+if (bundleFeixue) {
+    val feixue = rootProject.layout.projectDirectory.dir("data/feixue")
     val packWords = tasks.register<PackWordsTask>("packWords") {
-        tables.from(wordTables)
+        tables.from(listOf("words", "unigrams", "bigrams").map { feixue.file("$it.tsv.gz") })
         folder.set(feixue)
         pack.set(feixue.file("words.pack"))
         writer.from(layout.projectDirectory.dir("src/main/java/com/fskeyboard/ime/decoder"))
-        // As for buildFsModel above. The tool uses no Android API.
+        // The debug Kotlin output of this AGP version; an AGP upgrade may move it. The tool uses no Android API.
         classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
         classpath.from(configurations.named("debugCompileClasspath"))
         dependsOn("compileDebugKotlin")
     }
+    // The tests that measure the engine read the same files.
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach { dependsOn(packWords) }
+
+    val feixueAssets = tasks.register<FeixueAssetsTask>("feixueAssets") {
+        files.from(packWords.flatMap { it.pack })
+        files.from(
+            listOf("model.onnx", "vocab.json", "tinylm.onnx", "tinylm.json", "tinylm-chars.txt", "NOTICE.txt")
+                .map { feixue.file(it) },
+        )
+        outputDirectory.set(layout.buildDirectory.dir("generated/feixueAssets"))
+    }
+    androidComponents.onVariants { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(feixueAssets, FeixueAssetsTask::outputDirectory)
+    }
+}
+
+/** A task on the files that tools/fetch-feixue.sh downloads. */
+abstract class FeixueTask : DefaultTask() {
+    protected fun requireFetched(files: Iterable<File>) {
+        val missing = files.filterNot { it.isFile }
+        if (missing.isNotEmpty()) {
+            error("Missing ${missing.joinToString { it.name }} in data/feixue. Run tools/fetch-feixue.sh, or build with -PbundleFeixue=false.")
+        }
+    }
 }
 
 /** Compiles the word tables with the engine's own PackTool. */
-abstract class PackWordsTask : DefaultTask() {
+abstract class PackWordsTask : FeixueTask() {
     @get:InputFiles
     abstract val tables: ConfigurableFileCollection
 
@@ -249,6 +199,7 @@ abstract class PackWordsTask : DefaultTask() {
 
     @TaskAction
     fun write() {
+        requireFetched(tables)
         execOperations.javaexec {
             classpath = this@PackWordsTask.classpath
             mainClass.set("com.fskeyboard.ime.decoder.tool.PackToolKt")
@@ -258,133 +209,19 @@ abstract class PackWordsTask : DefaultTask() {
     }
 }
 
-/** Copies the local 靈犀 dictionary and select weights into build/generated assets. */
-abstract class CopyLingxiPackTask : DefaultTask() {
-    @get:Internal
-    abstract val sourceDirectory: DirectoryProperty
+/** Puts the files of 飛雪 into the folder `feixue` of the APK's assets. */
+abstract class FeixueAssetsTask : FeixueTask() {
+    @get:InputFiles
+    abstract val files: ConfigurableFileCollection
 
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
-    @get:Input
-    abstract val sourcePresent: Property<Boolean>
-
-    @get:Optional
-    @get:Input
-    abstract val sourceStamp: Property<String>
-
-    @get:Optional
-    @get:InputFile
-    abstract val mergedLexicon: RegularFileProperty
-
-    @get:Optional
-    @get:InputFile
-    abstract val mergedMarker: RegularFileProperty
-
-    /** The personal build's mixed language model, in place of data/lm.bin. */
-    @get:Optional
-    @get:InputFile
-    abstract val mixedLm: RegularFileProperty
-
     @TaskAction
-    fun copyPack() {
-        val root = sourceDirectory.get().asFile
-        val merged = mergedLexicon.orNull?.asFile?.takeIf { it.isFile }
-        val mixed = mixedLm.orNull?.asFile?.takeIf { it.isFile }
-        val files = listOf(
-            "data/lexicon.bin" to "lingxi/lexicon.bin",
-            "data/lm.bin" to "lingxi/lm.bin",
-            "data/english/words.bin" to "lingxi/english/words.bin",
-            "select/model.onnx" to "lingxi/select/model.onnx",
-            "select/vocab.json" to "lingxi/select/vocab.json",
-            "select/manifest.json" to "lingxi/select/manifest.json",
-        )
-        for ((relative, destRelative) in files) {
-            val source = when {
-                relative == "data/lexicon.bin" && merged != null -> merged
-                relative == "data/lm.bin" && mixed != null -> mixed
-                else -> File(root, relative)
-            }
-            if (!source.isFile) error("Missing data/lingxi/$relative")
-            val dest = outputDirectory.get().asFile.resolve(destRelative)
-            copyAtomically(source, dest)
-        }
-        val markerDest = outputDirectory.get().asFile.resolve("lingxi/lexicon.merged")
-        val marker = mergedMarker.orNull?.asFile?.takeIf { it.isFile }
-        if (merged != null && marker != null) {
-            copyAtomically(marker, markerDest)
-        } else {
-            markerDest.delete()
-        }
-    }
-
-    private fun copyAtomically(source: File, dest: File) {
-        dest.parentFile?.mkdirs()
-        val partial = File(dest.parentFile, "${dest.name}.partial")
-        source.copyTo(partial, overwrite = true)
-        if (!partial.renameTo(dest)) {
-            partial.copyTo(dest, overwrite = true)
-            partial.delete()
-        }
-    }
-}
-
-/**
- * Writes 飛雪 (fs_model) to build/generated/fs_model: lexicon.bin, lm.bin and lexicon.merged,
- * from the 靈犀 pack and the BopoMola files in data/bopomola. Personal builds only; the inputs
- * stay where they are.
- */
-abstract class BuildFsModelTask : DefaultTask() {
-    @get:InputFile
-    abstract val lexicon: RegularFileProperty
-
-    @get:InputFile
-    abstract val lm: RegularFileProperty
-
-    @get:InputFiles
-    abstract val bopomolaFiles: ConfigurableFileCollection
-
-    @get:Internal
-    abstract val bopomolaDirectory: DirectoryProperty
-
-    @get:OutputFile
-    abstract val mergedLexicon: RegularFileProperty
-
-    @get:OutputFile
-    abstract val mixedLm: RegularFileProperty
-
-    @get:OutputFile
-    abstract val marker: RegularFileProperty
-
-    @get:Internal
-    abstract val classpath: ConfigurableFileCollection
-
-    @get:InputFiles
-    abstract val algorithmFiles: ConfigurableFileCollection
-
-    @get:Inject
-    abstract val execOperations: ExecOperations
-
-    @TaskAction
-    fun merge() {
-        val missing = bopomolaFiles.files.filterNot { it.isFile }
-        if (missing.isNotEmpty()) {
-            error("Missing ${missing.joinToString { it.name }} in data/bopomola. Run tools/fetch-bopomola.sh first.")
-        }
-        execOperations.javaexec {
-            classpath = this@BuildFsModelTask.classpath
-            mainClass.set("com.fskeyboard.ime.lingxi.FsModelKt")
-            args(
-                lexicon.get().asFile.absolutePath,
-                lm.get().asFile.absolutePath,
-                bopomolaDirectory.get().file("bigram.sjlm").asFile.absolutePath,
-                bopomolaDirectory.get().asFile.absolutePath,
-                mergedLexicon.get().asFile.absolutePath,
-                mixedLm.get().asFile.absolutePath,
-                marker.get().asFile.absolutePath,
-            )
-            jvmArgs("-Xmx4g")
-        }
+    fun copy() {
+        requireFetched(files)
+        val folder = outputDirectory.get().asFile.resolve("feixue")
+        for (file in files) file.copyTo(folder.resolve(file.name), overwrite = true)
     }
 }
 

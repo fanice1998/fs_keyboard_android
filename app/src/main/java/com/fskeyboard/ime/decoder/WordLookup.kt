@@ -9,7 +9,11 @@ import kotlin.math.ln
 internal class FoundWord(val text: String, val score: Float, val rare: Boolean, val supplement: Boolean)
 
 /** Single words, without cutting a reading into several. It reads the pair table, so it belongs to the decoding thread. */
-internal class WordLookup(private val pack: WordPack, private val boosts: WordBoosts) {
+internal class WordLookup(
+    private val pack: WordPack,
+    private val boosts: WordBoosts,
+    private val extra: ExtraWords,
+) {
     /**
      * The id of the word [context] ends with: the longest one the lexicon knows, or else the last
      * 漢字 (-1 when nobody knows it), or else the start of a sentence.
@@ -48,7 +52,8 @@ internal class WordLookup(private val pack: WordPack, private val boosts: WordBo
                 .sortedByDescending { ln(pack.words.chance(it.word)) + it.own }
                 .take(room)
         }
-        return scored(kept, before).sortedWith(ORDER)
+        val added = if (reading.abbreviated) emptyList() else extras(reading, before)
+        return (scored(kept, before) + added).sortedWith(ORDER)
     }
 
     /**
@@ -84,11 +89,8 @@ internal class WordLookup(private val pack: WordPack, private val boosts: WordBo
         return best
     }
 
-    private fun startsLike(spelled: IntArray, reading: TypedReading): Boolean = reading.slots.indices.all { at ->
-        val pattern = reading.slots[at].typed
-        spelled[at] >= pattern.from && spelled[at] < pattern.until &&
-            (pattern.tone == ZhuyinTone.NONE || pack.syllables.tone(spelled[at]) == pattern.tone)
-    }
+    private fun startsLike(spelled: IntArray, reading: TypedReading): Boolean =
+        reading.slots.indices.all { pack.syllables.cost(spelled[it], reading.slots[it].typed) != null }
 
     private class Match(val word: Int, val own: Float, val rare: Boolean, val supplement: Boolean) {
         /** The ordinary listing of a word counts, not the rare or the supplement one. */
@@ -128,6 +130,15 @@ internal class WordLookup(private val pack: WordPack, private val boosts: WordBo
             scores[hits[hit]] = LanguageModel.pair(PairTable.chance(codes[hit]), pack.words.chance(sorted[hits[hit]].word))
         }
         return sorted.mapIndexed { at, match -> FoundWord(pack.words.text(match.word), scores[at] + match.own, match.rare, match.supplement) }
+    }
+
+    private fun extras(reading: TypedReading, before: Int): List<FoundWord> = extra.matching(reading).map { (text, own) ->
+        val id = pack.words.find(text)
+        val chance = if (id < 0) WordTable.UNSEEN else pack.words.chance(id)
+        val code = ByteArray(1)
+        val seen = id >= 0 && pack.pairs.find(before, intArrayOf(id), 1, IntArray(1), code) > 0
+        val step = if (seen) LanguageModel.pair(PairTable.chance(code[0]), chance) else LanguageModel.unseenPair(chance)
+        FoundWord(text, step + own, rare = true, supplement = true)
     }
 
     private fun String.lastCodePoint(): Int? = if (isEmpty()) null else codePointBefore(length)

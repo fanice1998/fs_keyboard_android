@@ -38,7 +38,6 @@ class ImeSettingsControlsTest {
 
     @Before
     fun openSettings() {
-        setUpQuietWorkManager(RuntimeEnvironment.getApplication())
         control = Robolectric.buildActivity(ImeSettingsActivity::class.java).setup()
         settle()
     }
@@ -108,6 +107,15 @@ class ImeSettingsControlsTest {
         assertFalse(file.isFile)
         assertFalse(clear.isEnabled)
         assertEquals(activity.getString(R.string.log_none), count.text.toString())
+    }
+
+    /** People look for the version on the menu itself. */
+    @Test
+    fun theVersionIsOnTheMenu() {
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        assertNotEquals("", version)
+        val row = activity.findViewById<SettingsLink>(R.id.menu_system)
+        assertEquals(activity.getString(R.string.summary_version, version), row.summary)
     }
 
     /** Every switch and slider shows what is stored, and a change is stored at once. */

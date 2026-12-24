@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.decoder
 
-import com.fskeyboard.ime.keyboard.ZhuyinTone
 import java.nio.ByteBuffer
 
 /**
@@ -38,10 +37,8 @@ internal class ReadingTrie(
         while (child < end) {
             val syllable = syllable(child)
             if (syllable >= pattern.until) break
-            if (pattern.tone == ZhuyinTone.NONE || syllables.tone(syllable) == pattern.tone) {
-                val missing = if (pattern.typedGlyphs == SyllablePattern.FREE) 0 else syllables.glyphs(syllable) - pattern.typedGlyphs
-                found(child, -SyllablePattern.MISSING_GLYPH * missing)
-            }
+            val cost = syllables.cost(syllable, pattern)
+            if (cost != null) found(child, cost)
             child++
         }
     }
