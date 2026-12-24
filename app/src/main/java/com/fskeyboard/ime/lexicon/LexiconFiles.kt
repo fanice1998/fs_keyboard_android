@@ -12,14 +12,9 @@ import java.util.zip.ZipInputStream
  * Sizes and sha256 digests are the release metadata. They are not guessed.
  */
 internal object LexiconFiles {
-    const val CHIAKEY_BYTES = 79_634_432L
-    const val CHIAKEY_SHA256 = "c822a88d4b3f60909afb1f1e7c0b4f9de3c194eafb1cfeea0c5381350feee03f"
     const val PACK_BYTES = 162_616_526L
     const val PACK_SHA256 = "7e7a91eebaf1b9dcaf3b046c70a09b4d7e87db9ea4e3fc642b8f10dd957ad6a1"
 
-    const val CHIAKEY_MARKER = "chiakey-open.marker"
-    const val CHIAKEY_ATTEMPTS = "chiakey-open-attempts"
-    const val CHIAKEY_BLOCKED = "chiakey-open-blocked"
     const val LINGXI_MARKER = "lingxi-open.marker"
     const val LINGXI_ATTEMPTS = "lingxi-open-attempts"
     const val LINGXI_BLOCKED = "lingxi-open-blocked"
@@ -30,69 +25,7 @@ internal object LexiconFiles {
     /** WorkManager runs 0, 1, then 2. The third failure is terminal. */
     const val MAX_DOWNLOAD_ATTEMPTS = 3
 
-    private val SQLITE_MAGIC = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
-
     fun retryDownload(runAttemptCount: Int): Boolean = runAttemptCount < MAX_DOWNLOAD_ATTEMPTS - 1
-
-    fun hasSqliteHeader(file: File): Boolean {
-        if (!file.isFile || file.length() < SQLITE_MAGIC.size) return false
-        return try {
-            file.inputStream().use { input ->
-                val buf = ByteArray(SQLITE_MAGIC.size)
-                input.read(buf) == buf.size && buf.contentEquals(SQLITE_MAGIC)
-            }
-        } catch (_: Exception) {
-            false
-        }
-    }
-
-    /** Size and header only. Safe on the main thread. The sha256 check is for the download. */
-    fun chiaKeyLooksComplete(file: File): Boolean {
-        return file.isFile && file.length() == CHIAKEY_BYTES && hasSqliteHeader(file)
-    }
-
-    /**
-     * A release-sized file must match the release digest. Any other size is kept only
-     * when [markBundledCopy] recorded that length at asset install. A truncated download
-     * has the SQLite header and no bundled sidecar, so it is not trusted.
-     */
-    fun chiaKeyTrusted(file: File): Boolean {
-        if (!hasSqliteHeader(file)) return false
-        if (matchesBundledCopy(file)) return true
-        if (file.length() != CHIAKEY_BYTES) return false
-        val side = File(file.parentFile, "${file.name}.sha256")
-        if (side.isFile && side.readText().trim() == CHIAKEY_SHA256) return true
-        val ok = sha256(file) == CHIAKEY_SHA256
-        if (ok) side.writeText(CHIAKEY_SHA256)
-        return ok
-    }
-
-    fun markBundledCopy(file: File) {
-        File(file.parentFile, "${file.name}.bundled").writeText(file.length().toString())
-    }
-
-    fun matchesBundledCopy(file: File): Boolean {
-        if (!file.isFile || !hasSqliteHeader(file)) return false
-        val side = File(file.parentFile, "${file.name}.bundled")
-        if (!side.isFile) return false
-        val expected = side.readText().trim().toLongOrNull() ?: return false
-        return file.length() == expected
-    }
-
-    fun rememberChiaKey(file: File) {
-        File(file.parentFile, "${file.name}.sha256").writeText(CHIAKEY_SHA256)
-    }
-
-    /**
-     * True when [file] is the release database, or a test fixture of [expectedBytes]
-     * whose sha256 is [expectedSha256]. A short or non-SQLite file is rejected
-     * before the hash is read.
-     */
-    fun chiaKeyVerified(file: File, expectedBytes: Long, expectedSha256: String): Boolean {
-        if (!file.isFile || file.length() != expectedBytes) return false
-        if (!hasSqliteHeader(file)) return false
-        return sha256(file) == expectedSha256.lowercase()
-    }
 
     fun zipVerified(
         file: File,
@@ -132,44 +65,9 @@ internal object LexiconFiles {
     }
 
     /**
-     * A process kill during open leaves [CHIAKEY_MARKER]. The first time, the file stays
-     * so a slow open can be tried again. The second time in a row, the file is removed
-     * and the caller copies the bundled database back. A block file from an older build
-     * is deleted here. There is no permanent lock.
-     */
-    fun recoverChiaKey(database: File, filesDir: File): Boolean {
-        val dir = database.parentFile
-        File(dir, CHIAKEY_BLOCKED).delete()
-        val marker = File(dir, CHIAKEY_MARKER)
-        if (marker.isFile) {
-            marker.delete()
-            val count = bumpAttempts(dir, CHIAKEY_ATTEMPTS)
-            if (count < QUARANTINE_AFTER) {
-                CrashLog.appendNote(filesDir, "chiakey open did not finish ($count); keeping the file")
-                return true
-            }
-            if (database.isFile) database.delete()
-            CrashLog.appendNote(filesDir, "chiakey open did not finish twice; removed ChiaKeySource.db")
-            return true
-        }
-        if (database.isFile && !chiaKeyTrusted(database)) {
-            database.delete()
-            CrashLog.appendNote(filesDir, "chiakey file failed verification; deleted")
-        }
-        return true
-    }
-
-    fun noteChiaKeyOpenFinished(database: File) {
-        File(database.parentFile, CHIAKEY_ATTEMPTS).delete()
-    }
-
-    fun clearChiaKeyBlock(database: File) {
-        File(database.parentFile, CHIAKEY_BLOCKED).delete()
-    }
-
-    /**
-     * Same counting rule as [recoverChiaKey]. The second unfinished open removes the pack
-     * so [install] can copy the bundled assets. Always returns true.
+     * A process kill during open leaves [LINGXI_MARKER]. The first time, the pack stays so a
+     * slow open can be tried again. The second time in a row it is removed, so the bundled
+     * assets can be copied again. Always returns true.
      */
     fun recoverLingxi(root: File, filesDir: File, names: Collection<String>): Boolean {
         File(root, LINGXI_BLOCKED).delete()

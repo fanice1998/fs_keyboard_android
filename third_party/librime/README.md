@@ -1,6 +1,6 @@
 # librime prebuilt
 
-This directory is no longer used by the build. Zhuyin goes through ChiaKey, and librime is not linked. CI does not build it with `tools/ci-engine.sh`. Do not commit binaries.
+This directory is no longer used by the build. librime is not linked. CI does not build it with `tools/ci-engine.sh`. Do not commit binaries.
 
 ```
 third_party/librime/
@@ -12,7 +12,7 @@ third_party/librime/
 ```
 
 `rime_api.h` comes from the same librime revision as the `.so`.
-The app no longer reads `rime.enabled`, and CMake does not link these libraries.
+The app no longer reads `rime.enabled`, and nothing links these libraries.
 
 See the repository README for the load steps. librime itself is BSD-3-Clause.
 OpenCC dictionaries, if linked, are Apache-2.0.

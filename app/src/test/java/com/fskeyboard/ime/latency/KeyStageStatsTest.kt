@@ -8,10 +8,10 @@ class KeyStageStatsTest {
     @Test
     fun theStageLineIsCountsAndMillisecondsOnly() {
         val stats = KeyStageStats()
-        repeat(50) { stats.add(ms(2), ms(2), ms(2), ms(2), ms(2), ms(2), ms(2), ms(2), indexDone = true) }
+        repeat(50) { stats.add(ms(2), ms(2), ms(2), ms(2), ms(2), ms(2), ms(2), ms(2)) }
         val summary = stats.summary()!!
         assertEquals(
-            "key stages n=50 indexDone=50 touch p95=2.0ms compose p95=2.0ms " +
+            "key stages n=50 touch p95=2.0ms compose p95=2.0ms " +
                 "lookup p95=2.0ms rank p95=2.0ms render p95=2.0ms composing p95=2.0ms " +
                 "gap p95=2.0ms draw p95=2.0ms",
             summary.describe(),
@@ -19,32 +19,31 @@ class KeyStageStatsTest {
     }
 
     @Test
-    fun p95UsesNearestRankAndIndexDoneCountsTheWindow() {
+    fun p95UsesNearestRank() {
         val stats = KeyStageStats()
         for (value in 1L..100L) {
-            stats.add(ms(value), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), value <= 40L)
+            stats.add(ms(value), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1))
         }
         val summary = stats.summary()!!
         assertEquals(100, summary.count)
-        assertEquals(40, summary.indexDone)
         assertEquals(95.0, summary.touchP95, 0.0)
     }
 
     @Test
-    fun oldIndexDoneFlagsDropOutWhenFull() {
+    fun oldKeysDropOutWhenFull() {
         val stats = KeyStageStats(capacity = 2)
-        stats.add(ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), indexDone = true)
-        stats.add(ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), indexDone = true)
-        stats.add(ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), indexDone = false)
+        for (value in listOf(9L, 1L, 1L)) {
+            stats.add(ms(value), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1))
+        }
         val summary = stats.summary()!!
         assertEquals(2, summary.count)
-        assertEquals(1, summary.indexDone)
+        assertEquals(1.0, summary.touchP95, 0.0)
     }
 
     @Test
     fun aNegativeDrawIsIgnored() {
         val stats = KeyStageStats()
-        stats.add(ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), -1L, indexDone = true)
+        stats.add(ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), ms(1), -1L)
         assertNull(stats.summary())
     }
 

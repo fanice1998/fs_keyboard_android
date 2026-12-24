@@ -13,22 +13,19 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 
 /**
- * The zhuyin lexicon a store build does not carry. ChiaKey opens its database
- * from files/chiakey, and the 靈犀 pack unzips into files/lingxi. Every file
- * lands through a .partial rename, so an interrupted download never reaches
- * the engine. The URLs are the attachments of the repo's lexicon release.
+ * The zhuyin lexicon a store build does not carry. The 靈犀 pack unzips into
+ * files/lingxi. Every file lands through a .partial rename, so an interrupted
+ * download never reaches the engine. The URL is an attachment of the repo's
+ * lexicon release.
  *
  * Downloads run in [LexiconDownloadWorker] via WorkManager, so they survive
  * the settings page closing, screen-off, and process death, and resume from
  * the .partial file with an HTTP Range request.
  */
 internal object LexiconDownload {
-    internal const val CHIAKEY_URL =
-        "https://github.com/fanice1998/fs_keyboard_android/releases/download/lexicon/ChiaKeySource.db"
     internal const val PACK_URL =
         "https://github.com/fanice1998/fs_keyboard_android/releases/download/lexicon/lingxi-pack.zip"
 
-    internal const val CHIAKEY_DB = "chiakey/ChiaKeySource.db"
     internal const val PACK_DIR = "lingxi"
 
     /** WorkManager unique-work name for the lexicon download. */
@@ -44,13 +41,6 @@ internal object LexiconDownload {
         "select/manifest.json",
     )
 
-    /** True when a verified database is in place, or this build still has the asset. */
-    fun chiaKeyInstalled(context: Context): Boolean {
-        val file = File(context.filesDir, CHIAKEY_DB)
-        if (file.isFile && LexiconFiles.chiaKeyLooksComplete(file)) return true
-        return hasAsset(context, CHIAKEY_DB)
-    }
-
     /** True when every pack file is non-empty, or this build still has the assets. */
     fun lingxiInstalled(context: Context): Boolean {
         val root = File(context.filesDir, PACK_DIR)
@@ -64,7 +54,7 @@ internal object LexiconDownload {
 
     /** True when the settings page should offer the download. */
     fun missing(context: Context): Boolean {
-        return !chiaKeyInstalled(context) || !lingxiInstalled(context)
+        return !lingxiInstalled(context)
     }
 
     /**

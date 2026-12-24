@@ -380,16 +380,6 @@ class LingxiChiaKeyMergeTest {
         assertTrue(readUserUnigramRows(missing).isEmpty())
     }
 
-    @Test
-    fun asciiDumpKeepsThreeFields() {
-        val raw = "01\u001f你\u001f-0.5\u001e!!\u001f\u001fnope\u001e".toByteArray(Charsets.UTF_8)
-        val rows = chiaRowsFromAscii(raw)
-        assertEquals(1, rows.size)
-        assertEquals("01", rows[0].qstring)
-        assertEquals("你", rows[0].surface)
-        assertEquals(-0.5, rows[0].probability, 0.0)
-    }
-
     private fun lexicon(syllables: List<String>, rows: List<LexiconRow>): ByteArray {
         return encodeLexicon(syllables, rows)
     }

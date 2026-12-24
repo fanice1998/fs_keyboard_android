@@ -16,7 +16,7 @@ internal data class Row(
 /**
  * UTF-8 lexicon. The first line is exactly [VERSION].
  * Later lines are `reading`, `text`, `weight`, `source` separated by tabs.
- * User phrases and converted builtin rows share this file.
+ * Earlier versions could write builtin rows. They are kept as they are.
  */
 internal class FsLexicon(private val file: File) {
     fun rows(): List<Row> = synchronized(gate) { read() }
@@ -45,17 +45,6 @@ internal class FsLexicon(private val file: File) {
             row.source == SOURCE_USER && row.reading == reading && row.text == text
         }
         if (next.size != current.size) write(next)
-    }
-
-    /** Replaces builtin rows and keeps every user row already stored. */
-    fun replaceBuiltin(rows: List<Row>) = synchronized(gate) {
-        val user = read().filter { it.source == SOURCE_USER }
-        val builtin = ArrayList<Row>(rows.size)
-        for (row in rows) {
-            if (!fieldOk(row.reading) || !fieldOk(row.text) || !row.weight.isFinite()) continue
-            builtin += Row(row.reading, row.text, row.weight, SOURCE_BUILTIN)
-        }
-        write(builtin + user)
     }
 
     private fun read(): List<Row> {
@@ -119,27 +108,6 @@ internal class FsLexicon(private val file: File) {
             if (source != SOURCE_BUILTIN && source != SOURCE_USER) return null
             if (!fieldOk(reading) || !fieldOk(text) || !weight.isFinite()) return null
             return Row(reading, text, weight, source)
-        }
-
-        /**
-         * Rows of [file], one line at a time. A missing file or a wrong version
-         * yields nothing. Does not read the whole file into a list first.
-         */
-        internal fun stream(file: File): Sequence<Row> = sequence {
-            if (!file.isFile) return@sequence
-            val reader = try {
-                file.bufferedReader(Charsets.UTF_8)
-            } catch (_: Exception) {
-                return@sequence
-            }
-            reader.use { lines ->
-                val header = lines.readLine() ?: return@use
-                if (header != VERSION) return@use
-                while (true) {
-                    val line = lines.readLine() ?: break
-                    parseLine(line)?.let { yield(it) }
-                }
-            }
         }
 
         fun fieldOk(value: String): Boolean {

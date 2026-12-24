@@ -1,5 +1,5 @@
 # Debug APK and unit tests.
-# The runner builds the Rust zhuyin lexicon. libfs_lexicon.so is not in git.
+# The runner compiles the next-word table, lexicon.bin. It is not in git.
 # gradle.properties keeps rime.enabled=false, and this job does not pass it.
 # The APK is signed with the committed debug keystore.
 # Full git history keeps versionCode equal to the commit count.
@@ -33,46 +33,34 @@ jobs:
         with:
           fetch-depth: 0
 
-      # This repository's token cannot read the public ChiaKey repo, so drop it
-      # for this fetch. CMake needs the pinned submodule before configure.
-      - name: Checkout ChiaKey
-        run: |
-          git -c http.https://github.com/.extraheader= \
-            submodule update --init --depth 1 third_party/chiakey
-
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
 
       - uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools platforms;android-36 ndk;27.2.12479018
+          packages: platform-tools platforms;android-36
 
       - name: Test and build the zhuyin lexicon
         run: |
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
 
-      # The ChiaKey database and the 靈犀 pack are not in git (they are in
-      # .gitignore). Download them from the repo's `lexicon` release so the
+      # The 靈犀 pack is not in git (it is in .gitignore). Download it from the repo's `lexicon` release so the
       # lexicon-backed unit tests can run green on CI.
       - name: Download lexicon data for tests
         run: |
-          mkdir -p data/chiakey data/lingxi/data/english data/lingxi/select
-          curl -sfL -o data/chiakey/ChiaKeySource.db \
-            "https://github.com/${{ github.repository }}/releases/download/lexicon/ChiaKeySource.db"
+          mkdir -p data/lingxi/data/english data/lingxi/select
           curl -sfL -o /tmp/lingxi-pack.zip \
             "https://github.com/${{ github.repository }}/releases/download/lexicon/lingxi-pack.zip"
           unzip -oq /tmp/lingxi-pack.zip -d /tmp/lingxi-x
           cp /tmp/lingxi-x/lingxi/lexicon.bin /tmp/lingxi-x/lingxi/lm.bin data/lingxi/data/
           cp /tmp/lingxi-x/lingxi/english/words.bin data/lingxi/data/english/
           cp /tmp/lingxi-x/lingxi/select/* data/lingxi/select/
-          ls -lh data/chiakey data/lingxi/data data/lingxi/select
+          ls -lh data/lingxi/data data/lingxi/select
 
       - uses: gradle/actions/setup-gradle@v6
 

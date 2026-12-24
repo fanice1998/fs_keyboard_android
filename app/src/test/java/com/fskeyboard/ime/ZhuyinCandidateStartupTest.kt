@@ -22,27 +22,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
 
-/**
- * A debug APK that packages `lingxi/lexicon.merged` used to start neither engine.
- * Typing ㄓㄨ then had no Hanzi, and Enter wrote the bopomofo.
- */
+/** The engine loads after the keyboard opens. A syllable typed meanwhile gains its Hanzi then. */
 class ZhuyinCandidateStartupTest {
     @Test
-    fun mergedPackStillStartsLingxi() {
-        val merged = zhuyinEnginesFor(mergedPack = true)
-        assertFalse(merged.openChiaKey)
-        assertTrue(merged.startLingxi)
-
-        val plain = zhuyinEnginesFor(mergedPack = false)
-        assertTrue(plain.openChiaKey)
-        assertTrue(plain.startLingxi)
-    }
-
-    @Test
     fun zhuThroughTheControllerGainsHanziWhenLingxiPublishes() {
-        val plan = zhuyinEnginesFor(mergedPack = true)
-        assertTrue(plan.startLingxi)
-        assertFalse(plan.openChiaKey)
         val slot = LingxiSlot()
         val field = StringBuilder()
         val states = mutableListOf<ImeUiState>()

@@ -24,7 +24,6 @@ plugins {
 android {
     namespace = "com.fskeyboard.ime"
     compileSdk = 36
-    ndkVersion = "27.2.12479018"
 
     val commitCount = providers.exec {
         commandLine("git", "rev-list", "--count", "HEAD")
@@ -41,17 +40,10 @@ android {
         // -PversionCode overrides the commit count. A shallow clone reports too small a number.
         versionCode = (findProperty("versionCode") as? String)?.toIntOrNull() ?: commitCount
         versionName = (findProperty("versionName") as? String) ?: "0.1.$commitCount"
-        // Empty keeps the shipped ABI. The phase 0 emulator job passes -PperfAbi=x86_64.
-        val perfAbi = (findProperty("perfAbi") as? String)?.trim().orEmpty()
         ndk {
-            abiFilters += if (perfAbi.isEmpty()) "arm64-v8a" else perfAbi
+            abiFilters += "arm64-v8a"
         }
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        externalNativeBuild {
-            cmake {
-                arguments += "-DANDROID_STL=c++_shared"
-            }
-        }
     }
 
     val releaseKeystore = loadReleaseKeystore()
@@ -108,13 +100,6 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
-
-    externalNativeBuild {
-        cmake {
-            path = file("src/main/cpp/CMakeLists.txt")
-            version = "3.22.1"
-        }
-    }
 }
 
 kotlin {
@@ -152,13 +137,6 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     }
 }
 
-// Personal packages copy data/chiakey/ChiaKeySource.db into generated assets.
-// -PbundleChiaKeyLexicon=false skips that copy so CI can build without the file.
-val bundleChiaKeyLexiconFlag = (
-    findProperty("bundleChiaKeyLexicon") ?: rootProject.findProperty("bundleChiaKeyLexicon")
-)?.toString()
-val bundleChiaKeyLexicon = !bundleChiaKeyLexiconFlag.orEmpty().equals("false", ignoreCase = true)
-
 // The public 靈犀 pack is local. -PbundleLingxi=false skips the copy so CI can build without it.
 val bundleLingxiFlag = (
     findProperty("bundleLingxi") ?: rootProject.findProperty("bundleLingxi")
@@ -174,14 +152,11 @@ val bundleFsModelFlag = (
 )?.toString()
 val bundleFsModel = bundleLingxi && bundleFsModelFlag.orEmpty().equals("true", ignoreCase = true)
 
-val chiaKeyDatabase = rootProject.layout.projectDirectory.file("data/chiakey/ChiaKeySource.db")
 val lingxiLexiconFile = rootProject.layout.projectDirectory.file("data/lingxi/data/lexicon.bin")
-val mergeLingxiWithChiaKey = bundleLingxi && bundleChiaKeyLexicon &&
-    chiaKeyDatabase.asFile.isFile && lingxiLexiconFile.asFile.isFile
 
 // Writes 飛雪's lm.bin, lexicon.bin and supplement marker into build/generated/fs_model.
-// The classpath is the debug Kotlin output of this AGP version; an AGP upgrade may move it,
-// as it may for mergeLingxiChiaKey. FsModel.kt and LingxiFormat.kt use no Android API.
+// The classpath is the debug Kotlin output of this AGP version; an AGP upgrade may move it.
+// FsModel.kt and LingxiFormat.kt use no Android API.
 val buildFsModel = if (bundleFsModel) {
     tasks.register<BuildFsModelTask>("buildFsModel") {
         val bopomola = rootProject.layout.projectDirectory.dir("data/bopomola")
@@ -210,48 +185,6 @@ val buildFsModel = if (bundleFsModel) {
     null
 }
 
-// A merged lexicon replaces the packaged database. The source file on disk stays.
-val mergeLingxiChiaKey = if (mergeLingxiWithChiaKey) {
-    tasks.register<MergeLingxiChiaKeyTask>("mergeLingxiChiaKey") {
-        if (buildFsModel != null) {
-            // Keep 飛雪's supplement bit, so its supplement rows stay supplements.
-            lexicon.set(buildFsModel.flatMap { it.mergedLexicon })
-            inputMarker.set(buildFsModel.flatMap { it.marker })
-        } else {
-            lexicon.set(lingxiLexiconFile)
-        }
-        database.set(chiaKeyDatabase)
-        mergedLexicon.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.bin"))
-        marker.set(layout.buildDirectory.file("generated/lingxiMerged/lingxi/lexicon.merged"))
-        classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
-        classpath.from(configurations.named("debugCompileClasspath"))
-        algorithmFiles.from(
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiLexiconMerge.kt"),
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/lingxi/LingxiFormat.kt"),
-            layout.projectDirectory.file("src/main/java/com/fskeyboard/ime/candidate/BopomofoOrder.kt"),
-        )
-        dependsOn("compileDebugKotlin")
-    }
-} else {
-    null
-}
-
-if (bundleChiaKeyLexicon && mergeLingxiChiaKey == null) {
-    val copyChiaKeyLexicon = tasks.register<CopyChiaKeyLexiconTask>("copyChiaKeyLexicon") {
-        sourceFile.set(chiaKeyDatabase)
-        outputDirectory.set(layout.buildDirectory.dir("generated/chiakeyAssets"))
-        val disk = chiaKeyDatabase.asFile
-        sourcePresent.set(disk.isFile)
-        if (disk.isFile) sourceStamp.set("${disk.length()}:${disk.lastModified()}")
-    }
-    androidComponents.onVariants { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(
-            copyChiaKeyLexicon,
-            CopyChiaKeyLexiconTask::outputDirectory,
-        )
-    }
-}
-
 if (bundleLingxi) {
     val copyLingxiPack = tasks.register<CopyLingxiPackTask>("copyLingxiPack") {
         val root = rootProject.layout.projectDirectory.dir("data/lingxi")
@@ -260,15 +193,9 @@ if (bundleLingxi) {
         val lexicon = root.file("data/lexicon.bin").asFile
         sourcePresent.set(lexicon.isFile)
         if (lexicon.isFile) sourceStamp.set("${lexicon.length()}:${lexicon.lastModified()}")
-        if (mergeLingxiChiaKey != null) {
-            dependsOn(mergeLingxiChiaKey)
-            mergedLexicon.set(mergeLingxiChiaKey.flatMap { it.mergedLexicon })
-            mergedMarker.set(mergeLingxiChiaKey.flatMap { it.marker })
-        } else if (buildFsModel != null) {
+        if (buildFsModel != null) {
             mergedLexicon.set(buildFsModel.flatMap { it.mergedLexicon })
             mergedMarker.set(buildFsModel.flatMap { it.marker })
-        }
-        if (buildFsModel != null) {
             mixedLm.set(buildFsModel.flatMap { it.mixedLm })
         }
     }
@@ -277,36 +204,6 @@ if (bundleLingxi) {
             copyLingxiPack,
             CopyLingxiPackTask::outputDirectory,
         )
-    }
-}
-
-/** Copies the local ChiaKey database into build/generated assets. Absent file fails the package. */
-abstract class CopyChiaKeyLexiconTask : DefaultTask() {
-    @get:Internal
-    abstract val sourceFile: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val outputDirectory: DirectoryProperty
-
-    @get:Input
-    abstract val sourcePresent: Property<Boolean>
-
-    @get:Optional
-    @get:Input
-    abstract val sourceStamp: Property<String>
-
-    @TaskAction
-    fun copyLexicon() {
-        val source = sourceFile.get().asFile
-        if (!source.isFile) error("Missing data/chiakey/ChiaKeySource.db")
-        val dest = outputDirectory.get().asFile.resolve("chiakey/ChiaKeySource.db")
-        dest.parentFile?.mkdirs()
-        val partial = File(dest.parentFile, "${dest.name}.partial")
-        source.copyTo(partial, overwrite = true)
-        if (!partial.renameTo(dest)) {
-            partial.copyTo(dest, overwrite = true)
-            partial.delete()
-        }
     }
 }
 
@@ -377,69 +274,6 @@ abstract class CopyLingxiPackTask : DefaultTask() {
         if (!partial.renameTo(dest)) {
             partial.copyTo(dest, overwrite = true)
             partial.delete()
-        }
-    }
-}
-
-/**
- * Writes build/generated/lingxiMerged/lingxi/lexicon.bin and lexicon.merged.
- * Does not replace data/lingxi/data/lexicon.bin.
- */
-abstract class MergeLingxiChiaKeyTask : DefaultTask() {
-    @get:InputFile
-    abstract val lexicon: RegularFileProperty
-
-    @get:InputFile
-    abstract val database: RegularFileProperty
-
-    @get:OutputFile
-    abstract val mergedLexicon: RegularFileProperty
-
-    @get:OutputFile
-    abstract val marker: RegularFileProperty
-
-    /** 飛雪's marker: the merge keeps its supplement bit instead of choosing a new one. */
-    @get:Optional
-    @get:InputFile
-    abstract val inputMarker: RegularFileProperty
-
-    @get:Internal
-    abstract val classpath: ConfigurableFileCollection
-
-    @get:InputFiles
-    abstract val algorithmFiles: ConfigurableFileCollection
-
-    @get:Inject
-    abstract val execOperations: ExecOperations
-
-    @TaskAction
-    fun merge() {
-        val rows = File(temporaryDir, "unigrams.rows")
-        val db = database.get().asFile
-        val process = try {
-            ProcessBuilder("sqlite3", "-readonly", db.absolutePath)
-                .redirectOutput(ProcessBuilder.Redirect.to(rows))
-                .redirectError(ProcessBuilder.Redirect.INHERIT)
-                .start()
-        } catch (_: java.io.IOException) {
-            error("sqlite3 is required to merge the lexicon")
-        }
-        process.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
-            writer.write(".mode ascii\nSELECT qstring, current, probability FROM unigrams;\n")
-        }
-        val code = process.waitFor()
-        if (code != 0) error("sqlite3 exited $code")
-        execOperations.javaexec {
-            classpath = this@MergeLingxiChiaKeyTask.classpath
-            mainClass.set("com.fskeyboard.ime.lingxi.LingxiLexiconMergeKt")
-            args(
-                lexicon.get().asFile.absolutePath,
-                rows.absolutePath,
-                mergedLexicon.get().asFile.absolutePath,
-                marker.get().asFile.absolutePath,
-            )
-            inputMarker.orNull?.asFile?.let { args(it.absolutePath) }
-            jvmArgs("-Xmx2g")
         }
     }
 }
