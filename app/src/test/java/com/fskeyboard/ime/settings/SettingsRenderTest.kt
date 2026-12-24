@@ -190,15 +190,15 @@ class SettingsRenderTest {
         control.pause().stop().destroy()
     }
 
-    @Test
+    @Test(timeout = 240_000)
     fun portrait() = walk("port", "zh-rTW-w384dp-h780dp-port-notnight-xhdpi", 1f, false)
 
-    @Test
+    @Test(timeout = 240_000)
     fun night() = walk("night", "zh-rTW-w384dp-h780dp-port-night-xhdpi", 1f, false)
 
-    @Test
+    @Test(timeout = 240_000)
     fun landscape() = walk("land", "zh-rTW-w780dp-h360dp-land-notnight-xhdpi", 1f, true)
 
-    @Test
+    @Test(timeout = 240_000)
     fun largeText() = walk("large", "zh-rTW-w384dp-h780dp-port-notnight-xhdpi", 1.5f, false)
 }
