@@ -2,6 +2,4 @@
 <resources>
     <string name="app_name">FsKeyboard Debug</string>
     <string name="ime_name">FsKeyboard 注音 Debug</string>
-    <string name="crash_log_launcher">FsKeyboard 當機紀錄</string>
-    <string name="crash_log_empty">尚無當機紀錄</string>
 </resources>
