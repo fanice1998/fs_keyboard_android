@@ -10,6 +10,7 @@ internal const val DELETE_SETTLE_MS = 250L
 internal class DeleteSettle(
     private val postDelayed: (Runnable, Long) -> Unit,
     private val removeCallbacks: (Runnable) -> Unit,
+    private val delayMs: Long = DELETE_SETTLE_MS,
 ) {
     private var armed: Runnable? = null
 
@@ -20,7 +21,7 @@ internal class DeleteSettle(
             job()
         }
         armed = runnable
-        postDelayed(runnable, DELETE_SETTLE_MS)
+        postDelayed(runnable, delayMs)
     }
 
     fun cancel() {
