@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.emoji
 
 import android.app.Activity
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.Looper
 import android.os.SystemClock
@@ -182,8 +183,13 @@ class EmojiTouchTest {
         }
         assertEquals(names, tabs(view).map { it.contentDescription })
         assertEquals(listOf(names[0]), tabs(view).filter { it.isSelected }.map { it.contentDescription })
-        touch(view, MotionEvent.ACTION_DOWN, 98f, 40f)
-        touch(view, MotionEvent.ACTION_UP, 98f, 40f)
+        val tab = Rect().also { box ->
+            val second = tabs(view)[1]
+            second.getDrawingRect(box)
+            view.offsetDescendantRectToMyCoords(second, box)
+        }
+        touch(view, MotionEvent.ACTION_DOWN, tab.exactCenterX(), tab.exactCenterY())
+        touch(view, MotionEvent.ACTION_UP, tab.exactCenterX(), tab.exactCenterY())
         pass(1000)
         assertEquals(listOf(names[1]), tabs(view).filter { it.isSelected }.map { it.contentDescription })
         press(view, column = 0, holdMs = 60)

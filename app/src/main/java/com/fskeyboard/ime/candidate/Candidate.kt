@@ -29,6 +29,9 @@ internal enum class CandidateSource {
      * The controller caches the [com.fskeyboard.ime.otp.OtpCode].
      */
     OTP,
+
+    /** An emoji the emoji search found. A tap puts it into the field and keeps the search open. */
+    EMOJI,
 }
 
 /**

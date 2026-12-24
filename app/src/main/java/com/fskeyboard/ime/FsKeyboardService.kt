@@ -52,11 +52,14 @@ import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
+import com.fskeyboard.ime.emoji.EmojiRowView
+import com.fskeyboard.ime.emoji.EmojiSearchHost
 import java.io.File
 import com.fskeyboard.ime.feixue.Feixue
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
+import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.latency.FrameLatencyProbe
@@ -127,6 +130,10 @@ class FsKeyboardService : InputMethodService() {
     private var systemHandwriting: com.fskeyboard.ime.handwriting.SystemHandwritingSession? = null
     private var connectionlessActive = false
     private val emojiHistory by lazy { EmojiHistory(this) }
+    private var emojiFinder: EmojiSearchHost? = null
+
+    /** What the emoji search found. It takes turns with [candidateBar], in the same place. */
+    private var emojiRow: EmojiRowView? = null
     private var themeSpec = ThemeSpec.of(KeyboardTheme.paper())
     private var panelColors = themeSpec.panelColors(false)
     private var candidateChrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
@@ -171,7 +178,9 @@ class FsKeyboardService : InputMethodService() {
     private var cachedImeNav: WeakReference<View>? = null
     private val navigationBarFramePx by lazy { navigationBarDimension("navigation_bar_frame_height") }
     private val navigationBarHeightPx by lazy { navigationBarDimension("navigation_bar_height") }
+    /** What is on screen. During an emoji search that is not what the controller asked for, see [page]. */
     private var pending = ImeUiState()
+    private var page = ImeUiState()
     /** Bumped on every response and clear, so a late inflate callback is ignored. */
     private var inlineGeneration = 0
     private var clipboardManager: ClipboardManager? = null
@@ -224,6 +233,15 @@ class FsKeyboardService : InputMethodService() {
         } catch (_: Exception) {
             null
         }
+        emojiFinder = EmojiSearchHost(
+            context = this,
+            table = syllableTable,
+            history = emojiHistory,
+            correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
+            onChange = { renderAgain() },
+            onPick = { typeEmoji(it) },
+            onExit = { leaveEmojiSearch() },
+        )
         val learning = com.fskeyboard.ime.keyboard.TouchLearning(
             log = touchLog,
             table = syllableTable,
@@ -296,6 +314,7 @@ class FsKeyboardService : InputMethodService() {
         window?.window?.decorView?.viewTreeObserver?.let { observer ->
             if (observer.isAlive) observer.removeOnGlobalLayoutListener(relayoutInsets)
         }
+        emojiFinder?.release()
         // The word engine stays in the process for the next service.
         if (::controller.isInitialized) {
             controller.close()
@@ -361,7 +380,7 @@ class FsKeyboardService : InputMethodService() {
         }
         compositionPreview?.release()
         val bar = CandidateBarView(this).apply {
-            onCandidate = { controller.onCandidate(it) }
+            onCandidate = { pickCandidate(it) }
             onExpand = { if (!voiceOpen) showPanel(!panelOpen) }
             onCandidateHold = { anchor, candidate -> showWeightMenu(anchor, candidate) }
             onClearClipboard = {
@@ -378,13 +397,13 @@ class FsKeyboardService : InputMethodService() {
             visibility = View.GONE
             onCandidate = {
                 showPanel(false)
-                controller.onCandidate(it)
+                pickCandidate(it)
             }
             onCandidateHold = { anchor, candidate -> showWeightMenu(anchor, candidate) }
         }
         centerCandidates = CenterCandidateView(this).apply {
             visibility = View.GONE
-            onCandidate = { controller.onCandidate(it) }
+            onCandidate = { pickCandidate(it) }
             onCandidateHold = { anchor, candidate -> showWeightMenu(anchor, candidate) }
             onClearClipboard = {
                 if (clearSystemClipboard(this@FsKeyboardService)) controller.dismissClipboard()
@@ -404,12 +423,21 @@ class FsKeyboardService : InputMethodService() {
             onTyped = latencyProbe::keyHandled
             onPenSideButton = { controller.openHandwritingByPen() }
             writing = { handwritingView?.let { it.visibility == View.VISIBLE && it.drawing } == true }
-            keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
-            onTouchSample = { label, dx, dy -> touchLog?.record(label, dx, dy) }
+            keyPrior = {
+                val search = emojiFinder?.open
+                when {
+                    !preferences.senseByContextEnabled() -> null
+                    search != null -> search.nextKeyPrior()
+                    else -> controller.nextKeyPrior()
+                }
+            }
+            onTouchSample = { label, dx, dy -> if (!pending.emojiSearch) touchLog?.record(label, dx, dy) }
             wireHeldKeys(this)
             onKey = { action ->
                 when {
                     action == KeyAction.KeyboardList -> showKeyboardList()
+                    // What is searched for never gets to the controller, so it cannot get into the field.
+                    pending.emojiSearch -> emojiFinder?.open?.onKey(action)
                     pending.mode == KeyboardMode.HANDWRITING -> handwritingKey(action)
                     else -> controller.onKey(action)
                 }
@@ -430,7 +458,7 @@ class FsKeyboardService : InputMethodService() {
             keyboard?.lockedComputerKeys = locked
         }
         keyboard?.onModifierHold = { key, down ->
-            controller.setModifierHeld(key, down)
+            if (!pending.emojiSearch) controller.setModifierHeld(key, down)
         }
         val spacer = View(this)
         val initial = KeyboardInsets.resolve(
@@ -439,8 +467,21 @@ class FsKeyboardService : InputMethodService() {
             reportedBottom = null,
             fallbackBottom = initialBottomClearance(),
         )
+        val found = EmojiRowView(this).apply {
+            visibility = View.GONE
+            onPick = { emoji ->
+                keyboard?.playKeySound()
+                typeEmoji(emoji)
+            }
+        }
+        emojiRow = found
+        val strip = FrameLayout(this).apply {
+            val match = FrameLayout.LayoutParams.MATCH_PARENT
+            addView(bar, FrameLayout.LayoutParams(match, FrameLayout.LayoutParams.WRAP_CONTENT))
+            addView(found, FrameLayout.LayoutParams(match, match))
+        }
         root.addView(
-            bar,
+            strip,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -481,10 +522,10 @@ class FsKeyboardService : InputMethodService() {
                 rowHeightDp = KeyboardPreferences(this@FsKeyboardService).rowHeightDp()
                 setHistory(emojiHistory.all())
                 onPick = { emoji ->
-                    currentInputConnection?.commitText(emoji, 1)
-                    emojiHistory.record(emoji)
+                    typeEmoji(emoji)
                     setHistory(emojiHistory.all())
                 }
+                onSearch = { emojiFinder?.start(base = pending.base) }
                 onLongPressRemove = { emoji ->
                     emojiHistory.remove(emoji)
                     setHistory(emojiHistory.all())
@@ -548,7 +589,7 @@ class FsKeyboardService : InputMethodService() {
         AppearancePipeline.scheduleRecovery(this)
         window?.window?.decorView?.requestApplyInsets()
         watchFrames()
-        render(pending)
+        renderAgain()
         return root
     }
 
@@ -803,7 +844,8 @@ class FsKeyboardService : InputMethodService() {
         val preferences = KeyboardPreferences(this@FsKeyboardService)
         vibrationEnabled = preferences.vibrationEnabled()
         vibrationScale = preferences.vibrationScale() / 100f
-        trackpadAllowed = { controller.canMoveCursor() }
+        // The search has its own text. The cursor, a held delete and speech belong to the field.
+        trackpadAllowed = { !pending.emojiSearch && controller.canMoveCursor() }
         onTrackpadStart = { controller.beginCursor() }
         onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }
         onTrackpadActive = { active ->
@@ -814,15 +856,29 @@ class FsKeyboardService : InputMethodService() {
             emojiView?.faded = active
             if (!active) controller.endCursor()
         }
-        backspaceProgress = { !inkWiped && controller.backspaceProgress() }
+        backspaceProgress = { emojiFinder?.open?.canDelete() ?: (!inkWiped && controller.backspaceProgress()) }
         onDeletePress = {
             inkWiped = false
-            controller.beginDeletePress()
+            if (!pending.emojiSearch) controller.beginDeletePress()
         }
-        onDeleteHold = { controller.beginDeleteHold() }
+        onDeleteHold = { if (!pending.emojiSearch) controller.beginDeleteHold() }
         onDeleteRelease = { controller.endDeletePress() }
         deleteLog = this@FsKeyboardService.deleteLog
-        onVoice = { openVoice(undoSpace = true) }
+        onVoice = { if (!pending.emojiSearch) openVoice(undoSpace = true) }
+    }
+
+    private fun pickCandidate(candidate: Candidate) {
+        val search = emojiFinder?.open
+        if (search != null) search.onCandidate(candidate) else controller.onCandidate(candidate)
+    }
+
+    private fun typeEmoji(emoji: String) {
+        currentInputConnection?.commitText(emoji, 1)
+        emojiHistory.record(emoji)
+    }
+
+    private fun leaveEmojiSearch() {
+        if (emojiFinder?.stop() == true) renderAgain()
     }
 
     /** A delete press that only wiped the ink. Holding it must not go on into the text. */
@@ -1340,6 +1396,7 @@ class FsKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         // Nothing heard so far may reach the next field.
         closeVoice(keepResume = true)
+        leaveEmojiSearch()
         keyboardList.dismiss()
         clearInlineSuggestions()
         touchLog?.let { log ->
@@ -1422,7 +1479,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.latinTopNumberRow = preferences.latinTopNumberRow()
         keyboard?.zhuyinComputerLayout = preferences.zhuyinComputerLayout()
         keyboard?.split = isLandscape()
-        if (keyboard != null) render(pending)
+        if (keyboard != null) renderAgain()
         keyboard?.computerKeys = preferences.computerKeys()
         keyboard?.computerMap = preferences.computerKeyMap()
         for (keys in listOfNotNull(keyboard, emojiView?.keys)) {
@@ -1502,14 +1559,24 @@ class FsKeyboardService : InputMethodService() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         keyboard?.split = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
-        if (keyboard != null) render(pending)
+        if (keyboard != null) renderAgain()
         if (keyboard != null) applyResolvedAppearance(decodeImage = false)
         latestInsets?.let(::applyNavigationInset)
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    /** Draws what the controller asked for, or the emoji search that is open over its emoji page. */
     private fun render(state: ImeUiState) {
+        page = state
+        // The other keyboards have no search, so leaving the emoji ends it.
+        if (state.mode != KeyboardMode.EMOJI) emojiFinder?.stop()
+        renderAgain()
+    }
+
+    private fun renderAgain() = draw(emojiFinder?.open?.ui(page) ?: page)
+
+    private fun draw(state: ImeUiState) {
         val renderStart = System.nanoTime()
         pending = state
         traced("ime.render") {
@@ -1526,6 +1593,8 @@ class FsKeyboardService : InputMethodService() {
                 else -> View.VISIBLE
             }
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
+            emojiView?.keepPage = state.emojiSearch
+            keyboard?.emojiSearch = state.emojiSearch
             if (emojiMode) {
                 emojiView?.setHistory(emojiHistory.all())
             } else {
@@ -1540,6 +1609,9 @@ class FsKeyboardService : InputMethodService() {
             keyboard?.enterChoice = enterChoice
             emojiView?.enterChoice = enterChoice
             centerActive = usesCenterCandidates(isLandscape(), state.mode)
+            // The search shows what is typed wherever the theme puts a reading, or it could not be seen at all.
+            val searching = if (state.emojiSearch) state.preview.ifEmpty { getString(R.string.emoji_search) } else ""
+            showEmojiRow(state)
             if (centerActive) {
                 // The reading and the candidates live in the middle. The bar only
                 // stays for the autofill views, which are not ours to move.
@@ -1547,24 +1619,31 @@ class FsKeyboardService : InputMethodService() {
                 compositionPreview?.hide()
                 showPanel(false)
                 centerCandidates?.visibility = if (voiceOpen) View.INVISIBLE else View.VISIBLE
+                val message = state.candidates.message
                 centerCandidates?.render(
-                    state.candidates,
+                    // The message would take the place of what is searched for, so it goes behind that.
+                    if (state.emojiSearch) state.candidates.copy(message = "") else state.candidates,
                     // Landscape keeps its own reading row. Only "off" applies there.
-                    if (themeSpec.shape.readingPlace == ReadingPlace.OFF) "" else state.preview,
+                    when {
+                        state.emojiSearch -> if (message.isEmpty()) searching else "$searching　$message"
+                        themeSpec.shape.readingPlace == ReadingPlace.OFF -> ""
+                        else -> state.preview
+                    },
                     candidateChrome,
                 )
             } else {
                 centerCandidates?.visibility = View.GONE
                 centerCandidates?.render(CandidateUiState(), "", candidateChrome)
-                val place = themeSpec.shape.readingPlace
+                val place = if (state.emojiSearch) ReadingPlace.BUBBLE else themeSpec.shape.readingPlace
                 candidateBar?.render(
-                    state.candidates,
+                    if (emojiRow?.visibility == View.VISIBLE) CandidateUiState() else state.candidates,
                     candidateChrome,
                     place = place,
                     readingText = state.preview,
                     idle = idleToolsNow(),
-                    composing = state.hasUnconfirmedText,
-                    mic = BarMic.showing(
+                    // No tools and no microphone beside the search. The bar keeps the height they give it.
+                    composing = state.hasUnconfirmedText || state.emojiSearch,
+                    mic = !state.emojiSearch && BarMic.showing(
                         state.mode,
                         state.hasUnconfirmedText,
                         com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo),
@@ -1572,7 +1651,12 @@ class FsKeyboardService : InputMethodService() {
                     ),
                 )
                 // The floating bubble only shows while the theme puts the reading there.
-                if (place == ReadingPlace.BUBBLE) compositionPreview?.show(state.preview) else compositionPreview?.hide()
+                when {
+                    state.emojiSearch ->
+                        compositionPreview?.show(searching, KeyIcon.SEARCH, hint = state.preview.isEmpty())
+                    place == ReadingPlace.BUBBLE -> compositionPreview?.show(state.preview)
+                    else -> compositionPreview?.hide()
+                }
             }
             updateBarVisibility()
             val clipboardOnly = state.candidates.candidates.let { shown ->
@@ -1582,6 +1666,7 @@ class FsKeyboardService : InputMethodService() {
             }
             when {
                 centerActive -> Unit
+                emojiRow?.visibility == View.VISIBLE -> showPanel(false)
                 state.candidates.candidates.isEmpty() || clipboardOnly -> showPanel(false)
                 panelOpen -> candidatePanel?.render(
                     state.candidates.candidates,
@@ -1648,7 +1733,22 @@ class FsKeyboardService : InputMethodService() {
     /** The bar above the keys shows only when it has something: candidates, or autofill in the middle mode. */
     private fun updateBarVisibility() {
         val bar = candidateBar ?: return
-        bar.visibility = if (centerActive && !bar.hasInlineSuggestions) View.GONE else View.VISIBLE
+        bar.visibility = when {
+            centerActive && !bar.hasInlineSuggestions -> View.GONE
+            // Behind the emoji the bar still keeps the height, so the keys stay where they are.
+            emojiRow?.visibility == View.VISIBLE -> View.INVISIBLE
+            else -> View.VISIBLE
+        }
+    }
+
+    /** The emoji a search found, in the place of the candidates. In landscape they go in the middle. */
+    private fun showEmojiRow(state: ImeUiState) {
+        val row = emojiRow ?: return
+        val emoji = state.candidates.candidates
+        val shown = state.emojiSearch && !centerActive && emoji.isNotEmpty() &&
+            emoji.all { it.source == CandidateSource.EMOJI }
+        if (shown) row.show(emoji.map { it.text }, candidateChrome.barFill)
+        row.visibility = if (shown) View.VISIBLE else View.GONE
     }
 
     /** Opens every candidate over the keys. It stays closed while there are no candidates. */
@@ -1669,7 +1769,7 @@ class FsKeyboardService : InputMethodService() {
     }
 
     private fun showWeightMenu(anchor: View, candidate: Candidate) {
-        if (candidate.source == CandidateSource.CLIPBOARD) return
+        if (candidate.source == CandidateSource.CLIPBOARD || pending.emojiSearch) return
         CandidateWeightMenu.show(anchor, controller.canForgetCandidate(candidate), panelColors) { weight ->
             controller.adjustCandidate(candidate, weight)
         }
@@ -1687,6 +1787,7 @@ class FsKeyboardService : InputMethodService() {
     private fun openVoice(undoSpace: Boolean) {
         if (::controller.isInitialized) {
             if (undoSpace) controller.revertLastSpaceTap()
+            leaveEmojiSearch()
             // The emoji panel sits over the voice screen. Leave it first.
             if (pending.mode == KeyboardMode.EMOJI) controller.onKey(KeyAction.SetMode(pending.home))
             // What was written goes in before what will be said.
@@ -1874,7 +1975,7 @@ class FsKeyboardService : InputMethodService() {
         val params = backdropFor(resolved, night)
         keyboard?.backdropOutside = params != null
         applyWindowChrome(resolved, params)
-        if (inputRoot != null) render(pending)
+        if (inputRoot != null) renderAgain()
     }
 
     /** Top corner radius in pixels. 0 when the frame is off, so nothing is rounded then. */

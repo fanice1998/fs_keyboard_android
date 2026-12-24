@@ -35,8 +35,8 @@ import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
 /**
- * Emoji keyboard, as tall as the letter keyboard's key area. From the top: the categories, the
- * emoji, which scroll, and a row of real keys. History is category 0; an empty history opens on the
+ * Emoji keyboard, as tall as the letter keyboard's key area. From the top: the search and the
+ * categories, the emoji, which scroll, and a row of real keys. History is category 0; an empty history opens on the
  * first catalog category. The first key leaves for the letter keyboard named by [returnBase].
  */
 internal class EmojiKeyboardView(context: Context) : FrameLayout(context), ThemedPanel {
@@ -79,6 +79,12 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
     var onPick: ((String) -> Unit)? = null
     var onLongPressRemove: ((String) -> Unit)? = null
     var onExit: (() -> Unit)? = null
+
+    /** The magnifier before the categories. */
+    var onSearch: () -> Unit = {}
+
+    /** The next time this shows it is still on the page it was left on, as after a search. */
+    var keepPage: Boolean = false
 
     /** Space, delete and Enter. They do to the text what the same keys do on every other keyboard. */
     var onKey: (KeyAction) -> Unit = {}
@@ -129,6 +135,10 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         isFocusable = false
         isFocusableInTouchMode = false
     }
+    private val searchTab = TabView(context, KeyIcon.SEARCH).apply {
+        contentDescription = context.getString(R.string.emoji_search)
+        setOnClickListener { onSearch() }
+    }
     private val tabs = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val tabRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
     private val grid = GridLayout(context).apply { useDefaultMargins = false }
@@ -145,6 +155,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
 
     init {
         tabScroll.addView(tabs, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
+        tabRow.addView(searchTab, LinearLayout.LayoutParams(dp(SEARCH_TAB_DP), LayoutParams.MATCH_PARENT))
         tabRow.addView(tabScroll, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         gridScroll.addView(grid, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
         for (spec in rowSpecs()) {
@@ -255,7 +266,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
     override fun setVisibility(visibility: Int) {
         val becomingVisible = visibility == VISIBLE && this.visibility != VISIBLE
         super.setVisibility(visibility)
-        if (becomingVisible) showOpeningCategory()
+        if (becomingVisible && !keepPage) showOpeningCategory()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -315,6 +326,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
                 tabs.addView(tab, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT, 1f))
             }
         }
+        searchTab.show(open = false, colors)
         for (index in cats.indices) {
             (tabs.getChildAt(index) as TabView).show(index == currentCategory, colors)
         }
@@ -382,8 +394,9 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         const val TAB_ROW_DP = 40
         const val LANDSCAPE_TAB_ROW_DP = 34
 
-        /** Narrow enough for every category to be in sight on a phone, with one more button to spare. */
-        const val TAB_MIN_WIDTH_DP = 30
+        /** Narrow enough for every category to be in sight on a phone, beside the magnifier. */
+        const val TAB_MIN_WIDTH_DP = 29
+        const val SEARCH_TAB_DP = 36
         const val FADED_ALPHA = 0.35f
     }
 
