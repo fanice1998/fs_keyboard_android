@@ -110,9 +110,9 @@ class ImeSettingsContractTest {
         assertTrue(service.contains("keyPreviewEnabled"))
         assertTrue(preferences.contains("key_preview_enabled"))
         assertTrue(preferences.contains("getBoolean(KEY_PREVIEW, true)"))
-        assertTrue(appearance.contains("@+id/ink_theme_switch"))
-        assertTrue(strings.contains("name=\"ink_theme_switch\""))
-        assertTrue(activity.contains("setKeyboardTheme"))
+        // The ink switch is gone. Ink is one of the two starting styles on the keys tab.
+        assertFalse(appearance.contains("ink_theme_switch"))
+        assertFalse(activity.contains("ink_theme_switch"))
         assertTrue(service.contains("keyboardTheme()"))
         assertTrue(preferences.contains("keyboard_theme"))
     }
@@ -170,57 +170,75 @@ class ImeSettingsContractTest {
     }
 
     @Test
-    fun settingsPageOffersKeyboardAppearance() {
+    fun settingsPageIsTheThemeEditor() {
         val layout = appearanceLayout()
         val strings = readProjectFile("src/main/res/values/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
+        val editor = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemeEditorPage.kt")
+        val position = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemeImagePositionScreen.kt")
+        val preview = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemePreview.kt")
+        val picker = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemeColorPicker.kt")
         val preferences = readProjectFile("src/main/java/com/fskeyboard/ime/settings/KeyboardPreferences.kt")
         val backup = readProjectFile("src/main/res/xml/backup_rules.xml")
         val extraction = readProjectFile("src/main/res/xml/data_extraction_rules.xml")
-        val section = layout.substringAfter("ink_theme_summary").substringBefore("appearance_reset_summary")
-        for (id in listOf(
+        for (id in listOf("page_back", "theme_editor_title", "theme_undo", "theme_reset", "theme_editor_host")) {
+            assertTrue(layout.contains("@+id/$id"))
+        }
+        // The long list of old buttons is gone.
+        for (old in listOf(
             "appearance_background_color",
             "appearance_alpha",
             "appearance_image_pick",
-            "appearance_image_clear",
             "appearance_key_fill",
-            "appearance_key_border",
-            "appearance_key_border_color",
-            "appearance_key_label",
-            "appearance_animation",
             "appearance_candidate_bar",
-            "appearance_candidate_selected",
-            "appearance_candidate_unselected",
-            "appearance_candidate_text",
             "appearance_contrast_note",
             "appearance_reset",
         )) {
-            assertTrue(section.contains("@+id/$id"))
+            assertFalse(layout.contains("@+id/$old"))
+            assertFalse(activity.contains("R.id.$old"))
         }
-        assertTrue(strings.contains("name=\"appearance_section\""))
-        assertTrue(strings.contains("name=\"appearance_alpha_label\""))
-        assertTrue(strings.contains("name=\"appearance_alpha_value\""))
-        assertTrue(strings.contains("name=\"appearance_animation_label\""))
-        assertTrue(strings.contains("name=\"appearance_contrast_note\""))
-        assertTrue(strings.contains("name=\"appearance_reset\""))
-        assertTrue(strings.contains("name=\"appearance_image_too_large\""))
-        assertTrue(strings.contains("鍵盤外觀"))
-        assertTrue(strings.contains("字色與底色太接近，會自動加上對比描邊，仍然儲存你選的顏色。"))
-        assertTrue(strings.contains("還原按鍵與組字區的顏色、透明度、背景圖和動畫。墨色按鍵開關不變。"))
+        for (name in listOf(
+            "theme_editor_title",
+            "theme_undo",
+            "theme_reset",
+            "theme_legibility_ok",
+            "theme_legibility_bad",
+            "theme_legibility_fix",
+            "theme_position_done",
+            "theme_position_center",
+        )) {
+            assertTrue(strings.contains("name=\"$name\""))
+        }
+        assertTrue(strings.contains("編輯主題"))
+        assertTrue(strings.contains("按鍵和候選字都看得清楚。"))
+        assertTrue(strings.contains("%1\$s和底色太接近，不容易看清楚。"))
+        assertTrue(strings.contains("幫我修"))
         assertTrue(strings.contains("正在讀取圖片"))
-        assertTrue(activity.contains("resetThemeSpec("))
-        assertFalse(activity.contains("remove(KEY_THEME)"))
-        assertFalse(activity.contains("takePersistableUriPermission"))
+        // The editor reads and writes only the stored theme.
+        assertFalse(editor.contains("AppearanceOverrides"))
+        assertFalse(position.contains("AppearanceOverrides"))
+        assertTrue(editor.contains("setThemeSpec"))
+        assertTrue(editor.contains("resetThemeSpec("))
+        assertTrue(editor.contains("ThemePresets.apply"))
+        assertTrue(editor.contains("ThemeLegibilityCheck"))
+        assertTrue(editor.contains("preview.release()"))
+        // The preview draws with the same backdrop and frame as the keyboard.
+        assertTrue(preview.contains("ThemeBackdropDrawable"))
+        assertTrue(preview.contains("ThemeFrameLayout"))
+        assertTrue(preview.contains("backdropOutside = true"))
+        assertTrue(preview.contains("backdrop.release()"))
+        assertTrue(picker.contains("colorToHSV"))
+        assertTrue(picker.contains("appearance_hex_hint"))
+        assertTrue(picker.contains("contentDescription"))
         assertTrue(activity.contains("REQUEST_BACKGROUND = 41"))
-        assertTrue(activity.contains("setKeyboardAlpha"))
+        assertTrue(activity.contains("onPhotoPicked"))
+        assertFalse(activity.contains("takePersistableUriPermission"))
         assertFalse(backup.contains("appearance/"))
         assertFalse(extraction.contains("appearance/"))
         assertTrue(preferences.contains("keyboard_background_color"))
-        assertTrue(preferences.contains("keyboard_alpha"))
-        assertTrue(preferences.contains("candidate_text_color"))
-        assertFalse(preferences.contains("remove(KEY_THEME)"))
-        val editor = activity.substringAfter("fun refreshEditor").substringBefore("private fun paintSwatch")
-        assertFalse(editor.contains("keyboardTheme()"))
+        assertTrue(preferences.contains("setOwnPhoto"))
+        val preview2 = activity.substringAfter("fun refreshKeyboardPreview").substringBefore("// ---")
+        assertFalse(preview2.contains("keyboardTheme()"))
     }
 
     @Test

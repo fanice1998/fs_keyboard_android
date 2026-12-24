@@ -1,0 +1,488 @@
+package com.fskeyboard.ime.settings
+
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CropRect
+import com.fskeyboard.ime.ui.ImagePosition
+import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.ThemeLegibility
+import com.fskeyboard.ime.ui.ThemePresets
+import com.fskeyboard.ime.ui.ThemeShape
+import com.fskeyboard.ime.ui.ThemeSide
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.coverCrop
+import com.fskeyboard.ime.ui.luminance
+import com.fskeyboard.ime.ui.mix
+import com.fskeyboard.ime.ui.pressedFill
+import kotlin.math.roundToInt
+
+/** The four tabs under the preview. No Android types in this file, so the JVM tests can use it. */
+internal enum class ThemeTab { BACKGROUND, FRAME, KEYS, CANDIDATES }
+
+/** One row of settings. [ThemeEditorRules] decides which rows a tab shows. */
+internal enum class ThemeItem {
+    BACKGROUND_KIND,
+    BACKGROUND_THUMBS,
+    BACKGROUND_ADJUST,
+    BACKGROUND_COLOR,
+    GRADIENT_TOP,
+    GRADIENT_BOTTOM,
+    DIM,
+    BLUR,
+    KEY_THROUGH,
+    WINDOW_ALPHA,
+
+    FRAME_STYLE,
+    FRAME_THICKNESS,
+    FRAME_CORNER,
+    FRAME_COLOR,
+
+    START_STYLE,
+    KEY_BORDER_STYLE,
+    KEY_BORDER_THICKNESS,
+    KEY_CORNER,
+    KEY_BORDER_COLOR,
+    KEY_COLOR,
+    ACTION_KEY_COLOR,
+    KEY_TEXT_COLOR,
+    KEY_ANIMATION,
+
+    CANDIDATE_BAR_MODE,
+    CANDIDATE_BAR_COLOR,
+    CANDIDATE_SELECTED,
+    CANDIDATE_UNSELECTED,
+    CANDIDATE_TEXT,
+    CANDIDATE_THROUGH,
+}
+
+/** Which rows each tab shows for the current theme. Rows that would do nothing are left out. */
+internal object ThemeEditorRules {
+    fun items(tab: ThemeTab, shape: ThemeShape): List<ThemeItem> = when (tab) {
+        ThemeTab.BACKGROUND -> background(shape)
+        ThemeTab.FRAME -> frame(shape)
+        ThemeTab.KEYS -> keys(shape)
+        ThemeTab.CANDIDATES -> candidates(shape)
+    }
+
+    private fun background(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.BACKGROUND_KIND
+        when (shape.backgroundKind) {
+            BackgroundKind.IMAGE -> {
+                out += ThemeItem.BACKGROUND_THUMBS
+                out += ThemeItem.BACKGROUND_ADJUST
+                out += ThemeItem.DIM
+                out += ThemeItem.BLUR
+            }
+            BackgroundKind.SOLID -> out += ThemeItem.BACKGROUND_COLOR
+            BackgroundKind.GRADIENT -> {
+                out += ThemeItem.GRADIENT_TOP
+                out += ThemeItem.GRADIENT_BOTTOM
+            }
+        }
+        out += ThemeItem.KEY_THROUGH
+        out += ThemeItem.WINDOW_ALPHA
+        return out
+    }
+
+    private fun frame(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.FRAME_STYLE
+        if (shape.frameEnabled) {
+            out += ThemeItem.FRAME_THICKNESS
+            out += ThemeItem.FRAME_CORNER
+            out += ThemeItem.FRAME_COLOR
+        }
+        return out
+    }
+
+    private fun keys(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.START_STYLE
+        out += ThemeItem.KEY_BORDER_STYLE
+        if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
+            out += ThemeItem.KEY_BORDER_THICKNESS
+        }
+        out += ThemeItem.KEY_CORNER
+        if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
+            out += ThemeItem.KEY_BORDER_COLOR
+        }
+        out += ThemeItem.KEY_COLOR
+        out += ThemeItem.ACTION_KEY_COLOR
+        out += ThemeItem.KEY_TEXT_COLOR
+        out += ThemeItem.KEY_ANIMATION
+        return out
+    }
+
+    private fun candidates(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        // Over a plain color the bar always draws its own color, so there is no choice to make.
+        if (shape.backgroundKind != BackgroundKind.SOLID) out += ThemeItem.CANDIDATE_BAR_MODE
+        if (shape.backgroundKind == BackgroundKind.SOLID || shape.candidateBarOwn) {
+            out += ThemeItem.CANDIDATE_BAR_COLOR
+        }
+        out += ThemeItem.CANDIDATE_SELECTED
+        out += ThemeItem.CANDIDATE_UNSELECTED
+        out += ThemeItem.CANDIDATE_TEXT
+        out += ThemeItem.CANDIDATE_THROUGH
+        return out
+    }
+}
+
+/**
+ * Undo steps. A slider drag is one step: [begin] when the finger lands, [end] when it lifts.
+ * One-shot edits use [record]. A step that changed nothing is not kept.
+ */
+internal class ThemeUndoStack(private val limit: Int = DEFAULT_LIMIT) {
+    private val steps = ArrayList<ThemeSpec>()
+    private var pending: ThemeSpec? = null
+
+    val size: Int get() = steps.size
+
+    fun canUndo(): Boolean = steps.isNotEmpty()
+
+    fun record(before: ThemeSpec, after: ThemeSpec) {
+        if (before == after) return
+        push(before)
+    }
+
+    fun begin(before: ThemeSpec) {
+        pending = before
+    }
+
+    fun end(after: ThemeSpec) {
+        val before = pending ?: return
+        pending = null
+        record(before, after)
+    }
+
+    /** The theme before the last step, or null when there is nothing to undo. */
+    fun undo(): ThemeSpec? {
+        pending = null
+        if (steps.isEmpty()) return null
+        return steps.removeAt(steps.size - 1)
+    }
+
+    fun clear() {
+        steps.clear()
+        pending = null
+    }
+
+    private fun push(before: ThemeSpec) {
+        steps += before
+        while (steps.size > limit) steps.removeAt(0)
+    }
+
+    companion object {
+        const val DEFAULT_LIMIT = 50
+    }
+}
+
+/** The two starting looks above the key settings. */
+internal enum class StartingStyle(val theme: () -> KeyboardTheme) {
+    PAPER({ KeyboardTheme.paper() }),
+    INK({ KeyboardTheme.ink() }),
+}
+
+/** Every change the editor makes to a [ThemeSpec]. Pure, so the rules can be tested. */
+internal object ThemeEdits {
+    private val KEY_FIELDS: (ThemeSide, ThemeSide) -> ThemeSide = { old, new ->
+        old.copy(
+            key = new.key,
+            keyPressed = new.keyPressed,
+            keyAction = new.keyAction,
+            keyPreview = new.keyPreview,
+            label = new.label,
+            hint = new.hint,
+            spaceLabel = new.spaceLabel,
+            keyBorder = new.keyBorder,
+            candidateSelected = new.candidateSelected,
+            candidateUnselected = new.candidateUnselected,
+            candidateText = new.candidateText,
+            candidatePressed = new.candidatePressed,
+        )
+    }
+
+    fun withSide(spec: ThemeSpec, night: Boolean, change: (ThemeSide) -> ThemeSide): ThemeSpec {
+        return if (night) {
+            spec.copy(dark = change(spec.dark).opaque())
+        } else {
+            spec.copy(light = change(spec.light).opaque())
+        }
+    }
+
+    fun withShape(spec: ThemeSpec, change: (ThemeShape) -> ThemeShape): ThemeSpec =
+        spec.copy(shape = change(spec.shape).clamped())
+
+    /**
+     * Switches the kind. [imageReady] is whether the editing side already has a picture to show.
+     * Without one the first bundled picture is used, so the user never sees an empty "image".
+     */
+    fun setKind(spec: ThemeSpec, night: Boolean, kind: BackgroundKind, imageReady: Boolean): ThemeSpec {
+        if (spec.shape.backgroundKind == kind) return spec
+        if (kind == BackgroundKind.IMAGE) {
+            if (!imageReady) return ThemePresets.apply(spec, "snow")
+            return withShape(spec) { it.copy(backgroundKind = kind) }
+        }
+        var next = withShape(spec) { it.copy(backgroundKind = kind) }
+        if (kind == BackgroundKind.GRADIENT) {
+            // A gradient whose two ends are the same looks like nothing happened.
+            next = withSide(next, night) { side ->
+                if (side.backgroundEnd != side.background) {
+                    side
+                } else {
+                    val toward = if (luminance(side.background) >= 0.5) 0xFF000000.toInt() else 0xFFFFFFFF.toInt()
+                    side.copy(backgroundEnd = mix(side.background, toward, 0.18f))
+                }
+            }
+        }
+        return next
+    }
+
+    /** A plain color sets both ends, so switching to a gradient later starts from it. */
+    fun solidColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(background = color, backgroundEnd = color) }
+
+    fun gradientTop(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(background = color) }
+
+    fun gradientBottom(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(backgroundEnd = color) }
+
+    /** The pressed face, and the preview bubble that floats over it, follow the face. */
+    fun keyColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(key = color, keyPressed = pressedFill(color), keyPreview = color) }
+
+    fun actionKeyColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(keyAction = color) }
+
+    /** The space key's label follows, or it would keep the old color. */
+    fun keyTextColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(label = color, spaceLabel = color) }
+
+    fun keyBorderColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(keyBorder = color) }
+
+    fun frameColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(frame = color) }
+
+    fun candidateBarColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(candidateBar = color) }
+
+    fun candidateSelected(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(candidateSelected = color) }
+
+    /** The finger-down fill is worked out from the face again. */
+    fun candidateUnselected(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(candidateUnselected = color, candidatePressed = pressedFill(color)) }
+
+    fun candidateText(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(candidateText = color) }
+
+    /** Only "own color" turns [ThemeShape.candidateBarOwn] on. */
+    fun candidateBarOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
+        withShape(spec) { it.copy(candidateBarOwn = own) }
+
+    fun animation(spec: ThemeSpec, animation: KeyAnimation): ThemeSpec =
+        withShape(spec) { it.copy(animation = animation) }
+
+    /** Paper or ink. Colors of the keys and chips, and the key border and corner, take its values. */
+    fun startingStyle(spec: ThemeSpec, style: StartingStyle): ThemeSpec {
+        val base = ThemeSpec.of(style.theme())
+        val solid = spec.shape.backgroundKind == BackgroundKind.SOLID
+        fun side(old: ThemeSide, new: ThemeSide): ThemeSide {
+            var next = KEY_FIELDS(old, new)
+            if (solid) {
+                // A plain color is part of the look. A gradient or a picture is the user's choice.
+                next = next.copy(
+                    background = new.background,
+                    backgroundEnd = new.backgroundEnd,
+                    candidateBar = new.candidateBar,
+                )
+            }
+            return next.opaque()
+        }
+        return spec.copy(
+            light = side(spec.light, base.light),
+            dark = side(spec.dark, base.dark),
+            shape = spec.shape.copy(
+                keyBorderStyle = base.shape.keyBorderStyle,
+                keyBorderDp = base.shape.keyBorderDp,
+                keyCornerDp = base.shape.keyCornerDp,
+                previewLingerMs = base.shape.previewLingerMs,
+                candidateBarOwn = if (solid) base.shape.candidateBarOwn else spec.shape.candidateBarOwn,
+            ).clamped(),
+        )
+    }
+
+    /** The style the keys currently match, or null once the user changed something. */
+    fun matchingStyle(spec: ThemeSpec): StartingStyle? {
+        for (style in StartingStyle.values()) {
+            val base = ThemeSpec.of(style.theme())
+            val same = KEY_FIELDS(spec.light, base.light) == spec.light &&
+                KEY_FIELDS(spec.dark, base.dark) == spec.dark &&
+                spec.shape.keyBorderStyle == base.shape.keyBorderStyle &&
+                spec.shape.keyCornerDp == base.shape.keyCornerDp
+            if (same) return style
+        }
+        return null
+    }
+
+    /**
+     * The new place of the picture on the editing side. A bundled picture has one place for both
+     * sides, so both move together. The user's own photo keeps a place for each side.
+     */
+    fun position(spec: ThemeSpec, night: Boolean, landscape: Boolean, position: ImagePosition): ThemeSpec {
+        val place = position.clamped()
+        fun moved(image: com.fskeyboard.ime.ui.ThemeImage) =
+            if (landscape) image.copy(landscape = place) else image.copy(portrait = place)
+        val mine = spec.image(night)
+        val preset = mine.presetId
+        val other = spec.image(!night)
+        val shared = preset != null && other.presetId == preset
+        val light = if (!night || shared) moved(spec.lightImage) else spec.lightImage
+        val dark = if (night || shared) moved(spec.darkImage) else spec.darkImage
+        return spec.copy(lightImage = light, darkImage = dark)
+    }
+}
+
+/** What the clarity row says about one side. */
+internal enum class LegibilityIssue {
+    NONE, KEYS, CANDIDATES, BOTH;
+
+    val ok: Boolean get() = this == NONE
+}
+
+/** Thin wrapper over [ThemeLegibility] for the editor: one verdict, and a fix that checks both sides. */
+internal object ThemeLegibilityCheck {
+    fun issue(spec: ThemeSpec, night: Boolean, samples: List<Int>): LegibilityIssue {
+        val keys = ThemeLegibility.keys(spec, night, samples) < ThemeLegibility.THRESHOLD
+        val candidates = ThemeLegibility.candidates(spec, night, samples) < ThemeLegibility.THRESHOLD
+        return when {
+            keys && candidates -> LegibilityIssue.BOTH
+            keys -> LegibilityIssue.KEYS
+            candidates -> LegibilityIssue.CANDIDATES
+            else -> LegibilityIssue.NONE
+        }
+    }
+
+    /**
+     * Fixes the editing side. The see-through share is common to both sides, so lowering it can
+     * change the other side. If the other side passed before and does not now, it is fixed too.
+     */
+    fun fix(spec: ThemeSpec, night: Boolean, samples: List<Int>, otherSamples: List<Int>): ThemeSpec {
+        val otherWasFine = issue(spec, !night, otherSamples).ok
+        var next = spec
+        repeat(MAX_ROUNDS) {
+            val mineFine = issue(next, night, samples).ok
+            val otherFine = !otherWasFine || issue(next, !night, otherSamples).ok
+            if (mineFine && otherFine) return next
+            next = ThemeLegibility.fix(next, night, samples)
+            if (otherWasFine) next = ThemeLegibility.fix(next, !night, otherSamples)
+        }
+        return next
+    }
+
+    private const val MAX_ROUNDS = 4
+}
+
+/** The colors behind the keyboard that [ThemeLegibility] needs. */
+internal object ThemeSamples {
+    /**
+     * A plain color gives one, a gradient two, a picture the [imageSamples] worked out from its
+     * thumbnail. A picture that has not been read yet falls back to the color.
+     */
+    fun of(spec: ThemeSpec, night: Boolean, imageSamples: List<Int>?): List<Int> {
+        val side = spec.side(night)
+        return when (spec.shape.backgroundKind) {
+            BackgroundKind.SOLID -> listOf(side.background)
+            BackgroundKind.GRADIENT -> listOf(side.background, side.backgroundEnd)
+            BackgroundKind.IMAGE -> imageSamples?.takeIf { it.isNotEmpty() } ?: listOf(side.background)
+        }
+    }
+
+    /** The 2nd and 98th percentile of the pixels' brightness. Empty for no pixels. */
+    fun percentiles(pixels: IntArray): List<Int> {
+        if (pixels.isEmpty()) return emptyList()
+        val sorted = pixels
+            .map { it or 0xFF000000.toInt() }
+            .map { it to luminance(it) }
+            .sortedBy { it.second }
+            .map { it.first }
+        val low = ((sorted.size - 1) * 0.02).roundToInt()
+        val high = ((sorted.size - 1) * 0.98).roundToInt()
+        return listOf(sorted[low], sorted[high])
+    }
+}
+
+/** Moving and zooming the picture. Pure, so the arithmetic is tested without a screen. */
+internal object ImageGesture {
+    /**
+     * The part of the picture the view shows after it moved [dxPx], [dyPx] on a [viewW]×[viewH]
+     * view and its zoom was multiplied by [zoomBy]. The zoom stays centered on what the view
+     * showed. Never leaves the picture. Null when a size cannot be used.
+     */
+    fun movedCrop(
+        srcW: Int,
+        srcH: Int,
+        viewW: Int,
+        viewH: Int,
+        start: ImagePosition,
+        dxPx: Float,
+        dyPx: Float,
+        zoomBy: Float = 1f,
+    ): CropRect? {
+        val from = coverCrop(srcW, srcH, viewW, viewH, start) ?: return null
+        val size = coverCrop(srcW, srcH, viewW, viewH, ImagePosition(50, 50, zoomed(start, zoomBy))) ?: return null
+        val perPixel = size.width / viewW.toFloat()
+        val left = from.left + from.width / 2f - dxPx * perPixel - size.width / 2f
+        val top = from.top + from.height / 2f - dyPx * perPixel - size.height / 2f
+        return CropRect(
+            left = left.coerceIn(0f, (srcW - size.width).coerceAtLeast(0f)),
+            top = top.coerceIn(0f, (srcH - size.height).coerceAtLeast(0f)),
+            width = size.width,
+            height = size.height,
+        )
+    }
+
+    /** [movedCrop] as the place that is stored, in whole percents. */
+    fun moved(
+        srcW: Int,
+        srcH: Int,
+        viewW: Int,
+        viewH: Int,
+        start: ImagePosition,
+        dxPx: Float,
+        dyPx: Float,
+        zoomBy: Float = 1f,
+    ): ImagePosition {
+        val crop = movedCrop(srcW, srcH, viewW, viewH, start, dxPx, dyPx, zoomBy) ?: return start
+        return ImagePosition(
+            x = percentOf(crop.left, srcW - crop.width),
+            y = percentOf(crop.top, srcH - crop.height),
+            zoom = zoomed(start, zoomBy),
+        ).clamped()
+    }
+
+    private fun zoomed(start: ImagePosition, by: Float): Float = (start.zoom * by).coerceIn(1f, 3f)
+
+    private fun percentOf(offset: Float, extra: Float): Int {
+        if (extra <= 0f) return 50
+        return (offset / extra * 100f).roundToInt().coerceIn(0, 100)
+    }
+
+    /** Scale and offset that turn a picture drawn for [from] into one that shows [to]. */
+    data class Live(val scaleX: Float, val offsetX: Float, val scaleY: Float, val offsetY: Float)
+
+    fun live(from: CropRect, to: CropRect, viewW: Int, viewH: Int): Live? {
+        if (from.width <= 0f || from.height <= 0f || to.width <= 0f || to.height <= 0f) return null
+        if (viewW <= 0 || viewH <= 0) return null
+        return Live(
+            scaleX = from.width / to.width,
+            offsetX = (from.left - to.left) * viewW / to.width,
+            scaleY = from.height / to.height,
+            offsetY = (from.top - to.top) * viewH / to.height,
+        )
+    }
+}

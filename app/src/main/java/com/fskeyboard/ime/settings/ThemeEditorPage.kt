@@ -1,0 +1,877 @@
+package com.fskeyboard.ime.settings
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.Build
+import android.provider.MediaStore
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import com.fskeyboard.ime.R
+import com.fskeyboard.ime.ui.AppearancePipeline
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.PHOTO_SIDE_DARK
+import com.fskeyboard.ime.ui.PHOTO_SIDE_LIGHT
+import com.fskeyboard.ime.ui.PRESET_IMAGE_IDS
+import com.fskeyboard.ime.ui.CopyResult
+import com.fskeyboard.ime.ui.ThemePresets
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.appearanceDir
+import com.fskeyboard.ime.ui.copyAppearanceStream
+import com.fskeyboard.ime.ui.dp
+import com.fskeyboard.ime.ui.imageAvailable
+import com.fskeyboard.ime.ui.isNightMode
+import com.fskeyboard.ime.ui.loadThemeSpec
+import com.fskeyboard.ime.ui.presetAssetPath
+import com.fskeyboard.ime.ui.BackdropSource
+import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * The theme editor: a preview that stays put, and settings under it that scroll. Everything reads
+ * and writes one [ThemeSpec]. A change shows in the preview and is saved at once; the keyboard
+ * picks it up the next time it opens, as it did before.
+ */
+internal class ThemeEditorPage(
+    private val activity: Activity,
+    private val prefs: KeyboardPreferences,
+    private val content: FrameLayout,
+    private val undoButton: View,
+    private val photoRequestCode: Int,
+) : ThemePositionHost {
+    private var current: ThemeSpec = loadThemeSpec(activity)
+    private var night: Boolean = activity.isNightMode()
+    private var tab = ThemeTab.BACKGROUND
+    private var panelChoice = PreviewPanel.ZHUYIN
+    private var expanded = false
+    private val undo = ThemeUndoStack()
+    private var released = false
+    private var active = false
+
+    private val deviceLandscape: Boolean =
+        activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private val preview = ThemePreview(activity)
+    private val editorRoot = LinearLayout(activity)
+    private val toggles = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val tabRow = FrameLayout(activity)
+    private val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+    private val listScroll = ScrollView(activity)
+    private val legibilityText = TextView(activity)
+    private val legibilityFix: TextView
+    private var positionScreen: ThemeImagePositionScreen? = null
+
+    // Own photo import
+    private var progressDialog: AlertDialog? = null
+    private val copyCancelled = AtomicBoolean(false)
+    private var pickTile: View? = null
+    private val thumbs = HashMap<String, Bitmap>()
+
+    private val onImageBusy: () -> Unit = { pickTile?.isEnabled = false }
+    private val onImageIdle: () -> Unit = { pickTile?.isEnabled = true }
+    private val onPhotoApplied: (Boolean) -> Unit = { appliedNight -> photoApplied(appliedNight) }
+
+    init {
+        legibilityText.apply {
+            textSize = 15f
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        legibilityFix = ThemeViews.button(activity, activity.getString(R.string.theme_legibility_fix)) { fixLegibility() }
+        build()
+        undoButton.setOnClickListener { undoOnce() }
+        AppearancePipeline.onActive = onImageBusy
+        AppearancePipeline.onIdle = onImageIdle
+        AppearancePipeline.onPhotoApplied = onPhotoApplied
+    }
+
+    // ---------------------------------------------------------------
+    // Layout
+    // ---------------------------------------------------------------
+
+    private fun build() {
+        editorRoot.orientation = if (deviceLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        preview.rowDp = prefs.rowHeightDp()
+        preview.landscapeRowDp = prefs.landscapeRowHeightDp()
+        preview.virtualWidthPx = activity.resources.displayMetrics.widthPixels
+        if (!deviceLandscape) {
+            // Leaves room for the settings under it, on short phones too.
+            preview.maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
+        }
+        preview.contentDescription = activity.getString(R.string.theme_preview_description)
+
+        val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        left.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        toggles.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
+        left.addView(toggles, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        val right = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        tabRow.setPadding(activity.dp(12), activity.dp(4), activity.dp(12), activity.dp(4))
+        right.addView(tabRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        list.setPadding(activity.dp(16), 0, activity.dp(16), activity.dp(16))
+        listScroll.addView(list, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        right.addView(listScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        val legibility = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = activity.dp(56)
+            setPadding(activity.dp(16), activity.dp(4), activity.dp(16), activity.dp(4))
+        }
+        legibility.addView(legibilityText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        legibility.addView(legibilityFix, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        right.addView(legibility, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        if (deviceLandscape) {
+            // The preview on the left stays whole. The settings on the right scroll by themselves.
+            val leftScroll = ScrollView(activity).apply { addView(left) }
+            editorRoot.addView(leftScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+            editorRoot.addView(right, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        } else {
+            editorRoot.addView(left, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+            editorRoot.addView(right, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        content.addView(editorRoot, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+
+    // ---------------------------------------------------------------
+    // Lifecycle, called by the settings activity
+    // ---------------------------------------------------------------
+
+    /** The page was opened. Starts from what is stored, with a fresh undo list. */
+    fun onShown() {
+        if (released) return
+        active = true
+        current = loadThemeSpec(activity)
+        night = activity.isNightMode()
+        undo.clear()
+        closePosition()
+        refreshAll()
+        preview.setActive(true)
+    }
+
+    /** The page was left. */
+    fun onHidden() {
+        active = false
+        onPaused()
+    }
+
+    /**
+     * The activity paused. The bubble is its own window, so it comes down. Edits are saved as they
+     * are made, so nothing is written here: a photo may be saved in the background just now.
+     */
+    fun onPaused() {
+        if (released) return
+        preview.setActive(false)
+        positionScreen?.setActive(false)
+    }
+
+    fun onResumed() {
+        if (released || !active) return
+        val screen = positionScreen
+        if (screen != null) screen.setActive(true) else preview.setActive(true)
+    }
+
+    /** True when the back key was used to close the position screen. */
+    fun onBack(): Boolean {
+        if (positionScreen == null) return false
+        closePosition()
+        return true
+    }
+
+    fun release() {
+        if (released) return
+        released = true
+        copyCancelled.set(true)
+        dismissProgress()
+        closePosition()
+        preview.release()
+        if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
+        if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
+        if (AppearancePipeline.onPhotoApplied === onPhotoApplied) AppearancePipeline.onPhotoApplied = null
+    }
+
+    // ---------------------------------------------------------------
+    // Editing
+    // ---------------------------------------------------------------
+
+    private fun persist(flush: Boolean) {
+        prefs.setThemeSpec(current, flush)
+    }
+
+    /** One change, one undo step. */
+    private fun edit(rebuildList: Boolean = true, change: (ThemeSpec) -> ThemeSpec) {
+        val before = current
+        val after = change(before)
+        if (after == before) return
+        undo.record(before, after)
+        current = after
+        persist(flush = true)
+        refreshPreview()
+        refreshLegibility()
+        if (rebuildList) rebuildList()
+        updateUndo()
+    }
+
+    private fun undoOnce() {
+        val previous = undo.undo() ?: return
+        current = previous
+        persist(flush = true)
+        refreshAll()
+    }
+
+    private fun updateUndo() {
+        val can = undo.canUndo()
+        undoButton.isEnabled = can
+        undoButton.alpha = if (can) 1f else 0.4f
+    }
+
+    fun confirmReset() {
+        AlertDialog.Builder(activity)
+            .setMessage(R.string.theme_reset_message)
+            .setPositiveButton(R.string.theme_reset_ok) { _, _ -> reset() }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun reset() {
+        copyCancelled.set(true)
+        dismissProgress()
+        AppearancePipeline.requestOfficialDelete(dir())
+        prefs.setKeyboardTheme(KeyboardTheme.paper())
+        prefs.resetThemeSpec(flush = true)
+        current = prefs.themeSpec()
+        undo.clear()
+        refreshAll()
+    }
+
+    // ThemePositionHost
+
+    override fun spec(): ThemeSpec = current
+
+    override fun night(): Boolean = night
+
+    override fun dir(): File = appearanceDir(activity)
+
+    override fun rowDp(): Int = prefs.rowHeightDp()
+
+    override fun landscapeRowDp(): Int = prefs.landscapeRowHeightDp()
+
+    override fun beginStep() {
+        undo.begin(current)
+    }
+
+    override fun setSpec(spec: ThemeSpec) {
+        current = spec
+        persist(flush = false)
+    }
+
+    override fun endStep() {
+        undo.end(current)
+        persist(flush = true)
+        updateUndo()
+    }
+
+    override fun oneShot(change: (ThemeSpec) -> ThemeSpec) {
+        val before = current
+        val after = change(before)
+        if (after == before) return
+        undo.record(before, after)
+        current = after
+        persist(flush = true)
+        updateUndo()
+    }
+
+    // ---------------------------------------------------------------
+    // Refresh
+    // ---------------------------------------------------------------
+
+    private fun previewPanel(): PreviewPanel = if (tab == ThemeTab.CANDIDATES) PreviewPanel.CANDIDATES else panelChoice
+
+    private fun refreshAll() {
+        rebuildToggles()
+        rebuildTabs()
+        rebuildList()
+        refreshPreview()
+        refreshLegibility()
+        updateUndo()
+    }
+
+    private fun refreshPreview() {
+        if (released) return
+        preview.bind(current, night, deviceLandscape, previewPanel(), expanded, dir())
+    }
+
+    private fun rebuildToggles() {
+        toggles.removeAllViews()
+        toggles.addView(
+            ThemeViews.chipRow(
+                activity,
+                listOf(activity.getString(R.string.theme_side_light), activity.getString(R.string.theme_side_dark)),
+                if (night) 1 else 0,
+            ) { index ->
+                night = index == 1
+                refreshAll()
+            },
+        )
+        val second = if (tab == ThemeTab.CANDIDATES) {
+            ThemeViews.chipRow(
+                activity,
+                listOf(activity.getString(R.string.theme_panel_collapse), activity.getString(R.string.theme_panel_expand)),
+                if (expanded) 1 else 0,
+            ) { index ->
+                expanded = index == 1
+                rebuildToggles()
+                refreshPreview()
+            }
+        } else {
+            val panels = listOf(PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.EMOJI, PreviewPanel.HANDWRITING)
+            ThemeViews.chipRow(
+                activity,
+                listOf(
+                    activity.getString(R.string.theme_panel_zhuyin),
+                    activity.getString(R.string.theme_panel_english),
+                    activity.getString(R.string.theme_panel_emoji),
+                    activity.getString(R.string.theme_panel_handwriting),
+                ),
+                panels.indexOf(panelChoice),
+            ) { index ->
+                panelChoice = panels[index]
+                rebuildToggles()
+                refreshPreview()
+            }
+        }
+        toggles.addView(second)
+    }
+
+    private fun rebuildTabs() {
+        tabRow.removeAllViews()
+        val tabs = ThemeTab.values().toList()
+        val names = listOf(
+            activity.getString(R.string.theme_tab_background),
+            activity.getString(R.string.theme_tab_frame),
+            activity.getString(R.string.theme_tab_keys),
+            activity.getString(R.string.theme_tab_candidates),
+        )
+        tabRow.addView(
+            ThemeViews.chipRow(activity, names, tabs.indexOf(tab)) { index ->
+                tab = tabs[index]
+                rebuildToggles()
+                rebuildTabs()
+                rebuildList()
+                refreshPreview()
+                listScroll.scrollTo(0, 0)
+            },
+        )
+    }
+
+    private fun rebuildList() {
+        val keep = listScroll.scrollY
+        list.removeAllViews()
+        pickTile = null
+        for (item in ThemeEditorRules.items(tab, current.shape)) addItem(item)
+        listScroll.post { listScroll.scrollTo(0, keep) }
+    }
+
+    // ---------------------------------------------------------------
+    // Rows
+    // ---------------------------------------------------------------
+
+    private fun side() = current.side(night)
+
+    private fun s(id: Int): String = activity.getString(id)
+
+    private fun addItem(item: ThemeItem) {
+        val shape = current.shape
+        when (item) {
+            ThemeItem.BACKGROUND_KIND -> {
+                val kinds = listOf(BackgroundKind.IMAGE, BackgroundKind.SOLID, BackgroundKind.GRADIENT)
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_bg_kind)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_kind_image), s(R.string.theme_kind_solid), s(R.string.theme_kind_gradient)),
+                        kinds.indexOf(shape.backgroundKind),
+                    ) { index ->
+                        val ready = imageAvailable(current.image(night), dir(), night)
+                        edit { ThemeEdits.setKind(it, night, kinds[index], ready) }
+                    },
+                )
+            }
+            ThemeItem.BACKGROUND_THUMBS -> addThumbnails()
+            ThemeItem.BACKGROUND_ADJUST -> list.addView(
+                ThemeViews.button(activity, s(R.string.theme_adjust_position)) { openPosition() },
+                wrap(top = 8),
+            )
+            ThemeItem.BACKGROUND_COLOR -> addColor(R.string.theme_bg_color, side().background) { spec, c ->
+                ThemeEdits.solidColor(spec, night, c)
+            }
+            ThemeItem.GRADIENT_TOP -> addColor(R.string.theme_gradient_top, side().background) { spec, c ->
+                ThemeEdits.gradientTop(spec, night, c)
+            }
+            ThemeItem.GRADIENT_BOTTOM -> addColor(R.string.theme_gradient_bottom, side().backgroundEnd) { spec, c ->
+                ThemeEdits.gradientBottom(spec, night, c)
+            }
+            ThemeItem.DIM -> addSlider(R.string.theme_dim, 0, 80, shape.dimPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(dimPercent = v) }
+            }
+            ThemeItem.BLUR -> addSlider(R.string.theme_blur, 0, 12, shape.blur, "") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(blur = v) }
+            }
+            ThemeItem.KEY_THROUGH -> addSlider(R.string.theme_key_through, 0, 80, shape.keyThroughPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(keyThroughPercent = v) }
+            }
+            ThemeItem.WINDOW_ALPHA -> addSlider(R.string.theme_window_alpha, 0, 100, shape.windowAlphaPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(windowAlphaPercent = v) }
+            }
+
+            ThemeItem.FRAME_STYLE -> {
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_frame_style)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_frame_none), s(R.string.theme_frame_edge)),
+                        if (shape.frameEnabled) 1 else 0,
+                    ) { index -> edit { ThemeEdits.withShape(it) { sh -> sh.copy(frameEnabled = index == 1) } } },
+                )
+            }
+            ThemeItem.FRAME_THICKNESS -> addHalfDpSlider(R.string.theme_frame_thickness, 1, 10, shape.frameDp) { spec, dp ->
+                ThemeEdits.withShape(spec) { it.copy(frameDp = dp) }
+            }
+            ThemeItem.FRAME_CORNER -> addSlider(R.string.theme_frame_corner, 0, 32, shape.frameCornerDp, " dp") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(frameCornerDp = v) }
+            }
+            ThemeItem.FRAME_COLOR -> addColor(R.string.theme_frame_color, side().frame) { spec, c ->
+                ThemeEdits.frameColor(spec, night, c)
+            }
+
+            ThemeItem.START_STYLE -> {
+                val styles = StartingStyle.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_start_style)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_start_paper), s(R.string.theme_start_ink)),
+                        styles.indexOf(ThemeEdits.matchingStyle(current)),
+                    ) { index -> edit { ThemeEdits.startingStyle(it, styles[index]) } },
+                )
+            }
+            ThemeItem.KEY_BORDER_STYLE -> {
+                val styles = listOf(KeyBorderStyle.NONE, KeyBorderStyle.FULL, KeyBorderStyle.BOTTOM)
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_key_border)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_border_none), s(R.string.theme_border_full), s(R.string.theme_border_bottom)),
+                        styles.indexOf(shape.keyBorderStyle),
+                    ) { index -> edit { ThemeEdits.withShape(it) { sh -> sh.copy(keyBorderStyle = styles[index]) } } },
+                )
+            }
+            ThemeItem.KEY_BORDER_THICKNESS -> addHalfDpSlider(R.string.theme_key_border_thickness, 1, 8, shape.keyBorderDp) { spec, dp ->
+                ThemeEdits.withShape(spec) { it.copy(keyBorderDp = dp) }
+            }
+            ThemeItem.KEY_CORNER -> addSlider(R.string.theme_key_corner, 0, 20, shape.keyCornerDp, " dp") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(keyCornerDp = v) }
+            }
+            ThemeItem.KEY_BORDER_COLOR -> addColor(R.string.theme_key_border_color, side().keyBorder) { spec, c ->
+                ThemeEdits.keyBorderColor(spec, night, c)
+            }
+            ThemeItem.KEY_COLOR -> addColor(R.string.theme_key_color, side().key) { spec, c ->
+                ThemeEdits.keyColor(spec, night, c)
+            }
+            ThemeItem.ACTION_KEY_COLOR -> addColor(R.string.theme_action_key_color, side().keyAction) { spec, c ->
+                ThemeEdits.actionKeyColor(spec, night, c)
+            }
+            ThemeItem.KEY_TEXT_COLOR -> addColor(R.string.theme_key_text_color, side().label) { spec, c ->
+                ThemeEdits.keyTextColor(spec, night, c)
+            }
+            ThemeItem.KEY_ANIMATION -> {
+                val animations = listOf(
+                    KeyAnimation.NONE,
+                    KeyAnimation.POP,
+                    KeyAnimation.RIPPLE,
+                    KeyAnimation.FLASH,
+                    KeyAnimation.SINK,
+                )
+                list.addView(ThemeViews.heading(activity, s(R.string.appearance_animation_label)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.appearance_animation_none),
+                            s(R.string.appearance_animation_pop),
+                            s(R.string.appearance_animation_ripple),
+                            s(R.string.appearance_animation_flash),
+                            s(R.string.appearance_animation_sink),
+                        ),
+                        animations.indexOf(shape.animation),
+                    ) { index ->
+                        edit { ThemeEdits.animation(it, animations[index]) }
+                        preview.post { preview.playAnimationSample() }
+                    },
+                )
+            }
+
+            ThemeItem.CANDIDATE_BAR_MODE -> {
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_cand_bar)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_cand_follow), s(R.string.theme_cand_own)),
+                        if (shape.candidateBarOwn) 1 else 0,
+                    ) { index -> edit { ThemeEdits.candidateBarOwn(it, index == 1) } },
+                )
+            }
+            ThemeItem.CANDIDATE_BAR_COLOR -> addColor(R.string.theme_cand_bar_color, side().candidateBar) { spec, c ->
+                ThemeEdits.candidateBarColor(spec, night, c)
+            }
+            ThemeItem.CANDIDATE_SELECTED -> addColor(R.string.theme_cand_selected, side().candidateSelected) { spec, c ->
+                ThemeEdits.candidateSelected(spec, night, c)
+            }
+            ThemeItem.CANDIDATE_UNSELECTED -> addColor(R.string.theme_cand_unselected, side().candidateUnselected) { spec, c ->
+                ThemeEdits.candidateUnselected(spec, night, c)
+            }
+            ThemeItem.CANDIDATE_TEXT -> addColor(R.string.theme_cand_text, side().candidateText) { spec, c ->
+                ThemeEdits.candidateText(spec, night, c)
+            }
+            ThemeItem.CANDIDATE_THROUGH -> addSlider(R.string.theme_cand_through, 0, 80, shape.candidateThroughPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(candidateThroughPercent = v) }
+            }
+        }
+    }
+
+    private fun wrap(top: Int = 0) = LinearLayout.LayoutParams(
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+        ViewGroup.LayoutParams.WRAP_CONTENT,
+    ).apply { setMargins(0, activity.dp(top), 0, 0) }
+
+    private fun addColor(label: Int, color: Int, apply: (ThemeSpec, Int) -> ThemeSpec) {
+        val name = s(label)
+        list.addView(
+            ThemeViews.colorRow(activity, name, color) {
+                ThemeColorPicker.show(activity, name, color, themeColors()) { picked ->
+                    edit { apply(it, picked) }
+                }
+            },
+        )
+    }
+
+    /** The colors this side uses now, for the swatches in the color dialog. */
+    private fun themeColors(): List<Int> {
+        val side = side()
+        return listOf(
+            side.background,
+            side.backgroundEnd,
+            side.key,
+            side.keyAction,
+            side.label,
+            side.hint,
+            side.keyBorder,
+            side.frame,
+            side.candidateBar,
+            side.candidateSelected,
+            side.candidateUnselected,
+            side.candidateText,
+        )
+    }
+
+    private fun addSlider(label: Int, min: Int, max: Int, value: Int, unit: String, apply: (ThemeSpec, Int) -> ThemeSpec) {
+        list.addView(
+            ThemeViews.slider(
+                activity,
+                s(label),
+                min,
+                max,
+                value,
+                describe = { "$it$unit" },
+                begin = { undo.begin(current) },
+                change = { v ->
+                    current = apply(current, v)
+                    persist(flush = false)
+                    refreshPreview()
+                    refreshLegibility()
+                },
+                end = {
+                    undo.end(current)
+                    persist(flush = true)
+                    updateUndo()
+                },
+            ),
+        )
+    }
+
+    /** Thickness in steps of half a dp. The slider counts the steps. */
+    private fun addHalfDpSlider(label: Int, min: Int, max: Int, dp: Float, apply: (ThemeSpec, Float) -> ThemeSpec) {
+        list.addView(
+            ThemeViews.slider(
+                activity,
+                s(label),
+                min,
+                max,
+                (dp * 2f).toInt().coerceIn(min, max),
+                describe = { "${it / 2f} dp" },
+                begin = { undo.begin(current) },
+                change = { v ->
+                    current = apply(current, v / 2f)
+                    persist(flush = false)
+                    refreshPreview()
+                },
+                end = {
+                    undo.end(current)
+                    persist(flush = true)
+                    updateUndo()
+                },
+            ),
+        )
+    }
+
+    // ---------------------------------------------------------------
+    // Pictures
+    // ---------------------------------------------------------------
+
+    private fun addThumbnails() {
+        list.addView(ThemeViews.heading(activity, s(R.string.theme_bg_photos)))
+        val row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+        val chosen = current.image(night).presetId
+        val names = mapOf(
+            "snow" to s(R.string.theme_preset_snow),
+            "coast" to s(R.string.theme_preset_coast),
+            "cloudsea" to s(R.string.theme_preset_cloudsea),
+            "tea" to s(R.string.theme_preset_tea),
+            "bokeh" to s(R.string.theme_preset_bokeh),
+        )
+        for (id in PRESET_IMAGE_IDS) {
+            val name = names[id] ?: id
+            row.addView(thumbnailTile(id, name, selected = chosen == id), tileParams())
+        }
+        val own = TextView(activity).apply {
+            text = s(R.string.theme_preset_own)
+            textSize = 14f
+            gravity = Gravity.CENTER
+            background = ThemeViews.selectedFill(activity, chosen == null, radiusDp = 8)
+            isSelected = chosen == null
+            isClickable = true
+            isFocusable = true
+            isEnabled = AppearancePipeline.isIdle()
+            contentDescription = s(R.string.theme_preset_own)
+            if (Build.VERSION.SDK_INT >= 30) {
+                stateDescription = if (chosen == null) s(R.string.theme_selected) else null
+            }
+            setOnClickListener { pickPhoto() }
+        }
+        pickTile = own
+        row.addView(own, tileParams())
+        list.addView(HorizontalScrollView(activity).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        })
+    }
+
+    private fun tileParams() = LinearLayout.LayoutParams(activity.dp(TILE_DP), activity.dp(TILE_DP)).apply {
+        setMargins(0, 0, activity.dp(8), 0)
+    }
+
+    private fun thumbnailTile(id: String, name: String, selected: Boolean): View {
+        val frame = FrameLayout(activity).apply {
+            background = ThemeViews.selectedFill(activity, selected, radiusDp = 8)
+            setPadding(activity.dp(3), activity.dp(3), activity.dp(3), activity.dp(3))
+            isSelected = selected
+            isClickable = true
+            isFocusable = true
+            contentDescription = name
+            if (Build.VERSION.SDK_INT >= 30) {
+                stateDescription = if (selected) s(R.string.theme_selected) else null
+            }
+            setOnClickListener { edit { ThemePresets.apply(it, id) } }
+        }
+        val image = ImageView(activity).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        frame.addView(image, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        val path = presetAssetPath(id, night)
+        val cached = thumbs[path]
+        if (cached != null) {
+            image.setImageBitmap(cached)
+        } else {
+            image.tag = path
+            ThemeImageInfo.loadThumbnail(activity, BackdropSource.Asset(path), THUMB_EDGE) { bitmap ->
+                if (bitmap == null || released) return@loadThumbnail
+                thumbs[path] = bitmap
+                if (image.tag == path) image.setImageBitmap(bitmap)
+            }
+        }
+        return frame
+    }
+
+    private fun openPosition() {
+        if (positionScreen != null || released) return
+        val screen = ThemeImagePositionScreen(activity, this) { closePosition() }
+        positionScreen = screen
+        editorRoot.visibility = View.GONE
+        preview.setActive(false)
+        content.addView(screen.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        screen.open()
+    }
+
+    private fun closePosition() {
+        val screen = positionScreen ?: return
+        positionScreen = null
+        screen.setActive(false)
+        screen.release()
+        content.removeView(screen.view)
+        editorRoot.visibility = View.VISIBLE
+        if (!released) {
+            refreshAll()
+            if (active) preview.setActive(true)
+        }
+    }
+
+    // Own photo import
+
+    @Suppress("DEPRECATION")
+    private fun pickPhoto() {
+        if (!AppearancePipeline.isIdle()) return
+        val intent = if (Build.VERSION.SDK_INT >= 33) {
+            Intent(MediaStore.ACTION_PICK_IMAGES)
+        } else {
+            Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "image/*"
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
+        activity.startActivityForResult(intent, photoRequestCode)
+    }
+
+    /** The system picker returned [uri]. The photo is for the side being edited. */
+    fun onPhotoPicked(uri: android.net.Uri) {
+        if (!AppearancePipeline.isIdle() || activity.isFinishing || released) return
+        val forNight = night
+        val gen = System.currentTimeMillis()
+        copyCancelled.set(false)
+        AppearancePipeline.beginGeneration(gen)
+        val dir = appearanceDir(activity)
+        val incoming = File(dir, "incoming-$gen")
+        val ok = File(dir, "incoming-$gen.ok")
+        showProgress()
+        Thread({
+            val result = try {
+                activity.contentResolver.openInputStream(uri)?.use { input ->
+                    copyAppearanceStream(input, incoming, ok, copyCancelled)
+                } ?: CopyResult.CANCELLED
+            } catch (_: Throwable) {
+                CopyResult.CANCELLED
+            }
+            if (result == CopyResult.COPIED) {
+                // The marker says which side the photo is for, in case the app is restarted midway.
+                try {
+                    ok.writeText(if (forNight) PHOTO_SIDE_DARK else PHOTO_SIDE_LIGHT)
+                } catch (_: Exception) {
+                    // Without it the photo goes to the day side.
+                }
+            } else {
+                incoming.delete()
+                ok.delete()
+                File(dir, "abandoned-$gen").apply {
+                    parentFile?.mkdirs()
+                    if (!exists()) createNewFile()
+                }
+            }
+            activity.runOnUiThread {
+                if (result == CopyResult.COPIED) {
+                    dismissProgress()
+                    AppearancePipeline.finish(gen, activity.applicationContext)
+                } else {
+                    if (result == CopyResult.TOO_LARGE && !activity.isDestroyed) {
+                        Toast.makeText(activity, R.string.appearance_image_too_large, Toast.LENGTH_SHORT).show()
+                    }
+                    dismissProgress()
+                    AppearancePipeline.dropGeneration(gen, dir)
+                }
+            }
+        }, "fskeyboard-appearance-copy").start()
+    }
+
+    /** The pipeline saved the photo and pointed the stored theme at it. Take that in, then place it. */
+    private fun photoApplied(appliedNight: Boolean) {
+        if (released) return
+        val before = current
+        val after = prefs.themeSpec()
+        undo.record(before, after)
+        current = after
+        night = appliedNight
+        refreshAll()
+        if (active) openPosition()
+    }
+
+    private fun showProgress() {
+        if (progressDialog?.isShowing == true) return
+        val dialog = AlertDialog.Builder(activity)
+            .setMessage(R.string.appearance_image_reading)
+            .setCancelable(false)
+            .create()
+        progressDialog = dialog
+        dialog.show()
+    }
+
+    private fun dismissProgress() {
+        val dialog = progressDialog ?: return
+        progressDialog = null
+        if (dialog.isShowing) dialog.dismiss()
+    }
+
+    // ---------------------------------------------------------------
+    // Clarity
+    // ---------------------------------------------------------------
+
+    /**
+     * The colors behind the keyboard on one side. A picture is read once on a worker thread; until
+     * it is ready the plain color stands in, and the row is refreshed when the thumbnail arrives.
+     */
+    private fun samplesFor(side: Boolean): List<Int> {
+        val source = themeBackdropSource(current, side, dir())
+        var image: List<Int>? = null
+        if (source != null) {
+            image = ThemeImageInfo.cachedSamples(source)
+            if (image == null) {
+                ThemeImageInfo.requestSamples(activity, source) { if (!released) refreshLegibility() }
+            }
+        }
+        return ThemeSamples.of(current, side, image)
+    }
+
+    private fun refreshLegibility() {
+        if (released) return
+        val issue = ThemeLegibilityCheck.issue(current, night, samplesFor(night))
+        legibilityText.text = when (issue) {
+            LegibilityIssue.NONE -> s(R.string.theme_legibility_ok)
+            LegibilityIssue.KEYS -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_keys))
+            LegibilityIssue.CANDIDATES -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_candidates))
+            LegibilityIssue.BOTH -> activity.getString(R.string.theme_legibility_bad, s(R.string.theme_legibility_both))
+        }
+        legibilityFix.visibility = if (issue.ok) View.GONE else View.VISIBLE
+    }
+
+    private fun fixLegibility() {
+        val mine = samplesFor(night)
+        val other = samplesFor(!night)
+        edit { ThemeLegibilityCheck.fix(it, night, mine, other) }
+    }
+
+    private companion object {
+        const val TILE_DP = 72
+        const val PREVIEW_SHARE = 0.3f
+        const val THUMB_EDGE = 160
+    }
+}

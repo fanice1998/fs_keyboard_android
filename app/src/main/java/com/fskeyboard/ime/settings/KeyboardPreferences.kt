@@ -237,6 +237,17 @@ internal class KeyboardPreferences(context: Context) {
         }
     }
 
+    /**
+     * A new own photo for one side. Only that side's picture is replaced, so a bundled picture on
+     * the other side stays. The colors are not touched.
+     */
+    fun setOwnPhoto(night: Boolean, flush: Boolean = false) {
+        editThemeSpec(flush) { spec ->
+            val shape = spec.shape.copy(backgroundKind = BackgroundKind.IMAGE)
+            if (night) spec.copy(shape = shape, darkImage = ThemeImage()) else spec.copy(shape = shape, lightImage = ThemeImage())
+        }
+    }
+
     private fun recolor(side: ThemeSide, key: String, color: Int): ThemeSide = when (key) {
         KEY_BACKGROUND_COLOR -> side.copy(background = color, backgroundEnd = color)
         KEY_KEY_FILL_COLOR -> side.copy(

@@ -1,0 +1,392 @@
+package com.fskeyboard.ime.settings
+
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CropRect
+import com.fskeyboard.ime.ui.ImagePosition
+import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.ThemeImage
+import com.fskeyboard.ime.ui.ThemePresets
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.coverCrop
+import com.fskeyboard.ime.ui.pressedFill
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ThemeEditorModelTest {
+    private val paper = ThemeSpec.of(KeyboardTheme.paper())
+
+    private fun withDim(spec: ThemeSpec, dim: Int): ThemeSpec =
+        spec.copy(shape = spec.shape.copy(dimPercent = dim))
+
+    private fun withKind(kind: BackgroundKind): ThemeSpec =
+        paper.copy(shape = paper.shape.copy(backgroundKind = kind))
+
+    // Undo
+
+    @Test
+    fun undoKeepsAtLeastThirtySteps() {
+        val stack = ThemeUndoStack()
+        for (i in 1..40) stack.record(withDim(paper, i - 1), withDim(paper, i))
+        assertEquals(40, stack.size)
+        var popped = 0
+        while (stack.undo() != null) popped++
+        assertEquals(40, popped)
+        assertTrue(ThemeUndoStack.DEFAULT_LIMIT >= 30)
+    }
+
+    @Test
+    fun undoDropsTheOldestStepsPastTheLimit() {
+        val stack = ThemeUndoStack()
+        for (i in 1..80) stack.record(withDim(paper, i % 80), withDim(paper, (i + 1) % 80))
+        assertEquals(ThemeUndoStack.DEFAULT_LIMIT, stack.size)
+    }
+
+    @Test
+    fun undoGoesBackOneStepAtATime() {
+        val s0 = withDim(paper, 0)
+        val s1 = withDim(paper, 10)
+        val s2 = withDim(paper, 20)
+        val stack = ThemeUndoStack()
+        stack.record(s0, s1)
+        stack.record(s1, s2)
+        assertEquals(s1, stack.undo())
+        assertEquals(s0, stack.undo())
+        assertNull(stack.undo())
+        assertFalse(stack.canUndo())
+    }
+
+    @Test
+    fun aWholeSliderDragIsOneStep() {
+        val stack = ThemeUndoStack()
+        stack.begin(withDim(paper, 0))
+        // The moves in between are not recorded. Only the end counts.
+        stack.end(withDim(paper, 37))
+        assertEquals(1, stack.size)
+        assertEquals(withDim(paper, 0), stack.undo())
+    }
+
+    @Test
+    fun aStepThatChangedNothingIsNotKept() {
+        val stack = ThemeUndoStack()
+        stack.record(paper, paper)
+        stack.begin(paper)
+        stack.end(paper)
+        assertEquals(0, stack.size)
+    }
+
+    // Which rows each tab shows
+
+    @Test
+    fun backgroundTabFollowsTheKind() {
+        val solid = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.SOLID).shape)
+        assertEquals(
+            listOf(ThemeItem.BACKGROUND_KIND, ThemeItem.BACKGROUND_COLOR, ThemeItem.KEY_THROUGH, ThemeItem.WINDOW_ALPHA),
+            solid,
+        )
+        val gradient = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.GRADIENT).shape)
+        assertTrue(gradient.containsAll(listOf(ThemeItem.GRADIENT_TOP, ThemeItem.GRADIENT_BOTTOM)))
+        assertFalse(gradient.contains(ThemeItem.BACKGROUND_COLOR))
+        assertFalse(gradient.contains(ThemeItem.BLUR))
+        val image = ThemeEditorRules.items(ThemeTab.BACKGROUND, withKind(BackgroundKind.IMAGE).shape)
+        assertTrue(
+            image.containsAll(
+                listOf(ThemeItem.BACKGROUND_THUMBS, ThemeItem.BACKGROUND_ADJUST, ThemeItem.DIM, ThemeItem.BLUR),
+            ),
+        )
+        assertFalse(image.contains(ThemeItem.BACKGROUND_COLOR))
+        assertFalse(image.contains(ThemeItem.GRADIENT_TOP))
+    }
+
+    @Test
+    fun frameTabHidesTheDetailsWhileTheFrameIsOff() {
+        val off = ThemeEditorRules.items(ThemeTab.FRAME, paper.shape.copy(frameEnabled = false))
+        assertEquals(listOf(ThemeItem.FRAME_STYLE), off)
+        val on = ThemeEditorRules.items(ThemeTab.FRAME, paper.shape.copy(frameEnabled = true))
+        assertEquals(
+            listOf(ThemeItem.FRAME_STYLE, ThemeItem.FRAME_THICKNESS, ThemeItem.FRAME_CORNER, ThemeItem.FRAME_COLOR),
+            on,
+        )
+    }
+
+    @Test
+    fun keysTabHidesTheBorderDetailsWithoutABorder() {
+        val none = ThemeEditorRules.items(ThemeTab.KEYS, paper.shape.copy(keyBorderStyle = KeyBorderStyle.NONE))
+        assertFalse(none.contains(ThemeItem.KEY_BORDER_THICKNESS))
+        assertFalse(none.contains(ThemeItem.KEY_BORDER_COLOR))
+        assertTrue(none.containsAll(listOf(ThemeItem.START_STYLE, ThemeItem.KEY_BORDER_STYLE, ThemeItem.KEY_CORNER)))
+        assertTrue(none.containsAll(listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR)))
+        assertTrue(none.contains(ThemeItem.KEY_ANIMATION))
+        for (style in listOf(KeyBorderStyle.FULL, KeyBorderStyle.BOTTOM)) {
+            val some = ThemeEditorRules.items(ThemeTab.KEYS, paper.shape.copy(keyBorderStyle = style))
+            assertTrue(some.contains(ThemeItem.KEY_BORDER_THICKNESS))
+            assertTrue(some.contains(ThemeItem.KEY_BORDER_COLOR))
+        }
+    }
+
+    @Test
+    fun candidateTabOffersTheBarChoiceOnlyOverAnImageOrGradient() {
+        val solid = ThemeEditorRules.items(ThemeTab.CANDIDATES, withKind(BackgroundKind.SOLID).shape)
+        assertFalse(solid.contains(ThemeItem.CANDIDATE_BAR_MODE))
+        assertTrue(solid.contains(ThemeItem.CANDIDATE_BAR_COLOR))
+        val follow = ThemeEditorRules.items(
+            ThemeTab.CANDIDATES,
+            withKind(BackgroundKind.IMAGE).shape.copy(candidateBarOwn = false),
+        )
+        assertTrue(follow.contains(ThemeItem.CANDIDATE_BAR_MODE))
+        assertFalse(follow.contains(ThemeItem.CANDIDATE_BAR_COLOR))
+        val own = ThemeEditorRules.items(
+            ThemeTab.CANDIDATES,
+            withKind(BackgroundKind.GRADIENT).shape.copy(candidateBarOwn = true),
+        )
+        assertTrue(own.containsAll(listOf(ThemeItem.CANDIDATE_BAR_MODE, ThemeItem.CANDIDATE_BAR_COLOR)))
+        for (items in listOf(solid, follow, own)) {
+            assertTrue(
+                items.containsAll(
+                    listOf(
+                        ThemeItem.CANDIDATE_SELECTED,
+                        ThemeItem.CANDIDATE_UNSELECTED,
+                        ThemeItem.CANDIDATE_TEXT,
+                        ThemeItem.CANDIDATE_THROUGH,
+                    ),
+                ),
+            )
+        }
+    }
+
+    // Edits
+
+    @Test
+    fun keyColorMovesThePressedFaceAndPreviewWithIt() {
+        val color = 0xFF123456.toInt()
+        val edited = ThemeEdits.keyColor(paper, night = false, color = color)
+        assertEquals(color, edited.light.key)
+        assertEquals(pressedFill(color), edited.light.keyPressed)
+        assertEquals(color, edited.light.keyPreview)
+        assertEquals(paper.light.keyAction, edited.light.keyAction)
+        assertEquals(paper.dark, edited.dark)
+    }
+
+    @Test
+    fun keyTextColorMovesTheSpaceLabelToo() {
+        val color = 0xFF654321.toInt()
+        val edited = ThemeEdits.keyTextColor(paper, night = true, color = color)
+        assertEquals(color, edited.dark.label)
+        assertEquals(color, edited.dark.spaceLabel)
+        assertEquals(paper.light, edited.light)
+    }
+
+    @Test
+    fun candidateFaceColorRecomputesThePressedFill() {
+        val color = 0xFF2468AC.toInt()
+        val edited = ThemeEdits.candidateUnselected(paper, night = false, color = color)
+        assertEquals(color, edited.light.candidateUnselected)
+        assertEquals(pressedFill(color), edited.light.candidatePressed)
+    }
+
+    @Test
+    fun onlyTheModeTurnsTheOwnBarOn() {
+        val colored = ThemeEdits.candidateBarColor(paper, night = false, color = 0xFF010203.toInt())
+        assertEquals(paper.shape.candidateBarOwn, colored.shape.candidateBarOwn)
+        assertTrue(ThemeEdits.candidateBarOwn(paper, true).shape.candidateBarOwn)
+        assertFalse(ThemeEdits.candidateBarOwn(paper.copy(shape = paper.shape.copy(candidateBarOwn = true)), false).shape.candidateBarOwn)
+    }
+
+    @Test
+    fun editedColorsStayOpaque() {
+        val edited = ThemeEdits.keyColor(paper, night = false, color = 0x00123456)
+        assertEquals(0xFF, (edited.light.key ushr 24) and 0xFF)
+    }
+
+    @Test
+    fun aGradientDoesNotStartFlat() {
+        val flat = paper.copy(light = paper.light.copy(backgroundEnd = paper.light.background))
+        val gradient = ThemeEdits.setKind(flat, night = false, kind = BackgroundKind.GRADIENT, imageReady = false)
+        assertEquals(BackgroundKind.GRADIENT, gradient.shape.backgroundKind)
+        assertNotEquals(gradient.light.background, gradient.light.backgroundEnd)
+    }
+
+    @Test
+    fun anImageWithoutAPictureTakesABundledOne() {
+        val picked = ThemeEdits.setKind(paper, night = false, kind = BackgroundKind.IMAGE, imageReady = false)
+        assertEquals(BackgroundKind.IMAGE, picked.shape.backgroundKind)
+        assertEquals("snow", picked.lightImage.presetId)
+        val kept = ThemeEdits.setKind(paper, night = false, kind = BackgroundKind.IMAGE, imageReady = true)
+        assertEquals(BackgroundKind.IMAGE, kept.shape.backgroundKind)
+        assertEquals(paper.light, kept.light)
+    }
+
+    @Test
+    fun aBundledPicturePlaceIsSharedAndAnOwnPhotoPlaceIsNot() {
+        val place = ImagePosition(10, 20, 1.5f)
+        val preset = ThemePresets.apply(paper, "snow")
+        val moved = ThemeEdits.position(preset, night = true, landscape = false, position = place)
+        assertEquals(place, moved.lightImage.portrait)
+        assertEquals(place, moved.darkImage.portrait)
+        assertEquals(preset.lightImage.landscape, moved.lightImage.landscape)
+
+        val own = paper.copy(lightImage = ThemeImage(), darkImage = ThemeImage())
+        val ownMoved = ThemeEdits.position(own, night = true, landscape = true, position = place)
+        assertEquals(place, ownMoved.darkImage.landscape)
+        assertEquals(own.lightImage, ownMoved.lightImage)
+    }
+
+    @Test
+    fun startingStylesAreRecognised() {
+        assertEquals(StartingStyle.PAPER, ThemeEdits.matchingStyle(paper))
+        val ink = ThemeEdits.startingStyle(paper, StartingStyle.INK)
+        assertEquals(StartingStyle.INK, ThemeEdits.matchingStyle(ink))
+        assertEquals(KeyBorderStyle.FULL, ink.shape.keyBorderStyle)
+        val back = ThemeEdits.startingStyle(ink, StartingStyle.PAPER)
+        assertEquals(StartingStyle.PAPER, ThemeEdits.matchingStyle(back))
+        val touched = ThemeEdits.keyColor(ink, night = false, color = 0xFF010101.toInt())
+        assertNull(ThemeEdits.matchingStyle(touched))
+    }
+
+    @Test
+    fun aStartingStyleKeepsAPictureBackground() {
+        val image = ThemePresets.apply(paper, "tea")
+        val ink = ThemeEdits.startingStyle(image, StartingStyle.INK)
+        assertEquals(image.light.background, ink.light.background)
+        assertEquals(BackgroundKind.IMAGE, ink.shape.backgroundKind)
+        assertEquals(image.shape.candidateBarOwn, ink.shape.candidateBarOwn)
+    }
+
+    // Clarity
+
+    private fun samples(spec: ThemeSpec, night: Boolean) = listOf(spec.side(night).background)
+
+    @Test
+    fun theDefaultThemeReadsClearly() {
+        assertEquals(LegibilityIssue.NONE, ThemeLegibilityCheck.issue(paper, false, samples(paper, false)))
+        assertEquals(LegibilityIssue.NONE, ThemeLegibilityCheck.issue(paper, true, samples(paper, true)))
+    }
+
+    @Test
+    fun aKeyLabelTheColorOfItsKeyIsReported() {
+        val bad = ThemeEdits.keyTextColor(paper, night = false, color = paper.light.key)
+        val issue = ThemeLegibilityCheck.issue(bad, false, samples(bad, false))
+        assertEquals(LegibilityIssue.KEYS, issue)
+        // Only the editing side is judged.
+        assertEquals(LegibilityIssue.NONE, ThemeLegibilityCheck.issue(bad, true, samples(bad, true)))
+    }
+
+    @Test
+    fun fixingEndsClearAndLeavesAClearOtherSideClear() {
+        val bad = ThemeEdits.keyTextColor(paper, night = false, color = paper.light.key)
+        val fixed = ThemeLegibilityCheck.fix(bad, false, samples(bad, false), samples(bad, true))
+        assertTrue(ThemeLegibilityCheck.issue(fixed, false, samples(fixed, false)).ok)
+        assertTrue(ThemeLegibilityCheck.issue(fixed, true, samples(fixed, true)).ok)
+    }
+
+    @Test
+    fun fixingKeepsAPassingThemeAsItIs() {
+        val fixed = ThemeLegibilityCheck.fix(paper, false, samples(paper, false), samples(paper, true))
+        assertEquals(paper, fixed)
+    }
+
+    @Test
+    fun fixingTheSharedShareDoesNotBreakTheOtherSide() {
+        // A see-through share of 60% over a picture whose samples are mid gray.
+        val gray = 0xFF808080.toInt()
+        val glass = paper.copy(
+            shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE, keyThroughPercent = 60),
+        )
+        val day = listOf(gray, gray)
+        val night = listOf(0xFF202020.toInt(), 0xFF303030.toInt())
+        val fixed = ThemeLegibilityCheck.fix(glass, false, day, night)
+        assertTrue(ThemeLegibilityCheck.issue(fixed, false, day).ok)
+        if (ThemeLegibilityCheck.issue(glass, true, night).ok) {
+            assertTrue(ThemeLegibilityCheck.issue(fixed, true, night).ok)
+        }
+    }
+
+    @Test
+    fun backgroundSamplesFollowTheKind() {
+        val solid = withKind(BackgroundKind.SOLID)
+        assertEquals(listOf(solid.light.background), ThemeSamples.of(solid, false, listOf(1, 2)))
+        val gradient = withKind(BackgroundKind.GRADIENT)
+        assertEquals(
+            listOf(gradient.light.background, gradient.light.backgroundEnd),
+            ThemeSamples.of(gradient, false, null),
+        )
+        val image = withKind(BackgroundKind.IMAGE)
+        assertEquals(listOf(5, 6), ThemeSamples.of(image, false, listOf(5, 6)))
+        assertEquals(listOf(image.light.background), ThemeSamples.of(image, false, null))
+        assertEquals(listOf(image.light.background), ThemeSamples.of(image, false, emptyList()))
+    }
+
+    @Test
+    fun percentilesPickTheSecondAndNinetyEighth() {
+        val pixels = IntArray(100) { i ->
+            val g = i * 2
+            (0xFF shl 24) or (g shl 16) or (g shl 8) or g
+        }.reversedArray()
+        val samples = ThemeSamples.percentiles(pixels)
+        assertEquals(2, samples.size)
+        assertEquals(0xFF040404.toInt(), samples[0])
+        assertEquals(0xFFC2C2C2.toInt(), samples[1])
+        assertTrue(ThemeSamples.percentiles(IntArray(0)).isEmpty())
+    }
+
+    // Moving the picture
+
+    @Test
+    fun draggingMovesTheCropTheOtherWay() {
+        val start = ImagePosition(50, 50, 2f)
+        val moved = ImageGesture.moved(2000, 1000, 400, 200, start, dxPx = 40f, dyPx = 0f)
+        assertEquals(ImagePosition(40, 50, 2f), moved)
+    }
+
+    @Test
+    fun draggingPastTheEdgeStopsAtTheEdge() {
+        val start = ImagePosition(50, 50, 2f)
+        assertEquals(100, ImageGesture.moved(2000, 1000, 400, 200, start, -10000f, 0f).x)
+        assertEquals(0, ImageGesture.moved(2000, 1000, 400, 200, start, 10000f, 0f).x)
+        assertEquals(0, ImageGesture.moved(2000, 1000, 400, 200, start, 0f, 10000f).y)
+    }
+
+    @Test
+    fun zoomingKeepsTheCenterAndStaysInRange() {
+        val zoomed = ImageGesture.moved(2000, 1000, 400, 200, ImagePosition(), 0f, 0f, zoomBy = 2f)
+        assertEquals(ImagePosition(50, 50, 2f), zoomed)
+        val tooFar = ImageGesture.moved(2000, 1000, 400, 200, ImagePosition(50, 50, 2f), 0f, 0f, zoomBy = 10f)
+        assertEquals(3f, tooFar.zoom, 0f)
+        val tooSmall = ImageGesture.moved(2000, 1000, 400, 200, ImagePosition(), 0f, 0f, zoomBy = 0.1f)
+        assertEquals(1f, tooSmall.zoom, 0f)
+    }
+
+    @Test
+    fun aSmallDragMovesThePictureBeforeItMovesAPercent() {
+        val start = ImagePosition(50, 50, 3f)
+        val from = coverCrop(2000, 1000, 400, 200, start)!!
+        val to = ImageGesture.movedCrop(2000, 1000, 400, 200, start, dxPx = 1f, dyPx = 0f)!!
+        assertEquals(from.left - from.width / 400f, to.left, 0.01f)
+        assertEquals(start, ImageGesture.moved(2000, 1000, 400, 200, start, dxPx = 1f, dyPx = 0f))
+        val edge = ImageGesture.movedCrop(2000, 1000, 400, 200, start, dxPx = 10000f, dyPx = -10000f)!!
+        assertEquals(0f, edge.left, 0f)
+        assertEquals(1000f, edge.top + edge.height, 0.01f)
+    }
+
+    @Test
+    fun aSizeThatCannotBeUsedChangesNothing() {
+        val start = ImagePosition(30, 60, 1.5f)
+        assertEquals(start, ImageGesture.moved(0, 1000, 400, 200, start, 10f, 10f))
+    }
+
+    @Test
+    fun theLiveTransformShowsTheNewCropOnTheOldBitmap() {
+        val from = CropRect(0f, 0f, 1000f, 500f)
+        val to = CropRect(500f, 0f, 500f, 250f)
+        val live = ImageGesture.live(from, to, 400, 200)!!
+        assertEquals(2f, live.scaleX, 0.0001f)
+        assertEquals(-400f, live.offsetX, 0.0001f)
+        assertEquals(2f, live.scaleY, 0.0001f)
+        assertEquals(0f, live.offsetY, 0.0001f)
+        assertNull(ImageGesture.live(from, CropRect(0f, 0f, 0f, 10f), 400, 200))
+    }
+}

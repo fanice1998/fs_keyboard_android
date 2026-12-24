@@ -1748,8 +1748,6 @@ class FsKeyboardService : InputMethodService() {
         val win = window?.window
         val root = inputRoot ?: return
         val alpha = resolved.alphaPercent
-        val theme = keyboard?.theme ?: KeyboardTheme.of(null)
-        val hasBackground = resolved.palette.background != theme.palette(isNightMode()).background
         // Round corners show the app behind, so the window must be clear even at full opacity.
         val rounded = (params?.cornerPx ?: 0f) > 0f
         if (alpha >= 100 && !rounded) {
@@ -1789,12 +1787,8 @@ class FsKeyboardService : InputMethodService() {
             ),
         )
         if (alpha >= 100) {
-            val rootColor = if (hasBackground) {
-                resolved.palette.background
-            } else {
-                KeyboardPalette.of(isNightMode()).background
-            }
-            root.setBackgroundColor(rootColor)
+            // The theme's own color, so the strip under the keys matches them and the editor's preview.
+            root.setBackgroundColor(resolved.palette.background)
         } else {
             root.setBackgroundColor(colorWithAlpha(resolved.palette.background, alpha))
         }
