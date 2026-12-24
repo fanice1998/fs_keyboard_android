@@ -117,6 +117,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
+    // android.jar has only empty org.json classes outside Robolectric, and the engine reads its models' JSON.
+    testImplementation("org.json:json:20250517")
     androidTestImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
@@ -143,10 +145,9 @@ val bundleLingxiFlag = (
 )?.toString()
 val bundleLingxi = !bundleLingxiFlag.orEmpty().equals("false", ignoreCase = true)
 
-// Personal build only: -PbundleFsModel=true packages 飛雪 (fs_model), the 靈犀 pack mixed with
-// BopoMola's language model and supplement words (CC BY-SA 4.0, fetched by
-// tools/fetch-bopomola.sh into data/bopomola). Off by default, so CI and public releases
-// never contain BopoMola data. See docs/fs-model.md.
+// -PbundleFsModel=true packages the old build of 飛雪 (fs_model) for the 靈犀 engine: its pack mixed with
+// BopoMola's language model and supplement words (fetched by tools/fetch-bopomola.sh into
+// data/bopomola). Goes away with that engine. See docs/fs-model.md.
 val bundleFsModelFlag = (
     findProperty("bundleFsModel") ?: rootProject.findProperty("bundleFsModel")
 )?.toString()
@@ -204,6 +205,56 @@ if (bundleLingxi) {
             copyLingxiPack,
             CopyLingxiPackTask::outputDirectory,
         )
+    }
+}
+
+// 飛雪's word tables, fetched by tools/fetch-feixue.sh, become the word pack that the engine reads. Without
+// them there is no pack, and the test that measures the engine is skipped.
+val feixue = rootProject.layout.projectDirectory.dir("data/feixue")
+val wordTables = listOf("words", "unigrams", "bigrams").map { feixue.file("$it.tsv.gz") }
+if (wordTables.all { it.asFile.isFile }) {
+    val packWords = tasks.register<PackWordsTask>("packWords") {
+        tables.from(wordTables)
+        folder.set(feixue)
+        pack.set(feixue.file("words.pack"))
+        writer.from(layout.projectDirectory.dir("src/main/java/com/fskeyboard/ime/decoder"))
+        // As for buildFsModel above. The tool uses no Android API.
+        classpath.from(layout.buildDirectory.dir("intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"))
+        classpath.from(configurations.named("debugCompileClasspath"))
+        dependsOn("compileDebugKotlin")
+    }
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach { dependsOn(packWords) }
+}
+
+/** Compiles the word tables with the engine's own PackTool. */
+abstract class PackWordsTask : DefaultTask() {
+    @get:InputFiles
+    abstract val tables: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val folder: DirectoryProperty
+
+    @get:OutputFile
+    abstract val pack: RegularFileProperty
+
+    /** The sources that decide what the pack looks like. */
+    @get:InputFiles
+    abstract val writer: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val classpath: ConfigurableFileCollection
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun write() {
+        execOperations.javaexec {
+            classpath = this@PackWordsTask.classpath
+            mainClass.set("com.fskeyboard.ime.decoder.tool.PackToolKt")
+            args(folder.get().asFile.absolutePath, pack.get().asFile.absolutePath)
+            jvmArgs("-Xmx3g")
+        }
     }
 }
 

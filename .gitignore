@@ -25,11 +25,11 @@ third_party/librime/jniLibs/**
 # Public 靈犀 dictionary and select weights. Packaged into the APK from here. Do not commit.
 /data/lingxi/
 
-# 飛雪 word pack and model for DecoderBenchmarkTest. Do not commit.
+# 飛雪: word tables, models and the word pack made from them; tools/fetch-feixue.sh downloads them.
+# Too big for git.
 /data/feixue/
 
-# BopoMola data for the personal build (CC BY-SA 4.0); tools/fetch-bopomola.sh downloads it.
-# Do not commit or upload it.
+# BopoMola data for the old build of 飛雪; tools/fetch-bopomola.sh downloads it.
 /data/bopomola/
 
 # Local Telegram inbox. The file contains a bot token.
