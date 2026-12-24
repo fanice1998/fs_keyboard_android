@@ -61,6 +61,7 @@ internal object ThemeColorPicker {
         column.addView(sample, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, activity.dp(56)))
 
         val hex = EditText(activity).apply {
+            ThemeViews.dressBox(this)
             hint = activity.getString(R.string.appearance_hex_hint)
             inputType = InputType.TYPE_CLASS_TEXT
             minHeight = activity.dp(48)

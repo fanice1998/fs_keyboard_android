@@ -132,7 +132,6 @@
     <string name="theme_reset_ok">還原</string>
     <string name="theme_preview_description">鍵盤預覽</string>
     <string name="theme_selected">已選取</string>
-    <string name="theme_slider_caption">%1$s：%2$s</string>
     <string name="theme_side_light">亮色</string>
     <string name="theme_side_dark">暗色</string>
     <string name="theme_panel_zhuyin">注音</string>
@@ -157,7 +156,8 @@
     <string name="theme_gradient_vertical">直</string>
     <string name="theme_gradient_diagonal">斜</string>
     <string name="theme_gradient_horizontal">橫</string>
-    <string name="theme_daily_image">每天自動換一張內建背景（用自己的照片時不換）</string>
+    <string name="theme_daily_image">每天自動換一張內建背景</string>
+    <string name="theme_daily_image_note">用自己的照片時不換。</string>
     <string name="theme_pattern">花紋</string>
     <string name="theme_pattern_none">無</string>
     <string name="theme_pattern_dots">圓點</string>
@@ -424,7 +424,8 @@
     <string name="theme_bubble_own">泡泡用自己的顏色</string>
     <string name="theme_bubble_fill">泡泡顏色</string>
     <string name="theme_bubble_text">泡泡文字</string>
-    <string name="theme_idle_tools">沒在打字時的工具（最多六個，點一下加入，再點拿掉）</string>
+    <string name="theme_idle_tools">沒在打字時的工具</string>
+    <string name="theme_idle_tools_note">最多六個。點一下加入，再點拿掉。</string>
     <string name="idle_tool_emoji">表情</string>
     <string name="idle_tool_handwriting">手寫</string>
     <string name="idle_tool_voice">語音</string>

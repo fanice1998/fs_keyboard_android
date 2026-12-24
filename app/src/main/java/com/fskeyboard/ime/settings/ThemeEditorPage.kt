@@ -475,12 +475,16 @@ internal class ThemeEditorPage(
     private fun rebuildTools() {
         onTitle(
             when {
+                positionScreen != null -> R.string.theme_position_title
                 nav.home -> R.string.menu_appearance
                 nav.tab == ThemeTab.THEME -> sectionName(nav.section(current.shape) ?: ThemeSection.THEME_SHELF)
                 else -> tabName(nav.tab)
             },
         )
         tools.removeAllViews()
+        // Placing a picture is about one side only, and has its own way to see portrait and landscape.
+        undoButton.visibility = if (positionScreen == null) View.VISIBLE else View.GONE
+        if (positionScreen != null) return
         // The home has the keyboards as a row of their own, and the candidate bar is on all of them.
         if (!nav.home && nav.tab != ThemeTab.CANDIDATES) {
             val size = activity.dp(SettingsKit.TARGET_DP)
@@ -676,7 +680,8 @@ internal class ThemeEditorPage(
     /** The rows of [section] on one card, under [name] when the page has more than one section. */
     private fun addSection(section: ThemeSection, name: Int) {
         addGroup(name, gap = if (page.childCount == 0) 0 else SettingsKit.SECTION_GAP_DP) {
-            if (section.tab == ThemeTab.CANDIDATES) addView(expandRow(), SettingsKit.fullWidth())
+            // The tools only show while nothing is typed, so there are no candidates to open.
+            if (section.tab == ThemeTab.CANDIDATES && section != ThemeSection.CANDIDATES_TOOLS) addView(expandRow(), SettingsKit.fullWidth())
             for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) {
                 list = SettingsKit.column(activity)
                 addView(list, SettingsKit.fullWidth())
@@ -779,7 +784,7 @@ internal class ThemeEditorPage(
                 )
             }
             ThemeItem.DAILY_IMAGE -> list.addView(
-                ThemeViews.switchRow(activity, s(R.string.theme_daily_image), shape.dailyImage) { on ->
+                ThemeViews.switchRow(activity, s(R.string.theme_daily_image), shape.dailyImage, s(R.string.theme_daily_image_note)) { on ->
                     edit { ThemeEdits.dailyImage(it, on) }
                 },
             )
@@ -1407,6 +1412,7 @@ internal class ThemeEditorPage(
      */
     private fun addIdleTools(chosen: List<IdleTool>) {
         list.addView(ThemeViews.heading(activity, s(R.string.theme_idle_tools)))
+        list.addView(ThemeViews.note(activity, s(R.string.theme_idle_tools_note)).apply { setPadding(paddingLeft, 0, paddingRight, 0) })
         val names = IdleTool.values().map { s(idleToolName(it)) }
         val labels = IdleTool.values().mapIndexed { i, tool ->
             val place = chosen.indexOf(tool)
@@ -1540,6 +1546,7 @@ internal class ThemeEditorPage(
         if (positionScreen != null || released) return
         val screen = ThemeImagePositionScreen(activity, this) { closePosition() }
         positionScreen = screen
+        rebuildTools()
         editorRoot.visibility = View.GONE
         preview.setActive(false)
         content.addView(screen.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
