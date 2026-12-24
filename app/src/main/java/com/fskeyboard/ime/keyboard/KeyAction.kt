@@ -97,6 +97,7 @@ internal enum class KeyRole {
 }
 
 internal data class KeySpec(
+    /** What the key says. A key with an [icon] draws that instead, and this is only its name. */
     val label: String,
     val action: KeyAction,
     val weight: Float = 1f,
