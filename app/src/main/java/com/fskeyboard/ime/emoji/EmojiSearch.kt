@@ -185,7 +185,7 @@ internal class EmojiSearch private constructor(
             var emoji = emptyList<String>()
             val words = ArrayList<Word>()
             source.forEachLine { line ->
-                if (line.startsWith("#")) return@forEachLine
+                if (line.startsWith("# ")) return@forEachLine
                 val cells = line.split('\t')
                 if (emoji.isEmpty()) {
                     emoji = cells[1].split(' ')

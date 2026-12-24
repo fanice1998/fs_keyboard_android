@@ -33,6 +33,7 @@ class EmojiSearchTest {
         assertFinds("Birthday", "🎂", "🎉")
         assertFinds("thanks", "🙏")
         assertFinds("lol", "😂", "🤣")
+        assertFinds("#", "#️⃣")
     }
 
     @Test
@@ -137,7 +138,7 @@ class EmojiSearchTest {
 
     @Test
     fun everyEmojiOfTheKeyboardIsFoundInBothLanguages() {
-        val rows = readProjectFile("src/main/assets/emoji_words.tsv").lines().filter { !it.startsWith("#") && it.isNotEmpty() }
+        val rows = readProjectFile("src/main/assets/emoji_words.tsv").lines().filter { !it.startsWith("# ") && it.isNotEmpty() }
         val emoji = rows.first().split('\t')[1].split(' ')
         val chinese = HashSet<String>()
         val english = HashSet<String>()
