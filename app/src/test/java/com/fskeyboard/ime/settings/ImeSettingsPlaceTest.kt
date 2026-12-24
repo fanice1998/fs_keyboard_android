@@ -107,17 +107,17 @@ class ImeSettingsPlaceTest {
         tap(R.id.menu_appearance)
         press(R.string.theme_tab_keys)
         press(R.string.theme_section_key_border)
-        press(R.string.theme_border_full)
+        press(R.string.theme_border_bottom)
         turn()
         assertTrue(shown(R.id.page_appearance))
         assertTrue(isChosen(R.string.theme_tab_keys))
         assertTrue(isChosen(R.string.theme_section_key_border))
-        assertTrue(isChosen(R.string.theme_border_full))
+        assertTrue(isChosen(R.string.theme_border_bottom))
         val undo = activity.findViewById<View>(R.id.theme_undo)
         assertTrue(undo.isEnabled)
         undo.performClick()
         settle()
-        assertTrue(!isChosen(R.string.theme_border_full))
+        assertTrue(!isChosen(R.string.theme_border_bottom))
     }
 
     @Test
