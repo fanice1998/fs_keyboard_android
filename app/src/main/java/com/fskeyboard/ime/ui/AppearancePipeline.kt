@@ -178,6 +178,9 @@ internal object AppearancePipeline {
     private val activeGens = LinkedHashSet<Long>()
     var onActive: (() -> Unit)? = null
     var onIdle: (() -> Unit)? = null
+
+    /** Main thread. A photo for one side is saved and the theme points at it. The argument is night. */
+    var onPhotoApplied: ((Boolean) -> Unit)? = null
     var pendingOfficialDelete: Boolean = false
 
     private val main = Handler(Looper.getMainLooper())
@@ -363,7 +366,10 @@ internal object AppearancePipeline {
                 discard(gen, dir, app, toast = false)
                 return
             }
-            val dest = File(dir, APPEARANCE_IMAGE_FILE)
+            // The .ok marker says which side the photo is for. A marker without it means day.
+            val night = ok.takeIf { it.isFile }?.readText()?.trim() == PHOTO_SIDE_DARK
+            val dest = File(dir, ownPhotoName(night))
+            keepOtherSidePhoto(dir, night)
             if (!moveReplace(encoded, dest)) {
                 bitmap?.recycle()
                 bitmap = null
@@ -377,10 +383,7 @@ internal object AppearancePipeline {
                 discard(gen, dir, app, toast = false)
                 return
             }
-            // One pick is shared by both sides, so older per-side photos must not win over it.
-            File(dir, APPEARANCE_IMAGE_LIGHT_FILE).delete()
-            File(dir, APPEARANCE_IMAGE_DARK_FILE).delete()
-            KeyboardPreferences(app).setBackgroundImageName(APPEARANCE_IMAGE_FILE, flush = true)
+            KeyboardPreferences(app).setOwnPhoto(night, flush = true)
             incoming.delete()
             ok.delete()
             encoded.delete()
@@ -396,12 +399,29 @@ internal object AppearancePipeline {
                 } else if (published != null) {
                     AppearanceImageCache.publish(published, dest, mtime)
                     completeGeneration(gen)
+                    onPhotoApplied?.invoke(night)
                 }
             }
         } catch (error: Exception) {
             bitmap?.let { if (!it.isRecycled) it.recycle() }
             logDecode(incoming.lastModified(), error)
             discard(gen, dir, app, toast = false)
+        }
+    }
+
+    /**
+     * The other side may be drawing the file that is about to be replaced, either its own or the
+     * shared one. It gets a copy first, so changing one side never changes the other.
+     */
+    private fun keepOtherSidePhoto(dir: File, night: Boolean) {
+        val other = File(dir, ownPhotoName(!night))
+        if (other.isFile) return
+        val drawn = ownImageFile(dir, !night)
+        if (!drawn.isFile) return
+        try {
+            Files.copy(drawn.toPath(), other.toPath())
+        } catch (_: Exception) {
+            // The other side then follows the new photo, which is what it did before.
         }
     }
 
@@ -453,6 +473,13 @@ internal object AppearancePipeline {
     private const val TAG = "FsKeyboard"
     private const val MOVE_RETRY_MS = 200L
 }
+
+/** Written into the .ok marker when the photo is for the dark side. */
+internal const val PHOTO_SIDE_DARK = "dark"
+internal const val PHOTO_SIDE_LIGHT = "light"
+
+internal fun ownPhotoName(night: Boolean): String =
+    if (night) APPEARANCE_IMAGE_DARK_FILE else APPEARANCE_IMAGE_LIGHT_FILE
 
 /** Every file that can hold the user's own photo. */
 internal fun deleteOwnImages(dir: File) {

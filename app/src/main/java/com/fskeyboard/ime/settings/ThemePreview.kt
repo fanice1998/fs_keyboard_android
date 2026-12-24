@@ -1,0 +1,248 @@
+package com.fskeyboard.ime.settings
+
+import android.content.Context
+import android.view.MotionEvent
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import com.fskeyboard.ime.candidate.Candidate
+import com.fskeyboard.ime.candidate.CandidateBarView
+import com.fskeyboard.ime.candidate.CandidatePanelView
+import com.fskeyboard.ime.candidate.CandidateUiState
+import com.fskeyboard.ime.candidate.CompositionPreviewPopup
+import com.fskeyboard.ime.emoji.EmojiKeyboardView
+import com.fskeyboard.ime.handwriting.HandwritingView
+import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.keyboard.KeyboardView
+import com.fskeyboard.ime.ui.BackdropParams
+import com.fskeyboard.ime.ui.BackdropSource
+import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.ThemeBackdropDrawable
+import com.fskeyboard.ime.ui.ThemeFrame
+import com.fskeyboard.ime.ui.ThemeFrameLayout
+import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.ownImageFile
+import com.fskeyboard.ime.ui.presetAssetPath
+import java.io.File
+import kotlin.math.roundToInt
+
+/** What the preview shows under the candidate bar. */
+internal enum class PreviewPanel { ZHUYIN, ENGLISH, EMOJI, HANDWRITING, CANDIDATES }
+
+/** Where the picture of [night]'s side comes from, or null when this side has none to draw. */
+internal fun themeBackdropSource(spec: ThemeSpec, night: Boolean, dir: File): BackdropSource? {
+    if (spec.shape.backgroundKind != BackgroundKind.IMAGE) return null
+    val preset = spec.image(night).presetId
+    if (preset != null) return BackdropSource.Asset(presetAssetPath(preset, night))
+    val file = ownImageFile(dir, night)
+    return if (file.isFile) BackdropSource.Disk(file, file.lastModified()) else null
+}
+
+/**
+ * The real keyboard views, drawn with the theme being edited. The picture comes from the same
+ * [ThemeBackdropDrawable] and the border from the same [ThemeFrameLayout] the keyboard uses.
+ *
+ * The keyboard is laid out as wide as a real screen ([virtualWidthPx]) and scaled to fit, so a
+ * narrow preview keeps the proportions of the real keyboard. It takes no touch.
+ */
+internal class ThemePreview(context: Context) : FrameLayout(context) {
+    private val stack = ThemeFrameLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        clipChildren = false
+    }
+    private val bar = CandidateBarView(context)
+    private val content = FrameLayout(context)
+    private val keyboard = KeyboardView(context)
+    private val candidatePanel = CandidatePanelView(context)
+    private var emoji: EmojiKeyboardView? = null
+    private var ink: HandwritingView? = null
+    private val bubble = CompositionPreviewPopup(bar)
+    private var bubbleOn = true
+    private var released = false
+
+    val backdrop = ThemeBackdropDrawable(context)
+
+    /** Width the keyboard is laid out at. 0 lays it out at the width it is given. */
+    var virtualWidthPx: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            requestLayout()
+        }
+
+    var rowDp: Int = 0
+    var landscapeRowDp: Int = 0
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        stack.addView(bar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        content.addView(keyboard, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        candidatePanel.visibility = View.GONE
+        content.addView(
+            candidatePanel,
+            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.density * PANEL_DP).roundToInt()),
+        )
+        stack.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        stack.background = backdrop
+        addView(stack, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        keyboard.vibrationEnabled = false
+        keyboard.keyPreviewEnabled = false
+    }
+
+    /** How much the layout is shrunk or grown to fit. Touch positions divide by this. */
+    fun scale(): Float = if (stack.scaleX > 0f) stack.scaleX else 1f
+
+    /** Size of the keyboard in its own (unscaled) pixels. */
+    fun virtualWidth(): Int = stack.width
+
+    fun virtualHeight(): Int = stack.height
+
+    /** Keys and chips, used by the position screen to show the picture behind them. */
+    var keysAlpha: Float = 1f
+        set(value) {
+            field = value
+            content.alpha = value
+            bar.alpha = value
+        }
+
+    fun bind(
+        spec: ThemeSpec,
+        night: Boolean,
+        landscape: Boolean,
+        panel: PreviewPanel,
+        candidatesExpanded: Boolean,
+        dir: File,
+    ) {
+        if (released) return
+        val resolved = spec.resolved(night, dir)
+        val chrome = spec.candidateChrome(night)
+        val density = resources.displayMetrics.density
+        val corner = if (spec.shape.frameEnabled) spec.shape.frameCornerDp * density else 0f
+
+        if (rowDp > 0) {
+            keyboard.rowHeightDp = rowDp
+            emoji?.rowHeightDp = rowDp
+            ink?.rowHeightDp = rowDp
+        }
+        if (landscapeRowDp > 0) {
+            keyboard.landscapeRowDp = landscapeRowDp
+            emoji?.landscapeRowDp = landscapeRowDp
+            ink?.landscapeRowDp = landscapeRowDp
+        }
+        keyboard.split = landscape
+        keyboard.applyAppearance(resolved, night)
+        keyboard.backdropOutside = true
+        val expanded = panel == PreviewPanel.CANDIDATES && candidatesExpanded
+        showPanel(panel, expanded)
+        val colors = spec.panelColors(night)
+        emoji?.colors = colors
+        ink?.colors = colors
+        bar.expanded = expanded
+        bar.render(CandidateUiState(candidates = SAMPLE_CANDIDATES.take(BAR_COUNT)), chrome)
+        if (expanded) candidatePanel.render(SAMPLE_CANDIDATES, 0, chrome)
+
+        val image = spec.image(night)
+        val source = themeBackdropSource(spec, night, dir)
+        val kind = if (spec.shape.backgroundKind == BackgroundKind.IMAGE && source == null) {
+            BackgroundKind.SOLID
+        } else {
+            spec.shape.backgroundKind
+        }
+        val side = spec.side(night)
+        backdrop.alpha = (resolved.alphaPercent.coerceIn(0, 100) * 255) / 100
+        backdrop.configure(
+            BackdropParams(
+                kind = kind,
+                night = night,
+                landscape = landscape,
+                bottomPx = 0,
+                background = side.background,
+                backgroundEnd = side.backgroundEnd,
+                dimPercent = spec.shape.dimPercent,
+                blur = spec.shape.blur,
+                source = source,
+                position = image.position(landscape),
+                cornerPx = corner,
+            ),
+        )
+        stack.setFrame(
+            spec.shape.frameEnabled,
+            side.frame,
+            ThemeFrame.strokePx(spec.shape.frameDp, density),
+            corner,
+        )
+        bubble.colors = colors
+        bubble.cornerInsetPx = corner.toInt()
+        if (bubbleOn) bubble.show(BUBBLE_TEXT)
+    }
+
+    private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
+        val showKeys = panel == PreviewPanel.ZHUYIN || panel == PreviewPanel.ENGLISH ||
+            (panel == PreviewPanel.CANDIDATES && !expanded)
+        keyboard.visibility = if (showKeys) View.VISIBLE else View.GONE
+        keyboard.setMode(if (panel == PreviewPanel.ENGLISH) KeyboardMode.LATIN else KeyboardMode.ZHUYIN)
+        candidatePanel.visibility = if (expanded) View.VISIBLE else View.GONE
+        if (panel == PreviewPanel.EMOJI && emoji == null) {
+            emoji = EmojiKeyboardView(context).also {
+                content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        if (panel == PreviewPanel.HANDWRITING && ink == null) {
+            ink = HandwritingView(context).also {
+                content.addView(it, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+            }
+        }
+        emoji?.visibility = if (panel == PreviewPanel.EMOJI) View.VISIBLE else View.GONE
+        ink?.visibility = if (panel == PreviewPanel.HANDWRITING) View.VISIBLE else View.GONE
+    }
+
+    /** The bubble is a separate window, so it has to be taken down when the page is not showing. */
+    fun setActive(active: Boolean) {
+        bubbleOn = active
+        if (released) return
+        if (active) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
+    }
+
+    fun playAnimationSample() {
+        keyboard.playAnimationSample()
+    }
+
+    /** Call when the page is left for good. */
+    fun release() {
+        if (released) return
+        released = true
+        bubble.release()
+        backdrop.release()
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val available = MeasureSpec.getSize(widthMeasureSpec)
+        val virtual = if (virtualWidthPx > 0) virtualWidthPx else available
+        stack.measure(
+            MeasureSpec.makeMeasureSpec(virtual, MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED),
+        )
+        val factor = if (virtual > 0) available.toFloat() / virtual else 1f
+        stack.pivotX = 0f
+        stack.pivotY = 0f
+        stack.scaleX = factor
+        stack.scaleY = factor
+        setMeasuredDimension(available, (stack.measuredHeight * factor).roundToInt())
+    }
+
+    override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+        stack.layout(0, 0, stack.measuredWidth, stack.measuredHeight)
+    }
+
+    /** The preview is for looking. It takes no touch. */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean = false
+
+    companion object {
+        private const val BUBBLE_TEXT = "ㄨㄢㄕㄤ"
+        private const val PANEL_DP = 200
+        private const val BAR_COUNT = 6
+        private val SAMPLE_CANDIDATES: List<Candidate> = listOf(
+            "晚上", "萬象", "完", "彎", "萬", "晚", "碗", "玩", "灣", "丸", "挽", "宛",
+        ).mapIndexed { index, text -> Candidate(text, engineIndex = index) }
+    }
+}

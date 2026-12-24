@@ -69,6 +69,11 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     private var gradient: LinearGradient? = null
     private var gradientKey = 0L
     private var windowAlpha = 255
+    private var liveOn = false
+    private var liveScaleX = 1f
+    private var liveOffsetX = 0f
+    private var liveScaleY = 1f
+    private var liveOffsetY = 0f
 
     private val refresh = Runnable {
         queued = false
@@ -82,6 +87,25 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         rebuildClip()
         invalidateSelf()
         queue()
+    }
+
+    /**
+     * Moves and scales the picture that is already drawn, for a drag in progress. Nothing is
+     * decoded or blurred. It lasts until the next finished bitmap replaces the picture.
+     */
+    fun setLiveTransform(scaleX: Float, offsetX: Float, scaleY: Float, offsetY: Float) {
+        liveOn = true
+        liveScaleX = scaleX
+        liveOffsetX = offsetX
+        liveScaleY = scaleY
+        liveOffsetY = offsetY
+        invalidateSelf()
+    }
+
+    fun clearLiveTransform() {
+        if (!liveOn) return
+        liveOn = false
+        invalidateSelf()
     }
 
     override fun onBoundsChange(bounds: Rect) {
@@ -99,6 +123,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         bitmap = null
         params = null
         requested = null
+        liveOn = false
         if (old != null) retire(old)
     }
 
@@ -153,6 +178,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
                 }
                 val old = bitmap
                 bitmap = made
+                liveOn = false
                 if (old != null) retire(old)
                 invalidateSelf()
             }
@@ -182,8 +208,18 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         drawBase(canvas, now)
         val shown = bitmap?.takeUnless { it.isRecycled }
         if (shown != null && now.kind == BackgroundKind.IMAGE) {
-            dst.set(bounds)
-            canvas.drawBitmap(shown, null, dst, paint)
+            if (liveOn) {
+                val live = canvas.save()
+                canvas.clipRect(bounds)
+                canvas.translate(bounds.left + liveOffsetX, bounds.top + liveOffsetY)
+                canvas.scale(liveScaleX, liveScaleY)
+                dst.set(0, 0, bounds.width(), bounds.height())
+                canvas.drawBitmap(shown, null, dst, paint)
+                canvas.restoreToCount(live)
+            } else {
+                dst.set(bounds)
+                canvas.drawBitmap(shown, null, dst, paint)
+            }
         }
         if (layered) canvas.restore()
         if (rounded) canvas.restoreToCount(clipSave)
