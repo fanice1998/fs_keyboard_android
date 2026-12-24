@@ -22,6 +22,8 @@ internal data class ImeUiState(
     val numberPad: NumberPad = NumberPad.NONE,
     /** Chosen Hanzi plus unfinished bopomofo. Underlined in the editor and shown in the bubble. */
     val preview: String = "",
+    /** The keys type into the emoji search. [preview] is what is searched for. */
+    val emojiSearch: Boolean = false,
 )
 
 /** Symbol pages keep the row clear. Zhuyin and Latin both show what was just looked up, and so does handwriting. */

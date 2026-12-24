@@ -9,6 +9,8 @@ import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.PopupWindow
+import com.fskeyboard.ime.keyboard.KeyIcon
+import com.fskeyboard.ime.keyboard.KeyIcons
 import com.fskeyboard.ime.ui.PanelColors
 import com.fskeyboard.ime.ui.dp
 import kotlin.math.roundToInt
@@ -75,14 +77,20 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         anchor.addOnAttachStateChangeListener(onAttach)
     }
 
-    /** Shows [next], or hides the bubble when the composition is empty. */
-    fun show(next: String) {
+    /**
+     * Shows [next], or hides the bubble when the composition is empty. [icon] stands in front of the
+     * text. A [hint] is drawn fainter, for a place where nothing is typed yet.
+     */
+    fun show(next: String, icon: KeyIcon? = null, hint: Boolean = false) {
         if (next.isEmpty()) {
             hide()
             return
         }
-        val same = next == text && window.isShowing
+        val same = next == text && icon == bubble.icon && hint == bubble.hint && window.isShowing
         text = next
+        if (icon != bubble.icon || hint != bubble.hint) placedText = ""
+        bubble.icon = icon
+        bubble.hint = hint
         if (same) return
         if (!canShow()) return
         place()
@@ -128,7 +136,8 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         val padX = anchor.dp(10)
         val padY = anchor.dp(4)
         val font = (measure.descent() - measure.ascent()).roundToInt().coerceAtLeast(1)
-        val desiredWidth = measure.measureText(text).roundToInt() + padX * 2
+        val iconSpace = if (bubble.icon == null) 0 else (textSize * ICON_SPACE).roundToInt()
+        val desiredWidth = measure.measureText(text).roundToInt() + padX * 2 + iconSpace
         val desiredHeight = font + padY * 2
         val rootAt = IntArray(2)
         val anchorAt = IntArray(2)
@@ -156,6 +165,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         bubble.label = text
         bubble.textSizePx = textSize
         bubble.padX = padX.toFloat()
+        bubble.iconSpace = iconSpace.toFloat()
         bubble.cornerPx = anchor.dp(8).toFloat()
         bubble.invalidate()
         try {
@@ -180,6 +190,9 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         var label: String = ""
         var textSizePx: Float = 0f
         var padX: Float = 0f
+        var icon: KeyIcon? = null
+        var iconSpace: Float = 0f
+        var hint = false
         var cornerPx: Float = 0f
         var colors: PanelColors = PanelColors.stock(false)
 
@@ -188,6 +201,8 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             color = CompositionPreview.TEXT
         }
         private val card = RectF()
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val iconBox = RectF()
 
         init {
             setWillNotDraw(false)
@@ -201,10 +216,34 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             canvas.drawRoundRect(card, cornerPx, cornerPx, fill)
             text.textSize = textSizePx
             text.color = colors.bubbleText
-            val available = (width - padX * 2).coerceAtLeast(0f)
+            icon?.let {
+                iconBox.set(padX, 0f, padX + textSizePx, height.toFloat())
+                KeyIcons.draw(canvas, it, iconBox, colors.bubbleText, stroke, scale = 1f)
+            }
+            if (hint) text.alpha = text.alpha * HINT_PERCENT / 100
+            val start = padX + iconSpace
+            val available = (width - start - padX).coerceAtLeast(0f)
             val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
             val shown = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END)
-            canvas.drawText(shown, 0, shown.length, padX, baseline, text)
+            canvas.drawText(shown, 0, shown.length, start, baseline, text)
+            if (icon == null) return
+            // Something is being typed here and not in the field, so the cursor is here too.
+            val caret = if (hint) start - padX * CARET_GAP else start + text.measureText(shown, 0, shown.length) + padX * CARET_GAP
+            stroke.style = Paint.Style.STROKE
+            stroke.strokeWidth = textSizePx * CARET_WIDTH
+            stroke.color = colors.bubbleText
+            canvas.drawLine(caret, baseline + text.ascent() * CARET_HEIGHT, caret, baseline + text.descent(), stroke)
         }
+    }
+
+    private companion object {
+        /** An icon as large as the text, and the gap after it. */
+        const val ICON_SPACE = 1.4f
+        const val HINT_PERCENT = 70
+
+        /** Of the text's own size, except the gap, which is part of the bubble's side padding. */
+        const val CARET_WIDTH = 0.08f
+        const val CARET_HEIGHT = 0.95f
+        const val CARET_GAP = 0.3f
     }
 }
