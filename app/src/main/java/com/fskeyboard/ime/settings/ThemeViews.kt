@@ -109,7 +109,7 @@ internal object ThemeViews {
         }
 
     /** One of a few. All choices show at once: side by side when they are short, else on as many lines as they need. */
-    fun chipRow(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
+    fun chipRow(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): ViewGroup {
         val room = (SEGMENT_CHARS / context.resources.configuration.fontScale).toInt()
         val row = if (labels.size <= SEGMENT_MAX && labels.sumOf { it.length } <= room) {
             segment(context, labels, selected, onSelect = onSelect)
@@ -120,6 +120,25 @@ internal object ThemeViews {
         }
         row.layoutParams = inset(context, ViewGroup.LayoutParams.MATCH_PARENT)
         return row
+    }
+
+    /** Moves the mark in a row that [chipRow] made, without building it again. */
+    fun markChosen(row: ViewGroup, selected: Int) {
+        for (index in 0 until row.childCount) {
+            val part = row.getChildAt(index) as TextView
+            if (row is FlowRow) markChip(part, index == selected) else markPart(part, index == selected)
+        }
+    }
+
+    private fun markPart(part: TextView, on: Boolean) {
+        val context = part.context
+        // The mark is smaller than the part, so the whole height still takes a tap.
+        part.background = if (on) InsetDrawable(plainFill(context, R.color.settings_tonal, 12), context.dp(4)) else null
+        part.setTextColor(context.getColor(if (on) R.color.settings_on_tonal else R.color.settings_text_soft))
+        part.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+        // An inset background can bring its own padding.
+        part.setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+        markSelected(part, on)
     }
 
     /** A bar with a part for each choice. [said] is what a screen reader says for each. */
@@ -135,19 +154,13 @@ internal object ThemeViews {
             background = plainFill(context, R.color.settings_fill, 16)
         }
         labels.forEachIndexed { index, label ->
-            val on = index == selected
             val part = TextView(context).apply {
                 text = label
                 textSize = 15f
                 gravity = Gravity.CENTER
                 minHeight = context.dp(MIN_TARGET_DP)
                 minWidth = context.dp(MIN_TARGET_DP)
-                setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
-                // The mark is smaller than the part, so the whole height still takes a tap.
-                background = if (on) InsetDrawable(plainFill(context, R.color.settings_tonal, 12), context.dp(4)) else null
-                setTextColor(context.getColor(if (on) R.color.settings_on_tonal else R.color.settings_text_soft))
-                typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                markSelected(this, on)
+                markPart(this, index == selected)
                 isClickable = true
                 isFocusable = true
                 contentDescription = said[index]

@@ -72,6 +72,11 @@
     <string name="handwriting_debug_switch">顯示兩個模型的候選</string>
     <string name="handwriting_debug_summary">在寫字區上方分開列出中文和英文模型的結果。</string>
     <string name="otp_summary">複製簡訊或信裡的驗證碼後，候選列會出現按鈕，五分鐘內有效。</string>
+    <string name="clip_show_label">剪貼簿提示</string>
+    <string name="clip_show_summary">複製後，內容在候選列顯示多久。選「一直」的話，貼過的內容也會再出現。</string>
+    <string name="clip_show_seconds">%1$d 秒</string>
+    <string name="clip_show_minutes">%1$d 分鐘</string>
+    <string name="clip_show_always">一直</string>
     <string name="touch_log_switch">觸控紀錄</string>
     <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
     <string name="selection_log_switch">選字紀錄</string>

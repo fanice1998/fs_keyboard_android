@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -141,6 +142,22 @@ class ImeSettingsControlsTest {
             assertEquals(name, !before, read())
             switch.performClick()
             assertEquals(name, before, read())
+        }
+        settle()
+    }
+
+    @Test
+    fun theClipboardTimeShowsWhatIsStoredAndMovesItsMarkInPlace() {
+        val prefs = KeyboardPreferences(activity)
+        val row = activity.findViewById<ViewGroup>(R.id.clip_show_choice)
+        fun chosen() = (0 until row.childCount).filter { row.getChildAt(it).isSelected }
+        assertEquals(60_000L, prefs.clipShowMillis())
+        assertEquals(listOf("30 秒", "1 分鐘", "5 分鐘", "一直"), (0 until row.childCount).map { (row.getChildAt(it) as TextView).text.toString() })
+        assertEquals(listOf(1), chosen())
+        for ((index, millis) in listOf(30_000L, 60_000L, 300_000L, null).withIndex()) {
+            row.getChildAt(index).performClick()
+            assertEquals(listOf(index), chosen())
+            assertEquals(millis, prefs.clipShowMillis())
         }
         settle()
     }
