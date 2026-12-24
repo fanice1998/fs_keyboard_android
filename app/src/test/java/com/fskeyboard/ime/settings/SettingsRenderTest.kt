@@ -77,6 +77,9 @@ class SettingsRenderTest {
         return into
     }
 
+    private fun bitmapOf(v: ThemePreview): Any? =
+        v.backdrop.javaClass.getDeclaredField("bitmap").apply { isAccessible = true }.get(v.backdrop)
+
     private fun walk(tag: String, qualifiers: String, font: Float, wide: Boolean) {
         RuntimeEnvironment.setQualifiers(qualifiers)
         RuntimeEnvironment.setFontScale(font)
@@ -138,8 +141,15 @@ class SettingsRenderTest {
             return null
         }
         fun shot(label: String) {
-            Thread.sleep(400)
-            idle(300)
+            var waited = 0
+            fun picture(v: View): Boolean = (v is ThemePreview && v.isShown && v.backdrop.current?.source != null && bitmapOf(v) == null) ||
+                (v is ViewGroup && (0 until v.childCount).any { picture(v.getChildAt(it)) })
+            while (waited < 8000 && picture(host)) {
+                Thread.sleep(200)
+                idle(50)
+                waited += 200
+            }
+            println("WAITED|$tag-$label|$waited")
             save(decor, "$tag-$label", 0.5f)
             val all = inside(host)?.getChildAt(0)
             if (all != null && all.height > (all.parent as View).height + 40) save(all, "$tag-$label-all", 0.42f)
