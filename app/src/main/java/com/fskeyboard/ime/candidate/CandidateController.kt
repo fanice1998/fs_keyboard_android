@@ -165,6 +165,7 @@ internal class CandidateController(
         decoder = decoder,
         picks = picks,
         onLearned = { savePickMemory() },
+        mayLearn = { mayLearn() },
         neighbours = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
         textBefore = {
             try {
@@ -207,8 +208,11 @@ internal class CandidateController(
             override fun commit(text: String) = this@CandidateController.commit(text)
             override fun apply(snapshot: EngineSnapshot) = this@CandidateController.apply(snapshot)
             override fun edit(block: () -> Unit) = this@CandidateController.edit(block)
-            override fun promote(candidate: Candidate) = preference.promote(candidate)
+            override fun promote(candidate: Candidate) {
+                if (mayLearn()) preference.promote(candidate)
+            }
             override fun rememberPhrase(candidate: Candidate) {
+                if (!mayLearn()) return
                 preference.remember(candidate)
                 rememberUserRow(candidate)
             }
@@ -265,10 +269,8 @@ internal class CandidateController(
         override fun beforeUsername(): String = this@CandidateController.beforeUsername()
         override fun learnEnglish(word: String, weight: Int) =
             this@CandidateController.learnEnglish(word, weight)
-        override fun recordEmail(choice: String, username: String) {
-            emailSuggest.recordChoice(choice, username)
-            saveEmailHistory()
-        }
+        override fun recordEmail(choice: String, username: String) =
+            this@CandidateController.recordEmail(choice, username)
         override fun emailCandidates(typed: String, before: String, limit: Int): List<String> {
             return emailSuggest.candidates(typed, before, limit)
         }
@@ -672,6 +674,9 @@ internal class CandidateController(
 
     private fun inPassword(): Boolean = EnglishInputPolicy.isPassword(editorInfo())
 
+    /** Asked before anything typed in this field is remembered. */
+    private fun mayLearn(): Boolean = EnglishInputPolicy.mayLearn(editorInfo())
+
     /** Whether the globe key reaches handwriting in this field. Its list shows the same. */
     fun handwritingListed(): Boolean = handwritingKeyboardOn() && !inPassword()
 
@@ -950,8 +955,7 @@ internal class CandidateController(
             val text = candidate.text
             commit(text)
             if (isEmail) {
-                emailSuggest.recordChoice(text, beforeUsername())
-                saveEmailHistory()
+                recordEmail(text, beforeUsername())
             }
             if (isSymbol(text)) learnSymbol(textBeforeCursor(), text)
             refreshIdleSuggestions()
@@ -1235,7 +1239,8 @@ internal class CandidateController(
     }
 
     private fun learnSymbol(before: String, symbol: String) {
-        if (closed || !symbolFrequency.learn(before, symbol)) return
+        // [before] is what the field holds, so in a password field it is the password.
+        if (closed || !mayLearn() || !symbolFrequency.learn(before, symbol)) return
         if (!startupApplied) {
             symbolsDirty = true
             return
@@ -1592,8 +1597,14 @@ internal class CandidateController(
         return sub.substringAfterLast(' ', sub).substringAfterLast('\n', sub)
     }
 
+    private fun recordEmail(choice: String, username: String) {
+        if (!mayLearn()) return
+        emailSuggest.recordChoice(choice, username)
+        saveEmailHistory()
+    }
+
     private fun learnEnglish(word: String, weight: Int = 1) {
-        if (!EnglishInputPolicy.shouldCompose(editorInfo())) return
+        if (!mayLearn() || !EnglishInputPolicy.shouldCompose(editorInfo())) return
         if (!englishLexicon.learn(word, weight)) return
         saveOnWorker("english word", { userEnglishFile }) { file ->
             file.appendText("${word.trim()}\t$weight\n")

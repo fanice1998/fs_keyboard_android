@@ -1374,6 +1374,7 @@ class FsKeyboardService : InputMethodService() {
             log.recording = com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
                 preferences.touchLogEnabled(),
                 info?.inputType ?: 0,
+                info?.imeOptions ?: 0,
             )
         }
         selectionLog?.let { log ->

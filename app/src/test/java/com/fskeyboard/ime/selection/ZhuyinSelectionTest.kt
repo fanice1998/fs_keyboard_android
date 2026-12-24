@@ -54,6 +54,14 @@ class ZhuyinSelectionTest {
     }
 
     @Test
+    fun aPickInAPrivateFieldIsNotLearned() {
+        val picks = PickMemory()
+        val selection = ZhuyinSelection(decoder, picks, onLearned = { throw AssertionError("saved") }, mayLearn = { false })
+        selection.remember(selection.select(SelectionRequest(nihao)).candidates[1])
+        assertEquals(0, picks.size())
+    }
+
+    @Test
     fun aDeleteDoesNotLookUpNeighbouringKeys() {
         val selection = ZhuyinSelection(decoder, neighbours = { reading -> reading.map { emptyList() } })
         selection.select(SelectionRequest(nihao))

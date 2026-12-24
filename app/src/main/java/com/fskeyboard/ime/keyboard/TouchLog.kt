@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.keyboard
 
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import java.io.File
 
 /**
@@ -190,7 +191,11 @@ internal class TouchLog(private val file: File?, val capacity: Int = CAPACITY) {
             }
         }
 
-        /** Whether a field with [inputType] may be recorded when the setting is [enabled]. */
-        fun shouldRecord(enabled: Boolean, inputType: Int): Boolean = enabled && !isPasswordInputType(inputType)
+        /**
+         * Whether a field may be recorded when the setting is [enabled]. The keys are kept in the order they
+         * were pressed, so password and no-personalized-learning (incognito) fields are never recorded.
+         */
+        fun shouldRecord(enabled: Boolean, inputType: Int, imeOptions: Int = 0): Boolean =
+            enabled && !isPasswordInputType(inputType) && imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING == 0
     }
 }

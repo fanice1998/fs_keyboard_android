@@ -84,6 +84,7 @@ class TouchLearningTest {
         assertTrue(TouchLog.shouldRecord(true, text))
         assertFalse(TouchLog.shouldRecord(false, text))
         assertFalse(TouchLog.shouldRecord(true, text or InputType.TYPE_TEXT_VARIATION_PASSWORD))
+        assertFalse(TouchLog.shouldRecord(true, text, android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
         assertFalse(TouchLog.shouldRecord(true, text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))
         assertFalse(TouchLog.shouldRecord(true, text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
         assertFalse(TouchLog.shouldRecord(true, InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
