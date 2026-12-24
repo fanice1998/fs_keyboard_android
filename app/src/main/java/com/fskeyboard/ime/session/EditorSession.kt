@@ -44,11 +44,11 @@ internal class EditorSession(
     }
 
     /**
-     * Deletes one unit before the caret.
+     * Deletes one character before the caret, which for an emoji is more than one unit.
      * A newline that [deleteSurroundingText] leaves in place is sent as
      * [KeyEvent.KEYCODE_DEL]. When neither call changes the text, later calls
      * at that same text do not call [deleteSurroundingText] again.
-     * A field that cannot be read keeps the single surrounding delete.
+     * A field that cannot be read keeps the single surrounding delete, of one unit.
      */
     fun deleteOne(): Boolean {
         val before = readBefore()
@@ -69,7 +69,7 @@ internal class EditorSession(
             lastDeleteOutcome = DeleteOutcome.STALLED
             return false
         }
-        deleteBefore(1)
+        deleteBefore(lastCharacterLength(before))
         val midway = readBefore()
         if (midway != null && midway != before) {
             stalledBefore = null

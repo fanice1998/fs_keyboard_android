@@ -243,7 +243,7 @@ class EditorDeleteTest {
                     deletedBefore += beforeCount
                     deletedAfter += afterCount
                     if (surroundingRemoves && text.isNotEmpty()) {
-                        text = if (afterCount > 0) text.drop(1) else text.dropLast(1)
+                        text = if (afterCount > 0) text.drop(afterCount) else text.dropLast(beforeCount)
                     }
                     true
                 }
