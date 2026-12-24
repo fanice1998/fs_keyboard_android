@@ -1,10 +1,12 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ThemeLegibility
 import com.fskeyboard.ime.ui.ThemePresets
@@ -29,6 +31,7 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     BACKGROUND_FRAME(ThemeTab.BACKGROUND),
     BACKGROUND_SPACING(ThemeTab.BACKGROUND),
     KEYS_STYLE(ThemeTab.KEYS),
+    KEYS_DEPTH(ThemeTab.KEYS),
     KEYS_COLORS(ThemeTab.KEYS),
     KEYS_BORDER(ThemeTab.KEYS),
     CANDIDATES_COLORS(ThemeTab.CANDIDATES),
@@ -58,6 +61,14 @@ internal enum class ThemeItem {
     ROW_HEIGHT,
 
     START_STYLE,
+    KEY_LAYOUT,
+    KEY_CORNER_KIND,
+    KEY_GAP_X,
+    KEY_GAP_Y,
+    TONE_PILL,
+    CAP_DEPTH,
+    KEY_SHADOW,
+    KEY_GLOSS,
     KEY_BORDER_STYLE,
     KEY_BORDER_THICKNESS,
     KEY_CORNER,
@@ -101,7 +112,8 @@ internal object ThemeEditorRules {
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
         ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT)
-        ThemeSection.KEYS_STYLE -> listOf(ThemeItem.START_STYLE, ThemeItem.KEY_CORNER)
+        ThemeSection.KEYS_STYLE -> keyStyle(shape)
+        ThemeSection.KEYS_DEPTH -> keyDepth(shape)
         ThemeSection.KEYS_COLORS -> listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR)
         ThemeSection.KEYS_BORDER -> keyBorder(shape)
         ThemeSection.CANDIDATES_COLORS -> candidates(shape)
@@ -144,12 +156,47 @@ internal object ThemeEditorRules {
         return out
     }
 
+    private fun keyStyle(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.START_STYLE
+        out += ThemeItem.KEY_LAYOUT
+        // A grid and bare keys have no gap and no corner to shape.
+        if (shape.keyLayout != KeyLayout.GRID && shape.keyLayout != KeyLayout.BARE) {
+            out += ThemeItem.KEY_CORNER
+            out += ThemeItem.KEY_CORNER_KIND
+            out += ThemeItem.KEY_GAP_X
+            out += ThemeItem.KEY_GAP_Y
+        }
+        if (shape.keyLayout == KeyLayout.SPLIT || shape.keyLayout == KeyLayout.CAP) out += ThemeItem.TONE_PILL
+        return out
+    }
+
+    private fun keyDepth(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        if (shape.keyLayout == KeyLayout.CAP) out += ThemeItem.CAP_DEPTH
+        if (shape.keyLayout == KeyLayout.SPLIT || shape.keyLayout == KeyLayout.JOINED || shape.keyLayout == KeyLayout.CAP) {
+            out += ThemeItem.KEY_SHADOW
+        }
+        if (shape.keyLayout == KeyLayout.SPLIT || shape.keyLayout == KeyLayout.CAP) out += ThemeItem.KEY_GLOSS
+        return out
+    }
+
     private fun keyBorder(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
-        out += ThemeItem.KEY_BORDER_STYLE
-        if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
-            out += ThemeItem.KEY_BORDER_THICKNESS
-            out += ThemeItem.KEY_BORDER_COLOR
+        when (shape.keyLayout) {
+            KeyLayout.SPLIT, KeyLayout.JOINED -> {
+                out += ThemeItem.KEY_BORDER_STYLE
+                if (shape.keyBorderStyle != KeyBorderStyle.NONE) {
+                    out += ThemeItem.KEY_BORDER_THICKNESS
+                    out += ThemeItem.KEY_BORDER_COLOR
+                }
+            }
+            // The grid lines use the same thickness and color. The stored style is kept.
+            KeyLayout.GRID -> {
+                out += ThemeItem.KEY_BORDER_THICKNESS
+                out += ThemeItem.KEY_BORDER_COLOR
+            }
+            KeyLayout.CAP, KeyLayout.BARE -> Unit
         }
         return out
     }
@@ -366,6 +413,12 @@ internal object ThemeEdits {
     fun candidateBarOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
         withShape(spec) { it.copy(candidateBarOwn = own) }
 
+    fun keyLayout(spec: ThemeSpec, layout: KeyLayout): ThemeSpec =
+        withShape(spec) { it.copy(keyLayout = layout) }
+
+    fun cornerKind(spec: ThemeSpec, kind: CornerKind): ThemeSpec =
+        withShape(spec) { it.copy(cornerKind = kind) }
+
     fun animation(spec: ThemeSpec, animation: KeyAnimation): ThemeSpec =
         withShape(spec) { it.copy(animation = animation) }
 
@@ -457,14 +510,27 @@ internal object ThemeLegibilityCheck {
         val otherWasFine = issue(spec, !night, otherSamples).ok
         var next = spec
         repeat(MAX_ROUNDS) {
-            val mineFine = issue(next, night, samples).ok
-            val otherFine = !otherWasFine || issue(next, !night, otherSamples).ok
+            val mine = samplesNow(next, night, samples)
+            val other = samplesNow(next, !night, otherSamples)
+            val mineFine = issue(next, night, mine).ok
+            val otherFine = !otherWasFine || issue(next, !night, other).ok
             if (mineFine && otherFine) return next
-            next = ThemeLegibility.fix(next, night, samples)
-            if (otherWasFine) next = ThemeLegibility.fix(next, !night, otherSamples)
+            next = ThemeLegibility.fix(next, night, mine)
+            if (otherWasFine) next = ThemeLegibility.fix(next, !night, samplesNow(next, !night, otherSamples))
         }
         return next
     }
+
+    /**
+     * Bare keys sit on the background, and fixing may move a plain color or gradient. Their
+     * samples are read again from the spec. A picture keeps the samples worked out from it.
+     */
+    private fun samplesNow(spec: ThemeSpec, night: Boolean, given: List<Int>): List<Int> =
+        if (spec.shape.keyLayout == KeyLayout.BARE && spec.shape.backgroundKind != BackgroundKind.IMAGE) {
+            ThemeSamples.of(spec, night, null)
+        } else {
+            given
+        }
 
     private const val MAX_ROUNDS = 4
 }

@@ -23,6 +23,10 @@ import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.CornerKind
+import com.fskeyboard.ime.ui.KeyLayout
+import com.fskeyboard.ime.ui.KeyLook
+import com.fskeyboard.ime.ui.ThemeShape
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.PHOTO_SIDE_DARK
 import com.fskeyboard.ime.ui.PHOTO_SIDE_LIGHT
@@ -381,6 +385,7 @@ internal class ThemeEditorPage(
             ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
             ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
             ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
+            ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
             ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
             ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
             ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
@@ -550,6 +555,66 @@ internal class ThemeEditorPage(
                         styles.indexOf(ThemeEdits.matchingStyle(current)),
                     ) { index -> edit { ThemeEdits.startingStyle(it, styles[index]) } },
                 )
+            }
+            ThemeItem.KEY_LAYOUT -> {
+                val layouts = KeyLayout.values().toList()
+                val names = listOf(
+                    s(R.string.theme_layout_split),
+                    s(R.string.theme_layout_joined),
+                    s(R.string.theme_layout_grid),
+                    s(R.string.theme_layout_cap),
+                    s(R.string.theme_layout_bare),
+                )
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_key_layout)))
+                list.addView(
+                    ThemeViews.layoutPicker(activity, layouts, names, layouts.indexOf(shape.keyLayout), side()) { index ->
+                        edit { ThemeEdits.keyLayout(it, layouts[index]) }
+                    },
+                )
+            }
+            ThemeItem.KEY_CORNER_KIND -> {
+                val kinds = CornerKind.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_corner_kind)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_corner_round), s(R.string.theme_corner_cut), s(R.string.theme_corner_leaf)),
+                        kinds.indexOf(shape.cornerKind),
+                    ) { index -> edit { ThemeEdits.cornerKind(it, kinds[index]) } },
+                )
+            }
+            ThemeItem.KEY_GAP_X -> addSlider(
+                R.string.theme_key_gap_x,
+                0,
+                ThemeShape.MAX_GAP_DP,
+                if (shape.keyGapXDp < 0) KeyLook.DEFAULT_GAP_DP else shape.keyGapXDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.withShape(spec) { it.copy(keyGapXDp = v) } }
+            ThemeItem.KEY_GAP_Y -> addSlider(
+                R.string.theme_key_gap_y,
+                0,
+                ThemeShape.MAX_GAP_DP,
+                if (shape.keyGapYDp < 0) KeyLook.DEFAULT_GAP_DP else shape.keyGapYDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.withShape(spec) { it.copy(keyGapYDp = v) } }
+            ThemeItem.TONE_PILL -> {
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_tone_key)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_tone_same), s(R.string.theme_tone_round)),
+                        if (shape.tonePill) 1 else 0,
+                    ) { index -> edit { ThemeEdits.withShape(it) { sh -> sh.copy(tonePill = index == 1) } } },
+                )
+            }
+            ThemeItem.CAP_DEPTH -> addSlider(R.string.theme_cap_depth, 2, 9, shape.capDepthDp, " dp") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(capDepthDp = v) }
+            }
+            ThemeItem.KEY_SHADOW -> addSlider(R.string.theme_key_shadow, 0, 100, shape.keyShadowPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(keyShadowPercent = v) }
+            }
+            ThemeItem.KEY_GLOSS -> addSlider(R.string.theme_key_gloss, 0, 100, shape.keyGlossPercent, "%") { spec, v ->
+                ThemeEdits.withShape(spec) { it.copy(keyGlossPercent = v) }
             }
             ThemeItem.KEY_BORDER_STYLE -> {
                 val styles = listOf(KeyBorderStyle.NONE, KeyBorderStyle.FULL, KeyBorderStyle.BOTTOM)

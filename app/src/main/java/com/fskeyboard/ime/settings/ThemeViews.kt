@@ -1,6 +1,9 @@
 package com.fskeyboard.ime.settings
 
 import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.view.Gravity
@@ -11,6 +14,8 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.ui.KeyLayout
+import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.haloColor
 import com.fskeyboard.ime.ui.isNightMode
@@ -77,6 +82,55 @@ internal object ThemeViews {
             val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
             params.setMargins(0, 0, context.dp(8), 0)
             row.addView(chip(context, label, index == selected) { onSelect(index) }, params)
+        }
+        return HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    /**
+     * The five key styles as small pictures: 2 rows of 3 keys in the colors of [side]. Each one
+     * is a real button with a name and a selected state.
+     */
+    fun layoutPicker(
+        context: Context,
+        layouts: List<KeyLayout>,
+        names: List<String>,
+        selected: Int,
+        side: ThemeSide,
+        onSelect: (Int) -> Unit,
+    ): View {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        layouts.forEachIndexed { index, layout ->
+            val on = index == selected
+            val cell = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL
+                minimumHeight = context.dp(MIN_TARGET_DP)
+                setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
+                background = selectedFill(context, on, 12)
+                isSelected = on
+                isClickable = true
+                isFocusable = true
+                contentDescription = names[index]
+                if (Build.VERSION.SDK_INT >= 30) {
+                    stateDescription = if (on) context.getString(R.string.theme_selected) else null
+                }
+                setOnClickListener { onSelect(index) }
+            }
+            cell.addView(KeyLayoutThumb(context, layout, side), LinearLayout.LayoutParams(context.dp(64), context.dp(44)))
+            cell.addView(
+                TextView(context).apply {
+                    text = names[index]
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                },
+            )
+            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            params.setMargins(0, 0, context.dp(8), 0)
+            row.addView(cell, params)
         }
         return HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -210,5 +264,87 @@ internal object ThemeSwatch {
             cornerRadius = context.dp(6).toFloat()
             setStroke(context.dp(1), if (night) 0xFFC7C7CC.toInt() else 0xFF3A3A3C.toInt())
         }
+    }
+}
+
+/** One style picture: 2×3 keys drawn with the theme's own colors. Drawn only here, never on the keyboard. */
+internal class KeyLayoutThumb(
+    context: Context,
+    private val layout: KeyLayout,
+    private val side: ThemeSide,
+) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rect = RectF()
+    private val unit = context.dp(1).toFloat()
+
+    init {
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        val w = width.toFloat()
+        val h = height.toFloat()
+        paint.style = Paint.Style.FILL
+        paint.color = side.background
+        rect.set(0f, 0f, w, h)
+        canvas.drawRoundRect(rect, unit * 6f, unit * 6f, paint)
+        val pad = unit * 5f
+        val cellW = (w - 2f * pad) / COLS
+        val cellH = (h - 2f * pad) / ROWS
+        val gap = unit * 3f
+        paint.textAlign = Paint.Align.CENTER
+        paint.textSize = unit * 11f
+        for (r in 0 until ROWS) {
+            for (c in 0 until COLS) {
+                val left = pad + c * cellW
+                val top = pad + r * cellH
+                val right = left + cellW
+                val bottom = top + cellH
+                paint.style = Paint.Style.FILL
+                when (layout) {
+                    KeyLayout.SPLIT -> {
+                        rect.set(left + gap / 2f, top + gap / 2f, right - gap / 2f, bottom - gap / 2f)
+                        paint.color = side.key
+                        canvas.drawRoundRect(rect, unit * 3f, unit * 3f, paint)
+                    }
+                    KeyLayout.JOINED -> {
+                        rect.set(left, top + gap / 2f, right, bottom - gap / 2f)
+                        paint.color = side.key
+                        canvas.drawRect(rect, paint)
+                        if (c < COLS - 1) {
+                            paint.color = (side.label and 0x00FFFFFF) or (0x38 shl 24)
+                            canvas.drawRect(right - unit, rect.top, right, rect.bottom, paint)
+                        }
+                    }
+                    KeyLayout.GRID -> {
+                        rect.set(left, top, right, bottom)
+                        paint.color = side.key
+                        canvas.drawRect(rect, paint)
+                        paint.color = side.keyBorder
+                        canvas.drawRect(left, top, right, top + unit, paint)
+                        canvas.drawRect(left, bottom - unit, right, bottom, paint)
+                        canvas.drawRect(left, top, left + unit, bottom, paint)
+                        canvas.drawRect(right - unit, top, right, bottom, paint)
+                    }
+                    KeyLayout.CAP -> {
+                        val depth = unit * 2.5f
+                        rect.set(left + gap / 2f, top + gap / 2f, right - gap / 2f, bottom - gap / 2f)
+                        paint.color = com.fskeyboard.ime.ui.mix(side.key, 0xFF000000.toInt(), 0.35f)
+                        canvas.drawRoundRect(rect.left, rect.bottom - depth * 2f, rect.right, rect.bottom, unit * 3f, unit * 3f, paint)
+                        paint.color = side.key
+                        canvas.drawRoundRect(rect.left, rect.top, rect.right, rect.bottom - depth, unit * 3f, unit * 3f, paint)
+                    }
+                    KeyLayout.BARE -> rect.set(left, top, right, bottom)
+                }
+                paint.color = side.label
+                val baseline = (top + bottom) / 2f - (paint.ascent() + paint.descent()) / 2f
+                canvas.drawText("ㄅ", (left + right) / 2f, baseline, paint)
+            }
+        }
+    }
+
+    private companion object {
+        const val COLS = 3
+        const val ROWS = 2
     }
 }

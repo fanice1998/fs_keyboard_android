@@ -1,5 +1,8 @@
 package com.fskeyboard.ime.keyboard
 
+import com.fskeyboard.ime.ui.KeyKind
+import com.fskeyboard.ime.ui.KeyLook
+
 /**
  * [ZHUYIN] and [LATIN] are letter keyboards. [SYMBOLS] is the 123 page and
  * [SYMBOLS_MORE] the #+= page; both return to the letter keyboard they were opened from.
@@ -147,3 +150,17 @@ internal data class KeyRow(
     val splitSpan: Float = 0f,
     val splitScale: Float = 1f,
 )
+
+/** The kind of this key for the joined layout. Function keys, space and enter stand alone. */
+internal fun KeySpec.keyKind(): KeyKind {
+    val act = action
+    return when {
+        role == KeyRole.SPACE || act == KeyAction.Space -> KeyKind.SPACE
+        act == KeyAction.Enter -> KeyKind.ENTER
+        role == KeyRole.TONE -> KeyKind.TONE
+        act is KeyAction.Bopomofo -> KeyLook.bopomofoKind(act.label)
+        act is KeyAction.Character -> KeyLook.characterKind(act.value)
+        act is KeyAction.Punctuation -> KeyKind.SYMBOL
+        else -> KeyKind.FUNCTION
+    }
+}

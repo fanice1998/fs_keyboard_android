@@ -43,10 +43,51 @@ internal object ThemeLegibility {
         return next
     }
 
+    /**
+     * Bare keys have no face, so the text sits straight on the background. Pick the text color
+     * that reads best. If a busy picture still fails, wash it out a step at a time. A plain color
+     * or gradient is moved away from the text instead.
+     */
+    private fun fixBare(spec: ThemeSpec, night: Boolean, samples: List<Int>): ThemeSpec {
+        fun withText(base: ThemeSpec, text: Int): ThemeSpec {
+            val side = base.side(night)
+            return withSide(base, night, side.copy(label = text, spaceLabel = text))
+        }
+        fun best(base: ThemeSpec, behind: List<Int>): Int =
+            listOf(DARK_TEXT, LIGHT_TEXT, BLACK).maxByOrNull { keys(withText(base, it), night, behind) } ?: DARK_TEXT
+        var next = withText(spec, best(spec, samples))
+        if (keys(next, night, samples) >= THRESHOLD) return next
+        if (next.shape.backgroundKind == BackgroundKind.IMAGE) {
+            while (next.shape.dimPercent < MAX_DIM && keys(next, night, samples) < THRESHOLD) {
+                val more = (next.shape.dimPercent + 2).coerceAtMost(MAX_DIM)
+                next = next.copy(shape = next.shape.copy(dimPercent = more))
+                next = withText(next, best(next, samples))
+            }
+            return next
+        }
+        val text = next.side(night).label
+        val target = if (text == LIGHT_TEXT) BLACK else LIGHT_TEXT
+        val from = next.side(night)
+        for (step in 1..STEPS) {
+            val t = step.toFloat() / STEPS
+            val side = from.copy(
+                background = mix(from.background.solidColor(), target, t),
+                backgroundEnd = mix(from.backgroundEnd.solidColor(), target, t),
+            )
+            val moved = withSide(next, night, side)
+            val behind = samples.map { mix(it.solidColor(), target, t) }
+            if (keys(moved, night, behind) >= THRESHOLD || step == STEPS) return moved
+        }
+        return next
+    }
+
+    private const val MAX_DIM = 80
+
     private fun fixKeys(spec: ThemeSpec, night: Boolean, samples: List<Int>): ThemeSpec {
+        if (spec.shape.keyLayout == KeyLayout.BARE) return fixBare(spec, night, samples)
         var next = spec
-        // A bottom-edge key has an opaque face already, so lowering the share changes nothing.
-        if (next.shape.keyBorderStyle != KeyBorderStyle.BOTTOM) {
+        // A bottom-edge or cap key has an opaque face already, so lowering the share changes nothing.
+        if (!opaqueFace(next.shape)) {
             while (next.shape.keyThroughPercent > 0 && keys(next, night, samples) < THRESHOLD) {
                 val lower = (next.shape.keyThroughPercent - 2).coerceAtLeast(0)
                 next = next.copy(shape = next.shape.copy(keyThroughPercent = lower))
@@ -120,15 +161,13 @@ internal object ThemeLegibility {
     }
 
     private fun worstKeys(side: ThemeSide, shape: ThemeShape, behind: List<Int>): Double {
-        val through = if (shape.keyBorderStyle == KeyBorderStyle.BOTTOM) {
-            0
-        } else {
-            shape.keyThroughPercent.coerceIn(0, 80)
-        }
+        val through = if (opaqueFace(shape)) 0 else shape.keyThroughPercent.coerceIn(0, 80)
+        val bare = shape.keyLayout == KeyLayout.BARE
         var worst = Double.MAX_VALUE
         for (back in behind) {
-            val key = showThrough(side.key, back, through)
-            val action = showThrough(side.keyAction, back, through)
+            // Bare keys have no face: the text is on the background itself.
+            val key = if (bare) back else showThrough(side.key, back, through)
+            val action = if (bare) back else showThrough(side.keyAction, back, through)
             worst = minOf(
                 worst,
                 contrastRatio(side.label.solidColor(), key),
@@ -138,6 +177,9 @@ internal object ThemeLegibility {
         }
         return worst
     }
+
+    private fun opaqueFace(shape: ThemeShape): Boolean =
+        shape.effectiveBorder == KeyBorderStyle.BOTTOM || shape.keyLayout == KeyLayout.CAP
 
     private fun worstCandidates(side: ThemeSide, shape: ThemeShape, behind: List<Int>): Double {
         val through = shape.candidateThroughPercent.coerceIn(0, 80)

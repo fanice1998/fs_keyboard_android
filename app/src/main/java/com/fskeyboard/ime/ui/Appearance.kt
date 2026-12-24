@@ -88,6 +88,17 @@ internal data class ResolvedKeyboard(
     val cornerDp: Int = 11,
     /** How long a key preview stays after the finger lifts. 0 uses the default linger. */
     val previewLingerMs: Int = 0,
+    val layout: KeyLayout = KeyLayout.SPLIT,
+    val cornerKind: CornerKind = CornerKind.ROUND,
+    /** Gap between keys in dp. A negative value keeps the keyboard's own gap. */
+    val gapXDp: Int = -1,
+    val gapYDp: Int = -1,
+    val tonePill: Boolean = false,
+    val capDepthDp: Int = 5,
+    /** How much of black the cap side takes from the key face. */
+    val capDarken: Float = KeyLook.CAP_DARKEN_DAY,
+    val shadowPercent: Int = 0,
+    val glossPercent: Int = 0,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL
@@ -189,6 +200,7 @@ internal fun resolveKeyboard(
         imageFile = image,
         cornerDp = theme.cornerDp,
         previewLingerMs = theme.pressMs,
+        capDarken = if (night) KeyLook.CAP_DARKEN_NIGHT else KeyLook.CAP_DARKEN_DAY,
     )
 }
 
