@@ -1627,6 +1627,8 @@ internal class CandidateController(
 
     /** File bytes only. Safe on the startup thread. Null lists mean "nothing to apply". */
     private fun readStartupSnapshot(): StartupSnapshot {
+        // Not only after the update: an old backup can bring the file back.
+        runCatching { File(context.filesDir, OLD_SYMBOL_FILE).delete() }
         val english = readAssetLines(ENGLISH_ASSET)
         return StartupSnapshot(
             english = english,
@@ -1941,7 +1943,10 @@ internal class CandidateController(
         const val USER_ENGLISH_FILE = "lexicon/user_english.tsv"
         const val CANDIDATE_PREF_FILE = "lexicon/candidate_pref.tsv"
         const val PICK_MEMORY_FILE = "lexicon/pick_memory.tsv"
-        const val SYMBOL_FILE ="lexicon/symbol_freq.tsv"
+        const val SYMBOL_FILE = "lexicon/symbols.tsv"
+
+        /** Before #229 the text of a password field got into this file too, and nothing tells the two apart. */
+        const val OLD_SYMBOL_FILE = "lexicon/symbol_freq.tsv"
         const val EMAIL_DOMAINS_FILE = "lexicon/email_domains.tsv"
         const val FS_LEXICON_FILE = FsLexicon.FILE_NAME
 
