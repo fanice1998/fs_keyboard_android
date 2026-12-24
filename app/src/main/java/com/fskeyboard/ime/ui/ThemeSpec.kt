@@ -122,6 +122,8 @@ internal data class PanelColors(
     val bubbleHint: Int,
     /** What the handwriting and voice panels fill with. Transparent over a gradient or picture. */
     val surface: Int = background,
+    /** Corner of the panel keys. 0 keeps the stock square fill. */
+    val keyCornerDp: Int = 0,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -249,6 +251,7 @@ internal data class ThemeSpec(
             bubbleText = s.label,
             bubbleHint = s.hint,
             surface = if (clear) see else s.background,
+            keyCornerDp = shape.keyCornerDp,
         )
     }
 

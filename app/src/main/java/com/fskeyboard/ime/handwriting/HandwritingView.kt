@@ -20,6 +20,7 @@ import com.fskeyboard.ime.pen.PenAction
 import com.fskeyboard.ime.pen.PenSources
 import com.fskeyboard.ime.pen.PenTool
 import com.fskeyboard.ime.ui.PanelColors
+import com.fskeyboard.ime.ui.setPanelKeyFill
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
@@ -124,8 +125,8 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
         textSize = 15f
         gravity = Gravity.CENTER
         setTextColor(palette.text)
-        setBackgroundColor(palette.key)
         setPadding(dp(8), dp(10), dp(8), dp(10))
+        setPanelKeyFill(palette)
         isClickable = true
         setOnClickListener { block() }
         buttons += this
@@ -137,7 +138,7 @@ internal class HandwritingView(context: Context) : LinearLayout(context) {
         notice.setTextColor(colors.text)
         for (button in buttons) {
             button.setTextColor(colors.text)
-            button.setBackgroundColor(colors.key)
+            button.setPanelKeyFill(colors)
         }
         canvasView.applyColors()
     }

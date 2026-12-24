@@ -86,4 +86,11 @@ class KeyShapeTest {
         assertEquals(0xFF, r.palette.keyPressed ushr 24)
         assertEquals(0xFF, r.palette.keyAction ushr 24)
     }
+
+    @Test
+    fun panelKeysFollowTheCornerOnlyInATheme() {
+        assertEquals(0, ThemeSpec.of(KeyboardTheme.paper()).panelColors(false).keyCornerDp)
+        val snow = ThemePresets.apply(ThemeSpec.of(KeyboardTheme.paper()), "snow")
+        assertEquals(12, snow.panelColors(false).keyCornerDp)
+    }
 }

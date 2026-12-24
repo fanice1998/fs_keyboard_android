@@ -16,6 +16,7 @@ import android.widget.TextView
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.ui.PanelColors
+import com.fskeyboard.ime.ui.setPanelKeyFill
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 
@@ -111,7 +112,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
             val padV = dp(8)
             setPadding(padH, padV, padH, padV)
             setTextColor(colors.text)
-            setBackgroundColor(colors.key)
+            setPanelKeyFill(colors)
             setOnClickListener { onExit?.invoke() }
         }
         val catScroll = HorizontalScrollView(context).apply {
@@ -146,7 +147,7 @@ internal class EmojiKeyboardView(context: Context) : LinearLayout(context) {
         setBackgroundColor(colors.emojiBackground)
         if (::returnKey.isInitialized) {
             returnKey.setTextColor(colors.text)
-            returnKey.setBackgroundColor(colors.key)
+            returnKey.setPanelKeyFill(colors)
         }
         rebuild()
     }
