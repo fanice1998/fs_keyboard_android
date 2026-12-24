@@ -46,6 +46,11 @@ internal class EmailSuggest {
         }
     }
 
+    fun forgetHistory() {
+        userDomainFrequency.clear()
+        prefixDomainFrequency.clear()
+    }
+
     fun recordChoice(fullOrDomain: String, username: String? = null) {
         val domain: String
         val user: String

@@ -8,9 +8,11 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.CheckBox
 import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.SelectionLog
 import org.junit.Assert.assertEquals
@@ -107,6 +109,49 @@ class ImeSettingsControlsTest {
         assertFalse(file.isFile)
         assertFalse(clear.isEnabled)
         assertEquals(activity.getString(R.string.log_none), count.text.toString())
+    }
+
+    @Test
+    fun clearingTheMemoryAsksWhatToClear() {
+        val words = File(activity.filesDir, LearnedPart.WORDS.files.first())
+        val english = File(activity.filesDir, LearnedPart.TYPING.files.first())
+        words.parentFile?.mkdirs()
+        words.writeText("word")
+        english.writeText("english")
+        fun ask(): AlertDialog {
+            activity.findViewById<View>(R.id.clear_memory_row).performClick()
+            settle()
+            return ShadowAlertDialog.getLatestAlertDialog()
+        }
+        val all = listOf(R.id.clear_words, R.id.clear_typing, R.id.clear_emoji, R.id.clear_touches, R.id.clear_logs)
+        assertEquals("a part nobody can choose", LearnedPart.entries.size, all.size)
+        tap(R.id.menu_system)
+
+        ask().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
+        settle()
+        assertTrue(words.exists() && english.exists())
+
+        val nothing = ask()
+        val clear = nothing.getButton(DialogInterface.BUTTON_POSITIVE)
+        for (id in all) {
+            assertTrue(clear.isEnabled)
+            val box = nothing.findViewById<CheckBox>(id)
+            assertTrue(box.isChecked)
+            box.performClick()
+        }
+        assertFalse(clear.isEnabled)
+        nothing.dismiss()
+
+        val some = ask()
+        some.findViewById<CheckBox>(R.id.clear_words).performClick()
+        some.getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle()
+        assertTrue(words.exists())
+        assertFalse(english.exists())
+
+        ask().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
+        settle()
+        assertFalse(words.exists())
     }
 
     /** People look for the version on the menu itself. */

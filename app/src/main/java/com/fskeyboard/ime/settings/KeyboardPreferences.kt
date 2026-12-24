@@ -4,6 +4,7 @@ import android.content.Context
 import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
 import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
 import com.fskeyboard.ime.candidate.CLIP_SHOW_DEFAULT_SECONDS
+import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.keyboard.ComputerKeyMap
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardMode
@@ -319,6 +320,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_TOUCH_LOG, enabled).apply()
     }
 
+    /** Counts how often settings cleared [part] of what was learned, so a running keyboard drops its copy too. */
+    fun learnedClearCount(part: LearnedPart): Int = prefs.getInt(KEY_LEARNED_CLEARS + part.name, 0)
+
+    fun noteLearnedCleared(part: LearnedPart) {
+        prefs.edit().putInt(KEY_LEARNED_CLEARS + part.name, learnedClearCount(part) + 1).apply()
+    }
+
     /** Counts how often settings cleared the touch record, so the keyboard drops its copy too. */
     fun touchLogClearCount(): Int = prefs.getInt(KEY_TOUCH_LOG_CLEARS, 0)
 
@@ -495,6 +503,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
         const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"
         const val KEY_TOUCH_LOG = "zhuyin_touch_log"
+        const val KEY_LEARNED_CLEARS = "learned_clears_"
         const val KEY_TOUCH_LOG_CLEARS = "zhuyin_touch_log_clears"
         const val KEY_SELECTION_LOG = "selection_log_enabled"
         const val KEY_SELECTION_LOG_CLEARS = "selection_log_clears"

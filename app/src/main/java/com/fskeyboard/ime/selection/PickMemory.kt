@@ -101,6 +101,13 @@ internal class PickMemory(
         return removed
     }
 
+    /** Drops everything. */
+    @Synchronized
+    fun clear() {
+        table.clear()
+        revision++
+    }
+
     /** One line per word: reading, context, word, weight, time. */
     @Synchronized
     fun serialize(): List<String> {
