@@ -141,6 +141,9 @@ class SettingsRenderTest {
             return null
         }
         fun shot(label: String) {
+            // A phone draws every frame. The picture is asked for once the first drawing has given its size.
+            decor.draw(Canvas(Bitmap.createBitmap(decor.width, decor.height, Bitmap.Config.ARGB_8888)))
+            idle(50)
             var waited = 0
             fun picture(v: View): Boolean = (v is ThemePreview && v.isShown && v.backdrop.current?.source != null && bitmapOf(v) == null) ||
                 (v is ViewGroup && (0 until v.childCount).any { picture(v.getChildAt(it)) })
