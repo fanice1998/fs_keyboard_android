@@ -26,7 +26,7 @@ internal fun hexOf(color: Int): String = String.format("#%06X", color and 0xFFFF
 
 /** The color dialog: hue, saturation and value sliders, a hex field, and swatches to tap. */
 internal object ThemeColorPicker {
-    private const val COLUMNS = 6
+    private const val COLUMNS = 5
 
     /** A small set that works for most themes. */
     val COMMON: List<Int> = listOf(
@@ -61,6 +61,7 @@ internal object ThemeColorPicker {
         column.addView(sample, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, activity.dp(56)))
 
         val hex = EditText(activity).apply {
+            ThemeViews.dressBox(this)
             hint = activity.getString(R.string.appearance_hex_hint)
             inputType = InputType.TYPE_CLASS_TEXT
             minHeight = activity.dp(48)
@@ -74,7 +75,7 @@ internal object ThemeColorPicker {
                 setPadding(0, activity.dp(8), 0, 0)
             }
             column.addView(name)
-            val bar = SeekBar(activity).apply {
+            val bar = SettingsSeekBar(activity, null).apply {
                 this.max = max
                 minimumHeight = activity.dp(48)
                 contentDescription = label
@@ -89,7 +90,7 @@ internal object ThemeColorPicker {
         column.addView(hex, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         fun paint() {
-            sample.setBackgroundColor(color)
+            sample.background = swatchBackground(activity, color, selected = false)
             sample.setTextColor(haloColor(color))
             sample.text = hexOf(color)
             sample.contentDescription = activity.getString(R.string.theme_color_current, hexOf(color))
@@ -190,7 +191,7 @@ internal object ThemeColorPicker {
         val line = if (night) 0xFFC7C7CC.toInt() else 0xFF3A3A3C.toInt()
         return GradientDrawable().apply {
             setColor(color or 0xFF000000.toInt())
-            cornerRadius = activity.dp(6).toFloat()
+            cornerRadius = activity.dp(11).toFloat()
             setStroke(activity.dp(if (selected) 3 else 1), line)
         }
     }

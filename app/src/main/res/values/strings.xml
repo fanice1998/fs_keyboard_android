@@ -127,12 +127,11 @@
     <string name="theme_sound_drop">水滴</string>
     <string name="theme_sound_typewriter">打字機</string>
     <string name="theme_undo">復原</string>
-    <string name="theme_reset">還原</string>
+    <string name="theme_reset">還原成預設</string>
     <string name="theme_reset_message">要回到紙色預設嗎？自己選的背景照片也會移除，而且不能復原。</string>
     <string name="theme_reset_ok">還原</string>
     <string name="theme_preview_description">鍵盤預覽</string>
     <string name="theme_selected">已選取</string>
-    <string name="theme_slider_caption">%1$s：%2$s</string>
     <string name="theme_side_light">亮色</string>
     <string name="theme_side_dark">暗色</string>
     <string name="theme_panel_zhuyin">注音</string>
@@ -149,7 +148,6 @@
     <string name="theme_tab_keys">按鍵</string>
     <string name="theme_tab_text">文字</string>
     <string name="theme_tab_candidates">候選列</string>
-    <string name="theme_tab_feel">手感</string>
     <string name="theme_section_image">底圖</string>
     <string name="theme_section_frame">外框</string>
     <string name="theme_section_spacing">留白</string>
@@ -158,7 +156,8 @@
     <string name="theme_gradient_vertical">直</string>
     <string name="theme_gradient_diagonal">斜</string>
     <string name="theme_gradient_horizontal">橫</string>
-    <string name="theme_daily_image">每天自動換一張內建背景（用自己的照片時不換）</string>
+    <string name="theme_daily_image">每天自動換一張內建背景</string>
+    <string name="theme_daily_image_note">用自己的照片時不換。</string>
     <string name="theme_pattern">花紋</string>
     <string name="theme_pattern_none">無</string>
     <string name="theme_pattern_dots">圓點</string>
@@ -425,7 +424,8 @@
     <string name="theme_bubble_own">泡泡用自己的顏色</string>
     <string name="theme_bubble_fill">泡泡顏色</string>
     <string name="theme_bubble_text">泡泡文字</string>
-    <string name="theme_idle_tools">沒在打字時的工具（最多六個，點一下加入，再點拿掉）</string>
+    <string name="theme_idle_tools">沒在打字時的工具</string>
+    <string name="theme_idle_tools_note">最多六個。點一下加入，再點拿掉。</string>
     <string name="idle_tool_emoji">表情</string>
     <string name="idle_tool_handwriting">手寫</string>
     <string name="idle_tool_voice">語音</string>
@@ -443,7 +443,14 @@
     <string name="theme_builtin_matcha">抹茶</string>
     <string name="theme_section_shelf">我的主題</string>
     <string name="theme_section_quick">快速配色</string>
-    <string name="theme_section_share">換到別處</string>
+    <string name="theme_section_share">主題碼</string>
+    <string name="theme_home_own">自己調</string>
+    <string name="theme_home_whole">整套處理</string>
+    <string name="theme_home_shelf_note">存起來、改名、刪除</string>
+    <string name="theme_home_quick_note">選一個顏色，或照著圖片配色</string>
+    <string name="theme_home_share_note">把整套設定傳給別人</string>
+    <string name="theme_panel_pick">換預覽的鍵盤，現在是%1$s</string>
+    <string name="theme_cand_preview">上面的預覽</string>
     <string name="theme_shelf_save">把現在的存成一套</string>
     <string name="theme_shelf_mine">我的主題（%1$d／%2$d）</string>
     <string name="theme_shelf_builtin">內建主題</string>

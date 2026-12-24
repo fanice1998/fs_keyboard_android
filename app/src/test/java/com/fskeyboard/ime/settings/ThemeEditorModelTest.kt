@@ -237,7 +237,7 @@ class ThemeEditorModelTest {
             ThemeEditorRules.sections(ThemeTab.CANDIDATES, paper.shape),
         )
         assertEquals(
-            listOf(ThemeSection.FEEL_ANIMATION, ThemeSection.FEEL_VIBRATION, ThemeSection.FEEL_SOUND),
+            listOf(ThemeSection.FEEL_VIBRATION, ThemeSection.FEEL_ANIMATION, ThemeSection.FEEL_SOUND),
             ThemeEditorRules.sections(ThemeTab.FEEL, paper.shape),
         )
     }
@@ -247,12 +247,24 @@ class ThemeEditorModelTest {
         val nav = ThemeEditorNav()
         nav.select(ThemeSection.KEYS_BORDER)
         nav.selectTab(ThemeTab.FEEL)
-        assertEquals(ThemeSection.FEEL_ANIMATION, nav.section(paper.shape))
-        nav.select(ThemeSection.FEEL_VIBRATION)
+        assertEquals(ThemeSection.FEEL_VIBRATION, nav.section(paper.shape))
+        nav.select(ThemeSection.FEEL_SOUND)
         nav.selectTab(ThemeTab.KEYS)
         assertEquals(ThemeSection.KEYS_BORDER, nav.section(paper.shape))
         nav.selectTab(ThemeTab.FEEL)
-        assertEquals(ThemeSection.FEEL_VIBRATION, nav.section(paper.shape))
+        assertEquals(ThemeSection.FEEL_SOUND, nav.section(paper.shape))
+    }
+
+    @Test
+    fun thePagesOpenFromTheHomeAndReturnToIt() {
+        val nav = ThemeEditorNav()
+        assertTrue(nav.home)
+        nav.selectTab(ThemeTab.KEYS)
+        assertTrue(!nav.home)
+        nav.goHome()
+        assertTrue(nav.home)
+        nav.select(ThemeSection.THEME_QUICK)
+        assertTrue(!nav.home)
     }
 
     @Test

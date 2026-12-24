@@ -7,6 +7,8 @@ import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.LinearLayout
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.BackgroundKind
@@ -138,8 +140,16 @@ class ThemeSmokeTest {
         thumbnails.release()
     }
 
-    private fun buttons(view: View, into: MutableList<TextView> = ArrayList()): List<TextView> {
-        if (view is TextView && view.isClickable) into += view
+    private fun nameOf(view: View): String? = when (view) {
+        is TextView -> view.text.toString()
+        is SettingsLink -> view.name
+        is ImageButton -> view.contentDescription?.toString()
+        is ViewGroup -> view.contentDescription?.toString()
+        else -> null
+    }
+
+    private fun buttons(view: View, into: MutableList<View> = ArrayList()): List<View> {
+        if (view.isClickable && nameOf(view) != null) into += view
         if (view is ViewGroup) for (i in 0 until view.childCount) buttons(view.getChildAt(i), into)
         return into
     }
@@ -150,37 +160,58 @@ class ThemeSmokeTest {
         control.get().setTheme(R.style.Theme_FsKeyboard)
         val activity = control.setup().get()
         val host = FrameLayout(activity)
-        activity.setContentView(host)
         val undo = View(activity)
-        val page = ThemeEditorPage(activity, KeyboardPreferences(activity), host, undo, 1)
+        val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        val tools = LinearLayout(activity)
+        activity.setContentView(column)
+        column.addView(tools)
+        column.addView(host, LinearLayout.LayoutParams(720, 1400))
+        val page = ThemeEditorPage(activity, KeyboardPreferences(activity), host, undo, tools, 1)
         fun settle() {
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
-            host.measure(
+            column.measure(
                 View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(1500, View.MeasureSpec.EXACTLY),
             )
-            host.layout(0, 0, 720, 1500)
+            column.layout(0, 0, 720, 1500)
             Shadows.shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
         }
         fun press(label: String): Boolean {
-            val button = buttons(host).firstOrNull { it.text.toString() == label } ?: return false
+            val button = buttons(column).firstOrNull { nameOf(it) == label } ?: return false
             button.performClick()
             settle()
             return true
         }
-        page.onShown()
-        settle()
-        val tabs = listOf(
-            R.string.theme_tab_theme, R.string.theme_tab_background, R.string.theme_tab_keys,
-            R.string.theme_tab_text, R.string.theme_tab_candidates, R.string.theme_tab_feel,
+        val pages = listOf(
+            R.string.theme_tab_background, R.string.theme_tab_keys, R.string.theme_tab_text, R.string.theme_tab_candidates,
+            R.string.theme_section_shelf, R.string.theme_section_quick, R.string.theme_section_share,
         ).map { activity.getString(it) }
-        for (tab in tabs) {
-            assertTrue(tab, press(tab))
-            for (label in buttons(host).map { it.text.toString() }.distinct()) if (label !in tabs) press(label)
-            draw(host)
+        fun pressAll(skip: List<String> = emptyList()) {
+            for (label in buttons(column).mapNotNull { nameOf(it) }.distinct()) if (label !in skip) press(label)
+            draw(column)
             repeat(60) { undo.performClick() }
             settle()
         }
+        fun atHome() = buttons(column).any { it.id == R.id.theme_open_background }
+        page.onShown()
+        settle()
+        pressAll(skip = pages)
+        for (name in pages) {
+            assertTrue(name, press(name))
+            assertFalse("$name did not open", atHome())
+            pressAll()
+            // One of the buttons may have opened the picture's position, which closes first.
+            while (!atHome()) {
+                assertTrue(name, page.onBack())
+                settle()
+            }
+        }
+        assertFalse(page.onBack())
+        page.onHidden()
+        page.onShown(tab = ThemeTab.FEEL)
+        settle()
+        pressAll()
+        assertFalse(page.onBack())
         page.onHidden()
         page.release()
     }

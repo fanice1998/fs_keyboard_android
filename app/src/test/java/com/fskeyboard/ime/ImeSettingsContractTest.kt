@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ImeSettingsContractTest {
-    private fun screens() = listOf("SettingsMenu", "LayoutScreens", "TypingScreens", "SystemScreens", "ThemeScreen")
+    private fun screens() = listOf("SettingsMenu", "LayoutScreens", "TypingScreens", "SystemScreens", "ThemeScreen", "ThemeEditorPage")
         .joinToString("\n") { readProjectFile("src/main/java/com/fskeyboard/ime/settings/$it.kt") }
 
     @Test

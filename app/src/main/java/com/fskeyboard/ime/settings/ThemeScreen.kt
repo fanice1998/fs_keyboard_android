@@ -8,7 +8,7 @@ import android.widget.LinearLayout
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
 
-/** The page around the theme editor. The feel page is the same editor, opened on its feel tab. */
+/** The page around the theme editor. The feel page is the same editor, with only the feel rows. */
 internal class ThemeScreen(
     activity: Activity,
     prefs: KeyboardPreferences,
@@ -17,11 +17,11 @@ internal class ThemeScreen(
 ) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_appearance, s(R.string.menu_appearance), onBack)
     private val undo = SettingsKit.iconButton(activity, R.id.theme_undo, R.drawable.settings_ic_undo, s(R.string.theme_undo))
-    private val reset = SettingsKit.textButton(activity, R.id.theme_reset, s(R.string.theme_reset))
+    private val tools = SettingsKit.line(activity)
     private val host = FrameLayout(activity).apply { id = R.id.theme_editor_host }
-    private val editor = ThemeEditorPage(activity, prefs, host, undo, photoRequestCode)
+    private val editor = ThemeEditorPage(activity, prefs, host, undo, tools, photoRequestCode) { view.title = s(it) }
 
-    /** Set before the page shows: true opens it on the feel tab. */
+    /** Set before the page shows: true opens it with only the feel rows. */
     var feelOnly = false
 
     /** Where the editor was before the phone was turned. Used once. */
@@ -31,13 +31,11 @@ internal class ThemeScreen(
     init {
         val size = activity.dp(SettingsKit.TARGET_DP)
         view.header.addView(undo, LinearLayout.LayoutParams(size, size))
-        view.header.addView(reset)
-        reset.setOnClickListener { editor.confirmReset() }
+        view.header.addView(tools)
         view.fill(host)
     }
 
     override fun onShown() {
-        view.title = s(if (feelOnly) R.string.menu_feel else R.string.menu_appearance)
         editor.onShown(savedState, savedSteps, if (feelOnly) ThemeTab.FEEL else null)
         savedState = null
         savedSteps = null

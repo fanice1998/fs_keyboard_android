@@ -63,8 +63,8 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     CANDIDATES_COLORS(ThemeTab.CANDIDATES),
     CANDIDATES_READING(ThemeTab.CANDIDATES),
     CANDIDATES_TOOLS(ThemeTab.CANDIDATES),
-    FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_VIBRATION(ThemeTab.FEEL),
+    FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_SOUND(ThemeTab.FEEL),
 }
 
@@ -102,8 +102,6 @@ internal enum class ThemeItem {
     FRAME_CORNER,
     FRAME_COLOR,
 
-    /** Not part of the theme: reads and writes the keyboard height preferences. */
-    ROW_HEIGHT,
     SIDE_PADDING,
     BOTTOM_PADDING,
 
@@ -184,7 +182,7 @@ internal enum class ThemeItem {
 
     /** Rows that are not stored in the [ThemeSpec]. They are not in the undo list. */
     val inSpec: Boolean
-        get() = this != ROW_HEIGHT && this != KEY_PREVIEW_SWITCH &&
+        get() = this != KEY_PREVIEW_SWITCH &&
             this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH && this != KEY_GROUP && this != SHELF
 }
 
@@ -206,7 +204,7 @@ internal object ThemeEditorRules {
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
         ThemeSection.BACKGROUND_PATTERN -> pattern(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
-        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT, ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)
+        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)
         ThemeSection.KEYS_STYLE -> keyStyle(shape)
         ThemeSection.KEYS_DEPTH -> keyDepth(shape)
         ThemeSection.KEYS_COLORS -> keyColors(shape, group)
@@ -451,6 +449,15 @@ internal object ThemeEditorRules {
 internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.THEME) {
     private val last = HashMap<ThemeTab, ThemeSection>()
 
+    /** The editor's home shows, the list its pages are opened from. */
+    var home: Boolean = true
+        private set
+
+    fun goHome() {
+        home = true
+        tab = ThemeTab.THEME
+    }
+
     /** Which kind of key the key colors section shows. Not stored in the theme. */
     var keyGroup: KeyGroup = KeyGroup.LETTER
 
@@ -462,12 +469,14 @@ internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.THEME) {
     }
 
     fun select(section: ThemeSection) {
+        home = false
         tab = section.tab
         last[section.tab] = section
     }
 
     /** Moves to [next], keeping what that tab remembered. */
     fun selectTab(next: ThemeTab) {
+        home = false
         tab = next
     }
 
@@ -479,6 +488,7 @@ internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.THEME) {
         for (name in place.sections) ThemeSection.values().firstOrNull { it.name == name }?.let { last[it.tab] = it }
         ThemeTab.values().firstOrNull { it.name == place.tab }?.let { tab = it }
         KeyGroup.values().firstOrNull { it.name == place.keyGroup }?.let { keyGroup = it }
+        home = place.home
     }
 
     /** The tab to show: [tab], or the first tab that has something when it has gone. */
@@ -498,14 +508,15 @@ internal data class ThemeEditorPlace(
     val expanded: Boolean,
     val scroll: Int,
     val positionOpen: Boolean,
+    val home: Boolean = false,
 ) {
     fun encode(): String =
-        listOf(tab, sections.joinToString(","), keyGroup, panel, night, expanded, scroll, positionOpen).joinToString("|")
+        listOf(tab, sections.joinToString(","), keyGroup, panel, night, expanded, scroll, positionOpen, home).joinToString("|")
 
     companion object {
         fun decode(text: String?): ThemeEditorPlace? {
             val parts = text?.split("|") ?: return null
-            if (parts.size != 8) return null
+            if (parts.size != 9) return null
             return ThemeEditorPlace(
                 tab = parts[0],
                 sections = parts[1].split(",").filter { it.isNotEmpty() },
@@ -515,6 +526,7 @@ internal data class ThemeEditorPlace(
                 expanded = parts[5].toBoolean(),
                 scroll = (parts[6].toIntOrNull() ?: 0).coerceAtLeast(0),
                 positionOpen = parts[7].toBoolean(),
+                home = parts[8].toBoolean(),
             )
         }
     }

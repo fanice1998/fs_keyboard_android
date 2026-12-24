@@ -113,7 +113,7 @@ class ImeSettingsPlaceTest {
         press(R.string.theme_border_bottom)
         turn()
         assertTrue(shown(R.id.page_appearance))
-        assertTrue(isChosen(R.string.theme_tab_keys))
+        assertEquals(activity.getString(R.string.theme_tab_keys), activity.findViewById<SettingsPageView>(R.id.page_appearance).title)
         assertTrue(isChosen(R.string.theme_section_key_border))
         assertTrue(isChosen(R.string.theme_border_bottom))
         val undo = activity.findViewById<View>(R.id.theme_undo)

@@ -74,4 +74,12 @@
     <item name="crash_section" type="id" />
     <item name="crash_body" type="id" />
     <item name="crash_share" type="id" />
+    <item name="theme_panel_pick" type="id" />
+    <item name="theme_open_background" type="id" />
+    <item name="theme_open_keys" type="id" />
+    <item name="theme_open_text" type="id" />
+    <item name="theme_open_candidates" type="id" />
+    <item name="theme_open_shelf" type="id" />
+    <item name="theme_open_quick" type="id" />
+    <item name="theme_open_share" type="id" />
 </resources>

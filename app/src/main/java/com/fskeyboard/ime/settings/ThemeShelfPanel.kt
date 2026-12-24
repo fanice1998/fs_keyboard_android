@@ -87,8 +87,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         val saved = store.list()
         list.addView(
             ThemeViews.button(activity, s(R.string.theme_shelf_save)) { saveCurrent() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
         list.addView(
             ThemeViews.heading(activity, activity.getString(R.string.theme_shelf_mine, saved.size, ThemeShelfRules.MAX_SAVED)),
@@ -101,6 +100,22 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         list.addView(ThemeViews.heading(activity, s(R.string.theme_shelf_builtin)))
         val builtin = BuiltinTheme.values().map { builtin(it) }
         addGrid(list, builtin)
+    }
+
+    /** Every theme on one line, the user's own first. Renaming and deleting are on the page of my themes. */
+    fun addStrip(list: LinearLayout) {
+        val tiles = store.list().map { mine(it) } + BuiltinTheme.values().map { builtin(it) }
+        val row = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(activity.dp(SettingsKit.EDGE_DP), 0, activity.dp(SettingsKit.EDGE_DP - 12), 0)
+        }
+        for (tile in tiles) {
+            row.addView(
+                tileView(tile, menu = false),
+                LinearLayout.LayoutParams(activity.dp(STRIP_TILE_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = activity.dp(12) },
+            )
+        }
+        list.addView(ChipScroller(activity, "themes").apply { addView(row) })
     }
 
     /** One tile: a picture, a name, and what a tap and the menu do. */
@@ -140,12 +155,16 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         tiles.forEachIndexed { index, tile ->
             if (index % COLUMNS == 0) {
                 row = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
-                list.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+                list.addView(
+                    row,
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+                        .apply { setMargins(activity.dp(10), 0, activity.dp(10), 0) },
+                )
             }
             row?.addView(
                 tileView(tile),
                 LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-                    .apply { setMargins(activity.dp(4), activity.dp(4), activity.dp(4), activity.dp(8)) },
+                    .apply { setMargins(activity.dp(4), activity.dp(8), activity.dp(4), 0) },
             )
         }
         // An odd last row keeps its tile the same width as the others.
@@ -158,7 +177,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         }
     }
 
-    private fun tileView(tile: Tile): View {
+    private fun tileView(tile: Tile, menu: Boolean = true): View {
         val night = host.night()
         val dir = tile.photoDir ?: appearanceDir(activity)
         val column = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
@@ -167,8 +186,9 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             scaleType = ImageView.ScaleType.FIT_CENTER
             adjustViewBounds = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            background = ThemeViews.selectedFill(activity, current, radiusDp = 8)
-            setPadding(activity.dp(3), activity.dp(3), activity.dp(3), activity.dp(3))
+            background = ThemeViews.selectedFill(activity, current)
+            clipToOutline = true
+            foreground = if (current) ThemeViews.ring(activity) else null
         }
         val ready = thumbnails.cached(tile.spec, night, dir)
         if (ready != null) {
@@ -180,17 +200,19 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         }
         column.addView(picture, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
+        val onMenu = if (menu) tile.onMenu else null
         val label = TextView(activity).apply {
             text = tile.name
             textSize = 14f
-            gravity = Gravity.CENTER_VERTICAL
+            setTextColor(activity.getColor(R.color.settings_text))
+            if (current) typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = if (onMenu == null) Gravity.CENTER else Gravity.CENTER_VERTICAL
             minHeight = activity.dp(MIN_TARGET_DP)
             maxLines = 2
         }
-        val menu = tile.onMenu
         val labelRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         labelRow.addView(label, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        if (menu != null) {
+        if (onMenu != null) {
             val more = TextView(activity).apply {
                 text = "⋮"
                 textSize = 20f
@@ -200,7 +222,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
                 isClickable = true
                 isFocusable = true
                 contentDescription = activity.getString(R.string.theme_shelf_menu, tile.name)
-                setOnClickListener { menu() }
+                setOnClickListener { onMenu() }
             }
             labelRow.addView(more, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -209,14 +231,14 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         // The whole tile is one button for a screen reader: name, whether it is the one in use, photo.
         column.isClickable = true
         column.isFocusable = true
-        column.isSelected = current
+        ThemeViews.markSelected(column, current)
         column.contentDescription = tile.name +
             (if (current) s(R.string.theme_shelf_current) else "") +
             (if (tile.hasPhoto) s(R.string.theme_shelf_has_photo) else "")
         column.setOnClickListener { tile.onTap() }
-        if (menu != null) {
+        if (onMenu != null) {
             column.setOnLongClickListener {
-                menu()
+                onMenu()
                 true
             }
         }
@@ -378,8 +400,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     fun addPicture(list: LinearLayout) {
         list.addView(
             ThemeViews.button(activity, s(R.string.theme_quick_picture)) { colorFromPicture() },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
     }
 
@@ -412,8 +433,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             ThemeViews.button(activity, s(R.string.theme_quick_random)) {
                 host.edit { host.legible(ThemeEdits.randomTheme(it, Random(System.nanoTime()))) }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
     }
 
@@ -424,8 +444,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             ThemeViews.button(activity, label) {
                 host.edit { host.legible(ThemeEdits.mirrorSide(it, night)) }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
     }
 
@@ -442,14 +461,14 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
                 manager.setPrimaryClip(ClipData.newPlainText(s(R.string.theme_share_copy), ThemeCode.encode(host.spec())))
                 toast(s(R.string.theme_share_copied))
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
     }
 
     fun addPaste(list: LinearLayout) {
         list.addView(ThemeViews.heading(activity, s(R.string.theme_share_paste_heading)))
         val box = EditText(activity).apply {
+            ThemeViews.dressBox(this)
             hint = s(R.string.theme_share_paste_hint)
             contentDescription = s(R.string.theme_share_paste_hint)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -461,10 +480,12 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         }
         val error = TextView(activity).apply {
             textSize = 14f
+            setTextColor(activity.getColor(R.color.settings_danger))
+            setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(SettingsKit.ROW_PAD_DP), 0)
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
-        list.addView(box, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        list.addView(box, ThemeViews.inset(activity, ViewGroup.LayoutParams.MATCH_PARENT, bottom = 0))
         list.addView(error)
         list.addView(
             ThemeViews.button(activity, s(R.string.theme_share_apply)) {
@@ -480,13 +501,13 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
                     }
                 }
             },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                .apply { topMargin = activity.dp(8) },
+            ThemeViews.inset(activity),
         )
     }
 
     private companion object {
         const val COLUMNS = 2
+        const val STRIP_TILE_DP = 132
         const val MIN_TARGET_DP = 48
         const val THUMB_MIN_HEIGHT_DP = 90
         const val PICTURE_EDGE = 64
