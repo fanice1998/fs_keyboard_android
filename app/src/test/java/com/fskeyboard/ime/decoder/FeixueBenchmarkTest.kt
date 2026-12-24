@@ -18,7 +18,7 @@ class FeixueBenchmarkTest {
         val data = root.resolve("data/feixue")
         assumeTrue("no pack in $data", data.resolve("words.pack").isFile)
         benchmark(
-            DecoderFolder(data, root.resolve("app/src/main/assets/lingxi-rules")),
+            DecoderFolder(data, root.resolve("app/src/main/assets/word-rules")),
             root.resolve("app/src/main/assets/zhuyin/syllables.tsv"),
             listOf(root.resolve("data/eval/typo/typo.txt")),
         )

@@ -1,7 +1,7 @@
 package com.fskeyboard.ime.decoder
 
 /**
- * Words the model is known to throw out for a homophone: `assets/lingxi-rules/rerank-protect.tsv`.
+ * Words the model is known to throw out for a homophone: `assets/word-rules/rerank-protect.tsv`.
  * When the tables' first sentence has one, only sentences with it at the same place may come first.
  */
 internal class WordProtection(pack: WordPack, rows: List<WordRule>) {

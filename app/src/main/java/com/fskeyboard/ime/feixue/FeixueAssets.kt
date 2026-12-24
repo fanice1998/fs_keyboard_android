@@ -39,7 +39,7 @@ internal class FeixueAssets(
     override fun extraWords(): List<ExtraWord> = taught()
 
     private fun rules(name: String): List<WordRule> =
-        assets.open("lingxi-rules/$name").bufferedReader().useLines { WordRule.parse(it) }
+        assets.open("word-rules/$name").bufferedReader().useLines { WordRule.parse(it) }
 
     private fun mapped(name: String): ByteBuffer = assets.openFd(name).use { file ->
         file.createInputStream().channel.use { it.map(FileChannel.MapMode.READ_ONLY, file.startOffset, file.length) }

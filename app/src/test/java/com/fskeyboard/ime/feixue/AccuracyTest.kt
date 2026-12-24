@@ -80,7 +80,7 @@ class AccuracyTest {
     private fun open(data: File): FeixueDecoder {
         val editor = LinkedBlockingQueue<Runnable>()
         val decoder = FeixueDecoder()
-        val files = DecoderFolder(data, root.resolve("app/src/main/assets/lingxi-rules"))
+        val files = DecoderFolder(data, root.resolve("app/src/main/assets/word-rules"))
         DecoderLoader(files, { editor += it }, { error -> editor += Runnable { throw error } }).load(decoder)
         // The tables, the reranker, 會意.
         repeat(3) { requireNotNull(editor.poll(60, TimeUnit.SECONDS)) { "the files did not open" }.run() }
