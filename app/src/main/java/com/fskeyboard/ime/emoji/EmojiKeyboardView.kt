@@ -8,7 +8,6 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.Gravity
-import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -233,9 +232,16 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         keys.placed = listOf(PlacedKey(spec, RectF(cell)))
     }
 
+    /**
+     * [items] are the used emoji, the last one first. Using one from the open history page only
+     * changes the order, and the page keeps the order it has until it is opened again: an emoji must
+     * not move away from the finger that is typing it several times.
+     */
     fun setHistory(items: List<String>) {
         if (items == history) return
+        val reordered = items.size == history.size && items.toSet() == history.toSet()
         history = items
+        if (visibility == VISIBLE && currentCategory == 0 && reordered) return
         // Another category stays put, so a history update does not jump the scroll.
         if (visibility != VISIBLE || currentCategory == 0) {
             rebuild()
@@ -328,11 +334,17 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         }
         cat.items.forEach { emoji ->
             val cell = EmojiCell(context, emoji, cellSize).apply {
-                onTap = {
+                setOnClickListener {
                     onPick?.invoke(emoji)
                     if (keyLook != null) showPick(this)
                 }
-                onLongPress = { onLongPressRemove?.invoke(emoji) }
+                // Elsewhere a long press has nothing to do, and the emoji is typed when the finger lifts.
+                if (index == 0) {
+                    setOnLongClickListener {
+                        onLongPressRemove?.invoke(emoji)
+                        true
+                    }
+                }
             }
             val col = grid.childCount % 8
             val row = grid.childCount / 8
@@ -359,19 +371,20 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         const val THEMED_KEY_WIDTH_DP = 56
     }
 
+    /**
+     * One emoji. Taps and long presses are the ones of every Android view, so a hold only counts while
+     * the finger is down on the cell, and a scroll takes both away.
+     */
     private class EmojiCell(context: Context, val emoji: String, val cellSize: Int) : View(context) {
-        var onTap: (() -> Unit)? = null
-        var onLongPress: (() -> Unit)? = null
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        private var longPressFired = false
-        private val longPressThreshold = 500L
-        private var downTime = 0L
-        private var downX = 0f
-        private var downY = 0f
 
         init {
             minimumWidth = cellSize
             minimumHeight = cellSize
+            contentDescription = emoji
+            // The theme decides what is heard, and the keyboard's own setting what is felt.
+            isSoundEffectsEnabled = false
+            isHapticFeedbackEnabled = false
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -380,37 +393,6 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
             paint.color = 0xFF222222.toInt()
             val baseline = height / 2f - (paint.ascent() + paint.descent()) / 2f
             canvas.drawText(emoji, width / 2f, baseline, paint)
-        }
-
-        override fun onTouchEvent(event: MotionEvent): Boolean {
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    downTime = System.currentTimeMillis()
-                    downX = event.x
-                    downY = event.y
-                    longPressFired = false
-                    postDelayed({
-                        if (!longPressFired && System.currentTimeMillis() - downTime >= longPressThreshold) {
-                            longPressFired = true
-                            onLongPress?.invoke()
-                        }
-                    }, longPressThreshold)
-                    return true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!longPressFired && System.currentTimeMillis() - downTime < longPressThreshold &&
-                        kotlin.math.abs(event.x - downX) < 20 && kotlin.math.abs(event.y - downY) < 20) {
-                        onTap?.invoke()
-                    }
-                    return true
-                }
-                MotionEvent.ACTION_CANCEL -> {
-                    // A scroll takes the gesture. Do not treat that as a long-press delete.
-                    longPressFired = true
-                    return true
-                }
-            }
-            return true
         }
     }
 }
