@@ -7,8 +7,8 @@ import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
-import java.io.File
 
 /**
  * Holds a keyboard inside a page that scrolls. The keyboard claims every touch, which it must do
@@ -72,18 +72,14 @@ internal class ChipScroller(context: Context, val key: String) : HorizontalScrol
     }
 }
 
-/** One record on the input page: how many lines it has, and its buttons. Nothing to clear means they are off. */
-internal class SettingsLogRow(
-    val file: File,
-    val count: (File) -> Int,
-    private val label: Int,
-    private val shown: TextView,
-    val clear: Button,
-    private val export: View?,
-    val onCleared: () -> Unit,
-) {
+/** The line under a record: how much there is, and its buttons. Nothing to clear means they are off. */
+internal class SettingsLogRow(private val shown: TextView, private val clear: Button, private val export: View?) {
     fun show(lines: Int) {
-        shown.text = shown.context.getString(label, lines)
+        shown.text = if (lines == 0) {
+            shown.context.getString(R.string.log_none)
+        } else {
+            shown.context.getString(R.string.log_count, lines)
+        }
         clear.isEnabled = lines > 0
         export?.isEnabled = lines > 0
     }

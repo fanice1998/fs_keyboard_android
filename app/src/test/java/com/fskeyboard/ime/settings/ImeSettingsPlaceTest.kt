@@ -61,6 +61,7 @@ class ImeSettingsPlaceTest {
     private fun button(view: View, label: String): View? {
         if (view.visibility != View.VISIBLE) return null
         if (view is TextView && view.isClickable && view.text.toString() == label) return view
+        if (view is SettingsLink && view.name == label) return view
         if (view is ViewGroup) {
             for (i in 0 until view.childCount) button(view.getChildAt(i), label)?.let { return it }
         }
@@ -80,23 +81,24 @@ class ImeSettingsPlaceTest {
     @Test
     @Suppress("DEPRECATION")
     fun goingBackReturnsToTheSameSpotAndOpeningStartsAtTheTop() {
-        tap(R.id.menu_input)
-        val input = activity.findViewById<ScrollView>(R.id.page_input)
-        input.scrollTo(0, 400)
-        assertEquals(400, input.scrollY)
-        tap(R.id.handwriting_gestures_row)
+        KeyboardPreferences(activity).setComputerKeys(true)
+        tap(R.id.menu_keyboard)
+        val page: ScrollView = activity.findViewById<SettingsPageView>(R.id.page_keyboard).scroll
+        page.scrollTo(0, 200)
+        assertEquals(200, page.scrollY)
+        tap(R.id.computer_keys_row)
         activity.onBackPressed()
         settle()
-        assertEquals(400, input.scrollY)
+        assertEquals(200, page.scrollY)
         activity.onBackPressed()
         settle()
-        tap(R.id.menu_input)
-        assertEquals(0, input.scrollY)
+        tap(R.id.menu_keyboard)
+        assertEquals(0, page.scrollY)
     }
 
     @Test
     fun turningThePhoneStaysOnThePage() {
-        tap(R.id.menu_input)
+        tap(R.id.menu_pen)
         tap(R.id.handwriting_gestures_row)
         turn()
         assertTrue(shown(R.id.page_gestures))
@@ -124,11 +126,28 @@ class ImeSettingsPlaceTest {
     @Test
     fun turningThePhoneNeverPutsAnOldSwitchBack() {
         val prefs = KeyboardPreferences(activity)
-        val before = prefs.vibrationEnabled()
-        // Changed somewhere else, as the theme editor does, so the switch on the keyboard page is behind.
-        prefs.setVibrationEnabled(!before)
+        val before = prefs.fullWidthSymbols()
+        // Changed somewhere else, so the switch on the page is behind.
+        prefs.setFullWidthSymbols(!before)
         turn()
-        assertEquals(!before, prefs.vibrationEnabled())
-        assertEquals(!before, activity.findViewById<Switch>(R.id.vibration_switch).isChecked)
+        assertEquals(!before, prefs.fullWidthSymbols())
+        assertEquals(!before, activity.findViewById<Switch>(R.id.full_width_switch).isChecked)
+    }
+
+    /** In landscape the categories stay on the left, so another page is one tap away. */
+    @Test
+    @Suppress("DEPRECATION")
+    fun landscapeKeepsTheCategoriesBesideThePage() {
+        turn()
+        tap(R.id.menu_input)
+        assertTrue(shown(R.id.page_input))
+        val beside = button(activity.findViewById(R.id.page_input), activity.getString(R.string.menu_pen))
+        assertNotNull(beside)
+        beside!!.performClick()
+        settle()
+        assertTrue(shown(R.id.page_pen))
+        activity.onBackPressed()
+        settle()
+        assertTrue(shown(R.id.settings_menu))
     }
 }

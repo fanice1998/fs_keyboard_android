@@ -25,7 +25,8 @@ class SettingsBackTest {
     @Test
     fun everyPageLeadsToTheMenuOneLevelAtATime() {
         assertNull(SettingsPage.ROOT.parent)
-        assertEquals(SettingsPage.INPUT, SettingsPage.GESTURES.parent)
+        assertEquals(SettingsPage.PEN, SettingsPage.GESTURES.parent)
+        assertEquals(SettingsPage.KEYBOARD, SettingsPage.DIRECTIONS.parent)
         for (page in SettingsPage.values()) {
             var at: SettingsPage = page
             var steps = 0
@@ -38,7 +39,7 @@ class SettingsBackTest {
             assertEquals(
                 when (page) {
                     SettingsPage.ROOT -> 0
-                    SettingsPage.GESTURES -> 2
+                    SettingsPage.GESTURES, SettingsPage.DIRECTIONS -> 2
                     else -> 1
                 },
                 steps,
