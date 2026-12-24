@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.withoutOpenReading
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.BopomofoChain
@@ -636,7 +637,7 @@ class LingxiSelectTest {
         val slot = LingxiSlot()
         slot.engine = engine
         val decoder = LingxiDecoder(slot)
-        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks, keyBudgetNs = 60_000_000_000L), decoder)
+        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks, textBefore = { host.context }, keyBudgetNs = 60_000_000_000L), decoder)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -665,12 +666,12 @@ class LingxiSelectTest {
     }
 }
 
-private class RecordingHost(private val context: String) : ZhuyinHost {
+private class RecordingHost(val context: String) : ZhuyinHost {
     val commits = ArrayList<String>()
     val snapshots = ArrayList<EngineSnapshot>()
     val lines = ArrayList<String>()
     var created: List<Candidate> = emptyList()
-    val picks = LingxiPickMemory()
+    val picks = PickMemory()
 
     fun knows(reading: String, word: String) = picks.knows(reading, word)
 
@@ -683,6 +684,5 @@ private class RecordingHost(private val context: String) : ZhuyinHost {
     override fun savePreference() = Unit
     override fun createdMatching(reading: String): List<Candidate> = created
     override fun refreshIdleSuggestions() = Unit
-    override fun committedContext(): String = context
     override fun slowKey(millis: Long, reorder: String) { lines += reorder }
 }

@@ -40,8 +40,9 @@ import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
-import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.DelayedJob
+import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.session.EditorSession
 import com.fskeyboard.ime.settings.KeyboardPreferences
@@ -148,12 +149,26 @@ internal class CandidateController(
         worker = englishWorker,
         continuations = continuations,
     )
-    private val picks = LingxiPickMemory()
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+    private val picks = PickMemory()
     private val selection = ZhuyinSelection(
         decoder = decoder,
         picks = picks,
         onLearned = { savePickMemory() },
         neighbours = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
+        textBefore = {
+            try {
+                editor.textBefore(64)?.toString().orEmpty()
+            } catch (_: Exception) {
+                ""
+            }
+        },
+        later = DelayedJob(
+            postDelayed = { job, ms -> mainHandler.postDelayed(job, ms) },
+            removeCallbacks = { job -> mainHandler.removeCallbacks(job) },
+        ).takeIf { touchLearning != null || holdSentenceFront },
+        holdFront = holdSentenceFront,
+        deleteKeyDown = { deleteDown },
     )
     private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
     private val presenter = CandidatePresenter(
@@ -177,23 +192,6 @@ internal class CandidateController(
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         touchLog = touchLearning?.log,
         selectionLog = selectionLog,
-        settle = touchLearning?.let {
-            val handler by lazy { Handler(Looper.getMainLooper()) }
-            com.fskeyboard.ime.compose.DeleteSettle(
-                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
-                removeCallbacks = { job -> handler.removeCallbacks(job) },
-            )
-        },
-        pause = if (!holdSentenceFront) {
-            null
-        } else {
-            val handler by lazy { Handler(Looper.getMainLooper()) }
-            com.fskeyboard.ime.compose.DeleteSettle(
-                postDelayed = { job, ms -> handler.postDelayed(job, ms) },
-                removeCallbacks = { job -> handler.removeCallbacks(job) },
-                delayMs = com.fskeyboard.ime.selection.FRONT_PAUSE_MS,
-            )
-        },
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -207,19 +205,10 @@ internal class CandidateController(
             override fun savePreference() = this@CandidateController.savePreference()
             override fun createdMatching(reading: String): List<Candidate> = preference.createdMatching(reading)
             override fun refreshIdleSuggestions() = this@CandidateController.refreshIdleSuggestions()
-            override fun committedContext(): String {
-                return try {
-                    editor.textBefore(64)?.toString().orEmpty()
-                } catch (_: Exception) {
-                    ""
-                }
-            }
             override fun recentCommitted(): String = recent.toString()
             override fun slowKey(millis: Long, reorder: String) {
                 Log.i(TAG, "key-to-row ms=$millis reorder=$reorder")
             }
-
-            override fun deleteKeyDown(): Boolean = deleteDown
         },
     )
     private val englishHost = object : EnglishHost {
@@ -469,7 +458,6 @@ internal class CandidateController(
 
     fun close() {
         closed = true
-        zhuyin.cancelSettle()
         selection.close()
         endCursor()
         if (startupFilesQueued && !startupApplied) {
@@ -564,7 +552,6 @@ internal class CandidateController(
     fun onFinishInput() {
         dropDeletePress()
         zhuyin.dropFixable()
-        zhuyin.cancelSettle()
         endCursor()
         english.finish(trailing = "", takePrediction = false)
         cancelComposition()
@@ -1041,7 +1028,7 @@ internal class CandidateController(
     fun endDeletePress() {
         deleteDown = false
         if (!deleteHeld) {
-            if (!closed) zhuyin.deleteReleased()
+            if (!closed) selection.deleteReleased()
             return
         }
         deleteHeld = false

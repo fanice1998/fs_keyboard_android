@@ -53,7 +53,7 @@ class LongSentenceLimitTest {
     private fun syllables(count: Int, from: List<Int> = typed): List<String> = from.take(count).map { symbols[it] }
 
     private fun request(reading: List<SyllableReading>, startedNs: Long = 0L) =
-        SelectionRequest(reading, "", startedNs = startedNs)
+        SelectionRequest(reading, startedNs = startedNs)
 
     private fun selection(
         engine: LingxiEngine,
@@ -63,7 +63,7 @@ class LongSentenceLimitTest {
     ): ZhuyinSelection {
         val slot = LingxiSlot()
         slot.engine = engine
-        return ZhuyinSelection(LingxiDecoder(slot, post), neighbours = alternatives).also { it.onBetter = onDeferred }
+        return ZhuyinSelection(LingxiDecoder(slot, post), neighbours = alternatives).also { it.onUpdate = onDeferred }
     }
 
     private fun sentences(candidates: List<Candidate>, span: Int): List<Candidate> =

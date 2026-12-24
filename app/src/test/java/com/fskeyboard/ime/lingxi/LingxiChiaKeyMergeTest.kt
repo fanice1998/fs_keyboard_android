@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.BopomofoOrder
 import com.fskeyboard.ime.candidate.Candidate
@@ -433,7 +434,7 @@ class LingxiChiaKeyMergeTest {
         val slot = LingxiSlot()
         slot.engine = engine
         val decoder = LingxiDecoder(slot)
-        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks), decoder)
+        return ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder, host.picks, textBefore = { host.context }), decoder)
     }
 
     private fun type(session: ZhuyinCompositionSession, glyphs: String) {
@@ -488,11 +489,11 @@ class LingxiChiaKeyMergeTest {
     }
 }
 
-private class MergeHost(private val context: String) : ZhuyinHost {
+private class MergeHost(val context: String) : ZhuyinHost {
     val commits = ArrayList<String>()
     val snapshots = ArrayList<EngineSnapshot>()
     var created: List<Candidate> = emptyList()
-    val picks = LingxiPickMemory()
+    val picks = PickMemory()
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
     override fun commit(text: String) { commits += text }
@@ -505,5 +506,4 @@ private class MergeHost(private val context: String) : ZhuyinHost {
         return created.filter { it.reading == reading }
     }
     override fun refreshIdleSuggestions() = Unit
-    override fun committedContext(): String = context
 }

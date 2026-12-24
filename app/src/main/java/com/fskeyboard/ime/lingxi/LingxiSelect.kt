@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.lingxi
 
+import com.fskeyboard.ime.keyboard.ReadingAlternatives
 import com.fskeyboard.ime.keyboard.isAbbreviated
 import com.fskeyboard.ime.keyboard.isLoneInitial
 import com.fskeyboard.ime.lexicon.OldUserWords
@@ -51,19 +52,8 @@ internal var altWin = 6.0
 @Volatile
 internal var openToneMargin = 0.0
 
-/** Most replacement rows added to the list, and most replacements kept per syllable. */
+/** Most replacement rows added to the list. */
 internal const val ALT_MAX_ROWS = 2
-internal const val ALT_PER_SYLLABLE = 6
-
-/**
- * A replacement whose log confusion score is at or below this is not tried.
- *
- * Measured Dec 16 2026 (full lexicon + model, JVM; 225 typo sentences with tone):
- * 3 per syllable / -2.0 rescued 83 (111 ms avg, 266 p95); 6 / -2.0 rescued 94;
- * 6 / -4.0 rescued 120 (141 ms avg, 328 p95); all 12 neighbours / -9.0 rescued 124
- * (210 ms avg, 517 p95). The 804 correct sentences are unchanged (672 / 570).
- */
-internal const val ALT_MIN_LOG = -4.0
 
 /** Most common words kept per span when a word is typed by its 聲母. More rows did not raise top-1 or top-8. */
 private const val ABBREVIATION_KEEP = 24
@@ -634,7 +624,7 @@ private class Variant(val syllables: List<String>, val log: Double)
 
 /** The typed reading, then each one-syllable swap inside the span. A span never swaps two syllables. */
 private fun variantsFor(syllables: List<String>, alts: List<List<SyllableAlt>>, at: Int, len: Int): List<Variant> {
-    val out = ArrayList<Variant>(1 + len * ALT_PER_SYLLABLE)
+    val out = ArrayList<Variant>(1 + len * ReadingAlternatives.MAX_PER_SYLLABLE)
     out += Variant(syllables.subList(at, at + len), 0.0)
     for (offset in 0 until len) {
         for (alt in alts.getOrNull(at + offset).orEmpty()) {

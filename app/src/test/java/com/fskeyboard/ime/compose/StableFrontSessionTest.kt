@@ -1,9 +1,8 @@
 package com.fskeyboard.ime.compose
 
 import com.fskeyboard.ime.selection.ZhuyinSelection
+import com.fskeyboard.ime.selection.ManualTimer
 import com.fskeyboard.ime.selection.ScriptedDecoder
-import com.fskeyboard.ime.selection.SelectionRequest
-import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
@@ -33,20 +32,6 @@ class StableFrontSessionTest {
         override fun refreshIdleSuggestions() = Unit
     }
 
-    private class Timer {
-        var job: Runnable? = null
-        val settle = DeleteSettle(
-            postDelayed = { runnable, _ -> job = runnable },
-            removeCallbacks = { runnable -> if (job === runnable) job = null },
-        )
-
-        fun fire() {
-            val runnable = job ?: return
-            job = null
-            runnable.run()
-        }
-    }
-
     private val rows = mapOf(
         "ㄊㄚ" to listOf("他"),
         "ㄊㄚㄗㄞ" to listOf("他在"),
@@ -58,24 +43,22 @@ class StableFrontSessionTest {
     )
     /** Sentences by typed bopomofo. Anything else gets none. */
     private val decoder = ScriptedDecoder { rows[it].orEmpty() }
-    private val selection = ZhuyinSelection(decoder)
     private val host = Host()
-    private val pause = Timer()
-    private val settle = Timer()
+    private val pause = ManualTimer()
+    private lateinit var selection: ZhuyinSelection
 
-    private fun session(withPause: Boolean = true) = ZhuyinCompositionSession(
-        { emptyList() }, host, selection, decoder, settle = settle.settle, pause = if (withPause) pause.settle else null,
-    )
-
-    private fun reading(glyphs: String) = BopomofoChain().also { chain -> glyphs.forEach { chain.append(it) } }.readings()
+    private fun session(holdFront: Boolean = true): ZhuyinCompositionSession {
+        selection = ZhuyinSelection(decoder, neighbours = { null }, later = pause.later, holdFront = holdFront)
+        return ZhuyinCompositionSession({ emptyList() }, host, selection, decoder)
+    }
 
     private fun ZhuyinCompositionSession.type(glyphs: String) {
         for (glyph in glyphs) onKey(KeyAction.Bopomofo(glyph.toString(), ' '))
     }
 
     @Test
-    fun withoutAPauseTimerRowsAreTheEngines() {
-        session(withPause = false).type("ㄊㄚㄗㄞㄍㄨㄥㄩ")
+    fun withoutHoldingTheFrontRowsAreTheEngines() {
+        session(holdFront = false).type("ㄊㄚㄗㄞㄍㄨㄥㄩ")
         assertEquals("它在公寓", host.shown[0])
     }
 
@@ -97,19 +80,18 @@ class StableFrontSessionTest {
     fun anotherKeyRestartsThePause() {
         val session = session()
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩ")
-        val first = pause.job
+        val first = pause.queued
         assertNotNull(first)
         session.type("ㄢ")
-        assertNotNull(pause.job)
-        assertNotSame(first, pause.job)
+        assertNotNull(pause.queued)
+        assertNotSame(first, pause.queued)
     }
 
     @Test
     fun aBackgroundReorderDoesNotMoveTheFront() {
         val session = session()
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")
-        val result = selection.select(SelectionRequest(reading("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ"), ""))
-        selection.onBetter(result.copy(candidates = result.candidates.map { it.copy(text = it.text.replace('園', '元')) }))
+        decoder.improve("它在公元")
         assertEquals("他在公元", host.shown[0])
         pause.fire()
         assertEquals("它在公元", host.shown[0])
@@ -130,7 +112,7 @@ class StableFrontSessionTest {
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")
         session.acceptCandidate(host.last.candidates[0])
         assertEquals(listOf("他在公園"), host.commits)
-        assertNull(pause.job)
+        assertNull(pause.queued)
     }
 
     @Test
@@ -139,8 +121,7 @@ class StableFrontSessionTest {
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")
         session.onBackspace()
         assertEquals("他在公寓", host.shown[0])
-        assertNull(pause.job)
-        settle.fire()
+        pause.fire()
         assertEquals("它在公寓", host.shown[0])
     }
 
@@ -150,7 +131,7 @@ class StableFrontSessionTest {
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")
         session.onBackspace(repeat = true)
         assertEquals(emptyList<String>(), host.shown)
-        assertNull(pause.job)
+        assertNull(pause.queued)
         session.refreshAfterHold()
         assertEquals("它在公寓", host.shown[0])
         session.type("ㄢ")
