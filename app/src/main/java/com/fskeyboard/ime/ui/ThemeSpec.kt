@@ -80,6 +80,9 @@ internal data class ThemeSide(
     val zoneMedial: Int = ZONE_LIGHT[1],
     val zoneFinal: Int = ZONE_LIGHT[2],
     val zoneTone: Int = ZONE_LIGHT[3],
+    /** Reading bubble face and text. Drawn only while [ThemeShape.bubbleOwn] is on. */
+    val bubbleFill: Int = candidateUnselected,
+    val bubbleText: Int = candidateText,
 ) {
     /**
      * Moves the own colors that were still equal to the color they follow along with it, after an
@@ -95,6 +98,8 @@ internal data class ThemeSide(
             spaceKey = follow(spaceKey, old.spaceKey, old.key, key),
             enterKey = follow(enterKey, old.enterKey, old.keyAction, keyAction),
             enterLabel = follow(enterLabel, old.enterLabel, old.label, label),
+            bubbleFill = follow(bubbleFill, old.bubbleFill, old.candidateUnselected, candidateUnselected),
+            bubbleText = follow(bubbleText, old.bubbleText, old.candidateText, candidateText),
         )
     }
 
@@ -128,6 +133,8 @@ internal data class ThemeSide(
         zoneMedial = zoneMedial.solid(),
         zoneFinal = zoneFinal.solid(),
         zoneTone = zoneTone.solid(),
+        bubbleFill = bubbleFill.solid(),
+        bubbleText = bubbleText.solid(),
     )
 
     companion object {
@@ -182,7 +189,27 @@ internal data class ThemeShape(
     val cornerHint: CornerHint = CornerHint.NONE,
     /** The space key's text. Null keeps the text the layout gives it. Empty draws nothing. */
     val spaceText: String? = null,
+    val candidateStyle: CandidateStyle = CandidateStyle.CHIP,
+    /** [CandidateLook.BAR_UNSET] keeps the bar as tall as its content. */
+    val candidateBarDp: Int = CandidateLook.BAR_UNSET,
+    val candidateSp: Int = CandidateLook.DEFAULT_SP,
+    val candidateFirstBig: Boolean = false,
+    val candidateCornerDp: Int = CandidateLook.DEFAULT_CORNER_DP,
+    val readingPlace: ReadingPlace = ReadingPlace.BUBBLE,
+    val bubbleOwn: Boolean = false,
+    /** Tools shown in the candidate bar while nothing is typed. In the order they were added. */
+    val idleTools: List<IdleTool> = emptyList(),
 ) {
+    /** What the candidate row, the panel and the middle block draw with. */
+    val candidateLook: CandidateLook
+        get() = CandidateLook(
+            style = candidateStyle,
+            barDp = candidateBarDp,
+            sp = candidateSp,
+            firstBig = candidateFirstBig,
+            cornerDp = candidateCornerDp,
+        )
+
     /**
      * The border style that is drawn. Grid, cap and bare keys draw their own edge, so the stored
      * [keyBorderStyle] stays in the theme but does nothing there.
@@ -211,6 +238,10 @@ internal data class ThemeShape(
         toneSp = KeyText.toneSp(toneSp),
         iconDp = KeyText.iconDp(iconDp),
         spaceText = spaceText?.let { KeyText.cleanSpaceText(it) },
+        candidateBarDp = CandidateLook.barDp(candidateBarDp),
+        candidateSp = candidateSp.coerceIn(CandidateLook.SP_MIN, CandidateLook.SP_MAX),
+        candidateCornerDp = candidateCornerDp.coerceIn(0, CandidateLook.CORNER_MAX_DP),
+        idleTools = IdleTools.clean(idleTools),
     )
 
     companion object {
@@ -364,6 +395,7 @@ internal data class ThemeSpec(
             pressed = s.candidatePressed,
             hint = s.candidateHint,
             barFill = if (clear) 0x00000000 else s.candidateBar,
+            look = shape.candidateLook,
         )
     }
 
@@ -386,10 +418,10 @@ internal data class ThemeSpec(
             wave = s.hint,
             // The bubble floats over another app, so it keeps at least 90% of its color.
             bubbleFill = colorWithAlpha(
-                s.candidateUnselected,
+                if (shape.bubbleOwn) s.bubbleFill else s.candidateUnselected,
                 (100 - shape.candidateThroughPercent.coerceIn(0, 80)).coerceAtLeast(MIN_BUBBLE_PERCENT),
             ),
-            bubbleText = s.candidateText,
+            bubbleText = if (shape.bubbleOwn) s.bubbleText else s.candidateText,
             bubbleHint = s.hint,
             surface = if (clear) see else s.background,
             keyCornerDp = shape.keyCornerDp,
@@ -595,6 +627,14 @@ internal object ThemeSpecCodec {
         out["cornerHint"] = s.cornerHint.name
         // A theme that never set the text writes no line, so an old reader and a new one agree.
         s.spaceText?.let { out["spaceText"] = KeyText.encodeSpaceText(it) }
+        out["candidateStyle"] = s.candidateStyle.name
+        out["candidateBarDp"] = s.candidateBarDp.toString()
+        out["candidateSp"] = s.candidateSp.toString()
+        out["candidateFirstBig"] = s.candidateFirstBig.toString()
+        out["candidateCornerDp"] = s.candidateCornerDp.toString()
+        out["readingPlace"] = s.readingPlace.name
+        out["bubbleOwn"] = s.bubbleOwn.toString()
+        out["idleTools"] = IdleTools.encode(s.idleTools)
         return out
     }
 
@@ -614,6 +654,8 @@ internal object ThemeSpecCodec {
             if (missing("spaceKey")) next = next.copy(spaceKey = next.key)
             if (missing("enterKey")) next = next.copy(enterKey = next.keyAction)
             if (missing("enterLabel")) next = next.copy(enterLabel = next.label)
+            if (missing("bubbleFill")) next = next.copy(bubbleFill = next.candidateUnselected)
+            if (missing("bubbleText")) next = next.copy(bubbleText = next.candidateText)
             return next.opaque()
         }
         val d = fallback.shape
@@ -665,6 +707,14 @@ internal object ThemeSpecCodec {
             labelAlign = LabelAlign.of(map["labelAlign"]?.trim()) ?: d.labelAlign,
             cornerHint = CornerHint.of(map["cornerHint"]?.trim()) ?: d.cornerHint,
             spaceText = map["spaceText"]?.let { KeyText.decodeSpaceText(it.trim()) } ?: d.spaceText,
+            candidateStyle = CandidateStyle.of(map["candidateStyle"]?.trim()) ?: d.candidateStyle,
+            candidateBarDp = int("candidateBarDp", d.candidateBarDp),
+            candidateSp = int("candidateSp", d.candidateSp),
+            candidateFirstBig = bool("candidateFirstBig", d.candidateFirstBig),
+            candidateCornerDp = int("candidateCornerDp", d.candidateCornerDp),
+            readingPlace = ReadingPlace.of(map["readingPlace"]?.trim()) ?: d.readingPlace,
+            bubbleOwn = bool("bubbleOwn", d.bubbleOwn),
+            idleTools = map["idleTools"]?.let { IdleTools.decode(it) } ?: d.idleTools,
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,
@@ -710,6 +760,8 @@ internal object ThemeSpecCodec {
         "zoneMedial" to { s -> s.zoneMedial },
         "zoneFinal" to { s -> s.zoneFinal },
         "zoneTone" to { s -> s.zoneTone },
+        "bubbleFill" to { s -> s.bubbleFill },
+        "bubbleText" to { s -> s.bubbleText },
     )
 
     private fun withColor(side: ThemeSide, name: String, value: Int): ThemeSide = when (name) {
@@ -742,6 +794,8 @@ internal object ThemeSpecCodec {
         "zoneMedial" -> side.copy(zoneMedial = value)
         "zoneFinal" -> side.copy(zoneFinal = value)
         "zoneTone" -> side.copy(zoneTone = value)
+        "bubbleFill" -> side.copy(bubbleFill = value)
+        "bubbleText" -> side.copy(bubbleText = value)
         else -> side
     }
 

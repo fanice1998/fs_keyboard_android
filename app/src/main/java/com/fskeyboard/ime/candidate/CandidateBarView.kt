@@ -12,7 +12,12 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateRules
+import com.fskeyboard.ime.ui.IdleTool
+import com.fskeyboard.ime.ui.IdleTools
+import com.fskeyboard.ime.ui.ReadingPlace
 import com.fskeyboard.ime.ui.dp
 
 /**
@@ -47,7 +52,17 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
             scroll.fling(0)
         }
 
+    /** A tool button was tapped in the idle bar. */
+    var onTool: (IdleTool) -> Unit = {}
+
     private val status = TextView(context)
+    /** The reading, in front of the candidates, while the theme puts it in the bar. */
+    private val reading = TextView(context)
+    /** Tools shown while nothing is typed. Never over a candidate, and the bar does not change height. */
+    private val tools = LinearLayout(context)
+    private var toolList: List<IdleTool> = emptyList()
+    private var toolsBuilt: List<IdleTool> = emptyList()
+    private var toolColor = 0
     private val strip = CandidateStrip(context)
     private val scroll = LockableScrollView(context)
     private val expand = TextView(context)
@@ -61,7 +76,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         gravity = Gravity.CENTER_VERTICAL
         val pad = dp(8)
         setPadding(pad, dp(2), pad, dp(2))
-        minimumHeight = dp(40)
+        minimumHeight = dp(CandidateRules.barMinDp(com.fskeyboard.ime.ui.CandidateLook.STOCK, hasTools = false))
 
         status.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
         status.maxLines = 1
@@ -71,6 +86,15 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         inline.visibility = GONE
         addView(inline, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        reading.setTextSize(TypedValue.COMPLEX_UNIT_SP, CandidateRules.READING_SP.toFloat())
+        reading.maxLines = 1
+        reading.visibility = GONE
+        reading.setPadding(dp(4), 0, dp(8), 0)
+        addView(reading, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
+        tools.orientation = HORIZONTAL
+        tools.gravity = Gravity.CENTER_VERTICAL
+        tools.visibility = GONE
+        addView(tools, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
         strip.onCandidate = { onCandidate(it) }
         strip.onClipboardHold = { clipboardPrompt.show() }
@@ -83,12 +107,40 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         expand.visibility = INVISIBLE
     }
 
-    fun render(state: CandidateUiState, chrome: CandidateChrome) {
+    /**
+     * [place] and [readingText] decide whether the reading sits in front of the candidates.
+     * [idle] are the tools to show when the row has nothing else to say, already filtered for the field.
+     * [composing] is true while there is unconfirmed text.
+     */
+    fun render(
+        state: CandidateUiState,
+        chrome: CandidateChrome,
+        place: ReadingPlace = ReadingPlace.BUBBLE,
+        readingText: String = "",
+        idle: List<IdleTool> = emptyList(),
+        composing: Boolean = false,
+    ) {
         setBackgroundColor(chrome.barFill)
+        val wantedMin = dp(CandidateRules.barMinDp(chrome.look, hasTools = idle.isNotEmpty()))
+        if (minimumHeight != wantedMin) minimumHeight = wantedMin
+        val barReading = CandidateRules.readingForBar(readingText)
+        val readingOn = CandidateRules.barReadingShown(place, barReading) && state.message.isEmpty()
+        reading.text = barReading
+        reading.setTextColor(chrome.text)
+        reading.visibility = if (readingOn) VISIBLE else GONE
+        val toolsOn = IdleTools.showing(
+            tools = idle,
+            candidatesEmpty = state.candidates.isEmpty(),
+            messageEmpty = state.message.isEmpty(),
+            inlineSuggestions = hasInlineSuggestions,
+            composing = composing,
+        )
+        showTools(idle, chrome, toolsOn)
         status.setTextColor(chrome.hint)
         status.text = state.message
         status.visibility = if (state.message.isEmpty()) GONE else VISIBLE
-        scroll.visibility = if (state.message.isEmpty()) VISIBLE else GONE
+        // The empty strip gives its width to the tools while they show.
+        scroll.visibility = if (state.message.isEmpty() && !toolsOn) VISIBLE else GONE
         expand.setTextColor(chrome.text)
         (expand.background as? GradientDrawable)?.setColor(chrome.selected)
         val clipboard = state.candidates.singleOrNull()?.source == CandidateSource.CLIPBOARD
@@ -109,6 +161,48 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     }
 
     val hasInlineSuggestions: Boolean get() = inline.childCount > 0
+
+    private fun showTools(list: List<IdleTool>, chrome: CandidateChrome, visible: Boolean) {
+        if (list != toolsBuilt) {
+            toolsBuilt = list
+            tools.removeAllViews()
+            for (tool in list) tools.addView(toolButton(tool), LayoutParams(dp(IdleTools.MIN_WIDTH_DP), dp(IdleTools.MIN_HEIGHT_DP)))
+        }
+        toolList = list
+        if (toolColor != chrome.text) {
+            toolColor = chrome.text
+            for (i in 0 until tools.childCount) (tools.getChildAt(i) as? TextView)?.setTextColor(chrome.text)
+        }
+        // GONE on the tool row and the strip are swapped in one pass, so the bar keeps its height.
+        tools.visibility = if (visible) VISIBLE else GONE
+    }
+
+    private fun toolButton(tool: IdleTool): TextView = TextView(context).apply {
+        text = when (tool) {
+            IdleTool.EMOJI -> "😀"
+            IdleTool.HANDWRITING -> "✍"
+            IdleTool.VOICE -> "🎤"
+            IdleTool.CLIPBOARD -> "📋"
+            IdleTool.SETTINGS -> "⚙"
+            IdleTool.HIDE -> "⌄"
+        }
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
+        gravity = Gravity.CENTER
+        minWidth = dp(IdleTools.MIN_WIDTH_DP)
+        minHeight = dp(IdleTools.MIN_HEIGHT_DP)
+        contentDescription = context.getString(
+            when (tool) {
+                IdleTool.EMOJI -> R.string.idle_tool_emoji
+                IdleTool.HANDWRITING -> R.string.idle_tool_handwriting
+                IdleTool.VOICE -> R.string.idle_tool_voice
+                IdleTool.CLIPBOARD -> R.string.idle_tool_clipboard
+                IdleTool.SETTINGS -> R.string.idle_tool_settings
+                IdleTool.HIDE -> R.string.idle_tool_hide
+            },
+        )
+        isClickable = true
+        setOnClickListener { onTool(tool) }
+    }
 
     /** Replaces the inline autofill suggestion views. An empty list removes them. */
     fun setInlineSuggestions(views: List<View>) {

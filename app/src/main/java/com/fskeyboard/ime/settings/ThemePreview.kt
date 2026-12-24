@@ -7,6 +7,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateBarView
+import com.fskeyboard.ime.ui.IdleTools
+import com.fskeyboard.ime.ui.ReadingPlace
 import com.fskeyboard.ime.candidate.CandidatePanelView
 import com.fskeyboard.ime.candidate.CandidateUiState
 import com.fskeyboard.ime.candidate.CompositionPreviewPopup
@@ -59,6 +61,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     private var ink: HandwritingView? = null
     private val bubble = CompositionPreviewPopup(bar)
     private var bubbleOn = true
+    private var bubbleShown = true
     private var released = false
 
     val backdrop = ThemeBackdropDrawable(context)
@@ -121,6 +124,8 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         panel: PreviewPanel,
         candidatesExpanded: Boolean,
         dir: File,
+        /** The tools tab shows the bar as it is while nothing is typed, so the tools can be seen. */
+        idle: Boolean = false,
     ) {
         if (released) return
         val resolved = spec.resolved(night, dir)
@@ -147,7 +152,14 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         emoji?.colors = colors
         ink?.colors = colors
         bar.expanded = expanded
-        bar.render(CandidateUiState(candidates = SAMPLE_CANDIDATES.take(BAR_COUNT)), chrome)
+        val place = spec.shape.readingPlace
+        bar.render(
+            CandidateUiState(candidates = if (idle) emptyList() else SAMPLE_CANDIDATES.take(BAR_COUNT)),
+            chrome,
+            place = place,
+            readingText = if (idle) "" else BUBBLE_TEXT,
+            idle = if (idle) IdleTools.visible(spec.shape.idleTools, password = false, handwritingOn = true) else emptyList(),
+        )
         if (expanded) candidatePanel.render(SAMPLE_CANDIDATES, 0, chrome)
 
         val image = spec.image(night)
@@ -182,7 +194,8 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         )
         bubble.colors = colors
         bubble.cornerInsetPx = corner.toInt()
-        if (bubbleOn) bubble.show(BUBBLE_TEXT)
+        bubbleShown = place == ReadingPlace.BUBBLE && !idle
+        if (bubbleOn && bubbleShown) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
     }
 
     private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
@@ -214,7 +227,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     fun setActive(active: Boolean) {
         bubbleOn = active
         if (released) return
-        if (active) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
+        if (active && bubbleShown) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
     }
 
     fun playAnimationSample() {

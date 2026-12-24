@@ -10,6 +10,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.TextView
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateRules
+import com.fskeyboard.ime.ui.CandidateStyle
 import com.fskeyboard.ime.ui.candidateFaceFill
 import com.fskeyboard.ime.ui.colorsMatch
 import com.fskeyboard.ime.ui.dp
@@ -42,8 +44,16 @@ internal object CandidateChips {
             clipboard = candidate.source == CandidateSource.CLIPBOARD,
             emphasized = emphasized,
         )
+        val look = chrome.look
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, CandidateRules.panelSp(look))
         view.setTextColor(chrome.text)
-        if (view is HaloChip) view.chipFill = fill
+        // Without a box the text sits on the bar, and that is what the halo has to compare with.
+        val boxed = look.boxed || candidate.source == CandidateSource.CLIPBOARD
+        val face = if (boxed) fill else chrome.bar
+        if (view is HaloChip) {
+            view.chipFill = face
+            view.lineColor = if (look.style == CandidateStyle.LINE && emphasized && !boxed) chrome.selected else 0
+        }
         view.text = labelOf(candidate)
         view.contentDescription = candidate.text
         view.setOnClickListener { onClick(candidate) }
@@ -57,7 +67,10 @@ internal object CandidateChips {
                 true
             }
         }
-        (view.background as? GradientDrawable)?.setColor(fill)
+        (view.background as? GradientDrawable)?.apply {
+            setColor(if (boxed) fill else 0x00000000)
+            cornerRadius = view.dp(look.cornerDp).toFloat()
+        }
     }
 
     fun labelOf(candidate: Candidate): String = candidate.visibleLabel()
@@ -74,7 +87,25 @@ internal object CandidateChips {
 private class HaloChip(context: Context) : TextView(context) {
     var chipFill: Int = 0
 
+    /** The accent line under the chosen word. 0 draws none. */
+    var lineColor: Int = 0
+        set(value) {
+            if (field == value) return
+            field = value
+            invalidate()
+        }
+    private val linePaint = Paint()
+
     override fun onDraw(canvas: Canvas) {
+        drawText(canvas)
+        if (lineColor != 0) {
+            val thick = CandidateRules.LINE_DP * resources.displayMetrics.density
+            linePaint.color = lineColor
+            canvas.drawRect(width * 0.1f, height - thick, width * 0.9f, height.toFloat(), linePaint)
+        }
+    }
+
+    private fun drawText(canvas: Canvas) {
         val user = currentTextColor
         val textLayout = layout
         if (textLayout == null || !colorsMatch(user, chipFill)) {

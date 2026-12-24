@@ -38,7 +38,14 @@ internal object ThemeLegibility {
     fun candidates(spec: ThemeSpec, night: Boolean, backgroundSamples: List<Int>): Double {
         val side = spec.side(night)
         val behind = candidateBehind(spec.shape, side, dimmed(spec.shape, side, night, backgroundSamples))
-        return worstCandidates(side, spec.shape, behind)
+        return minOf(worstCandidates(side, spec.shape, behind), bubble(spec, night))
+    }
+
+    /** Contrast of the reading bubble's own text on its own face. Not checked while it follows the candidates. */
+    private fun bubble(spec: ThemeSpec, night: Boolean): Double {
+        if (!spec.shape.bubbleOwn || spec.shape.readingPlace != ReadingPlace.BUBBLE) return Double.MAX_VALUE
+        val side = spec.side(night)
+        return contrastRatio(side.bubbleText.solidColor(), side.bubbleFill.solidColor())
     }
 
     /**
@@ -57,6 +64,10 @@ internal object ThemeLegibility {
             val now = samplesFor(next, night, backgroundSamples)
             if (ownKeys(next, night, now) < THRESHOLD) next = fixOwn(next, night, now)
             if (keys(next, night, samplesFor(next, night, backgroundSamples)) >= THRESHOLD) break
+        }
+        if (bubble(next, night) < THRESHOLD) {
+            val side = next.side(night)
+            next = withSide(next, night, side.copy(bubbleText = betterText(side.bubbleFill.solidColor())))
         }
         if (candidates(next, night, backgroundSamples) < THRESHOLD) {
             next = fixCandidates(next, night, backgroundSamples)
@@ -211,6 +222,17 @@ internal object ThemeLegibility {
 
     private fun fixCandidates(spec: ThemeSpec, night: Boolean, samples: List<Int>): ThemeSpec {
         var next = spec
+        if (next.shape.candidateStyle != CandidateStyle.CHIP) {
+            val behind = candidateBehind(next.shape, next.side(night), dimmed(next.shape, next.side(night), night, samples))
+            // The best of the three inks over every color the text can sit on.
+            val ink = listOf(DARK_TEXT, LIGHT_TEXT, BLACK).maxByOrNull { c ->
+                behind.minOf { contrastRatio(c, it.solidColor()) }
+            } ?: DARK_TEXT
+            next = withSide(next, night, next.side(night).copy(candidateText = ink))
+            if (candidates(next, night, samples) >= THRESHOLD) return next
+            // A gradient or picture can have no single ink that works. Give the text its own face.
+            next = next.copy(shape = next.shape.copy(candidateStyle = CandidateStyle.CHIP))
+        }
         while (next.shape.candidateThroughPercent > 0 && candidates(next, night, samples) < THRESHOLD) {
             val lower = (next.shape.candidateThroughPercent - 2).coerceAtLeast(0)
             next = next.copy(shape = next.shape.copy(candidateThroughPercent = lower))
@@ -387,6 +409,12 @@ internal object ThemeLegibility {
         shape.effectiveBorder == KeyBorderStyle.BOTTOM || shape.keyLayout == KeyLayout.CAP
 
     private fun worstCandidates(side: ThemeSide, shape: ThemeShape, behind: List<Int>): Double {
+        if (shape.candidateStyle != CandidateStyle.CHIP) {
+            // No face under the text: it sits straight on the bar, or on what shows through it.
+            // The line under a chosen word is an accent, not text, so only the text is checked.
+            val ink = side.candidateText.solidColor()
+            return behind.minOf { contrastRatio(ink, it.solidColor()) }
+        }
         val through = shape.candidateThroughPercent.coerceIn(0, 80)
         val text = side.candidateText.solidColor()
         var worst = contrastRatio(text, side.candidateSelected.solidColor())

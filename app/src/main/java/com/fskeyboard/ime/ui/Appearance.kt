@@ -120,6 +120,8 @@ internal data class CandidateChrome(
     val hint: Int,
     /** What the bar view fills with. Transparent lets the keyboard background show through. */
     val barFill: Int = bar,
+    /** Style, height, size and corner of the candidates. The defaults are the old drawing. */
+    val look: CandidateLook = CandidateLook.STOCK,
 ) {
     companion object {
         fun resolve(night: Boolean, overrides: AppearanceOverrides): CandidateChrome {

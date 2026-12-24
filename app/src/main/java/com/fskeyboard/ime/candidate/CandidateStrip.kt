@@ -19,6 +19,8 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyIcons
 import com.fskeyboard.ime.ui.AppearanceOverrides
+import com.fskeyboard.ime.ui.CandidateRules
+import com.fskeyboard.ime.ui.CandidateStyle
 import com.fskeyboard.ime.ui.CandidateChrome
 import com.fskeyboard.ime.ui.candidateFaceFill
 import com.fskeyboard.ime.ui.dp
@@ -56,6 +58,8 @@ internal class CandidateStrip(context: Context) : View(context) {
     private var contentWidth = 0
     private var chipHeight = 0f
     private var corner = 0f
+    private var laidOutHeight = 0
+    private val lineRect = RectF()
     private var pressed = NONE
     private var downX = 0f
     private var downY = 0f
@@ -90,8 +94,11 @@ internal class CandidateStrip(context: Context) : View(context) {
         val sameChrome = chrome == nextChrome
         val sameSyllables = openSyllables == syllables
         if (sameList && sameChrome && sameSyllables) return
+        // Size, height and corner come from the look, so a new look measures the chips again.
+        val sameLook = chrome.look == nextChrome.look
         chrome = nextChrome
         openSyllables = syllables
+        if (!sameLook && sameList) layoutChips()
         if (!sameList) {
             candidates = next
             if (accessFocus >= candidates.size) accessFocus = HOST
@@ -165,27 +172,44 @@ internal class CandidateStrip(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         if (slots.isEmpty() || height == 0) return
-        textPaint.textSize = sp(TEXT_SP)
         val radius = corner
+        val look = chrome.look
         val stroke = 1.5f * resources.displayMetrics.density
         val accent = accentIndex(candidates, openSyllables)
         for (index in slots.indices) {
+            applyTextStyle(index)
             val rect = chipRect(index)
             val candidate = candidates.getOrNull(index)
             val clipboard = candidate?.source == CandidateSource.CLIPBOARD
-            val behind = if (index == pressed) {
-                chrome.pressed
-            } else {
-                candidateFaceFill(
-                    chrome,
-                    completion = candidate?.completion == true,
-                    clipboard = clipboard,
-                    emphasized = index == accent,
-                )
+            val face = candidateFaceFill(
+                chrome,
+                completion = candidate?.completion == true,
+                clipboard = clipboard,
+                emphasized = index == accent,
+            )
+            // Without a box the text sits on the bar, so that is the color it is drawn against.
+            val resting = if (look.boxed || clipboard) face else CandidateRules.textBackdrop(look.style, face, chrome.bar)
+            val behind = if (index == pressed) chrome.pressed else resting
+            if (look.boxed || clipboard || index == pressed) {
+                fill.style = Paint.Style.FILL
+                fill.color = behind
+                canvas.drawRoundRect(rect, radius, radius, fill)
             }
-            fill.style = Paint.Style.FILL
-            fill.color = behind
-            canvas.drawRoundRect(rect, radius, radius, fill)
+            if (look.style == CandidateStyle.LINE && !clipboard && index == accent) {
+                val thick = CandidateRules.LINE_DP * resources.displayMetrics.density
+                lineRect.set(rect.left + radius / 2f, rect.bottom - thick, rect.right - radius / 2f, rect.bottom)
+                fill.style = Paint.Style.FILL
+                fill.color = chrome.selected
+                canvas.drawRoundRect(lineRect, thick / 2f, thick / 2f, fill)
+            }
+            if (look.style == CandidateStyle.DIVIDER && index < slots.size - 1) {
+                val x = rect.right + dp(4)
+                val thick = CandidateRules.DIVIDER_DP * resources.displayMetrics.density
+                lineRect.set(x - thick / 2f, rect.top + rect.height() * 0.25f, x + thick / 2f, rect.bottom - rect.height() * 0.25f)
+                fill.style = Paint.Style.FILL
+                fill.color = chrome.hint
+                canvas.drawRect(lineRect, fill)
+            }
             if (clipboard) {
                 fill.style = Paint.Style.STROKE
                 fill.strokeWidth = stroke
@@ -211,6 +235,14 @@ internal class CandidateStrip(context: Context) : View(context) {
                 drawCandidateLabel(canvas, rect, labels[index], baseline, behind)
             }
         }
+        textPaint.isFakeBoldText = false
+    }
+
+    /** Size and weight of the text of the candidate at [index]. Measuring and drawing both use it. */
+    private fun applyTextStyle(index: Int) {
+        val look = chrome.look
+        textPaint.textSize = sp(look.textSp(index))
+        textPaint.isFakeBoldText = look.bold(index)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -289,25 +321,33 @@ internal class CandidateStrip(context: Context) : View(context) {
     private fun layoutChips() {
         labels.clear()
         slots.clear()
-        textPaint.textSize = sp(TEXT_SP)
+        val look = chrome.look
+        // The row is as tall as its largest text, so a big first candidate is not cut off.
+        textPaint.textSize = sp(look.largestSp)
+        textPaint.isFakeBoldText = false
         val padH = dp(12).toFloat()
         val margin = dp(4).toFloat()
         val textChip = textPaint.descent() - textPaint.ascent() + dp(8)
         val showingImage = preview != null && candidates.any { it.clipboardImageUri != null }
         chipHeight = if (showingImage && height > 0) height.toFloat() else textChip
-        corner = dp(8).toFloat()
+        corner = dp(look.cornerDp).toFloat()
         var x = 0f
-        for (candidate in candidates) {
+        for ((index, candidate) in candidates.withIndex()) {
             val label = candidate.visibleLabel()
             labels += label
+            applyTextStyle(index)
             val left = x + margin
             val right = left + chipContentWidth(candidate, label) + padH * 2f
             slots += RectF(left, 0f, right, chipHeight)
             x = right + margin
         }
+        textPaint.isFakeBoldText = false
         val width = ceil(x.toDouble()).toInt()
-        if (width != contentWidth) {
+        val high = ceil(chipHeight.toDouble()).toInt()
+        // Only a real change of size asks for a new layout pass.
+        if (width != contentWidth || high != laidOutHeight) {
             contentWidth = width
+            laidOutHeight = high
             requestLayout()
         }
     }
@@ -333,7 +373,7 @@ internal class CandidateStrip(context: Context) : View(context) {
         return (row - dp(8)).coerceAtLeast(1f)
     }
 
-    private fun clipboardMarkSize(): Float = sp(TEXT_SP)
+    private fun clipboardMarkSize(): Float = sp(chrome.look.sp.toFloat())
 
     /** A clipboard glyph in the hint color. Returns the width it occupies. */
     private fun drawClipboardMark(canvas: Canvas, rect: RectF, x: Float): Float {
@@ -506,7 +546,6 @@ internal class CandidateStrip(context: Context) : View(context) {
     private companion object {
         const val HOST = AccessibilityNodeProvider.HOST_VIEW_ID
         const val NONE = -2
-        const val TEXT_SP = 18f
         const val MARK_GAP_DP = 6
     }
 }
