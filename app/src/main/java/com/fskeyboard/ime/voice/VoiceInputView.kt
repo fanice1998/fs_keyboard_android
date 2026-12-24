@@ -105,7 +105,8 @@ internal class VoiceInputView(context: Context) : FrameLayout(context), ThemedPa
     private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val messagePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private val partialPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
+    // The layout centers the words. A centered paint on top of that would move them half their width left.
+    private val partialPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)
     private var partialLayout: StaticLayout? = null
     private var partialWidth = 0
     private val detailPaint = TextPaint(Paint.ANTI_ALIAS_FLAG)

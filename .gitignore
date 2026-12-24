@@ -46,3 +46,5 @@ third_party/librime/jniLibs/**
 !app/debug.keystore
 keystore.properties
 
+
+__pycache__/
