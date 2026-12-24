@@ -48,6 +48,13 @@ class HandRenderTest {
         save(p, name)
     }
 
+    private fun finger(t: Long, action: Int, x: Float, y: Float) = MotionEvent.obtain(
+        t, t, action, 1,
+        arrayOf(MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }),
+        arrayOf(MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 0.5f; size = 1f }),
+        0, 0, 1f, 1f, 0, 0, 0, 0,
+    )
+
     /** The real key view and writing area, with ink, on any page. */
     private fun board(a: Activity, spec: ThemeSpec, night: Boolean, name: String, mode: KeyboardMode, home: KeyboardMode, land: Boolean, ink: Boolean = false) {
         val keys = KeyboardView(a).apply {
@@ -66,8 +73,8 @@ class HandRenderTest {
         stage.layout(0, 0, w, stage.measuredHeight)
         if (ink) for (s in listOf(listOf(180f to 60f, 260f to 90f), listOf(120f to 130f, 330f to 125f), listOf(220f to 90f, 225f to 280f, 190f to 260f), listOf(330f to 150f, 240f to 210f, 360f to 280f))) {
             val t = SystemClock.uptimeMillis()
-            s.forEachIndexed { i, (x, y) -> stage.dispatchTouchEvent(MotionEvent.obtain(t, t, if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE, x, y, 0)) }
-            stage.dispatchTouchEvent(MotionEvent.obtain(t, t, MotionEvent.ACTION_UP, s.last().first, s.last().second, 0))
+            s.forEachIndexed { i, (x, y) -> stage.dispatchTouchEvent(finger(t, if (i == 0) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_MOVE, x, y)) }
+            stage.dispatchTouchEvent(finger(t, MotionEvent.ACTION_UP, s.last().first, s.last().second))
         }
         save(stage, name)
     }
