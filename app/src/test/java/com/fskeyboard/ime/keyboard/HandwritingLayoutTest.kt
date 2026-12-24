@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.keyboard
 
+import com.fskeyboard.ime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -31,7 +32,7 @@ class HandwritingLayoutTest {
             val keys = KeyboardLayouts
                 .rows(mode, base = KeyboardMode.LATIN, split = split, home = KeyboardMode.HANDWRITING)
                 .flatMap { it.keys }
-            assertEquals(KeyAction.SetMode(KeyboardMode.HANDWRITING), keys.first { it.label == "返回" }.action)
+            assertEquals(KeyAction.SetMode(KeyboardMode.HANDWRITING), keys.first { it.words == R.string.key_back }.action)
             assertFalse(keys.any { it.label == "ABC" || it.label == "注音" })
         }
         val page = KeyboardLayouts.rows(KeyboardMode.SYMBOLS, base = KeyboardMode.LATIN, home = KeyboardMode.HANDWRITING)

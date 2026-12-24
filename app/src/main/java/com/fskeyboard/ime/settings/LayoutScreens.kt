@@ -57,7 +57,7 @@ internal class LayoutScreen(
                 tall = slider(
                     R.id.keyboard_height, R.string.keyboard_height_label, 0,
                     KeyboardHeight.MIN_ROW_DP..KeyboardHeight.MAX_ROW_DP, KeyboardHeight.DEFAULT_ROW_DP, prefs.rowHeightDp(),
-                    describe = { s(R.string.keyboard_height_value, KeyboardHeight.percentOfDefault(it)) },
+                    describe = { s(R.string.percent, KeyboardHeight.percentOfDefault(it)) },
                     onMove = {
                         prefs.setRowHeightDp(it)
                         refresh()
@@ -68,7 +68,7 @@ internal class LayoutScreen(
                     R.id.keyboard_landscape_height, R.string.keyboard_landscape_height_label, R.string.keyboard_landscape_height_summary,
                     KeyboardHeight.MIN_LANDSCAPE_ROW_DP..KeyboardHeight.MAX_LANDSCAPE_ROW_DP,
                     KeyboardHeight.DEFAULT_LANDSCAPE_ROW_DP, prefs.landscapeRowHeightDp(),
-                    describe = { s(R.string.keyboard_landscape_height_value, KeyboardHeight.landscapePercent(it)) },
+                    describe = { s(R.string.percent, KeyboardHeight.landscapePercent(it)) },
                     onMove = {
                         prefs.setLandscapeRowHeightDp(it)
                         refresh()

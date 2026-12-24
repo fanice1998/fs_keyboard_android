@@ -1254,7 +1254,7 @@ internal class KeyboardView(context: Context) : View(context) {
             action is KeyAction.Computer && box != null -> showSwipePreview(box, action.key.label)
             action is KeyAction.SetMode && box != null -> showSwipePreview(
                 box,
-                if (action.mode == KeyboardMode.ZHUYIN) "注" else "En",
+                KeyboardMark.short(action.mode),
             )
             action is KeyAction.Punctuation && box != null -> showSwipePreview(box, action.text)
             action is KeyAction.Character && box != null -> showSwipePreview(box, action.value.toString())
@@ -1905,7 +1905,7 @@ internal class KeyboardView(context: Context) : View(context) {
             val spaceText = textStyle.spaceText
             // The theme's own words take the place of the space icon, and no words at all leave it blank.
             val ownText = if (box.spec.role == KeyRole.SPACE) spaceText else null
-            d.text = ownText ?: box.spec.label
+            d.text = ownText ?: if (box.spec.words != 0) context.getString(box.spec.words) else box.spec.label
             d.icon = if (ownText != null) null else box.spec.icon
             val sample = box.spec.diagonal?.let { it.first + it.second } ?: d.text
             val keyFace = if (textStyle.isStock) null else KeyFonts.forText(context, textStyle, sample)

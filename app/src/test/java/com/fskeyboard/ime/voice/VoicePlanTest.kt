@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.voice
 
+import com.fskeyboard.ime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -48,10 +49,10 @@ class VoicePlanTest {
     }
 
     @Test
-    fun theSmallPrintNamesEveryTry() {
-        val failure = VoiceFailure(
-            listOf(VoicePlan(null, true) to 13, VoicePlan(null, false) to 8, VoicePlan(google, false) to 5),
-        )
-        assertEquals("代碼：離線 13、連線 8、Google 5", failure.detail())
+    fun everyWayHasAName() {
+        val names = listOf(VoicePlan(null, true), VoicePlan(null, false), VoicePlan(google, false)).map { VoicePlan.label(it) }
+        assertEquals(listOf(R.string.voice_way_offline, R.string.voice_way_online, R.string.voice_way_google), names)
+        // A service nobody knows is named by its package.
+        assertEquals(0, VoicePlan.label(VoicePlan("org.example/.Speech", false)))
     }
 }

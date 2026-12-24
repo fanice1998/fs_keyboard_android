@@ -277,7 +277,7 @@ class ComputerKeyTest {
                 SwipeDirection.UP_LEFT to ComputerKey.GRAVE,
                 SwipeDirection.DOWN_RIGHT to ComputerKey.META,
             ),
-            swipes("表情"),
+            swipes("emoji"),
         )
         assertEquals(mapOf(SwipeDirection.UP_LEFT to ComputerKey.HOME), swipes("u"))
         assertEquals(mapOf(SwipeDirection.DOWN_RIGHT to ComputerKey.END), swipes("d"))

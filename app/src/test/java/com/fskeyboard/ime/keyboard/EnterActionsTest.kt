@@ -20,7 +20,7 @@ class EnterActionsTest {
     }
 
     @Test
-    fun aCustomLabelIsShownAndUsesItsOwnId() {
+    fun aCustomLabelUsesItsOwnId() {
         val choice = EnterActions.choose(
             action = EditorInfo.IME_ACTION_SEARCH,
             noEnterAction = false,
@@ -28,37 +28,25 @@ class EnterActionsTest {
             actionId = 42,
             multiline = true,
         )
-        assertEquals("送出", choice.label)
         assertEquals(42, choice.actionId)
         assertFalse(choice.newline)
+        // Some fields leave the id at 0. Enter still runs their action.
+        assertFalse(EnterActions.choose(EditorInfo.IME_ACTION_NONE, false, "Go", 0, multiline = true).newline)
+        assertTrue(EnterActions.choose(EditorInfo.IME_ACTION_NONE, false, "  ", 42, multiline = true).newline)
     }
 
     @Test
-    fun namedActionsUseShortLabelsEvenOnSeveralLines() {
-        assertEquals(
-            "搜尋",
-            EnterActions.choose(EditorInfo.IME_ACTION_SEARCH, false, null, 0, multiline = true).label,
-        )
-        assertEquals(
-            "前往",
-            EnterActions.choose(EditorInfo.IME_ACTION_GO, false, null, 0, false).label,
-        )
-        assertEquals(
-            "傳送",
-            EnterActions.choose(EditorInfo.IME_ACTION_SEND, false, null, 0, false).label,
-        )
-        assertEquals(
-            "下一步",
-            EnterActions.choose(EditorInfo.IME_ACTION_NEXT, false, null, 0, false).label,
-        )
-        assertEquals(
-            "完成",
-            EnterActions.choose(EditorInfo.IME_ACTION_DONE, false, null, 0, false).label,
-        )
-        assertEquals(
-            "上一步",
-            EnterActions.choose(EditorInfo.IME_ACTION_PREVIOUS, false, null, 0, false).label,
-        )
+    fun namedActionsRunEvenOnSeveralLines() {
+        for (action in listOf(
+            EditorInfo.IME_ACTION_GO, EditorInfo.IME_ACTION_SEARCH, EditorInfo.IME_ACTION_SEND,
+            EditorInfo.IME_ACTION_NEXT, EditorInfo.IME_ACTION_DONE, EditorInfo.IME_ACTION_PREVIOUS,
+        )) {
+            for (multiline in listOf(false, true)) {
+                val choice = EnterActions.choose(action, false, null, 0, multiline)
+                assertEquals(action, choice.actionId)
+                assertFalse(choice.newline)
+            }
+        }
     }
 
     @Test
@@ -66,15 +54,12 @@ class EnterActionsTest {
         val lines = EnterActions.choose(EditorInfo.IME_ACTION_UNSPECIFIED, false, null, 0, multiline = true)
         assertTrue(lines.newline)
         val single = EnterActions.choose(EditorInfo.IME_ACTION_NONE, false, null, 0, multiline = false)
-        assertEquals("完成", single.label)
+        assertFalse(single.newline)
         assertEquals(EditorInfo.IME_ACTION_DONE, single.actionId)
     }
 
     @Test
     fun unconfirmedTextUsesConfirmationEnterChoice() {
-        val searchChoice = EnterActions.choose(EditorInfo.IME_ACTION_SEARCH, false, null, 0, false)
-        assertEquals("搜尋", searchChoice.label)
-
         fun enterChoice(hasUnconfirmed: Boolean, info: EditorInfo?): EnterChoice {
             return if (hasUnconfirmed) EnterChoice(confirming = true) else EnterActions.choose(info)
         }
@@ -82,7 +67,7 @@ class EnterActionsTest {
         val info = EditorInfo().apply { imeOptions = EditorInfo.IME_ACTION_SEARCH }
         val confirming = enterChoice(hasUnconfirmed = true, info)
         assertTrue(confirming.confirming)
-        assertEquals(null, confirming.label)
-        assertEquals("搜尋", enterChoice(hasUnconfirmed = false, info).label)
+        assertFalse(confirming.newline)
+        assertEquals(EditorInfo.IME_ACTION_SEARCH, enterChoice(hasUnconfirmed = false, info).actionId)
     }
 }
