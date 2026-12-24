@@ -4,6 +4,7 @@
 Needs fontTools (pip install fonttools). Google Fonts makes the cut. This script then gives
 each font its own family name, because a changed font may not carry a reserved name, and adds
 the license fields. Output: app/src/main/res/font/keys_*.ttf
+and app/src/main/res/raw/key_font_glyphs.txt
 """
 import re
 import sys
@@ -16,6 +17,8 @@ from fontTools.ttLib import TTFont
 ROOT = Path(__file__).resolve().parent.parent
 LAYOUTS = ROOT / "app/src/main/java/com/fskeyboard/ime/keyboard/KeyboardLayouts.kt"
 OUT = ROOT / "app/src/main/res/font"
+# What was asked for, so the keyboard knows which words the fonts can draw.
+GLYPHS = ROOT / "app/src/main/res/raw/key_font_glyphs.txt"
 # Extra words for the space and Enter keys.
 WORDS = "空格白注音英文飛雪換行完成送出搜尋前往下一個全形半"
 # The keys and tabs of the panels: strings.xml (voice_*, handwriting_hint) and the emoji categories.
@@ -49,6 +52,8 @@ def fetch(url: str) -> bytes:
 def main() -> int:
     text = glyph_text()
     OUT.mkdir(parents=True, exist_ok=True)
+    GLYPHS.parent.mkdir(parents=True, exist_ok=True)
+    GLYPHS.write_text(text, encoding="utf-8")
     for key, (family, new_name, weights) in FONTS.items():
         for weight in weights:
             axis = f":wght@{weight}" if len(weights) > 1 else ""

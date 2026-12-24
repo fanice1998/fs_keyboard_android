@@ -65,11 +65,20 @@ internal object KeyFonts {
         val pick = KeyText.pick(style.font, style.weight)
         if (pick.file == null || text.isEmpty()) return of(context, pick)
         val face = of(context, pick)
-        if (!KeyText.fontCovers(style.font, text)) return system(pick.weight)
-        val probe = android.graphics.Paint()
-        probe.typeface = face
-        return if (probe.hasGlyph(text)) face else system(pick.weight)
+        return if (KeyText.fontCovers(style.font, text) && text.all { it in glyphs(context) }) face else system(pick.weight)
     }
+
+    private var glyphs: Set<Char>? = null
+
+    /**
+     * The characters the files were cut down to. The system cannot be asked: Paint.hasGlyph takes one
+     * glyph at a time, and also says yes when only a fallback font has it.
+     */
+    private fun glyphs(context: Context): Set<Char> = glyphs ?: try {
+        context.resources.openRawResource(R.raw.key_font_glyphs).use { it.readBytes() }.toString(Charsets.UTF_8).toSet()
+    } catch (e: Exception) {
+        emptySet()
+    }.also { glyphs = it }
 
     /** Whether a label in [style] is bolded by the paint on top of the font. */
     fun fakeBold(style: KeyTextStyle, face: Typeface, context: Context): Boolean {

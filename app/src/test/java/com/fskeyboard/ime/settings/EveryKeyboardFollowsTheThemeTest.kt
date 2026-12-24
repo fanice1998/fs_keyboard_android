@@ -128,7 +128,8 @@ class EveryKeyboardFollowsTheThemeTest {
         "spaceOwn" to Option(withSpace) { it.copy(light = it.light.copy(spaceKey = RED), shape = it.shape.copy(spaceOwn = true)) },
         "enterOwn" to Option(withEnter) { it.copy(light = it.light.copy(enterKey = RED), shape = it.shape.copy(enterOwn = true)) },
         "actionLabelOwn" to Option(keyboards) { it.copy(light = it.light.copy(actionLabel = RED), shape = it.shape.copy(actionLabelOwn = true)) },
-        "color key" to Option(keyboards) { it.copy(light = it.light.copy(key = RED)) },
+        // The one key of the emoji keyboard is a function key.
+        "color key" to Option(keyboards - PreviewPanel.EMOJI) { it.copy(light = it.light.copy(key = RED)) },
         "color keyAction" to Option(keyboards) { it.copy(light = it.light.copy(keyAction = RED)) },
         "color label" to Option(keyboards) { it.copy(light = it.light.copy(label = RED)) },
         "color background" to Option(keyboards) { it.copy(light = it.light.copy(background = RED)) },
@@ -221,9 +222,10 @@ class EveryKeyboardFollowsTheThemeTest {
     @Test
     fun theKeyFontsHaveTheWordsOfThePanels() {
         val words = listOf(R.string.voice_cancel, R.string.voice_done, R.string.voice_keyboard, R.string.handwriting_hint)
-            .map { activity.getString(it) } + EmojiCatalog.HISTORY_LABEL + EmojiCatalog.load(activity).map { it.label }
+            .map { activity.getString(it) } + EmojiCatalog.HISTORY_LABEL + EmojiCatalog.load(activity).map { it.label } + listOf("空格", "注音", "清除", "123", "#+=", "ABC")
         for (font in LabelFont.values()) {
             val style = KeyTextStyle(font = font)
+            if (font != LabelFont.SANS) assertSame(KeyFonts.system(400), KeyFonts.forText(activity, style, "空龘"))
             for (word in words) assertSame("$font $word", KeyFonts.of(activity, KeyText.pick(font, 400)), KeyFonts.forText(activity, style, word))
         }
     }
