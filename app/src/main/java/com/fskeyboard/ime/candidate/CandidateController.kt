@@ -250,6 +250,8 @@ internal class CandidateController(
             override fun noteDeleting() {
                 (selection as? ChiaKeySelectionEngine)?.noteDeleting()
             }
+
+            override fun deleteKeyDown(): Boolean = deleteDown
         },
     )
     private val englishHost = object : EnglishHost {
@@ -288,6 +290,7 @@ internal class CandidateController(
             presenter.publish(EngineSnapshot(), mode, base)
         }
         override fun refreshIdleSuggestions() = this@CandidateController.refreshIdleSuggestions()
+        override fun deleteHeld(): Boolean = this@CandidateController.deleteHeld
         override fun showEmailDomainsAfterAt() = this@CandidateController.showEmailDomainsAfterAt()
         override fun isEmailContext(): Boolean = this@CandidateController.isEmailContext()
         override fun isEmailContext(before: String): Boolean =
@@ -313,7 +316,7 @@ internal class CandidateController(
         lexicon = englishLexicon,
         host = englishHost,
     )
-    private val zhuyinState = ZhuyinStateController(zhuyin)
+    private val zhuyinState = ZhuyinStateController(zhuyin) { deleteHeld }
     private val latinState = LatinStateController(english, englishHost)
     private val symbolState = SymbolStateController(english) {
         home == KeyboardMode.LATIN && EnglishInputPolicy.shouldCompose(editorInfo())
@@ -511,6 +514,7 @@ internal class CandidateController(
     }
 
     fun onStartInput(restarting: Boolean) {
+        dropDeletePress()
         editor.startInput()
         zhuyin.dropFixable()
         zhuyin.resetEngine()
@@ -593,6 +597,7 @@ internal class CandidateController(
     }
 
     fun onFinishInput() {
+        dropDeletePress()
         zhuyin.dropFixable()
         zhuyin.cancelSettle()
         endCursor()
@@ -732,6 +737,10 @@ internal class CandidateController(
 
     fun onKey(action: KeyAction) {
         spaceUndo = null
+        if (action !is KeyAction.Backspace && deleteHeld) {
+            deleteHeld = false
+            refreshOwed = true
+        }
         // Only the delete key and new bopomofo keep the last sent line correctable.
         if ((action !is KeyAction.Backspace && action !is KeyAction.Bopomofo) || modifiers.isActive()) {
             zhuyin.dropFixable()
@@ -745,6 +754,11 @@ internal class CandidateController(
         val typingEnglish = mode == KeyboardMode.LATIN &&
             EnglishInputPolicy.shouldCompose(editorInfo()) &&
             (english.active || (action is KeyAction.Character && action.value.isLetter()))
+        if (refreshOwed) {
+            // These keys look their own row up. Any other key may need the row the hold left out.
+            val looksUp = action is KeyAction.Backspace || action is KeyAction.Bopomofo || typingEnglish
+            if (looksUp) refreshOwed = false else refreshAfterHold()
+        }
         if (action !is KeyAction.Bopomofo && !typingEnglish) dismissSuggestions()
         when (action) {
             is KeyAction.Punctuation -> deliverPunctuation(action.text)
@@ -1032,8 +1046,61 @@ internal class CandidateController(
 
     private var backspaceMoved = true
 
+    /** From the touch on the delete key until [endDeletePress]. */
+    private var deleteDown = false
+
+    /**
+     * The delete key is held and repeating. Each repeat then only deletes: no selection, no
+     * completions, no next words. A lookup per repeat would be thrown away by the next one, and it
+     * runs on the thread that has to send that next one.
+     */
+    private var deleteHeld = false
+
+    /** A hold ended and its one lookup has not run yet. */
+    private var refreshOwed = false
+
     /** A new press of the delete key, not a repeat of a hold. */
-    fun beginDeletePress() = editor.beginDeletePress()
+    fun beginDeletePress() {
+        deleteDown = true
+        editor.beginDeletePress()
+    }
+
+    /** The next backspace is a repeat of the press that is still down. */
+    fun beginDeleteHold() {
+        deleteDown = true
+        deleteHeld = true
+        refreshOwed = false
+    }
+
+    /** The finger left the delete key. After a hold the row is looked up once, for what is left. */
+    fun endDeletePress() {
+        deleteDown = false
+        if (!deleteHeld) {
+            if (!closed) zhuyin.deleteReleased()
+            return
+        }
+        deleteHeld = false
+        refreshOwed = true
+        // After this touch event, so the key is drawn released first.
+        post { if (refreshOwed) refreshAfterHold() }
+    }
+
+    private fun refreshAfterHold() {
+        refreshOwed = false
+        if (closed) return
+        when {
+            zhuyin.hasComposition -> zhuyin.refreshAfterHold()
+            english.active -> english.reload()
+            else -> refreshIdleSuggestions()
+        }
+    }
+
+    /** The field changed or the keyboard closed under the finger. */
+    private fun dropDeletePress() {
+        deleteDown = false
+        deleteHeld = false
+        refreshOwed = false
+    }
 
     /** Null unless the delete record is on. */
     var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
@@ -1119,6 +1186,7 @@ internal class CandidateController(
      * word keep their own candidates.
      */
     private fun refreshIdleSuggestions() {
+        if (deleteHeld) return
         if (closed || zhuyin.hasComposition || english.active || !mode.isLetters) return
         if (cursorSession != null || composingGlide) return
         if (selStart >= 0 && selEnd >= 0 && selStart != selEnd) return

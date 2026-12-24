@@ -96,6 +96,12 @@ internal class KeyboardView(context: Context) : View(context) {
     /** A new press that may delete. A stall in the editor only holds within one hold. */
     var onDeletePress: () -> Unit = {}
 
+    /** The hold timer is about to send another backspace. Runs before each repeat of one hold. */
+    var onDeleteHold: () -> Unit = {}
+
+    /** The press ended: the finger lifted, slid off, or the view went away. Once per press. */
+    var onDeleteRelease: () -> Unit = {}
+
     /** Null unless the delete record is on. Holds no text from the field. */
     var deleteLog: DeleteLog? = null
 
@@ -396,6 +402,9 @@ internal class KeyboardView(context: Context) : View(context) {
     private var swipeDirection: SwipeDirection? = null
     private var backspaceSent = false
 
+    /** [onDeletePress] or [onDeleteHold] ran and [onDeleteRelease] has not yet. */
+    private var deletePressed = false
+
     /** The action the hold timer is already sending, so key-up does not send it once more. */
     private var repeating: KeyAction? = null
 
@@ -505,6 +514,8 @@ internal class KeyboardView(context: Context) : View(context) {
             }
             if (action == KeyAction.Backspace) {
                 traceDelete("repeat", 0f, 0f, swipeDirection, true, DeleteLog.SENT_DELETE)
+                deletePressed = true
+                onDeleteHold()
             }
             dispatch(firing)
             if (action == KeyAction.Backspace && !backspaceProgress()) {
@@ -1093,7 +1104,10 @@ internal class KeyboardView(context: Context) : View(context) {
         swipeDirection = null
         backspaceSent = false
         repeating = null
-        if (spec?.action == KeyAction.Backspace) onDeletePress()
+        if (spec?.action == KeyAction.Backspace) {
+            deletePressed = true
+            onDeletePress()
+        }
         if (spec?.action != KeyAction.Space) lastSpaceTapAt = VoiceGesture.NONE
         when {
             spec?.action == KeyAction.Space -> {
@@ -1112,8 +1126,9 @@ internal class KeyboardView(context: Context) : View(context) {
                 backspaceSent = true
                 traceDelete("down", 0f, 0f, null, true, DeleteLog.SENT_DELETE)
                 val face = animCopy()
-                fire(spec.action, eventTime, face)
+                // Before the first delete, so the time that one takes does not push the hold back.
                 postDelayed(repeat, KeyRepeat.DELAY_MS)
+                fire(spec.action, eventTime, face)
             }
             spec?.action == KeyAction.Backspace -> {
                 traceDelete("down", 0f, 0f, null, true, "none:wait-release")
@@ -1183,6 +1198,7 @@ internal class KeyboardView(context: Context) : View(context) {
             if (direction != null) {
                 removeCallbacks(longPress)
                 removeCallbacks(repeat)
+                endDeletePress()
                 scheduleHoldSwipe(direction)
                 scheduleArrowRepeat(direction)
             } else {
@@ -2453,6 +2469,13 @@ internal class KeyboardView(context: Context) : View(context) {
         removeCallbacks(longPress)
         removeCallbacks(holdSwipe)
         removeCallbacks(voiceHold)
+        endDeletePress()
+    }
+
+    private fun endDeletePress() {
+        if (!deletePressed) return
+        deletePressed = false
+        onDeleteRelease()
     }
 
     private fun sp(value: Float): Float {
