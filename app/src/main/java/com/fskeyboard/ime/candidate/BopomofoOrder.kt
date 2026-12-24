@@ -3,7 +3,7 @@ package com.fskeyboard.ime.candidate
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 
 /**
- * ChiaKey stores each syllable as two ASCII bytes from [absolute order][encode].
+ * The old user words file stores each syllable as two ASCII bytes from [absolute order][encode].
  * Tone 1 has no tone bits. [ZhuyinTone.NONE] is only for a syllable the user has not marked.
  */
 internal object BopomofoOrder {
@@ -20,8 +20,7 @@ internal object BopomofoOrder {
      * Syllables of a bopomofo [reading].
      * A space separates syllables (`ㄓㄨˋ ㄧㄣ`).
      * With no spaces, a glyph whose slot is already filled, or which belongs
-     * before the slot just filled, starts the next syllable. That is the spelling
-     * [com.fskeyboard.ime.lexicon.ChiaKeyLexiconConverter.readingOf] writes.
+     * before the slot just filled, starts the next syllable.
      * A leading tone mark, an unknown glyph, or an empty syllable is unreadable.
      */
     fun syllables(reading: String): List<String>? {
