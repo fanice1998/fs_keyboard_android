@@ -13,7 +13,13 @@
     <string name="candidate_forget">刪除</string>
     <string name="voice_permission">需要麥克風權限才能語音輸入</string>
     <string name="voice_unavailable">這台裝置沒有語音輸入</string>
-    <string name="voice_failed">語音辨識失敗</string>
+    <string name="voice_failed">語音服務打不開，按麥克風再試一次</string>
+    <string name="voice_failed_network">連不上網路，連上後按麥克風再試</string>
+    <string name="voice_failed_permission">手機的語音服務沒有麥克風權限</string>
+    <string name="voice_failed_audio">麥克風打不開，可能別的 App 正在用</string>
+    <string name="voice_failed_busy">語音服務正忙，等一下再按麥克風</string>
+    <string name="voice_failed_server">語音服務沒有回應，按麥克風再試一次</string>
+    <string name="voice_failed_language">手機的語音服務還不能聽這個語言</string>
     <string name="voice_cancel">取消</string>
     <string name="voice_keyboard">回到鍵盤</string>
     <string name="voice_preparing">準備中…</string>

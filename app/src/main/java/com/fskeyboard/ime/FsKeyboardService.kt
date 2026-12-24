@@ -74,14 +74,16 @@ import com.fskeyboard.ime.ui.KeyStage
 import com.fskeyboard.ime.candidate.BarMic
 import com.fskeyboard.ime.keyboard.TapHaptics
 import com.fskeyboard.ime.voice.SystemSpeech
-import com.fskeyboard.ime.voice.VoiceError
+import com.fskeyboard.ime.voice.VoiceCode
 import com.fskeyboard.ime.voice.VoiceField
 import com.fskeyboard.ime.voice.VoiceGrantHub
+import com.fskeyboard.ime.voice.VoicePlan
 import com.fskeyboard.ime.voice.VoiceSession
 import com.fskeyboard.ime.voice.VoiceShow
 import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
+import com.fskeyboard.ime.voice.voiceFailureText
 import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.rerank.ContextCandidateEncoder
@@ -164,6 +166,8 @@ class FsKeyboardService : InputMethodService() {
     private val voice = VoiceSession()
     private var voiceTimeoutRound = 0
     private val voiceTimeout = Runnable { applyVoice(voice.timeout(voiceTimeoutRound)) }
+    private var voicePlan: VoicePlan? = null
+    private val voiceStart = Runnable { voicePlan?.let { startRecognizer(it) } }
     private val voiceHaptics by lazy { TapHaptics(this) }
     private var voiceOpen = false
     private var panelOpen = false
@@ -524,6 +528,7 @@ class FsKeyboardService : InputMethodService() {
         configureWindow()
         // The old screen goes away with its views, so its round must not report to the new one.
         voiceView?.removeCallbacks(voiceTimeout)
+        voiceView?.removeCallbacks(voiceStart)
         voice.cancel()
         destroySpeech()
         voiceOpen = false
@@ -1870,11 +1875,12 @@ class FsKeyboardService : InputMethodService() {
         beginListening()
     }
 
-    private fun showVoiceIdle(message: String) {
+    private fun showVoiceIdle(message: String, detail: String = "") {
         val view = voiceView ?: return
         view.ready = false
         view.listening = false
         view.partial = ""
+        view.detail = detail
         view.message = message
     }
 
@@ -1898,7 +1904,7 @@ class FsKeyboardService : InputMethodService() {
             showVoiceIdle(getString(R.string.voice_unavailable))
             return
         }
-        applyVoice(voice.begin())
+        applyVoice(voice.begin(speechNow().plans(voiceLanguage())))
     }
 
     /**
@@ -1927,6 +1933,7 @@ class FsKeyboardService : InputMethodService() {
             VoiceShow.PREPARING -> {
                 view.listening = true
                 view.ready = false
+                view.detail = ""
                 view.message = getString(R.string.voice_preparing)
             }
             VoiceShow.SPEAK -> {
@@ -1940,37 +1947,48 @@ class FsKeyboardService : InputMethodService() {
                 view.message = getString(R.string.voice_working)
             }
             VoiceShow.NO_SPEECH -> showVoiceIdle(getString(R.string.voice_no_speech))
-            VoiceShow.FAILED -> showVoiceIdle(getString(R.string.voice_failed))
+            VoiceShow.FAILED -> showVoiceIdle(voiceFailureText(this, step.failure), step.failure?.detail().orEmpty())
             null -> Unit
         }
-        if (step.cancelRecognizer) speech?.cancel()
+        if (step.cancelRecognizer) {
+            view.removeCallbacks(voiceStart)
+            speech?.cancel()
+        }
         if (step.stopRecognizer) speech?.stop()
-        step.startOffline?.let { startRecognizer(it) }
+        step.worked?.let { speech?.remember(voiceLanguage(), it) }
         step.timeoutMs?.let { wait ->
             voiceTimeoutRound = voice.round
             view.removeCallbacks(voiceTimeout)
             view.postDelayed(voiceTimeout, wait)
+        }
+        // Last of the waiting parts: a start that fails at once comes back in here.
+        step.start?.let { plan ->
+            voicePlan = plan
+            if (step.startDelayMs > 0) view.postDelayed(voiceStart, step.startDelayMs) else startRecognizer(plan)
         }
         val text = step.commit
         if (text != null && ::controller.isInitialized) controller.commitVoice(text)
         if (step.close) closeVoice()
     }
 
-    private fun startRecognizer(offline: Boolean) {
+    private fun speechNow(): SystemSpeech = speech ?: SystemSpeech(this).also { speech = it }
+
+    private fun voiceLanguage(): String = keyboard?.voiceLanguageTag() ?: "zh-TW"
+
+    private fun startRecognizer(plan: VoicePlan) {
         val round = voice.round
-        val active = speech ?: SystemSpeech(this).also { speech = it }
-        val started = active.start(
-            keyboard?.voiceLanguageTag() ?: "zh-TW",
-            offline,
+        val started = speechNow().start(
+            voiceLanguage(),
+            plan,
             object : SystemSpeech.Listener {
                 override fun onReady() = applyVoice(voice.ready(round))
                 override fun onPartial(text: String) = applyVoice(voice.partial(round, text))
                 override fun onEnd() = applyVoice(voice.endOfSpeech(round))
                 override fun onResults(text: String) = applyVoice(voice.results(round, text))
-                override fun onError(kind: VoiceError) = applyVoice(voice.error(round, kind))
+                override fun onError(code: Int) = applyVoice(voice.error(round, code))
             },
         )
-        if (!started) applyVoice(voice.failed(round))
+        if (!started) applyVoice(voice.error(round, VoiceCode.NOT_STARTED))
     }
 
     private fun buzzVoice() {
@@ -1987,6 +2005,7 @@ class FsKeyboardService : InputMethodService() {
         if (!keepResume) VoiceGrantHub.resume.clear()
         voice.cancel()
         voiceView?.removeCallbacks(voiceTimeout)
+        voiceView?.removeCallbacks(voiceStart)
         destroySpeech()
         if (!voiceOpen) return
         voiceOpen = false
