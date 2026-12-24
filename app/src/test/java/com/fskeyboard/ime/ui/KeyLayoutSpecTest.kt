@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.ui
 
 import com.fskeyboard.ime.settings.ThemeLegibilityCheck
+import com.fskeyboard.ime.settings.ThemeSamples
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
