@@ -1690,13 +1690,6 @@ class FsKeyboardService : InputMethodService() {
         compositionPreview?.cornerInsetPx = corner.toInt()
     }
 
-    /** The plain color the root used to get from setBackgroundColor. */
-    private fun solidRootColor(resolved: ResolvedKeyboard, night: Boolean): Int {
-        val theme = keyboard?.theme ?: KeyboardTheme.of(null)
-        val hasBackground = resolved.palette.background != theme.palette(night).background
-        return if (hasBackground) resolved.palette.background else KeyboardPalette.of(night).background
-    }
-
     /**
      * What the container behind the keyboard should draw, or null when a plain color is enough.
      * A gradient needs the container. A picture does too, unless this side has none to show.
@@ -1731,7 +1724,7 @@ class FsKeyboardService : InputMethodService() {
             night = night,
             landscape = landscape,
             bottomPx = navigationSpacer?.layoutParams?.height ?: 0,
-            background = if (kind == BackgroundKind.SOLID) solidRootColor(resolved, night) else side.background,
+            background = side.background,
             backgroundEnd = side.backgroundEnd,
             dimPercent = shape.dimPercent,
             blur = shape.blur,
