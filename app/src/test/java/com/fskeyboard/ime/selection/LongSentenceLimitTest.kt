@@ -64,10 +64,10 @@ class LongSentenceLimitTest {
         val typed = eight.take(4).mapIndexed { at, it -> Word(it, "ㄅㄚˇ ㄆㄚˇ ㄇㄚˇ ㄈㄚˇ", prior = 0.4 - at * 0.1) }
         val swapped = listOf("八爬拿發", "八爬那發", "八爬哪發", "八爬娜發").map { Word(it, "ㄅㄚˇ ㄆㄚˇ ㄋㄚˇ ㄈㄚˇ", prior = 0.25) }
         val decoder = feixueOf(Words(typed + swapped, eight.take(4).associateWith { 1e-7 } + swapped.associate { it.text to 0.1 }))
-        val neighbours = { reading: List<SyllableReading> ->
-            List(reading.size) { if (it == 2) listOf(SyllableAlt("ㄋㄚˇ", -1.5)) else emptyList() }
+        val slips = { reading: List<SyllableReading> ->
+            slipsPerSyllable(List(reading.size) { if (it == 2) listOf(slip("ㄋㄚˇ", -1.5)) else emptyList() })
         }
-        val row = ZhuyinSelection(decoder, neighbours = neighbours).select(SelectionRequest(four)).candidates
+        val row = ZhuyinSelection(decoder, slips = slips).select(SelectionRequest(four)).candidates
         val shown = sentences(row, 4)
         assertEquals(3, shown.size)
         assertTrue("$shown", shown.first() !in eight)

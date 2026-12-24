@@ -41,8 +41,8 @@ internal abstract class DecoderContract {
         reading: String,
         context: String = "",
         learned: String? = null,
-        neighbours: List<List<SyllableAlt>>? = null,
-    ): Decoded = decode(DecodeQuery(read(reading), context, learned, neighbours)) {}
+        slips: List<List<SyllableAlt>>? = null,
+    ): Decoded = decode(DecodeQuery(read(reading), context, learned, slips?.let(::slipsPerSyllable))) {}
 
     private fun Decoded.texts() = sentences.map { it.text }
 
@@ -156,11 +156,11 @@ internal abstract class DecoderContract {
     }
 
     @Test
-    fun aNeighbouringKeyAddsASentenceAndKeepsTheTypedOne() {
+    fun aSlipAddsASentenceAndKeepsTheTypedOne() {
         val decoder = decoder(small)
-        val swap = listOf(listOf(SyllableAlt("ㄑㄩˋ", -1.5)))
+        val slip = listOf(listOf(slip("ㄑㄩˋ", -1.5)))
         val typed = decoder.ask("ㄑㄧˋ").texts().first()
-        val found = decoder.ask("ㄑㄧˋ", neighbours = swap)
+        val found = decoder.ask("ㄑㄧˋ", slips = slip)
         assertEquals("a small gain does not beat what was typed", typed, found.texts().first())
         val other = found.sentences.single { it.text == "去" }
         assertEquals("ㄑㄩˋ", other.reading)
@@ -169,12 +169,12 @@ internal abstract class DecoderContract {
     }
 
     @Test
-    fun aNeighbouringKeyLeadsWhenTheTypedKeysMakeAlmostNoSense() {
+    fun aSlipLeadsWhenTheTypedKeysMakeAlmostNoSense() {
         val lexicon = Words(
             listOf(Word("氣", "ㄑㄧˋ", prior = 1e-6), Word("去", "ㄑㄩˋ")),
             mapOf("氣" to 1e-6, "去" to 0.05),
         )
-        val found = decoder(lexicon).ask("ㄑㄧˋ", neighbours = listOf(listOf(SyllableAlt("ㄑㄩˋ", -1.5))))
+        val found = decoder(lexicon).ask("ㄑㄧˋ", slips = listOf(listOf(slip("ㄑㄩˋ", -1.5))))
         assertEquals(listOf("去", "氣"), found.texts())
     }
 

@@ -128,7 +128,7 @@ internal class StableFront {
         val size = next.size
         val sentences = result.candidates.filter { it.isSentence(size) }
         val first = sentences.firstOrNull() ?: return result
-        if (front.isEmpty() || first.text.startsWith(front)) return result
+        if (front.isEmpty() || first.text.startsWith(front) || first !== result.lead(size)) return result
         val match = sentences.firstOrNull { it.text.startsWith(front) }
         val lead = match ?: first.copy(
             text = front + first.text.substring(first.text.offsetByCodePoints(0, front.length())),
@@ -153,8 +153,13 @@ internal class StableFront {
     private fun SelectionResult.withSentences(order: List<Candidate>, size: Int): SelectionResult =
         copy(candidates = order + candidates.filter { !it.isSentence(size) })
 
-    private fun SelectionResult.sentence(size: Int): String =
-        candidates.firstOrNull { it.isSentence(size) }?.text.orEmpty()
+    private fun SelectionResult.sentence(size: Int): String = lead(size)?.takeIf { it.isSentence(size) }?.text.orEmpty()
+
+    /**
+     * What the engine thinks of first for the whole reading. With a key too many or too few it can have more or fewer
+     * characters than syllables. Then there is no telling which of them is the front, so nothing is held.
+     */
+    private fun SelectionResult.lead(size: Int): Candidate? = candidates.firstOrNull { !it.literal && it.span == size }
 
     /** One character per typed syllable, from the whole reading. */
     private fun Candidate.isSentence(size: Int): Boolean =

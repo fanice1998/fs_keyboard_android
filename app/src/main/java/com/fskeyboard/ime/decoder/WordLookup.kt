@@ -45,7 +45,7 @@ internal class WordLookup(
         for (match in matches(reading)) entries.merge(match.word, match) { a, b -> if (b.beats(a)) b else a }
         var kept: Collection<Match> = entries.values
         if (reading.abbreviated) {
-            val room = if (reading.slots.size == 1) SINGLE_INITIAL_WORDS else Lattice.ABBREVIATED_WORDS
+            val room = if (reading.patterns.size == 1) SINGLE_INITIAL_WORDS else Lattice.ABBREVIATED_WORDS
             kept = kept.filter { !it.rare && !it.supplement }
                 .sortedByDescending { ln(pack.words.chance(it.word)) + it.own }
                 .take(room)
@@ -64,13 +64,15 @@ internal class WordLookup(
     }
 
     private fun matches(reading: TypedReading): List<Match> {
-        if (reading.slots.size > ReadingTrie.MAX_DEPTH) return emptyList()
+        if (reading.patterns.size > ReadingTrie.MAX_DEPTH) return emptyList()
         val readings = pack.readings
-        var nodes = Frontier().apply { add(ReadingTrie.ROOT, 0f, Frontier.NO_SWAP) }
-        for (slot in reading.slots) {
+        var nodes = Frontier.root()
+        for (pattern in reading.patterns) {
             val next = Frontier()
             for (index in 0 until nodes.size) {
-                readings.step(nodes.nodes[index], slot.typed) { child, cost -> next.add(child, nodes.costs[index] + cost, Frontier.NO_SWAP) }
+                readings.step(nodes.nodes[index], pattern) { child, cost ->
+                    next.add(child, nodes.costs[index] + cost, slip = false, choice = null, from = null, at = 0)
+                }
             }
             nodes = next
         }

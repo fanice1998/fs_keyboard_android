@@ -11,5 +11,11 @@ bopomola/user-typing.txt	TONED	76	70
 bopomola/user-typing.txt	OPEN_NEIGHBOURS	76	67
 bopomola/holdout-2026-10-03/holdout.txt	TONED	227	202
 bopomola/holdout-2026-10-03/holdout.txt	OPEN_NEIGHBOURS	227	192
-typo/typo.txt	TONED_NEIGHBOURS	225	126
-typo/typo.txt	OPEN_NEIGHBOURS	225	77
+typo/typo.txt	TONED_NEIGHBOURS	225	140
+typo/typo.txt	OPEN_NEIGHBOURS	225	100
+slips/neighbour.txt	PRESSED	120	61
+slips/several.txt	PRESSED	120	42
+slips/missing.txt	PRESSED	120	44
+slips/extra.txt	PRESSED	120	58
+slips/order.txt	PRESSED	120	69
+slips/tone.txt	PRESSED	120	57

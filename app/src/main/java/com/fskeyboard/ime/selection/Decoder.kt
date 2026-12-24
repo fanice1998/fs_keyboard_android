@@ -41,8 +41,8 @@ internal class DecodeQuery(
     val context: String,
     /** The word this user picks for this reading here. It leads the answer. */
     val learned: String? = null,
-    /** Per syllable, the readings a neighbouring key would give. Null looks up the typed keys only. */
-    val neighbours: List<List<SyllableAlt>>? = null,
+    /** What the same keys could mean when some of them were slips. Null looks up the typed reading only. */
+    val slips: KeyReadings? = null,
     val deadlineNs: Long = Long.MAX_VALUE,
 )
 
@@ -56,8 +56,17 @@ internal class Decoded(
 /** [reading] is what [text] is learned under. It differs from the typed one after a neighbour key. */
 internal data class DecodedWord(val text: String, val reading: String)
 
-/** A replacement for one typed syllable (tone mark included) and its log confusion score; the typed one scores 0. */
-internal class SyllableAlt(val syllable: String, val log: Double)
+/**
+ * Other syllables the pressed keys can stand for. The keys are numbered from 0 through the whole reading,
+ * tone keys included. [ends] says after which key each typed syllable ends, so its last value is the number of keys.
+ */
+internal class KeyReadings(val ends: IntArray, val spans: List<KeySpan>)
+
+/** What the keys from [from] until [until] can stand for together as one syllable. */
+internal data class KeySpan(val from: Int, val until: Int, val syllables: List<SyllableAlt>)
+
+/** One syllable some keys can stand for, and how unlikely the slips are that it takes: ln, below 0. */
+internal data class SyllableAlt(val syllable: SyllableReading, val log: Double)
 
 /**
  * Drops the open bopomofo from the end of the editor text. The cursor sits inside

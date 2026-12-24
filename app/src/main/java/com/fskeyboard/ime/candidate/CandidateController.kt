@@ -169,7 +169,7 @@ internal class CandidateController(
         picks = picks,
         onLearned = { savePickMemory() },
         mayLearn = { mayLearn() },
-        neighbours = touchLearning?.let { learning -> { readings -> learning.alternatives(readings) } },
+        slips = touchLearning?.let { learning -> { readings -> learning.slips(readings) } },
         textBefore = {
             try {
                 editor.textBefore(64)?.toString().orEmpty()

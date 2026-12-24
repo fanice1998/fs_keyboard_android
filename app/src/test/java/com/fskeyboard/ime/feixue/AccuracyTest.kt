@@ -98,7 +98,7 @@ class AccuracyTest {
 
     private fun worse(rows: List<Row>, before: List<Row>): List<Pair<String, Mode>> {
         val now = totals(rows)
-        return totals(before).filter { (key, first) -> (now[key] ?: 0) < first - ROUNDING }.keys.toList()
+        return totals(before).filter { (key, first) -> (now[key] ?: 0) < first - rounding }.keys.toList()
     }
 
     private fun report(rows: List<Row>, before: List<Row>): String = buildString {
@@ -109,7 +109,7 @@ class AccuracyTest {
         }
         val now = totals(rows)
         val worse = worse(rows, before)
-        append('\n')
+        append("\n處理器：$processor，容許少 $rounding 句\n\n")
         for ((key, first) in totals(before)) {
             append("- ${key.first}，${NAMES[key.second]}：$first → ${now[key] ?: 0}${if (key in worse) "，變差了" else ""}\n")
         }
@@ -119,8 +119,14 @@ class AccuracyTest {
         const val HEADER = "file\tmode\tsentences\tfirst"
         const val ENGINES = 3
 
-        /** 會意 rounds a little differently on another processor, which moves a sentence or two either way. */
-        const val ROUNDING = 3
+        private val cpu = File("/proc/cpuinfo").takeIf { it.isFile }?.readLines().orEmpty()
+        val processor = cpu.firstOrNull { it.startsWith("model name") }?.substringAfter(':')?.trim() ?: "不明"
+
+        /**
+         * 會意 is quantized. An x86 processor with VNNI multiplies its 8 bit numbers exactly, as a phone does, and the
+         * baseline comes from one. Others cut off large products, which costs a few sentences more.
+         */
+        val rounding = if (cpu.none { it.startsWith("flags") } || cpu.any { "vnni" in it }) 3 else 8
 
         /** Every tone typed, and the way a phone does it for someone who types no tones. */
         val TYPED_RIGHT = listOf(Mode.TONED, Mode.OPEN_NEIGHBOURS)
@@ -133,11 +139,12 @@ class AccuracyTest {
             "bopomola/user-typing.txt" to TYPED_RIGHT,
             "bopomola/holdout-2026-10-03/holdout.txt" to TYPED_RIGHT,
             "typo/typo.txt" to TYPED_WRONG,
-        )
+        ) + listOf("neighbour", "several", "missing", "extra", "order", "tone").map { "slips/$it.txt" to listOf(Mode.PRESSED) }
         val NAMES = mapOf(
             Mode.TONED to "有打聲調",
             Mode.TONED_NEIGHBOURS to "有打聲調，開按鍵容錯",
             Mode.OPEN_NEIGHBOURS to "沒打聲調，開按鍵容錯",
+            Mode.PRESSED to "照實際按的鍵，沒打聲調",
         )
     }
 }

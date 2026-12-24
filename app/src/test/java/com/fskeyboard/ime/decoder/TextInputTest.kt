@@ -62,15 +62,15 @@ class TextInputTest {
     @Test
     fun everyInputIsARunOfItsOwn() {
         val network = Counting()
-        assertArrayEquals(floatArrayOf(3f, 4f, 5f), TextModel(network).score(two), 0f)
+        assertArrayEquals(floatArrayOf(3f, 4f, 5f), SeveralInputs(network).score(two), 0f)
         assertEquals(2, network.runs)
     }
 
     @Test
     fun aStopBetweenTwoRunsHoldsTheSecond() {
-        lateinit var model: TextModel
+        lateinit var model: SeveralInputs<TextInput>
         val network = Counting { model.interrupt() }
-        model = TextModel(network)
+        model = SeveralInputs(network)
         assertThrows(IllegalStateException::class.java) { model.score(two) }
         assertEquals(1, network.runs)
     }

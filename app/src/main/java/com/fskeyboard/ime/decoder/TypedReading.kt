@@ -3,43 +3,48 @@ package com.fskeyboard.ime.decoder
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import com.fskeyboard.ime.keyboard.isLoneInitial
-import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.KeyReadings
 
-/** A typed reading the way the lattice needs it: per syllable, what it and its neighbours stand for. */
-internal class TypedReading(val syllables: List<SyllableReading>, neighbours: List<List<SyllableAlt>>?, index: SyllableIndex) {
-    private val loneInitials = syllables.count { isLoneInitial(it.body) }
-
+/** A typed reading the way the lattices need it: what its syllables stand for, and its keys when some were slips. */
+internal class TypedReading(val syllables: List<SyllableReading>, slips: KeyReadings?, index: SyllableIndex) {
     /** Some words were typed by their 聲母 only. */
-    val abbreviated: Boolean = loneInitials > 0
+    val abbreviated: Boolean = syllables.any { isLoneInitial(it.body) }
 
-    val slots: List<SyllableSlot> = syllables.mapIndexed { at, syllable ->
-        val swaps = if (loneInitials > 1) emptyList() else neighbours?.getOrNull(at).orEmpty()
-        SyllableSlot(
-            typed = index.pattern(syllable, initialOnly = abbreviated && standsForMore(syllable)),
-            swaps = swaps.map { swap ->
-                val body = SyllableIndex.bodyOf(swap.syllable)
-                val meant = SyllableReading(body, syllable.tone)
-                KeySwap(swap.syllable, index.pattern(meant, initialOnly = false), (SWAP_WEIGHT * swap.log).toFloat())
-            },
-        )
+    /** Some keys have no place in the reading, so there was a slip for sure: a repaired syllable, a second tone key. */
+    val doubtful: Boolean = syllables.any { syllable -> String(CharArray(syllable.keys.size) { syllable.keys[it].glyph }).trimEnd() != syllable.marked }
+
+    private val choices = syllables.map { syllable ->
+        Choice(syllable, index.pattern(syllable, initialOnly = abbreviated && standsForMore(syllable)))
     }
 
-    val hasSwaps: Boolean = slots.any { it.swaps.isNotEmpty() }
+    /** What each syllable stands for. */
+    val patterns: List<SyllablePattern> = choices.map { it.pattern }
+
+    /** The syllables as they were typed, one place each. */
+    val typed = Steps(choices.mapIndexed { at, choice -> listOf(Step(at, listOf(choice))) }, abbreviated)
+
+    /** The keys, one place each: the typed syllables and what else the keys may stand for. Null without slips. */
+    val slipped: Steps? = slips?.takeIf { syllables.count { isLoneInitial(it.body) } <= MOST_LONE_INITIALS }?.let { keys ->
+        // A 聲母 at the end mostly waits for the rest of its syllable, and what is in front of it is read as before.
+        val abbreviated = syllables.dropLast(1).any { isLoneInitial(it.body) }
+        val choices = if (abbreviated == this.abbreviated) choices else syllables.map { syllable ->
+            Choice(syllable, index.pattern(syllable, initialOnly = isLoneInitial(syllable.body)))
+        }
+        val into = Array(keys.ends.last()) { HashMap<Int, List<Choice>>() }
+        for (span in keys.spans) {
+            into[span.until - 1][span.from] = span.syllables.map { slip ->
+                Choice(slip.syllable, index.pattern(slip.syllable, initialOnly = false), slip.log.toFloat(), slip = true)
+            }
+        }
+        choices.forEachIndexed { at, choice ->
+            val from = if (at == 0) 0 else keys.ends[at - 1]
+            into[keys.ends[at] - 1].merge(from, listOf(choice)) { others, typed -> typed + others.filter { it.syllable != choice.syllable } }
+        }
+        Steps(into.map { steps -> steps.map { Step(it.key, it.value) }.sortedBy { it.from } }, abbreviated)
+    }
 
     /** As typed: glyphs and tone marks. */
     val marked: String = syllables.joinToString("") { it.marked }
-
-    /** The swaps [sentence] needs, by syllable. */
-    fun swapsIn(sentence: Sentence): Map<Int, KeySwap> = sentence.words.filter { it.swap != Frontier.NO_SWAP }.associate {
-        val syllable = Frontier.swapSyllable(it.swap)
-        syllable to slots[syllable].swaps[Frontier.swapChoice(it.swap)]
-    }
-
-    /** What was typed, with the swaps of [sentence] put in. */
-    fun markedFor(sentence: Sentence): String {
-        val swaps = swapsIn(sentence)
-        return if (swaps.isEmpty()) marked else syllables.indices.joinToString("") { swaps[it]?.marked ?: syllables[it].marked }
-    }
 
     private fun standsForMore(syllable: SyllableReading): Boolean =
         isLoneInitial(syllable.body) ||
@@ -49,13 +54,16 @@ internal class TypedReading(val syllables: List<SyllableReading>, neighbours: Li
         /** One glyph that is a syllable, but between lone 聲母 is more likely the start of one. */
         private const val WHOLE_BY_ITSELF = "ㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩ"
 
-        /** How much the confusion score of a neighbouring key counts against the language model. */
-        const val SWAP_WEIGHT = 1.5
+        /** With more of them the 聲母 were meant, and nearly any word would fit with a slip. */
+        private const val MOST_LONE_INITIALS = 1
     }
 }
 
-/** One typed syllable. Equal slots match the same words, so what was built from them can be used again. */
-internal data class SyllableSlot(val typed: SyllablePattern, val swaps: List<KeySwap>)
+/** One syllable to go on with. A [slip] is not what was typed, and costs [cost] (ln). */
+internal data class Choice(val syllable: SyllableReading, val pattern: SyllablePattern, val cost: Float = 0f, val slip: Boolean = false)
 
-/** What a neighbouring key would have given, and its ln cost. */
-internal data class KeySwap(val marked: String, val pattern: SyllablePattern, val cost: Float)
+/** The syllables that lead from the place [from] to the one this belongs to. */
+internal data class Step(val from: Int, val choices: List<Choice>)
+
+/** All ways through a reading, place by place. [into] has the steps that end at place 1, 2, … */
+internal class Steps(val into: List<List<Step>>, val abbreviated: Boolean)

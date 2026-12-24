@@ -79,4 +79,33 @@ class BopomofoChainTest {
     private fun type(glyphs: String) = BopomofoChain().also { chain -> glyphs.forEach { chain.append(it) } }
 
     private fun syllables(chain: BopomofoChain) = chain.readings().map { it.body + it.tone.mark }
+
+    private fun BopomofoChain.keys() = readings().map { reading -> reading.keys.joinToString("") { it.glyph.toString() } }
+
+    @Test
+    fun everyKeyIsRememberedAlsoAToneThatWasReplaced() {
+        val chain = type("ㄋ˙ˇㄏㄠ")
+        chain.markLevel()
+        assertEquals(listOf("ㄋˇ", "ㄏㄠ"), syllables(chain))
+        assertEquals(listOf("ㄋ˙ˇ", "ㄏㄠ "), chain.keys())
+        chain.backspace()
+        chain.backspace()
+        assertEquals(listOf("ㄋ˙ˇ", "ㄏ"), chain.keys())
+        chain.backspace()
+        chain.backspace()
+        assertEquals("a delete takes back both tones", listOf("ㄋ"), chain.keys())
+    }
+
+    @Test
+    fun aRepairedReadingStillKnowsItsKeys() {
+        val chain = type("ㄍㄧㄣ")
+        val repaired = chain.readings().reduce(SyllableReading::joined).withBody("ㄐㄧㄣ")
+        chain.clear()
+        chain.insertFront(listOf(repaired))
+        chain.append('ㄊ')
+        assertEquals(listOf("ㄐㄧㄣ", "ㄊ"), syllables(chain))
+        assertEquals(listOf("ㄍㄧㄣ", "ㄊ"), chain.keys())
+        chain.dropFront(1)
+        assertEquals(listOf("ㄊ"), chain.keys())
+    }
 }

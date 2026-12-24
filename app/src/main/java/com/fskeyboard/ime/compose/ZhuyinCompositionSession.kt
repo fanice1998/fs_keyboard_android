@@ -337,11 +337,8 @@ internal class ZhuyinCompositionSession(
             false
         }
         if (!known) return
-        val nearby = readings.flatMap { reading ->
-            List(reading.body.length) { reading.nearby.getOrNull(it) ?: emptyList() }
-        }
         chain.clear()
-        chain.insertFront(listOf(SyllableReading(body, tone, nearby)))
+        chain.insertFront(listOf(readings.reduce(SyllableReading::joined)))
     }
 
     /** The chain still holds what the last repair left, so its typed keys can come back. */
@@ -547,8 +544,7 @@ internal class ZhuyinCompositionSession(
             selection.remember(candidate)
         }
         if (touchLog != null && covered.isNotEmpty() && candidate.decoded) {
-            val typed = covered.joinToString("") { it.marked }
-            touchLog.resolve(typed, candidate.reading)
+            touchLog.resolve(covered.flatMap { it.keys }.joinToString("") { it.glyph.toString() }, candidate.reading)
         }
         if (covered.isNotEmpty()) chosenSpans.add(ChosenSpan(candidate.text, covered))
         chosenPrefix.append(candidate.text)
