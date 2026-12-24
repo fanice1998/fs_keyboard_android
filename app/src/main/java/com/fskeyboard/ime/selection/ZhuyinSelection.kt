@@ -4,7 +4,6 @@ import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.CandidateSource
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.isAbbreviated
-import com.fskeyboard.ime.lingxi.LingxiPickMemory
 
 private const val ZHUYIN_CHAR_LIMIT = 48
 private const val ZHUYIN_PREFIX_LIMIT = 8
@@ -19,18 +18,22 @@ private const val LONG_SENTENCE_LIMIT = 3
 /** How long one key may wait for the decoder. */
 internal const val KEY_BUDGET_NS = 25_000_000L
 
+/** How long after the last delete the row is looked up in full. */
+internal const val DELETE_SETTLE_MS = 250L
+
 /** Why a row is asked for. */
 internal enum class Cause {
     TYPE,
 
-    /** A delete key. Only the typed keys are looked up: readings of neighbouring keys cost time the next delete needs. */
+    /**
+     * A delete key. Only the typed keys are looked up: readings of neighbouring keys cost time the
+     * next delete needs. The full lookup follows [DELETE_SETTLE_MS] later.
+     */
     DELETE,
 }
 
 internal class SelectionRequest(
     val reading: List<SyllableReading>,
-    /** Text before the caret. It may end in the open bopomofo. */
-    val context: String,
     val cause: Cause = Cause.TYPE,
     /** When the key went down, on [System.nanoTime]. 0 starts the budget now. */
     val startedNs: Long = 0L,
@@ -52,67 +55,123 @@ internal data class SelectionResult(
  * The zhuyin row: what the [decoder] makes of the reading, the user's own picks first, then words for
  * the front of the reading and the bopomofo itself. Without a decoder only the bopomofo is offered.
  *
- * Created phrases and the frozen front of a long sentence are added by the composition.
+ * Everything that may still change a row after [select] returned goes through here: a better order from
+ * the decoder, the full lookup after a delete, and the end of a pause. All of them reach the screen by
+ * [onUpdate], and the next [select] or [clear] drops whatever has not arrived. So one place decides
+ * whether an answer is stale. Created phrases are added by the composition.
  */
 internal class ZhuyinSelection(
     private val decoder: Decoder?,
-    private val picks: LingxiPickMemory = LingxiPickMemory(),
+    private val picks: PickMemory = PickMemory(),
     private val onLearned: () -> Unit = {},
     /** Layer 3: per typed syllable, the readings a neighbouring key would give. Null keeps only the typed reading. */
     private val neighbours: ((List<SyllableReading>) -> List<List<SyllableAlt>>?)? = null,
+    /** Text before the caret. It may end in the open bopomofo. */
+    private val textBefore: () -> String = { "" },
+    /** Runs a job later on the editor's thread. Null never comes back to a row. */
+    private val later: DelayedJob? = null,
+    /** Keep the front of a long sentence still until typing pauses. */
+    holdFront: Boolean = false,
+    /** A finger is on the delete key, so a hold may be about to start. */
+    private val deleteKeyDown: () -> Boolean = { false },
     /** Tests raise it, so a busy machine does not change the row. */
     private val keyBudgetNs: Long = KEY_BUDGET_NS,
 ) {
-    /** A better order that arrived after [select] returned, for the reading asked last. */
-    var onBetter: (SelectionResult) -> Unit = {}
+    /** The row for the reading asked last changed. */
+    var onUpdate: (SelectionResult) -> Unit = {}
 
-    /** The text before the reading asked last. A pick is learned under it. */
-    private var context = ""
-    private var last: SelectionResult? = null
+    private val front: StableFront? = if (holdFront) StableFront() else null
+
+    /** Text before the caret when the last row was asked for. A pick is learned under it. */
+    var context = ""
+        private set
+
+    /** The untyped tail offered last. */
+    private var lastHint = ""
+
+    /** The full lookup came due while the finger was still on the delete key. */
+    private var owed: (() -> Unit)? = null
 
     /** Whether words can be offered at all. */
     val ready: Boolean get() = decoder?.ready == true
 
     fun select(request: SelectionRequest): SelectionResult {
+        later?.cancel()
+        owed = null
+        if (request.reading.isEmpty()) {
+            clear()
+            return SelectionResult(emptyList(), rankLocked = false)
+        }
+        val row = look(request)
+        if (request.cause == Cause.DELETE && neighbours != null) {
+            later?.arm(DELETE_SETTLE_MS) {
+                val again = { onUpdate(look(SelectionRequest(request.reading))) }
+                // A hold is about to start. The full lookup now would only delay its first repeat.
+                if (deleteKeyDown()) owed = again else again()
+            }
+        } else if (front != null) {
+            later?.arm(FRONT_PAUSE_MS) { front.settle()?.let { onUpdate(it) } }
+        }
+        return row
+    }
+
+    /** The finger left the delete key without holding it long enough to repeat. */
+    fun deleteReleased() {
+        val job = owed ?: return
+        owed = null
+        job()
+    }
+
+    /** The reading is gone or no longer shown: a pick, a commit, a held delete. Picks stay learned. */
+    fun clear() {
+        later?.cancel()
+        owed = null
+        decoder?.cancel()
+        front?.clear()
+        lastHint = ""
+    }
+
+    fun close() {
+        clear()
+        decoder?.close()
+    }
+
+    private fun look(request: SelectionRequest): SelectionResult {
+        val row = decode(request)
+        lastHint = row.hint
+        return front?.typed(request.reading, row) ?: row
+    }
+
+    private fun decode(request: SelectionRequest): SelectionResult {
         val reading = request.reading
-        if (reading.isEmpty()) return SelectionResult(emptyList(), rankLocked = false)
-        val engine = decoder?.takeIf { it.ready } ?: return show(SelectionResult(listOf(literal(reading)), rankLocked = false))
-        context = request.context
+        val before = textBefore()
+        context = before
+        val engine = decoder?.takeIf { it.ready } ?: return SelectionResult(listOf(literal(reading)), rankLocked = false)
         val started = if (request.startedNs == 0L) System.nanoTime() else request.startedNs
-        val front by lazy(LazyThreadSafetyMode.NONE) { frontWords(engine, reading, request.context) }
+        val shorter by lazy(LazyThreadSafetyMode.NONE) { frontWords(engine, reading, before) }
         val decoded = attempt(Decoded(emptyList(), note = "miss")) {
             engine.decode(
                 DecodeQuery(
                     reading = reading,
-                    context = request.context,
-                    learned = picks.recall(reading.joinToString("") { it.marked }, request.context),
+                    context = before,
+                    learned = picks.recall(reading.joinToString("") { it.marked }, before),
                     neighbours = if (request.cause == Cause.DELETE) null else attempt(null) { neighbours?.invoke(reading) },
                     deadlineNs = started + keyBudgetNs,
                 ),
-            ) { better -> onBetter(show(row(reading, better, front))) }
+            ) { better -> improve(row(reading, better, shorter)) }
         }
         if (decoded.sentences.isEmpty()) {
             // An unfinished next syllable keeps the bubble's tail, so it does not blank mid-word.
-            val hint = if (reading.size > 1) last?.hint.orEmpty() else ""
+            val hint = if (reading.size > 1) lastHint else ""
             val rows = if (hint.isEmpty()) listOf(literal(reading)) else emptyList()
-            return show(SelectionResult(rows, rankLocked = true, hint = hint, reorder = decoded.note))
+            return SelectionResult(rows, rankLocked = true, hint = hint, reorder = decoded.note)
         }
-        return show(row(reading, decoded, front))
+        return row(reading, decoded, shorter)
     }
 
-    /** The composition is gone. Picks stay. */
-    fun reset() {
-        last = null
-        decoder?.cancel()
-    }
-
-    /** The reading changed: a better order still on its way is for the old one. */
-    fun cancel() {
-        decoder?.cancel()
-    }
-
-    fun close() {
-        decoder?.close()
+    private fun improve(row: SelectionResult) {
+        lastHint = row.hint
+        onUpdate(if (front == null) row else front.reordered(row) ?: return)
     }
 
     /** A decoder row the user picked. The next [select] for that reading after the same text prefers it. */
@@ -135,9 +194,7 @@ internal class ZhuyinSelection(
         return removed
     }
 
-    private fun show(result: SelectionResult): SelectionResult = result.also { last = it }
-
-    private fun row(reading: List<SyllableReading>, decoded: Decoded, front: List<Candidate>): SelectionResult {
+    private fun row(reading: List<SyllableReading>, decoded: Decoded, shorter: List<Candidate>): SelectionResult {
         val long = reading.size >= LONG_READING_SYLLABLES && !isAbbreviated(reading.map { it.body })
         val sentences = if (long) decoded.sentences.take(LONG_SENTENCE_LIMIT) else decoded.sentences
         val prediction = decoded.completion?.let {
@@ -151,7 +208,7 @@ internal class ZhuyinSelection(
         return SelectionResult(
             candidates = listOfNotNull(prediction) +
                 sentences.map { word(it.text, it.reading, reading.size) } +
-                front +
+                shorter +
                 literal(reading),
             rankLocked = true,
             hint = decoded.completion?.tail.orEmpty(),

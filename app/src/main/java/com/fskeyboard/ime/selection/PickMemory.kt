@@ -1,4 +1,4 @@
-package com.fskeyboard.ime.lingxi
+package com.fskeyboard.ime.selection
 
 import kotlin.math.pow
 
@@ -15,7 +15,7 @@ import kotlin.math.pow
  * lines, [load] merges lines back in and skips any it cannot read. All methods are
  * synchronized, so a worker thread may load while the keyboard thread picks.
  */
-internal class LingxiPickMemory(
+internal class PickMemory(
     private val maxKeys: Int = MAX_KEYS,
     private val now: () -> Long = System::currentTimeMillis,
 ) {

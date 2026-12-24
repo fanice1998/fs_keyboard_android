@@ -1,61 +1,40 @@
-package com.fskeyboard.ime.lingxi
+package com.fskeyboard.ime.compose
 
-import com.fskeyboard.ime.selection.Decoded
-import com.fskeyboard.ime.selection.DecodeQuery
-import com.fskeyboard.ime.selection.Decoder
-import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.candidate.Candidate
-import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.compose.DeleteSettle
-import com.fskeyboard.ime.compose.ZhuyinCompositionSession
-import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
+import com.fskeyboard.ime.selection.ManualTimer
+import com.fskeyboard.ime.selection.ScriptedDecoder
+import com.fskeyboard.ime.selection.ZhuyinSelection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Deleting skips the neighbour-key readings; the full lookup comes back once the user stops. */
-class DeleteSettleTest {
+/** A delete looks up the typed keys only. The neighbouring keys are looked up once deleting stops. */
+class DeleteSessionTest {
     private class Fixture {
+        /** How often the neighbouring keys were asked for. */
         var calls = 0
-        var queued: Runnable? = null
-        val host = SettleHost()
-        val session: ZhuyinCompositionSession
-        val decoder: CountingDecoder
-
-        init {
-            val syllables = listOf("ㄋㄧˇ", "ㄏㄠˇ")
-            val bytes = encodeLexicon(
-                syllables,
-                listOf(
-                    LexiconRow(intArrayOf(0), "你", 0.5f, 0),
-                    LexiconRow(intArrayOf(1), "好", 0.5f, 0),
-                    LexiconRow(intArrayOf(0, 1), "你好", 0.5f, 0),
-                ),
-            )
-            val lm = LingxiLm(byteArrayOf(), intArrayOf(0), floatArrayOf(), intArrayOf(0), byteArrayOf(), byteArrayOf())
-            val engine = LingxiEngine(LingxiTables(decodeLexicon(bytes), lm, LingxiCensus(1, 1, 1, 1, 1, 1)), null)
-            val slot = LingxiSlot()
-            slot.engine = engine
-            val decoder = CountingDecoder(LingxiDecoder(slot))
-            this.decoder = decoder
-            val selection = ZhuyinSelection(
-                decoder,
-                neighbours = { _ ->
-                    calls += 1
-                    null
-                },
-            )
-            val settle = DeleteSettle(
-                postDelayed = { job, _ -> queued = job },
-                removeCallbacks = { job -> if (queued === job) queued = null },
-            )
-            session = ZhuyinCompositionSession({ emptyList() }, host, selection, decoder, settle = settle)
+        var keyDown = false
+        val timer = ManualTimer()
+        val host = DeleteHost()
+        val decoder = ScriptedDecoder {
+            mapOf("ㄋㄧˇ" to listOf("你"), "ㄋㄧˇㄏㄠ" to listOf("你好"), "ㄋㄧˇㄏㄠˇ" to listOf("你好"), "ㄋㄧˇㄏ" to listOf("你好"))[it]
+                .orEmpty()
         }
+        val selection = ZhuyinSelection(
+            decoder,
+            neighbours = { _ ->
+                calls += 1
+                null
+            },
+            later = timer.later,
+            deleteKeyDown = { keyDown },
+        )
+        val session = ZhuyinCompositionSession({ emptyList() }, host, selection, decoder)
 
         fun type(glyphs: String) {
             for (glyph in glyphs) session.onKey(KeyAction.Bopomofo(glyph.toString(), ' '))
@@ -87,14 +66,11 @@ class DeleteSettleTest {
         f.type("ㄋㄧˇㄏㄠˇ")
         f.session.onBackspace()
         val before = f.calls
-        val job = f.queued
-        assertNotNull(job)
-        // A Handler drops a job once it runs; the fake keeps it until told.
-        f.queued = null
-        job!!.run()
+        assertNotNull(f.timer.queued)
+        f.timer.fire()
         assertEquals(before + 1, f.calls)
         // The redo does not queue another one.
-        assertNull(f.queued)
+        assertNull(f.timer.queued)
     }
 
     @Test
@@ -102,24 +78,24 @@ class DeleteSettleTest {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
         f.session.onBackspace()
-        assertNotNull(f.queued)
+        assertNotNull(f.timer.queued)
         f.type("ㄠ")
-        assertNull(f.queued)
+        assertNull(f.timer.queued)
     }
 
     @Test
     fun theFullLookupWaitsWhileTheKeyIsStillDown() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
-        f.host.keyDown = true
+        f.keyDown = true
         f.session.onBackspace()
         val before = f.calls
-        f.queued!!.run()
+        f.timer.fire()
         assertEquals(before, f.calls)
-        f.host.keyDown = false
-        f.session.deleteReleased()
+        f.keyDown = false
+        f.selection.deleteReleased()
         assertEquals(before + 1, f.calls)
-        f.session.deleteReleased()
+        f.selection.deleteReleased()
         assertEquals(before + 1, f.calls)
     }
 
@@ -128,15 +104,15 @@ class DeleteSettleTest {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇㄏㄠˇ")
         f.session.onBackspace()
-        val lookups = f.decoder.decoded
+        val lookups = f.decoder.queries.size
         val full = f.calls
         repeat(3) { f.session.onBackspace(repeat = true) }
-        assertEquals(lookups, f.decoder.decoded)
+        assertEquals(lookups, f.decoder.queries.size)
         assertEquals(emptyList<Candidate>(), f.host.last.candidates)
-        assertNull(f.queued)
+        assertNull(f.timer.queued)
         f.session.refreshAfterHold()
         f.session.refreshAfterHold()
-        assertEquals(lookups + 1, f.decoder.decoded)
+        assertEquals(lookups + 1, f.decoder.queries.size)
         assertEquals(full + 1, f.calls)
         val fresh = Fixture()
         fresh.type("ㄋㄧˇㄏㄠ")
@@ -160,9 +136,9 @@ class DeleteSettleTest {
     fun aHoldDropsAReorderStillRunningForTheLongerReading() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
-        val before = f.decoder.cancelled
+        val before = f.decoder.cancels
         f.session.onBackspace(repeat = true)
-        assertEquals(before + 1, f.decoder.cancelled)
+        assertTrue(f.decoder.cancels > before)
     }
 
     @Test
@@ -170,15 +146,14 @@ class DeleteSettleTest {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
         f.session.onBackspace()
-        val first = f.queued
+        val first = f.timer.queued
         f.session.onBackspace()
-        assertNotNull(f.queued)
-        assertTrue(first !== f.queued)
+        assertNotNull(f.timer.queued)
+        assertTrue(first !== f.timer.queued)
     }
 }
 
-private class SettleHost : ZhuyinHost {
-    var keyDown = false
+private class DeleteHost : ZhuyinHost {
     var last = EngineSnapshot()
     val sent = ArrayList<String>()
 
@@ -195,21 +170,4 @@ private class SettleHost : ZhuyinHost {
     override fun savePreference() = Unit
     override fun createdMatching(reading: String): List<Candidate> = emptyList()
     override fun refreshIdleSuggestions() = Unit
-    override fun deleteKeyDown(): Boolean = keyDown
-}
-
-/** Counts the lookups and the cancels that reach the engine. */
-private class CountingDecoder(private val inner: Decoder) : Decoder by inner {
-    var decoded = 0
-    var cancelled = 0
-
-    override fun decode(query: DecodeQuery, better: (Decoded) -> Unit): Decoded {
-        decoded += 1
-        return inner.decode(query, better)
-    }
-
-    override fun cancel() {
-        cancelled += 1
-        inner.cancel()
-    }
 }

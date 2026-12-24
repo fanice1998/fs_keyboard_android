@@ -18,7 +18,6 @@ import com.fskeyboard.ime.selection.Decoder
 import com.fskeyboard.ime.selection.KEY_BUDGET_NS
 import com.fskeyboard.ime.selection.SelectionRequest
 import com.fskeyboard.ime.selection.SelectionResult
-import com.fskeyboard.ime.selection.StableFront
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.selection.withoutOpenReading
 
@@ -40,17 +39,11 @@ internal interface ZhuyinHost {
     fun createdMatching(reading: String): List<Candidate>
     fun refreshIdleSuggestions()
 
-    /** Committed text before the caret, for the select model. Empty in tests that do not type into a field. */
-    fun committedContext(): String = ""
-
     /** Text this keyboard just sent into the field, newest last, for the selection record. Not read from the field. */
     fun recentCommitted(): String = ""
 
     /** Device log: a key whose row took longer than its budget. */
     fun slowKey(millis: Long, reorder: String) {}
-
-    /** True from the touch on the delete key until the finger lifts. */
-    fun deleteKeyDown(): Boolean = false
 }
 
 /**
@@ -72,23 +65,9 @@ internal class ZhuyinCompositionSession(
     private val touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null,
     /** The local selection record for training. Null records nothing. */
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
-    /** Redoes the full selection once deleting stops. Null never redoes it. */
-    private val settle: DeleteSettle? = null,
-    /** Shows the engine's own sentence once typing pauses. Null leaves every row as the engine gave it. */
-    private val pause: DeleteSettle? = null,
 ) : Composer {
-    /** Keeps the front of a long sentence still between pauses. */
-    private val stable: StableFront? = pause?.let { StableFront() }
-    private var deleting = false
-
-    /** This delete is a repeat of a hold: change the reading, look nothing up and show no candidates. */
-    private var held = false
-
     /** A held delete left the row empty. [refreshAfterHold] or the next lookup fills it. */
     private var rowOwed = false
-
-    /** The [settle] time passed while the finger was still down. [deleteReleased] redoes this reading. */
-    private var redoOwed: List<SyllableReading>? = null
 
     /**
      * The bopomofo still open. A composition is this chain plus [chosenPrefix], the Hanzi
@@ -111,11 +90,12 @@ internal class ZhuyinCompositionSession(
     private var declined = false
 
     private var keyStartedNs = 0L
-    private var rankLocked = false
     private var lastReorder = "skip"
 
     init {
-        selection.onBetter = ::applyBetter
+        selection.onUpdate = { row ->
+            if (!chain.isEmpty && host.mode() == KeyboardMode.ZHUYIN) present(chain.text, row, late = true)
+        }
     }
 
     var previewComposing: String = ""
@@ -130,11 +110,6 @@ internal class ZhuyinCompositionSession(
     /** Syllables still open. The candidate row uses this to accent the chip Enter commits. */
     var openSyllables: Int = 0
         private set
-
-    private var offeredHint = ""
-
-    /** Text before the caret when the row was asked for, the open bopomofo included. */
-    private var context = ""
 
     /** For the selection record: text sent before this composition began, the row's first sentence, and the taps. */
     private var recordContext: String? = null
@@ -155,11 +130,6 @@ internal class ZhuyinCompositionSession(
      */
     fun nextKeyPrior(): Map<String, Float>? = keyPrior?.weights(chain.openBody())
 
-    fun cancelSettle() {
-        settle?.cancel()
-        pause?.cancel()
-    }
-
     /** Forgets the composition without writing it. */
     fun dropChain() {
         clearChain()
@@ -167,7 +137,6 @@ internal class ZhuyinCompositionSession(
 
     override fun onKey(action: KeyAction): Boolean {
         if (action !is KeyAction.Bopomofo) return false
-        settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN) return false
         keyStartedNs = System.nanoTime()
         if (selectionLog?.recording == true && recordContext == null) recordContext = host.recentCommitted()
@@ -198,7 +167,6 @@ internal class ZhuyinCompositionSession(
      * so the controller can commit an ASCII space.
      */
     fun onSpace(): Boolean {
-        settle?.cancel()
         if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return false
         if (chain.isEmpty) {
             commitChosenPrefix(trailing = " ")
@@ -219,18 +187,7 @@ internal class ZhuyinCompositionSession(
      * [refreshAfterHold] selects once for what is left.
      */
     fun onBackspace(repeat: Boolean = false): Boolean {
-        settle?.cancel()
-        redoOwed = null
-        // A reorder still running for the longer reading must not come back into the empty row.
-        if (repeat && !rowOwed) selection.cancel()
-        deleting = true
-        held = repeat
-        val consumed = try {
-            backspaceKey()
-        } finally {
-            deleting = false
-            held = false
-        }
+        val consumed = backspaceKey(repeat)
         if (!consumed && !hasComposition && fix.line != null) {
             // The controller deletes the character before the caret next.
             if (selectionLog?.recording == true && host.mode() == KeyboardMode.ZHUYIN) {
@@ -239,21 +196,7 @@ internal class ZhuyinCompositionSession(
                 fix.clear()
             }
         }
-        if (!repeat && consumed && !chain.isEmpty && settle != null) {
-            val typed = chain.readings()
-            settle.arm {
-                // A hold is about to start. The full lookup now would only delay its first repeat.
-                if (host.deleteKeyDown()) redoOwed = typed else redoAfterDelete(typed)
-            }
-        }
         return consumed
-    }
-
-    /** The finger left the delete key without holding it long enough to repeat. */
-    fun deleteReleased() {
-        val typed = redoOwed ?: return
-        redoOwed = null
-        redoAfterDelete(typed)
     }
 
     /** The hold ended: one full selection for the reading that is left. */
@@ -265,38 +208,22 @@ internal class ZhuyinCompositionSession(
         reload()
     }
 
-    /**
-     * Deleting stopped. The row so far skipped the neighbour-key readings; redo it with them,
-     * and redraw only when it differs. Does nothing if anything else touched the reading since.
-     */
-    private fun redoAfterDelete(typed: List<SyllableReading>) {
-        if (host.mode() != KeyboardMode.ZHUYIN || chain.isEmpty) return
-        if (chain.readings() != typed) return
-        keyStartedNs = 0L
-        val found = offer(typed)
-        val rows = withCreated(chain.text, withNextWordChips(found))
-        if (rows == shownCandidates) {
-            rankLocked = false
-            return
-        }
-        presentComposition(chain.text, found)
-    }
-
-    private fun backspaceKey(): Boolean {
+    private fun backspaceKey(repeat: Boolean): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN) return false
         if (undoCorrection()) {
-            showHeld()
+            showLess(repeat)
             return true
         }
         if (chosenSpans.isNotEmpty() && !chain.isEmpty) {
             restoreLatestChosen()
+            host.edit { showLess(repeat) }
             return true
         }
         if (!chain.isEmpty) {
             touchLog?.markDeleted()
             chain.backspace()
             when {
-                !chain.isEmpty -> showHeld()
+                !chain.isEmpty -> showLess(repeat)
                 chosenPrefix.isNotEmpty() -> commitChosenPrefix()
                 else -> showNothing()
             }
@@ -308,11 +235,22 @@ internal class ZhuyinCompositionSession(
                 clearChain()
                 host.apply(EngineSnapshot())
             } else {
-                host.edit { presentComposition("", emptyList()) }
+                host.edit { present("", NO_ROW) }
             }
             return true
         }
         return false
+    }
+
+    /** The reading after a delete. A repeat of a hold looks nothing up and leaves the row empty. */
+    private fun showLess(repeat: Boolean) {
+        if (repeat) {
+            selection.clear()
+            present(chain.text, NO_ROW)
+            rowOwed = true
+        } else {
+            showHeld(Cause.DELETE)
+        }
     }
 
     /**
@@ -331,9 +269,6 @@ internal class ZhuyinCompositionSession(
      * the clipboard or an idle suggestion.
      */
     fun acceptCandidate(candidate: Candidate): Boolean {
-        settle?.cancel()
-        selection.cancel()
-        forgetFront()
         if (candidate.source != CandidateSource.SYNTHETIC || chain.isEmpty) return false
         acceptPartial(candidate)
         return true
@@ -350,7 +285,6 @@ internal class ZhuyinCompositionSession(
      * [acceptPartial] edits on its own, so this does not wrap that call in [ZhuyinHost.edit].
      */
     private fun commitComposition() {
-        settle?.cancel()
         if (!chain.isEmpty && correctChain(closeLast = true)) showHeld()
         refreshAfterHold()
         val reading = chain.text
@@ -377,7 +311,7 @@ internal class ZhuyinCompositionSession(
     /** No bopomofo is open. Chosen Hanzi, if any, stay. */
     private fun showNothing() {
         if (chosenPrefix.isNotEmpty()) {
-            presentComposition("", emptyList())
+            present("", NO_ROW)
             return
         }
         previewComposing = ""
@@ -482,36 +416,39 @@ internal class ZhuyinCompositionSession(
      * The held reading, underlined in the editor and shown in the bubble.
      * Chosen Hanzi stays in front of that reading.
      */
-    private fun showHeld() {
-        val readings = chain.readings()
+    private fun showHeld(cause: Cause = Cause.TYPE) {
         val lookupStart = System.nanoTime()
-        val found = offer(readings)
-        val lookupNanos = System.nanoTime() - lookupStart
-        KeyStages.noteLookup(lookupNanos)
-        presentComposition(chain.text, found)
+        val row = selection.select(SelectionRequest(readingForLookup(chain.readings()), cause, keyStartedNs))
+        KeyStages.noteLookup(System.nanoTime() - lookupStart)
+        present(chain.text, row)
     }
 
-    /** Chosen Hanzi, then the bopomofo still open. */
-    private fun presentComposition(reading: String, candidates: List<Candidate>) {
+    /**
+     * Chosen Hanzi, then the bopomofo still open, and the row for it.
+     * A [late] row is for a reading already on screen, so one that changes nothing is not drawn.
+     */
+    private fun present(reading: String, row: SelectionResult, late: Boolean = false) {
+        row.reorder?.let { lastReorder = it }
+        val hint = if (reading.isEmpty()) "" else row.hint
+        val gapStart = System.nanoTime()
+        val rows = if (row === NO_ROW) emptyList() else withCreated(reading, withNextWordChips(row.candidates))
+        KeyStages.addGap(System.nanoTime() - gapStart)
+        if (late && rows == shownCandidates && hint == previewHint) return
         val hanzi = chosenPrefix.toString()
         val shown = hanzi + reading
         previewComposing = hanzi
         previewReading = reading
-        previewHint = if (reading.isEmpty()) "" else offeredHint
-        val gapStart = System.nanoTime()
-        val rows = if (held) emptyList() else withCreated(reading, withNextWordChips(candidates))
-        KeyStages.addGap(System.nanoTime() - gapStart)
+        previewHint = hint
         noteShown(rows)
         host.apply(
             EngineSnapshot(
                 preedit = shown,
                 composingPreview = shown,
                 candidates = rows,
-                rankLocked = rankLocked,
+                rankLocked = row.rankLocked,
             ),
         )
         finishKeyClock()
-        rankLocked = false
     }
 
     /**
@@ -525,7 +462,7 @@ internal class ZhuyinCompositionSession(
     private fun withNextWordChips(candidates: List<Candidate>): List<Candidate> {
         if (chain.isEmpty) return candidates
         val syllables = chain.readings().map { it.marked }
-        val next = following(withoutOpenReading(context, syllables))
+        val next = following(withoutOpenReading(selection.context, syllables))
         if (next.isEmpty()) return candidates
         val partial = chain.text
         val matched = next.filter { word -> decoder?.readingsOf(word).orEmpty().any { it.startsWith(partial) } }
@@ -547,69 +484,11 @@ internal class ZhuyinCompositionSession(
         return candidates + chips
     }
 
-    /**
-     * A background reorder finished for the reading still on screen. The selection engine only
-     * calls this while no key, pick or clear came after the row it replaces, and the check here
-     * keeps a composition that is gone from being redrawn.
-     */
-    private fun applyBetter(result: SelectionResult) {
-        if (chain.isEmpty || host.mode() != KeyboardMode.ZHUYIN) return
-        result.reorder?.let { lastReorder = it }
-        show(if (stable == null) result else stable.reordered(result) ?: return)
-    }
-
-    /** Typing paused: the sentence held still so far gives way to the engine's own. */
-    private fun showOwnSentence() {
-        if (chain.isEmpty || host.mode() != KeyboardMode.ZHUYIN) return
-        show(stable?.settle() ?: return)
-    }
-
-    private fun show(result: SelectionResult) {
-        offeredHint = result.hint
-        rankLocked = result.rankLocked
-        presentComposition(chain.text, result.candidates)
-    }
-
-    private fun forgetFront() {
-        pause?.cancel()
-        stable?.clear()
-    }
-
-    /** The row for [readings]. */
-    private fun offer(readings: List<SyllableReading>): List<Candidate> {
-        pause?.cancel()
-        if (readings.isEmpty()) {
-            stable?.clear()
-            // lookup used to clear the tail even when there was nothing to read.
-            selection.reset()
-            offeredHint = ""
-            return emptyList()
-        }
-        if (held) {
-            // The row is empty until the hold ends, so there is no front to keep.
-            stable?.clear()
-            offeredHint = ""
-            return emptyList()
-        }
-        val asked = readingForLookup(readings)
-        context = host.committedContext()
-        val proposed = selection.select(
-            SelectionRequest(asked, context, if (deleting) Cause.DELETE else Cause.TYPE, keyStartedNs),
-        )
-        val result = stable?.typed(asked, proposed) ?: proposed
-        // A delete is followed by [redoAfterDelete], which asks the engine again and shows that.
-        if (!deleting || settle == null) pause?.arm { showOwnSentence() }
-        result.reorder?.let { lastReorder = it }
-        offeredHint = result.hint
-        rankLocked = result.rankLocked
-        return result.candidates
-    }
-
     /** The row on screen, and how many syllables of it Enter must cover. */
     private fun noteShown(rows: List<Candidate>) {
         shownCandidates = rows
         openSyllables = chain.size
-        rowOwed = held
+        rowOwed = false
     }
 
     private fun finishKeyClock() {
@@ -673,6 +552,7 @@ internal class ZhuyinCompositionSession(
     }
 
     private fun acceptPartial(candidate: Candidate, manual: Boolean = true) {
+        selection.clear()
         if (recordFirst == null) {
             recordFirst = shownCandidates.firstOrNull { !it.completion }?.text.orEmpty()
         }
@@ -782,14 +662,11 @@ internal class ZhuyinCompositionSession(
         if (span.reading.isNotEmpty()) {
             chain.insertFront(span.reading)
         }
-        forgetFront()
-        host.edit { showHeld() }
+        selection.clear()
     }
 
     private fun clearChain() {
-        settle?.cancel()
-        selection.cancel()
-        forgetFront()
+        selection.clear()
         touchLog?.endRun()
         chain.clear()
         correction = null
@@ -802,12 +679,14 @@ internal class ZhuyinCompositionSession(
         previewComposing = ""
         previewReading = ""
         previewHint = ""
-        offeredHint = ""
-        selection.reset()
         shownCandidates = emptyList()
         openSyllables = 0
         rowOwed = false
-        redoOwed = null
+    }
+
+    private companion object {
+        /** Nothing is looked up for this moment, so the row stays empty. */
+        val NO_ROW = SelectionResult(emptyList(), rankLocked = false)
     }
 
     private class Correction(val typed: List<SyllableReading>, val fixed: List<SyllableReading>)
