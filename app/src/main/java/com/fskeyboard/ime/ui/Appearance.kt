@@ -216,7 +216,9 @@ internal fun editorResolved(overrides: AppearanceOverrides, night: Boolean): Res
 }
 
 internal fun predictionOf(bar: Int, unselected: Int, nightBase: KeyboardPalette): Int {
-    return nightBase.copy(background = bar, key = unselected).predictionFill()
+    // The faces can carry alpha. The formula needs the colors they sit on, not the blend.
+    return nightBase.copy(background = bar or 0xFF000000.toInt(), key = unselected or 0xFF000000.toInt())
+        .predictionFill()
 }
 
 /** One fill formula for the strip and the expanded panel. Pressed is the strip's own case. */
