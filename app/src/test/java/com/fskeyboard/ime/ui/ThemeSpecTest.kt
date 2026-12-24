@@ -191,7 +191,7 @@ class ThemeSpecTest {
             assertEquals(base.hint, colors.hint)
             assertEquals(base.keyAction, colors.keyAction)
             assertEquals(0xFF1A73E8.toInt(), colors.emojiTabSelected)
-            assertEquals(if (night) 0xFF1C1C1E.toInt() else 0xFFF2F2F2.toInt(), colors.emojiBackground)
+            assertEquals(base.background, colors.surface)
             assertEquals(if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt(), colors.emojiTab)
             assertEquals(if (night) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt(), colors.inkPad)
             assertEquals(if (night) 0xFF9BB6E0.toInt() else 0xFF5C7CBA.toInt(), colors.wave)
@@ -206,7 +206,7 @@ class ThemeSpecTest {
         val colors = ink.panelColors(false)
         assertNotEquals(PanelColors.stock(false), colors)
         assertEquals(ink.light.background, colors.background)
-        assertEquals(ink.light.background, colors.emojiBackground)
+        assertEquals(ink.light.background, colors.surface)
         // The bubble follows the candidate colors. It never drops below 90% of its color.
         assertEquals(ink.light.candidateUnselected, colors.bubbleFill)
         assertEquals(ink.light.candidateText, colors.bubbleText)

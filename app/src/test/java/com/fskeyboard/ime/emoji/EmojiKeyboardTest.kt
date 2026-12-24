@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.emoji
 
+import com.fskeyboard.ime.keyboard.EnterChoice
+import com.fskeyboard.ime.keyboard.KeySpec
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardLayouts
 import com.fskeyboard.ime.keyboard.KeyboardMode
@@ -57,5 +59,23 @@ class EmojiKeyboardTest {
             emojiKeyboardHeightPx(KeyboardHeight.MAX_ROW_DP, density) >
                 emojiKeyboardHeightPx(KeyboardHeight.MIN_ROW_DP, density),
         )
+    }
+
+    @Test
+    fun theKeyRowIsOneRowOfTheKeyboardItReplaces() {
+        assertEquals(104, emojiKeyRowPx(520, landscape = false))
+        assertEquals(100, emojiKeyRowPx(400, landscape = true))
+        fun width(keys: List<KeySpec>) = keys.sumOf { it.weight.toDouble() }
+        val row = KeyboardLayouts.emojiRow(KeyboardMode.ZHUYIN, "注", EnterChoice())
+        val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN).last().keys
+        assertEquals(width(zhuyin), width(row), 0.001)
+        assertEquals(zhuyin.last(), row.last())
+    }
+
+    @Test
+    fun eightEmojiAcrossAndMoreOnlyWhereThereIsRoom() {
+        assertEquals(8, emojiColumns(720, 2f))
+        assertEquals(8, emojiColumns(960, 2f))
+        assertEquals(17, emojiColumns(1560, 2f))
     }
 }

@@ -316,14 +316,13 @@ internal data class PanelColors(
     val keyAction: Int,
     val text: Int,
     val hint: Int,
-    val emojiBackground: Int,
     val emojiTabSelected: Int,
     val emojiTab: Int,
     val inkPad: Int,
     val wave: Int,
     val bubbleFill: Int,
     val bubbleText: Int,
-    /** What the handwriting and voice panels fill with. Transparent over a gradient or picture. */
+    /** What the emoji, handwriting and voice panels fill with. Transparent over a gradient or picture. */
     val surface: Int = background,
     /** Corner of the panel keys. 0 keeps the stock square fill. */
     val keyCornerDp: Int = 0,
@@ -345,7 +344,6 @@ internal data class PanelColors(
                 keyAction = base.keyAction,
                 text = base.text,
                 hint = base.hint,
-                emojiBackground = if (night) 0xFF1C1C1E.toInt() else 0xFFF2F2F2.toInt(),
                 emojiTabSelected = 0xFF1A73E8.toInt(),
                 emojiTab = if (night) 0xFFCCCCCC.toInt() else 0xFF555555.toInt(),
                 inkPad = if (night) 0xFF2C2C2E.toInt() else 0xFFFFFFFF.toInt(),
@@ -483,7 +481,6 @@ internal data class ThemeSpec(
             // Paper colors stay the ones each panel always had. Only what was changed is taken over.
             val stock = PanelColors.stock(night)
             return if (isStock) stock else stock.withKeysOf(shape).copy(
-                emojiBackground = if (clear) see else stock.emojiBackground,
                 surface = if (clear) see else stock.surface,
             )
         }
@@ -493,7 +490,6 @@ internal data class ThemeSpec(
             keyAction = s.keyAction,
             text = s.label,
             hint = s.hint,
-            emojiBackground = if (clear) see else s.background,
             emojiTabSelected = s.label,
             emojiTab = s.hint,
             inkPad = s.key,

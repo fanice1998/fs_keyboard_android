@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.emoji.EmojiCatalog
+import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.ui.BackgroundKind
@@ -30,7 +31,6 @@ import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.ZoneMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -58,9 +58,8 @@ class EveryKeyboardFollowsTheThemeTest {
 
     private val keyboards = PreviewPanel.values().toList() - PreviewPanel.CANDIDATES
     private val zhuyin = setOf(PreviewPanel.ZHUYIN)
-    private val withSpace = setOf(PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.SYMBOLS, PreviewPanel.SYMBOLS_MORE, PreviewPanel.HANDWRITING)
+    private val withSpace = setOf(PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.SYMBOLS, PreviewPanel.SYMBOLS_MORE, PreviewPanel.HANDWRITING, PreviewPanel.EMOJI)
     private val withEnter = withSpace + PreviewPanel.NUMBER
-    private val withIcons = withEnter + PreviewPanel.VOICE
 
     /** [on] are the keyboards where the option shows. The default is all of them. */
     private class Option(val on: Collection<PreviewPanel>, val change: (ThemeSpec) -> ThemeSpec)
@@ -116,8 +115,7 @@ class EveryKeyboardFollowsTheThemeTest {
         },
         "labelSp" to shape { it.copy(labelSp = 14) },
         "labelAlign" to shape { it.copy(labelAlign = LabelAlign.TOP_LEFT) },
-        // An emoji keyboard has one key, and it carries text.
-        "iconDp" to shape(withIcons) { it.copy(iconDp = 30) },
+        "iconDp" to shape { it.copy(iconDp = 30) },
         // Only keys that are there can carry their own look.
         "tonePill" to shape(zhuyin) { it.copy(tonePill = true) },
         "toneSp" to shape(zhuyin) { it.copy(toneSp = 34) },
@@ -128,8 +126,7 @@ class EveryKeyboardFollowsTheThemeTest {
         "spaceOwn" to Option(withSpace) { it.copy(light = it.light.copy(spaceKey = RED), shape = it.shape.copy(spaceOwn = true)) },
         "enterOwn" to Option(withEnter) { it.copy(light = it.light.copy(enterKey = RED), shape = it.shape.copy(enterOwn = true)) },
         "actionLabelOwn" to Option(keyboards) { it.copy(light = it.light.copy(actionLabel = RED), shape = it.shape.copy(actionLabelOwn = true)) },
-        // The one key of the emoji keyboard is a function key.
-        "color key" to Option(keyboards - PreviewPanel.EMOJI) { it.copy(light = it.light.copy(key = RED)) },
+        "color key" to Option(keyboards) { it.copy(light = it.light.copy(key = RED)) },
         "color keyAction" to Option(keyboards) { it.copy(light = it.light.copy(keyAction = RED)) },
         "color label" to Option(keyboards) { it.copy(light = it.light.copy(label = RED)) },
         "color background" to Option(keyboards) { it.copy(light = it.light.copy(background = RED)) },
@@ -209,7 +206,8 @@ class EveryKeyboardFollowsTheThemeTest {
             assertFalse(touch(keys, 1f, 1f))
             val first = keys.placed.orEmpty().first().cell
             assertTrue(touch(keys, first.centerX(), first.centerY()))
-            assertNull(placedKeys(preview(BuiltinTheme.PAPER.spec(), panel)))
+            // The voice screen keeps its old buttons while nothing of the theme was changed.
+            assertEquals("$panel", panel == PreviewPanel.EMOJI, placedKeys(preview(BuiltinTheme.PAPER.spec(), panel)) != null)
         }
     }
 
@@ -217,6 +215,26 @@ class EveryKeyboardFollowsTheThemeTest {
         val now = SystemClock.uptimeMillis()
         val event = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, x, y, 0)
         return view.onTouchEvent(event).also { event.recycle() }
+    }
+
+    /** Under the emoji are the keys everyone needs there, and Enter is where the zhuyin keyboard has it. */
+    @Test
+    fun theEmojiRowHasTheKeysOfALetterKeyboard() {
+        val keys = checkNotNull(placedKeys(preview(base, PreviewPanel.EMOJI)))
+        val row = keys.placed.orEmpty()
+        assertEquals(
+            listOf(KeyAction.SetMode(KeyboardMode.ZHUYIN), KeyAction.Space, KeyAction.Backspace, KeyAction.Enter),
+            row.map { it.spec.action },
+        )
+        for (index in 1 until row.size) assertEquals(row[index - 1].cell.right, row[index].cell.left, 0.5f)
+        fun letters(view: View): KeyboardView? = when (view) {
+            is KeyboardView -> view
+            is ViewGroup -> (0 until view.childCount).firstNotNullOfOrNull { letters(view.getChildAt(it)) }
+            else -> null
+        }
+        assertEquals(checkNotNull(letters(preview(base, PreviewPanel.ZHUYIN))).height, keys.height)
+        assertEquals(keys.height.toFloat(), row.last().cell.bottom, 1f)
+        assertEquals(keys.height / 5f, row.last().cell.height(), 1f)
     }
 
     @Test

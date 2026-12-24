@@ -399,8 +399,6 @@ class FsKeyboardService : InputMethodService() {
             split = isLandscape()
             computerKeys = preferences.computerKeys()
             computerMap = preferences.computerKeyMap()
-            vibrationEnabled = preferences.vibrationEnabled()
-            vibrationScale = preferences.vibrationScale() / 100f
             keyPreviewEnabled = preferences.keyPreviewEnabled()
             theme = preferences.keyboardTheme()
             onTyped = latencyProbe::keyHandled
@@ -408,24 +406,7 @@ class FsKeyboardService : InputMethodService() {
             writing = { handwritingView?.let { it.visibility == View.VISIBLE && it.drawing } == true }
             keyPrior = { if (preferences.senseByContextEnabled()) controller.nextKeyPrior() else null }
             onTouchSample = { label, dx, dy -> touchLog?.record(label, dx, dy) }
-            trackpadAllowed = { controller.canMoveCursor() }
-            onTrackpadStart = { controller.beginCursor() }
-            onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }
-            onTrackpadActive = { active ->
-                val faded = if (active) 0.35f else 1f
-                candidateBar?.alpha = faded
-                centerCandidates?.alpha = faded
-                compositionPreview?.faded = active
-                if (!active) controller.endCursor()
-            }
-            backspaceProgress = { !inkWiped && controller.backspaceProgress() }
-            onDeletePress = {
-                inkWiped = false
-                controller.beginDeletePress()
-            }
-            onDeleteHold = { controller.beginDeleteHold() }
-            onDeleteRelease = { controller.endDeletePress() }
-            deleteLog = this@FsKeyboardService.deleteLog
+            wireHeldKeys(this)
             onKey = { action ->
                 when {
                     action == KeyAction.KeyboardList -> showKeyboardList()
@@ -433,7 +414,6 @@ class FsKeyboardService : InputMethodService() {
                     else -> controller.onKey(action)
                 }
             }
-            onVoice = { openVoice(undoSpace = true) }
             enterChoice = EnterActions.choose(currentInputEditorInfo)
         }
         voiceView = VoiceInputView(this).apply {
@@ -512,6 +492,9 @@ class FsKeyboardService : InputMethodService() {
                 onExit = {
                     controller.onKey(KeyAction.SetMode(pending.home))
                 }
+                onKey = { action -> controller.onKey(action) }
+                enterChoice = EnterActions.choose(currentInputEditorInfo)
+                wireHeldKeys(this.keys)
             }
             addView(
                 emojiView,
@@ -810,6 +793,36 @@ class FsKeyboardService : InputMethodService() {
                 (getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager)?.showInputMethodPicker()
             },
         )
+    }
+
+    /**
+     * What delete and the space bar do while they are held. The keys of the letter keyboard and those
+     * under the emoji go through here, so they cannot come to behave differently.
+     */
+    private fun wireHeldKeys(view: KeyboardView) = view.run {
+        val preferences = KeyboardPreferences(this@FsKeyboardService)
+        vibrationEnabled = preferences.vibrationEnabled()
+        vibrationScale = preferences.vibrationScale() / 100f
+        trackpadAllowed = { controller.canMoveCursor() }
+        onTrackpadStart = { controller.beginCursor() }
+        onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }
+        onTrackpadActive = { active ->
+            val faded = if (active) 0.35f else 1f
+            candidateBar?.alpha = faded
+            centerCandidates?.alpha = faded
+            compositionPreview?.faded = active
+            emojiView?.faded = active
+            if (!active) controller.endCursor()
+        }
+        backspaceProgress = { !inkWiped && controller.backspaceProgress() }
+        onDeletePress = {
+            inkWiped = false
+            controller.beginDeletePress()
+        }
+        onDeleteHold = { controller.beginDeleteHold() }
+        onDeleteRelease = { controller.endDeletePress() }
+        deleteLog = this@FsKeyboardService.deleteLog
+        onVoice = { openVoice(undoSpace = true) }
     }
 
     /** A delete press that only wiped the ink. Holding it must not go on into the text. */
@@ -1411,8 +1424,10 @@ class FsKeyboardService : InputMethodService() {
         if (keyboard != null) render(pending)
         keyboard?.computerKeys = preferences.computerKeys()
         keyboard?.computerMap = preferences.computerKeyMap()
-        keyboard?.vibrationEnabled = preferences.vibrationEnabled()
-        keyboard?.vibrationScale = preferences.vibrationScale() / 100f
+        for (keys in listOfNotNull(keyboard, emojiView?.keys)) {
+            keys.vibrationEnabled = preferences.vibrationEnabled()
+            keys.vibrationScale = preferences.vibrationScale() / 100f
+        }
         keyboard?.keyPreviewEnabled = preferences.keyPreviewEnabled()
         keyboard?.theme = preferences.keyboardTheme()
         themeSpec = loadThemeSpecToday()
@@ -1522,6 +1537,7 @@ class FsKeyboardService : InputMethodService() {
                 EnterActions.choose(currentInputEditorInfo)
             }
             keyboard?.enterChoice = enterChoice
+            emojiView?.enterChoice = enterChoice
             centerActive = usesCenterCandidates(isLandscape(), state.mode)
             if (centerActive) {
                 // The reading and the candidates live in the middle. The bar only
