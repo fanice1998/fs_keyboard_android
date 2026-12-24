@@ -148,4 +148,95 @@ class ThemeLegibilityTest {
         assertEquals(paper.light.label, fixed.light.label)
         assertEquals(paper.light.label, fixed.light.spaceLabel)
     }
+
+    private fun randomOwnSpec(random: Random): ThemeSpec {
+        val base = randomSpec(random)
+        fun side(old: ThemeSide): ThemeSide = old.copy(
+            actionLabel = randomColor(random),
+            toneKey = randomColor(random),
+            toneLabel = randomColor(random),
+            spaceKey = randomColor(random),
+            enterKey = randomColor(random),
+            enterLabel = randomColor(random),
+            zoneInitial = randomColor(random),
+            zoneMedial = randomColor(random),
+            zoneFinal = randomColor(random),
+            zoneTone = randomColor(random),
+        )
+        val shape = base.shape.copy(
+            keyLayout = KeyLayout.values()[random.nextInt(KeyLayout.values().size)],
+            keyGlossPercent = random.nextInt(0, 101),
+            actionLabelOwn = random.nextBoolean(),
+            toneOwn = random.nextBoolean(),
+            spaceOwn = random.nextBoolean(),
+            enterOwn = random.nextBoolean(),
+            zoneMode = ZoneMode.values()[random.nextInt(ZoneMode.values().size)],
+        ).clamped()
+        // A picture behind bare keys can be too busy for any text color. That is not what this checks.
+        val calmer = if (shape.keyLayout == KeyLayout.BARE && shape.backgroundKind == BackgroundKind.IMAGE) {
+            shape.copy(backgroundKind = BackgroundKind.SOLID)
+        } else {
+            shape
+        }
+        return ThemeSpec(light = side(base.light), dark = side(base.dark), shape = calmer)
+    }
+
+    /** Bare keys on a plain color or gradient read the colors again after a fix moved them. */
+    private fun samplesNow(spec: ThemeSpec, night: Boolean, given: List<Int>): List<Int> {
+        if (spec.shape.keyLayout != KeyLayout.BARE) return given
+        val side = spec.side(night)
+        return if (spec.shape.backgroundKind == BackgroundKind.SOLID) {
+            listOf(side.background)
+        } else {
+            listOf(side.background, side.backgroundEnd)
+        }
+    }
+
+    @Test
+    fun fixMakesOwnColorsAndZonesPassOnRandomThemes() {
+        val random = Random(20261225)
+        repeat(5000) { round ->
+            val spec = randomOwnSpec(random)
+            for (night in listOf(false, true)) {
+                val samples = samplesOf(spec, night)
+                val fixed = ThemeLegibility.fix(spec, night, samples)
+                val after = samplesNow(fixed, night, samples)
+                assertTrue("round $round night=$night", ThemeLegibility.keys(fixed, night, after) >= threshold)
+            }
+        }
+    }
+
+    @Test
+    fun fixMovesOnlyTheZoneColorThatFails() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val faint = 0xFFF0F0F0.toInt()
+        val spec = paper.copy(
+            light = paper.light.copy(zoneMedial = faint),
+            shape = paper.shape.copy(zoneMode = ZoneMode.LABEL),
+        )
+        val samples = listOf(paper.light.background)
+        assertTrue(ThemeLegibility.keys(spec, false, samples) < threshold)
+        val fixed = ThemeLegibility.fix(spec, false, samples)
+        assertTrue(ThemeLegibility.keys(fixed, false, samples) >= threshold)
+        assertEquals(spec.light.zoneInitial, fixed.light.zoneInitial)
+        assertEquals(spec.light.zoneFinal, fixed.light.zoneFinal)
+        assertEquals(spec.light.key, fixed.light.key)
+        assertEquals(spec.light.label, fixed.light.label)
+        // It went toward black, not straight to it, and kept some of the color.
+        assertTrue(fixed.light.zoneMedial != 0xFF000000.toInt())
+    }
+
+    @Test
+    fun aKindWithItsOwnColorsIsChecked() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val spec = paper.copy(
+            light = paper.light.copy(enterKey = 0xFFFFFFFF.toInt(), enterLabel = 0xFFEEEEEE.toInt()),
+            shape = paper.shape.copy(enterOwn = true),
+        )
+        val samples = listOf(paper.light.background)
+        assertTrue(ThemeLegibility.keys(spec, false, samples) < threshold)
+        // The same colors are harmless while the switch is off.
+        val off = spec.copy(shape = spec.shape.copy(enterOwn = false))
+        assertTrue(ThemeLegibility.keys(off, false, samples) >= threshold)
+    }
 }

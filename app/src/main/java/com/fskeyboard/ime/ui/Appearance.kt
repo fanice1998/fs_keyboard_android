@@ -99,6 +99,8 @@ internal data class ResolvedKeyboard(
     val capDarken: Float = KeyLook.CAP_DARKEN_DAY,
     val shadowPercent: Int = 0,
     val glossPercent: Int = 0,
+    /** Keys that carry their own face or text color. Nothing is drawn apart while it is empty. */
+    val coloring: KeyColoring = KeyColoring.EMPTY,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL

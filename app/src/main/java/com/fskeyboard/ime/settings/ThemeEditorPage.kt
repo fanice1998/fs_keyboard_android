@@ -24,6 +24,7 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.CornerKind
+import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyLook
 import com.fskeyboard.ime.ui.ThemeShape
@@ -34,6 +35,7 @@ import com.fskeyboard.ime.ui.PRESET_IMAGE_IDS
 import com.fskeyboard.ime.ui.CopyResult
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.ZoneMode
 import com.fskeyboard.ime.ui.appearanceDir
 import com.fskeyboard.ime.ui.copyAppearanceStream
 import com.fskeyboard.ime.ui.dp
@@ -117,7 +119,7 @@ internal class ThemeEditorPage(
             preview.maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
         }
         preview.contentDescription = activity.getString(R.string.theme_preview_description)
-        preview.onTapTarget = { target -> onPreviewTapped(target) }
+        preview.onTapTarget = { target, group -> onPreviewTapped(target, group) }
 
         val left = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         left.addView(preview, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -388,6 +390,7 @@ internal class ThemeEditorPage(
             ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
             ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
             ThemeSection.KEYS_BORDER -> R.string.theme_section_key_border
+            ThemeSection.TEXT_ZONES -> R.string.theme_section_zones
             ThemeSection.CANDIDATES_COLORS -> R.string.theme_section_cand_colors
             ThemeSection.FEEL_ANIMATION -> R.string.theme_section_animation
             ThemeSection.FEEL_VIBRATION -> R.string.theme_section_vibration
@@ -430,9 +433,13 @@ internal class ThemeEditorPage(
         listScroll.post { listScroll.scrollTo(0, 0) }
     }
 
-    private fun onPreviewTapped(target: PreviewTarget) {
+    private fun onPreviewTapped(target: PreviewTarget, group: KeyGroup?) {
         val section = PreviewJump.section(target, nav.tab) ?: return
-        if (nav.tab == section.tab && nav.section(current.shape) == section) return
+        // The tapped kind of key is chosen too, so the colors on show are the ones that were tapped.
+        val picked = PreviewJump.keyGroup(target, group)
+        val groupChanged = picked != null && picked != nav.keyGroup
+        if (picked != null) nav.keyGroup = picked
+        if (!groupChanged && nav.tab == section.tab && nav.section(current.shape) == section) return
         nav.select(section)
         showCategory()
     }
@@ -443,7 +450,7 @@ internal class ThemeEditorPage(
         pickTile = null
         val section = nav.section(current.shape)
         if (section != null) {
-            for (item in ThemeEditorRules.items(section, current.shape)) addItem(item)
+            for (item in ThemeEditorRules.items(section, current.shape, nav.keyGroup)) addItem(item)
         }
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
@@ -644,6 +651,90 @@ internal class ThemeEditorPage(
             }
             ThemeItem.KEY_TEXT_COLOR -> addColor(R.string.theme_key_text_color, side().label) { spec, c ->
                 ThemeEdits.keyTextColor(spec, night, c)
+            }
+            ThemeItem.KEY_GROUP -> {
+                val groups = listOf(KeyGroup.LETTER, KeyGroup.TONE, KeyGroup.ACTION, KeyGroup.SPACE, KeyGroup.ENTER)
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_key_group)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_group_letter),
+                            s(R.string.theme_group_tone),
+                            s(R.string.theme_group_action),
+                            s(R.string.theme_group_space),
+                            s(R.string.theme_group_enter),
+                        ),
+                        groups.indexOf(nav.keyGroup),
+                    ) { index ->
+                        nav.keyGroup = groups[index]
+                        rebuildList()
+                    },
+                )
+            }
+            ThemeItem.ACTION_LABEL_OWN -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_action_label_own), shape.actionLabelOwn) { on ->
+                    edit { ThemeEdits.actionLabelOwn(it, on) }
+                },
+            )
+            ThemeItem.ACTION_LABEL_COLOR -> addColor(R.string.theme_key_text_color, side().actionLabel) { spec, c ->
+                ThemeEdits.actionLabelColor(spec, night, c)
+            }
+            ThemeItem.TONE_OWN -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_tone_own), shape.toneOwn) { on ->
+                    edit { ThemeEdits.toneOwn(it, on) }
+                },
+            )
+            ThemeItem.TONE_KEY_COLOR -> addColor(R.string.theme_key_color, side().toneKey) { spec, c ->
+                ThemeEdits.toneKeyColor(spec, night, c)
+            }
+            ThemeItem.TONE_TEXT_COLOR -> addColor(R.string.theme_icon_text_color, side().toneLabel) { spec, c ->
+                ThemeEdits.toneTextColor(spec, night, c)
+            }
+            ThemeItem.SPACE_OWN -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_space_own), shape.spaceOwn) { on ->
+                    edit { ThemeEdits.spaceOwn(it, on) }
+                },
+            )
+            ThemeItem.SPACE_KEY_COLOR -> addColor(R.string.theme_key_color, side().spaceKey) { spec, c ->
+                ThemeEdits.spaceKeyColor(spec, night, c)
+            }
+            ThemeItem.SPACE_TEXT_COLOR -> addColor(R.string.theme_icon_text_color, side().spaceLabel) { spec, c ->
+                ThemeEdits.spaceTextColor(spec, night, c)
+            }
+            ThemeItem.ENTER_OWN -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_enter_own), shape.enterOwn) { on ->
+                    edit { ThemeEdits.enterOwn(it, on) }
+                },
+            )
+            ThemeItem.ENTER_KEY_COLOR -> addColor(R.string.theme_key_color, side().enterKey) { spec, c ->
+                ThemeEdits.enterKeyColor(spec, night, c)
+            }
+            ThemeItem.ENTER_TEXT_COLOR -> addColor(R.string.theme_icon_text_color, side().enterLabel) { spec, c ->
+                ThemeEdits.enterTextColor(spec, night, c)
+            }
+            ThemeItem.ZONE_MODE -> {
+                val modes = listOf(ZoneMode.OFF, ZoneMode.LABEL, ZoneMode.KEY)
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_zone_mode)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(s(R.string.theme_zone_off), s(R.string.theme_zone_label), s(R.string.theme_zone_key)),
+                        modes.indexOf(shape.zoneMode),
+                    ) { index -> edit { ThemeEdits.zoneMode(it, modes[index]) } },
+                )
+            }
+            ThemeItem.ZONE_INITIAL -> addColor(R.string.theme_zone_initial, side().zoneInitial) { spec, c ->
+                ThemeEdits.zoneColor(spec, night, 0, c)
+            }
+            ThemeItem.ZONE_MEDIAL -> addColor(R.string.theme_zone_medial, side().zoneMedial) { spec, c ->
+                ThemeEdits.zoneColor(spec, night, 1, c)
+            }
+            ThemeItem.ZONE_FINAL -> addColor(R.string.theme_zone_final, side().zoneFinal) { spec, c ->
+                ThemeEdits.zoneColor(spec, night, 2, c)
+            }
+            ThemeItem.ZONE_TONE -> addColor(R.string.theme_zone_tone, side().zoneTone) { spec, c ->
+                ThemeEdits.zoneColor(spec, night, 3, c)
             }
             ThemeItem.KEY_ANIMATION -> {
                 val animations = listOf(

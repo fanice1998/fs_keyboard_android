@@ -6,13 +6,16 @@ import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyboardTheme
+import com.fskeyboard.ime.ui.OwnDefaults
 import com.fskeyboard.ime.ui.ThemeLegibility
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeShape
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.ZoneMode
 import com.fskeyboard.ime.ui.coverCrop
 import com.fskeyboard.ime.ui.luminance
 import com.fskeyboard.ime.ui.mix
@@ -34,6 +37,7 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     KEYS_DEPTH(ThemeTab.KEYS),
     KEYS_COLORS(ThemeTab.KEYS),
     KEYS_BORDER(ThemeTab.KEYS),
+    TEXT_ZONES(ThemeTab.TEXT),
     CANDIDATES_COLORS(ThemeTab.CANDIDATES),
     FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_VIBRATION(ThemeTab.FEEL),
@@ -76,6 +80,25 @@ internal enum class ThemeItem {
     KEY_COLOR,
     ACTION_KEY_COLOR,
     KEY_TEXT_COLOR,
+
+    /** The row of key kinds above the key colors. Not part of the theme. */
+    KEY_GROUP,
+    ACTION_LABEL_OWN,
+    ACTION_LABEL_COLOR,
+    TONE_OWN,
+    TONE_KEY_COLOR,
+    TONE_TEXT_COLOR,
+    SPACE_OWN,
+    SPACE_KEY_COLOR,
+    SPACE_TEXT_COLOR,
+    ENTER_OWN,
+    ENTER_KEY_COLOR,
+    ENTER_TEXT_COLOR,
+    ZONE_MODE,
+    ZONE_INITIAL,
+    ZONE_MEDIAL,
+    ZONE_FINAL,
+    ZONE_TONE,
     KEY_ANIMATION,
 
     /** Not part of the theme: the key preview switch of the keyboard preferences. */
@@ -95,7 +118,7 @@ internal enum class ThemeItem {
     /** Rows that are not stored in the [ThemeSpec]. They are not in the undo list. */
     val inSpec: Boolean
         get() = this != ROW_HEIGHT && this != KEY_PREVIEW_SWITCH &&
-            this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH
+            this != VIBRATION_SWITCH && this != VIBRATION_STRENGTH && this != KEY_GROUP
 }
 
 /** Which sections and rows the editor shows for the current theme. Rows that would do nothing are left out. */
@@ -108,13 +131,15 @@ internal object ThemeEditorRules {
     fun sections(tab: ThemeTab, shape: ThemeShape): List<ThemeSection> =
         ThemeSection.values().filter { it.tab == tab && items(it, shape).isNotEmpty() }
 
-    fun items(section: ThemeSection, shape: ThemeShape): List<ThemeItem> = when (section) {
+    /** [group] is the kind of key the colors section is showing. Other sections ignore it. */
+    fun items(section: ThemeSection, shape: ThemeShape, group: KeyGroup = KeyGroup.LETTER): List<ThemeItem> = when (section) {
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
         ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.ROW_HEIGHT)
         ThemeSection.KEYS_STYLE -> keyStyle(shape)
         ThemeSection.KEYS_DEPTH -> keyDepth(shape)
-        ThemeSection.KEYS_COLORS -> listOf(ThemeItem.KEY_COLOR, ThemeItem.ACTION_KEY_COLOR, ThemeItem.KEY_TEXT_COLOR)
+        ThemeSection.KEYS_COLORS -> keyColors(shape, group)
+        ThemeSection.TEXT_ZONES -> zones(shape)
         ThemeSection.KEYS_BORDER -> keyBorder(shape)
         ThemeSection.CANDIDATES_COLORS -> candidates(shape)
         ThemeSection.FEEL_ANIMATION -> listOf(ThemeItem.KEY_ANIMATION, ThemeItem.KEY_PREVIEW_SWITCH)
@@ -181,6 +206,57 @@ internal object ThemeEditorRules {
         return out
     }
 
+    /** The picker on top, then only the settings of the chosen kind of key. */
+    private fun keyColors(shape: ThemeShape, group: KeyGroup): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.KEY_GROUP
+        when (group) {
+            KeyGroup.LETTER -> {
+                out += ThemeItem.KEY_COLOR
+                out += ThemeItem.KEY_TEXT_COLOR
+            }
+            KeyGroup.ACTION -> {
+                out += ThemeItem.ACTION_KEY_COLOR
+                out += ThemeItem.ACTION_LABEL_OWN
+                if (shape.actionLabelOwn) out += ThemeItem.ACTION_LABEL_COLOR
+            }
+            KeyGroup.TONE -> {
+                out += ThemeItem.TONE_OWN
+                if (shape.toneOwn) {
+                    out += ThemeItem.TONE_KEY_COLOR
+                    out += ThemeItem.TONE_TEXT_COLOR
+                }
+            }
+            KeyGroup.SPACE -> {
+                out += ThemeItem.SPACE_OWN
+                if (shape.spaceOwn) {
+                    out += ThemeItem.SPACE_KEY_COLOR
+                    out += ThemeItem.SPACE_TEXT_COLOR
+                }
+            }
+            KeyGroup.ENTER -> {
+                out += ThemeItem.ENTER_OWN
+                if (shape.enterOwn) {
+                    out += ThemeItem.ENTER_KEY_COLOR
+                    out += ThemeItem.ENTER_TEXT_COLOR
+                }
+            }
+        }
+        return out
+    }
+
+    private fun zones(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.ZONE_MODE
+        if (shape.zoneMode != ZoneMode.OFF) {
+            out += ThemeItem.ZONE_INITIAL
+            out += ThemeItem.ZONE_MEDIAL
+            out += ThemeItem.ZONE_FINAL
+            out += ThemeItem.ZONE_TONE
+        }
+        return out
+    }
+
     private fun keyBorder(shape: ThemeShape): List<ThemeItem> {
         val out = ArrayList<ThemeItem>()
         when (shape.keyLayout) {
@@ -223,6 +299,9 @@ internal object ThemeEditorRules {
 internal class ThemeEditorNav(var tab: ThemeTab = ThemeTab.BACKGROUND) {
     private val last = HashMap<ThemeTab, ThemeSection>()
 
+    /** Which kind of key the key colors section shows. Not stored in the theme. */
+    var keyGroup: KeyGroup = KeyGroup.LETTER
+
     /** The section shown now, or null when the tab has none. */
     fun section(shape: ThemeShape): ThemeSection? {
         val all = ThemeEditorRules.sections(tab, shape)
@@ -257,6 +336,10 @@ internal object PreviewJump {
         PreviewTarget.CANDIDATE -> ThemeSection.CANDIDATES_COLORS
         PreviewTarget.GAP -> ThemeSection.BACKGROUND_IMAGE
     }
+
+    /** The kind of key a tap on a key selects, or null when the tap was not on a key. */
+    fun keyGroup(target: PreviewTarget, group: KeyGroup?): KeyGroup? =
+        if (target == PreviewTarget.KEY) group else null
 }
 
 /**
@@ -330,14 +413,24 @@ internal object ThemeEdits {
             candidateUnselected = new.candidateUnselected,
             candidateText = new.candidateText,
             candidatePressed = new.candidatePressed,
+            actionLabel = new.actionLabel,
+            toneKey = new.toneKey,
+            toneLabel = new.toneLabel,
+            spaceKey = new.spaceKey,
+            enterKey = new.enterKey,
+            enterLabel = new.enterLabel,
+            zoneInitial = new.zoneInitial,
+            zoneMedial = new.zoneMedial,
+            zoneFinal = new.zoneFinal,
+            zoneTone = new.zoneTone,
         )
     }
 
     fun withSide(spec: ThemeSpec, night: Boolean, change: (ThemeSide) -> ThemeSide): ThemeSpec {
         return if (night) {
-            spec.copy(dark = change(spec.dark).opaque())
+            spec.copy(dark = change(spec.dark).following(spec.dark).opaque())
         } else {
-            spec.copy(light = change(spec.light).opaque())
+            spec.copy(light = change(spec.light).following(spec.light).opaque())
         }
     }
 
@@ -389,6 +482,77 @@ internal object ThemeEdits {
     /** The space key's label follows, or it would keep the old color. */
     fun keyTextColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
         withSide(spec, night) { it.copy(label = color, spaceLabel = color) }
+
+    fun actionLabelColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(actionLabel = color) }
+
+    fun toneKeyColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(toneKey = color) }
+
+    fun toneTextColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(toneLabel = color) }
+
+    fun spaceKeyColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(spaceKey = color) }
+
+    fun spaceTextColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(spaceLabel = color) }
+
+    fun enterKeyColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(enterKey = color) }
+
+    fun enterTextColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(enterLabel = color) }
+
+    /** [zone] is 0 initial, 1 medial, 2 final, 3 tone. */
+    fun zoneColor(spec: ThemeSpec, night: Boolean, zone: Int, color: Int): ThemeSpec =
+        withSide(spec, night) {
+            when (zone) {
+                0 -> it.copy(zoneInitial = color)
+                1 -> it.copy(zoneMedial = color)
+                2 -> it.copy(zoneFinal = color)
+                else -> it.copy(zoneTone = color)
+            }
+        }
+
+    fun zoneMode(spec: ThemeSpec, mode: ZoneMode): ThemeSpec =
+        withShape(spec) { it.copy(zoneMode = mode) }
+
+    fun actionLabelOwn(spec: ThemeSpec, own: Boolean): ThemeSpec =
+        withShape(spec) { it.copy(actionLabelOwn = own) }
+
+    /**
+     * Turning a kind on for the first time has to show. A color that still looks like the key it
+     * follows takes the first look; a color the user chose before is kept. Both sides get it, as
+     * the switch is shared.
+     */
+    fun toneOwn(spec: ThemeSpec, own: Boolean): ThemeSpec = ownSwitch(spec, own, { it.copy(toneOwn = own) }) { side ->
+        if (OwnDefaults.untouched(side.toneKey, side.key)) side.copy(toneKey = OwnDefaults.toneKey(side)) else side
+    }
+
+    fun spaceOwn(spec: ThemeSpec, own: Boolean): ThemeSpec = ownSwitch(spec, own, { it.copy(spaceOwn = own) }) { side ->
+        if (OwnDefaults.untouched(side.spaceKey, side.key)) side.copy(spaceKey = OwnDefaults.spaceKey(side)) else side
+    }
+
+    fun enterOwn(spec: ThemeSpec, own: Boolean): ThemeSpec = ownSwitch(spec, own, { it.copy(enterOwn = own) }) { side ->
+        var next = side
+        if (OwnDefaults.untouched(side.enterKey, side.keyAction)) next = next.copy(enterKey = OwnDefaults.enterKey(side))
+        if (OwnDefaults.untouched(side.enterLabel, side.label)) {
+            next = next.copy(enterLabel = OwnDefaults.inkOn(next.enterKey))
+        }
+        next
+    }
+
+    private fun ownSwitch(
+        spec: ThemeSpec,
+        own: Boolean,
+        flag: (ThemeShape) -> ThemeShape,
+        first: (ThemeSide) -> ThemeSide,
+    ): ThemeSpec {
+        val next = withShape(spec, flag)
+        if (!own) return next
+        return next.copy(light = first(next.light).opaque(), dark = first(next.dark).opaque())
+    }
 
     fun keyBorderColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
         withSide(spec, night) { it.copy(keyBorder = color) }
@@ -447,6 +611,11 @@ internal object ThemeEdits {
                 keyCornerDp = base.shape.keyCornerDp,
                 previewLingerMs = base.shape.previewLingerMs,
                 candidateBarOwn = if (solid) base.shape.candidateBarOwn else spec.shape.candidateBarOwn,
+                actionLabelOwn = false,
+                toneOwn = false,
+                spaceOwn = false,
+                enterOwn = false,
+                zoneMode = ZoneMode.OFF,
             ).clamped(),
         )
     }
@@ -458,7 +627,9 @@ internal object ThemeEdits {
             val same = KEY_FIELDS(spec.light, base.light) == spec.light &&
                 KEY_FIELDS(spec.dark, base.dark) == spec.dark &&
                 spec.shape.keyBorderStyle == base.shape.keyBorderStyle &&
-                spec.shape.keyCornerDp == base.shape.keyCornerDp
+                spec.shape.keyCornerDp == base.shape.keyCornerDp &&
+                !spec.shape.actionLabelOwn && !spec.shape.toneOwn && !spec.shape.spaceOwn &&
+                !spec.shape.enterOwn && spec.shape.zoneMode == ZoneMode.OFF
             if (same) return style
         }
         return null
