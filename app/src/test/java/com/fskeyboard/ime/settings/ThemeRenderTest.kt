@@ -82,6 +82,12 @@ class ThemeRenderTest {
             val s = paper.copy(shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE), lightImage = ThemeImage.preset(id), darkImage = ThemeImage.preset(id))
             shot(a, s, n, "img-$id-$n")
         }
+        val thumbs = ThemeThumbnails(a)
+        var thumb: Bitmap? = null
+        thumbs.request(paper.copy(shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE), lightImage = ThemeImage.preset("coast")), false, a.filesDir) { thumb = it }
+        for (i in 0 until 50) { if (thumb != null) break; Thread.sleep(100); Shadows.shadowOf(android.os.Looper.getMainLooper()).idle() }
+        val iv = android.widget.ImageView(a).apply { setImageBitmap(thumb); layout(0, 0, thumb!!.width, thumb!!.height) }
+        save(iv, "thumb-coast")
         for (k in listOf(KeyAnimation.SNOW, KeyAnimation.GLOW)) for (n in listOf(false, true)) {
             val s = v { it.copy(animation = k) }
             val p = ThemePreview(a); p.setActive(false); p.virtualWidthPx = 720

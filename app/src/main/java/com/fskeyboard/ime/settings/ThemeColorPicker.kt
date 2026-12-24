@@ -18,7 +18,6 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.haloColor
-import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.parseHexColor
 import kotlin.math.roundToInt
 

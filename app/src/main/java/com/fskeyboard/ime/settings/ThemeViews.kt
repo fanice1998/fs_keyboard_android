@@ -408,7 +408,7 @@ internal object ThemeViews {
 
 internal object ThemeSwatch {
     fun drawable(context: Context, color: Int): GradientDrawable {
-        val night = pageIsDark(context)
+        val night = ThemeViews.pageIsDark(context)
         return GradientDrawable().apply {
             setColor(color or 0xFF000000.toInt())
             cornerRadius = context.dp(6).toFloat()
