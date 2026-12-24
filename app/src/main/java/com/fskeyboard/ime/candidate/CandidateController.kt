@@ -9,6 +9,7 @@ import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.compose.EnglishCompositionSession
 import com.fskeyboard.ime.compose.EnglishHost
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
@@ -91,6 +92,8 @@ internal class CandidateController(
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
     /** Keep the front of a long sentence still until typing pauses. Off, every row is the engine's own. */
     holdSentenceFront: Boolean = false,
+    /** What a chip says, in the language of the interface now. The second value goes into the text. */
+    private val words: (Int, String) -> String = { id, part -> context.getString(id, part) },
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -1252,7 +1255,7 @@ internal class CandidateController(
 
     private fun updateChip(update: com.fskeyboard.ime.update.UpdateOffer): Candidate {
         return Candidate(
-            text = "⬇ 更新 ${update.version}",
+            text = words(R.string.update_chip, update.version),
             // Not an engine row and not a ranked suggestion, so no path reads this index.
             source = CandidateSource.UPDATE,
             span = 0,
@@ -1573,8 +1576,7 @@ internal class CandidateController(
         if (otp != null && hint == OtpHint.CLIP_OTP && (typing || mode == KeyboardMode.NUMBER)) {
             chips.add(
                 Candidate(
-                    // Hardcoded label: the string resource lands with the settings agent.
-                    text = "驗證碼 ${otp.code}",
+                    text = words(R.string.otp_chip_label, otp.code),
                     source = CandidateSource.OTP,
                     span = 0,
                 ),
@@ -1585,7 +1587,7 @@ internal class CandidateController(
         if (offer != null && clipVisible && typing) {
             chips.add(
                 Candidate(
-                    text = offer.label,
+                    text = if (offer.text == null) words(R.string.clipboard_image, "") else offer.label,
                     source = CandidateSource.CLIPBOARD,
                     span = 0,
                     clipboardImageUri = offer.imageUri,

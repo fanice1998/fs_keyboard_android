@@ -92,7 +92,7 @@ class ImeSettingsControlsTest {
         tap(R.id.menu_log)
         waitUntil("two lines") { clear.isEnabled }
         val count = activity.findViewById<TextView>(R.id.selection_log_count)
-        assertEquals(activity.getString(R.string.log_count, 2), count.text.toString())
+        assertEquals(activity.resources.getQuantityString(R.plurals.log_count, 2, 2), count.text.toString())
 
         clear.performClick()
         settle()

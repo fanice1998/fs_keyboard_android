@@ -171,7 +171,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         applyColors()
     }
 
-    private fun rowSpecs() = KeyboardLayouts.emojiRow(returnBase, emojiReturnLabel(returnBase), enterChoice)
+    private fun rowSpecs() = KeyboardLayouts.emojiRow(returnBase, enterChoice)
 
     override fun applyLook(look: PanelLook) {
         // An unchanged theme sends no look of its own. The keys then look like the letter keyboard's do.
@@ -301,7 +301,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
     }
 
     private fun categories(): List<EmojiCategory> =
-        listOf(EmojiCategory(EmojiCatalog.HISTORY_ID, EmojiCatalog.HISTORY_LABEL, history)) + catalog
+        listOf(EmojiCategory(EmojiCatalog.HISTORY_ID, history)) + catalog
 
     private fun rebuild() {
         val cats = categories()
@@ -315,7 +315,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
             tabs.removeAllViews()
             cats.forEachIndexed { index, cat ->
                 val tab = TabView(context, emojiTabIcon(cat.id))
-                tab.contentDescription = cat.label
+                tab.contentDescription = context.getString(emojiTabName(cat.id))
                 tab.minimumWidth = dp(TAB_MIN_WIDTH_DP)
                 tab.setOnClickListener {
                     if (currentCategory == index) return@setOnClickListener
@@ -344,7 +344,7 @@ internal class EmojiKeyboardView(context: Context) : FrameLayout(context), Theme
         grid.columnCount = columns
         if (cat.items.isEmpty()) {
             val empty = TextView(context).apply {
-                text = "尚無歷史紀錄"
+                text = context.getString(R.string.emoji_no_history)
                 textSize = 15f
                 gravity = Gravity.CENTER
                 setPadding(0, dp(40), 0, 0)

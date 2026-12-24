@@ -96,6 +96,17 @@ internal enum class KeyRole {
     TONE,
 }
 
+/**
+ * How a key names the keyboard it opens. These are signs in the script of that keyboard, like ABC, so
+ * they are the same in every interface language.
+ */
+internal object KeyboardMark {
+    const val ZHUYIN = "注音"
+    const val ZHUYIN_SHORT = "注"
+
+    fun short(mode: KeyboardMode): String = if (mode == KeyboardMode.ZHUYIN) ZHUYIN_SHORT else "En"
+}
+
 internal data class KeySpec(
     /** What the key says. A key with an [icon] draws that instead, and this is only its name. */
     val label: String,
@@ -117,6 +128,8 @@ internal data class KeySpec(
      * in the lower-right triangle, and the main [label] is not drawn.
      */
     val diagonal: Pair<String, String>? = null,
+    /** A string resource drawn in place of [label], for a word that follows the interface language. 0 is none. */
+    val words: Int = 0,
 )
 
 internal fun KeySpec.swipeAction(direction: SwipeDirection): KeyAction? {
@@ -130,7 +143,7 @@ internal fun KeySpec.swipeLabels(): Map<SwipeDirection, String> {
     for ((direction, action) in extraSwipes) {
         val text = when (action) {
             is KeyAction.Computer -> action.key.label
-            is KeyAction.SetMode -> if (action.mode == KeyboardMode.ZHUYIN) "注" else "En"
+            is KeyAction.SetMode -> KeyboardMark.short(action.mode)
             is KeyAction.Punctuation -> action.text
             is KeyAction.Character -> action.value.toString()
             else -> null

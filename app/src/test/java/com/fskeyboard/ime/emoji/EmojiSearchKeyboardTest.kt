@@ -154,7 +154,7 @@ class EmojiSearchKeyboardTest {
     @Test
     fun theWayBackLeadsToTheSamePage() {
         key(KeyAction.SetMode(KeyboardMode.EMOJI))
-        val name = EmojiCatalog.load(activity)[3].label
+        val name = activity.getString(emojiTabName(EmojiCatalog.load(activity)[3].id))
         press(name)
         press(service.getString(R.string.emoji_search))
         assertTrue(keys.emojiSearch)

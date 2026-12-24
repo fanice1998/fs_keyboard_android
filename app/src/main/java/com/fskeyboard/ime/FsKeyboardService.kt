@@ -82,6 +82,7 @@ import com.fskeyboard.ime.voice.VoiceShow
 import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
+import com.fskeyboard.ime.voice.voiceFailureDetail
 import com.fskeyboard.ime.voice.voiceFailureText
 import com.fskeyboard.ime.selection.DelayedJob
 import com.fskeyboard.ime.settings.KeyboardPreferences
@@ -1895,7 +1896,7 @@ class FsKeyboardService : InputMethodService() {
                 view.message = getString(R.string.voice_working)
             }
             VoiceShow.NO_SPEECH -> showVoiceIdle(getString(R.string.voice_no_speech))
-            VoiceShow.FAILED -> showVoiceIdle(voiceFailureText(this, step.failure), step.failure?.detail().orEmpty())
+            VoiceShow.FAILED -> showVoiceIdle(voiceFailureText(this, step.failure), voiceFailureDetail(this, step.failure))
             null -> Unit
         }
         if (step.cancelRecognizer) {

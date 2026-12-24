@@ -91,8 +91,8 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
 
     private fun clipTime(seconds: Int): String = when {
         seconds == CLIP_SHOW_ALWAYS -> s(R.string.clip_show_always)
-        seconds < 60 -> s(R.string.clip_show_seconds, seconds)
-        else -> s(R.string.clip_show_minutes, seconds / 60)
+        seconds < 60 -> activity.resources.getQuantityString(R.plurals.clip_show_seconds, seconds, seconds)
+        else -> (seconds / 60).let { activity.resources.getQuantityString(R.plurals.clip_show_minutes, it, it) }
     }
 }
 
@@ -116,7 +116,7 @@ internal class PenScreen(
                 switch(R.id.pen_writing_switch, R.string.pen_writing_switch, R.string.pen_writing_summary, prefs.penWritingEnabled()) {
                     prefs.setPenWritingEnabled(it)
                 }
-                link(R.id.handwriting_gestures_row, 0, R.string.gestures_title) { openGestures() }.summary = GestureCatalog.summary()
+                link(R.id.handwriting_gestures_row, 0, R.string.gestures_title) { openGestures() }.summary = GestureCatalog.summary(activity)
             }
         }
         view.section(R.string.settings_group_models) {
@@ -138,8 +138,8 @@ internal class PenScreen(
         val download = SettingsKit.textButton(activity, downloadId, s(R.string.handwriting_download))
         val delete = SettingsKit.textButton(activity, deleteId, s(R.string.handwriting_delete), danger = true)
         val status = action(title, statusId, download, delete)
-        download.contentDescription = s(R.string.handwriting_download) + s(title)
-        delete.contentDescription = s(R.string.handwriting_delete) + s(title)
+        download.contentDescription = s(R.string.handwriting_download_of, s(title))
+        delete.contentDescription = s(R.string.handwriting_delete_of, s(title))
         ModelRow(language, status, download, delete).refresh()
     }
 
