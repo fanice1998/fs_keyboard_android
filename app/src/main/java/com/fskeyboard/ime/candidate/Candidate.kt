@@ -44,21 +44,14 @@ internal data class Candidate(
     val span: Int = 1,
     val reading: String = "",
     val clipboardImageUri: String? = null,
-    /**
-     * A longer lexicon word on the left of the homophone row.
-     * [text] is the whole predicted word a tap commits. The chip draws that Hanzi.
-     */
+    /** A word that may come next, at the end of the row, not one for the typed bopomofo. Enter skips it. */
     val completion: Boolean = false,
-    /** Typed bopomofo for this prediction. The chip does not draw it. */
-    val labelReading: String = "",
-    /** Predicted characters after the typed part. The chip draws [text], not this tail. */
-    val labelTail: String = "",
     /** The chip text is the typed bopomofo. Enter still prefers a Hanzi candidate. */
     val literal: Boolean = false,
     val decoded: Boolean = false,
 )
 
-/** The chip Enter commits: it covers every open syllable and is not the prediction. */
+/** The chip Enter commits: it covers every open syllable and is not a next word. */
 internal fun Candidate.coversOpenSyllables(openSyllables: Int): Boolean {
     return openSyllables > 0 &&
         !completion &&
@@ -80,7 +73,7 @@ internal fun accentIndex(candidates: List<Candidate>, openSyllables: Int): Int {
     }
 }
 
-/** Every chip shows its Hanzi, including the prediction. A comment stays on the same label. */
+/** Every chip shows its Hanzi, a next word too. A comment stays on the same label. */
 internal fun Candidate.visibleLabel(): String {
     return if (comment.isEmpty()) text else "$text $comment"
 }

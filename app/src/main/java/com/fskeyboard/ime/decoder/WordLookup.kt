@@ -1,11 +1,9 @@
 package com.fskeyboard.ime.decoder
 
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.selection.Completion
 import kotlin.math.ln
 
-/** A word that covers a whole reading, or one that goes on past it. */
+/** A word that covers a whole reading. */
 internal class FoundWord(val text: String, val score: Float, val rare: Boolean, val supplement: Boolean)
 
 /** Single words, without cutting a reading into several. It reads the pair table, so it belongs to the decoding thread. */
@@ -55,42 +53,6 @@ internal class WordLookup(
         val added = if (reading.abbreviated) emptyList() else extras(reading, before)
         return (scored(kept, before) + added).sortedWith(ORDER)
     }
-
-    /**
-     * The likeliest word that starts with [text], the best sentence for [reading], and goes on past it.
-     * Only words seen behind [before] count: without that it would be a guess at any long word.
-     */
-    fun completion(reading: TypedReading, text: String, before: Int): Completion? {
-        val typed = reading.slots.size
-        if (before < 0 || text.codePointCount(0, text.length) != typed || typed >= ReadingTrie.MAX_DEPTH) return null
-        if (reading.syllables.count { it.tone == ZhuyinTone.NONE } > MOST_OPEN_TONES) return null
-        val longest = minOf(ReadingTrie.MAX_DEPTH, typed + LONGEST_TAIL)
-        val ids = pack.words.startingWith(text)
-        ids.sort()
-        val hits = IntArray(ids.size)
-        val codes = ByteArray(ids.size)
-        var best: Completion? = null
-        var bestScore = Float.NEGATIVE_INFINITY
-        for (hit in 0 until pack.pairs.find(before, ids, ids.size, hits, codes)) {
-            val id = ids[hits[hit]]
-            val step = LanguageModel.pair(PairTable.chance(codes[hit]), pack.words.chance(id))
-            if (step <= bestScore) continue
-            for (spelled in pack.words.readings(id)) {
-                if (spelled.size !in typed + 1..longest || !startsLike(spelled, reading)) continue
-                val entry = pack.readings.entry(id, spelled.map { pack.syllables.marked(it) })
-                if (entry < 0 || pack.readings.isSupplement(entry)) continue
-                val score = step + pack.readings.readingScore(entry)
-                if (score <= bestScore) continue
-                val whole = pack.words.text(id)
-                bestScore = score
-                best = Completion(whole, whole.substring(text.length), spelled.joinToString("") { pack.syllables.marked(it) })
-            }
-        }
-        return best
-    }
-
-    private fun startsLike(spelled: IntArray, reading: TypedReading): Boolean =
-        reading.slots.indices.all { pack.syllables.cost(spelled[it], reading.slots[it].typed) != null }
 
     private class Match(val word: Int, val own: Float, val rare: Boolean, val supplement: Boolean) {
         /** The ordinary listing of a word counts, not the rare or the supplement one. */
@@ -151,11 +113,6 @@ internal class WordLookup(
 
         /** One 聲母 stands for so many characters that the row takes more of them. */
         const val SINGLE_INITIAL_WORDS = 48
-
-        private const val LONGEST_TAIL = 4
-
-        /** With more open tones than this, a longer word is a blind guess. */
-        private const val MOST_OPEN_TONES = 2
 
         private val ORDER = compareBy<FoundWord> { it.supplement }
             .thenBy { it.rare }

@@ -108,15 +108,8 @@ class ZhuyinSelectionTest {
         selection.onUpdate = { rows += it.candidates }
         selection.select(SelectionRequest(nihao))
         later(
-            Decoded(
-                listOf(DecodedWord("擬好", "ㄋㄧㄏㄠˇ"), DecodedWord("你好", "ㄋㄧㄏㄠˇ")),
-                Completion("擬好了", "了", "ㄋㄧˇㄏㄠˇㄌㄜ˙"),
-            ),
+            Decoded(listOf(DecodedWord("擬好", "ㄋㄧㄏㄠˇ"), DecodedWord("你好", "ㄋㄧㄏㄠˇ"))),
         )
-        assertEquals(listOf("擬好了", "擬好", "你好", "你", "妳", "ㄋㄧㄏㄠˇ"), rows.single().map { it.text })
-        val prediction = rows.single().first()
-        assertTrue(prediction.completion)
-        assertEquals("ㄋㄧˇㄏㄠˇㄌㄜ˙", prediction.reading)
-        assertEquals("ㄋㄧㄏㄠˇ", prediction.labelReading)
+        assertEquals(listOf("擬好", "你好", "你", "妳", "ㄋㄧㄏㄠˇ"), rows.single().map { it.text })
     }
 }

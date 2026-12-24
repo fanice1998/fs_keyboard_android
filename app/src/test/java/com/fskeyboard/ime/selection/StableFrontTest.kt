@@ -17,8 +17,8 @@ class StableFrontTest {
 
     private fun reading(text: String) = text.split(' ').map { SyllableReading(it, ZhuyinTone.NONE) }
 
-    private fun row(size: Int, vararg texts: String, more: List<Candidate> = emptyList(), hint: String = "") =
-        SelectionResult(texts.map { sentence(it, size) } + more, rankLocked = true, hint = hint)
+    private fun row(size: Int, vararg texts: String, more: List<Candidate> = emptyList()) =
+        SelectionResult(texts.map { sentence(it, size) } + more, rankLocked = true)
 
     private fun sentence(text: String, size: Int) =
         Candidate(text = text, decoded = true, source = CandidateSource.SYNTHETIC, span = size, reading = "engine")
@@ -151,14 +151,10 @@ class StableFrontTest {
     }
 
     @Test
-    fun aPredictionThatNoLongerFitsIsDroppedWithItsTail() {
+    fun theWordsForTheFrontStayBehindTheSentences() {
         type("甲 乙 丙", "一二三")
-        val longer = sentence("九二三四五", 4).copy(completion = true)
-        val word = sentence("九", 1)
-        val held = front.typed(reading("甲 乙 丙 丁"), row(4, "九二三四", more = listOf(longer, word), hint = "五"))
+        val held = front.typed(reading("甲 乙 丙 丁"), row(4, "九二三四", more = listOf(sentence("九", 1))))
         assertEquals(listOf("一二三四", "九二三四", "九"), held.candidates.map { it.text })
-        assertEquals("", held.hint)
-        assertEquals("五", front.settle()!!.hint)
     }
 
     @Test

@@ -1511,7 +1511,6 @@ internal class CandidateController(
             } else {
                 ""
             },
-            previewHint = if (mode == KeyboardMode.ZHUYIN) zhuyin.previewHint else "",
         )
     }
 

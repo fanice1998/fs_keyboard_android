@@ -197,7 +197,6 @@ class ThemeSpecTest {
             assertEquals(if (night) 0xFF9BB6E0.toInt() else 0xFF5C7CBA.toInt(), colors.wave)
             assertEquals(CompositionPreview.FILL, colors.bubbleFill)
             assertEquals(CompositionPreview.TEXT, colors.bubbleText)
-            assertEquals(CompositionPreview.HINT, colors.bubbleHint)
         }
     }
 

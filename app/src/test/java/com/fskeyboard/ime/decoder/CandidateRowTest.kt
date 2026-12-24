@@ -6,7 +6,6 @@ import com.fskeyboard.ime.selection.DecoderContract.Word
 import com.fskeyboard.ime.selection.DecoderContract.Words
 import com.fskeyboard.ime.selection.SyllableAlt
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -109,16 +108,5 @@ class CandidateRowTest {
         assertEquals("八", decoder.ask("ㄅㄚ", context = "小中").texts().first())
         assertEquals("吧", decoder.ask("ㄅㄚ").texts().first())
         assertEquals("a mark nobody counted starts a sentence", "吧", decoder.ask("ㄅㄚ", context = "中!").texts().first())
-    }
-
-    @Test
-    fun aLongerWordIsNotGuessedFromTooManyOpenTones() {
-        val words = Words(
-            listOf(Word("一二三", "ㄧ ㄦˋ ㄙㄢ"), Word("一二三四", "ㄧ ㄦˋ ㄙㄢ ㄙˋ")),
-            mapOf("一二三" to 0.01, "一二三四" to 0.01),
-            mapOf(("<s>" to "一二三四") to 0.1),
-        )
-        assertEquals("四", decoder(words).ask("ㄧ ㄦˋ ㄙㄢ").completion?.tail)
-        assertNull(decoder(words).ask("ㄧ ㄦ ㄙㄢ", open = true).completion)
     }
 }

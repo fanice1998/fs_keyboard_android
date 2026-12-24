@@ -91,7 +91,7 @@ internal class StableFront {
         val row = if (settled || front.isEmpty()) result else hold(result, reading, front)
         val previous = if (settled || front.isEmpty()) old else hold(old, reading, front)
         remember(reading, result, row)
-        return if (row.candidates == previous.candidates && row.hint == previous.hint) null else row
+        return if (row.candidates == previous.candidates) null else row
     }
 
     /** Typing paused. The engine's own row, or null when it is what the screen already shows. */
@@ -149,22 +149,16 @@ internal class StableFront {
         return result.withSentences(listOf(first, second) + sentences.drop(1).filter { it.text != text }, size)
     }
 
-    /** The sentences replaced by [order]. A prediction that does not continue the new first one is dropped. */
-    private fun SelectionResult.withSentences(order: List<Candidate>, size: Int): SelectionResult {
-        val rest = candidates.filter { !it.isSentence(size) }
-        val lead = order.first().text
-        val predictions = rest.filter { it.completion && it.text.startsWith(lead) }
-        val others = rest.filter { !it.completion }
-        val dropped = rest.size != predictions.size + others.size
-        return copy(candidates = predictions + order + others, hint = if (dropped) "" else hint)
-    }
+    /** The sentences replaced by [order]. */
+    private fun SelectionResult.withSentences(order: List<Candidate>, size: Int): SelectionResult =
+        copy(candidates = order + candidates.filter { !it.isSentence(size) })
 
     private fun SelectionResult.sentence(size: Int): String =
         candidates.firstOrNull { it.isSentence(size) }?.text.orEmpty()
 
     /** One character per typed syllable, from the whole reading. */
     private fun Candidate.isSentence(size: Int): Boolean =
-        !completion && !literal && span == size && text.length() == size
+        !literal && span == size && text.length() == size
 
     private fun String.length(): Int = codePointCount(0, length)
 

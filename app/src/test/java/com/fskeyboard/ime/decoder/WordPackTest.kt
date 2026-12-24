@@ -46,12 +46,6 @@ class WordPackTest {
     }
 
     @Test
-    fun wordsAreFoundByTheirStart() {
-        assertEquals(listOf("銀行", "銀行家"), pack.words.startingWith("銀").map { pack.words.text(it) })
-        assertEquals(emptyList<Int>(), pack.words.startingWith("金").toList())
-    }
-
-    @Test
     fun anEntryCarriesItsFlags() {
         val rare = pack.readings.entry(pack.words.find("銀行家"), listOf("ㄧㄣˊ", "ㄏㄤˊ", "ㄐㄧㄚ"))
         assertTrue(pack.readings.isRare(rare))

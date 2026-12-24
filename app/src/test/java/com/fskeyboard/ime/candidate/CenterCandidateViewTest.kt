@@ -47,7 +47,7 @@ class CenterCandidateViewTest {
     @Test
     fun twoCellsPerRow() {
         val v = view()
-        v.render(state("一", "二", "三"), "", "", chrome)
+        v.render(state("一", "二", "三"), "", chrome)
         relayout(v)
         val chips = v.visibleChips
         assertEquals(3, chips.size)
@@ -61,7 +61,7 @@ class CenterCandidateViewTest {
         // Robolectric measures every glyph as one pixel, so the view is narrow enough
         // for the long word to be wider than one cell.
         val v = view(width = 60)
-        v.render(state("一", "這是一個非常非常非常非常長的候選詞", "二"), "", "", chrome)
+        v.render(state("一", "這是一個非常非常非常非常長的候選詞", "二"), "", chrome)
         relayout(v, width = 60)
         val chips = v.visibleChips
         assertTrue(chips[1].width > chips[0].width)
@@ -74,7 +74,7 @@ class CenterCandidateViewTest {
         val v = view()
         var picked: Candidate? = null
         v.onCandidate = { picked = it }
-        v.render(state("甲", "乙"), "", "", chrome)
+        v.render(state("甲", "乙"), "", chrome)
         v.visibleChips[1].performClick()
         assertEquals("乙", picked?.text)
     }
@@ -84,7 +84,7 @@ class CenterCandidateViewTest {
         val v = view()
         var held: Candidate? = null
         v.onCandidateHold = { _, c -> held = c }
-        v.render(state("甲", "乙"), "", "", chrome)
+        v.render(state("甲", "乙"), "", chrome)
         v.visibleChips[0].performLongClick()
         assertEquals("甲", held?.text)
     }
@@ -92,8 +92,8 @@ class CenterCandidateViewTest {
     @Test
     fun clearedStateLeavesNoChips() {
         val v = view()
-        v.render(state("甲", "乙"), "ㄅ", "", chrome)
-        v.render(CandidateUiState(), "", "", chrome)
+        v.render(state("甲", "乙"), "ㄅ", chrome)
+        v.render(CandidateUiState(), "", chrome)
         assertTrue(v.visibleChips.isEmpty())
     }
 
@@ -101,12 +101,12 @@ class CenterCandidateViewTest {
     fun changedListScrollsBackToTop() {
         val v = view(height = 120)
         val many = (1..30).map { "字$it" }.toTypedArray()
-        v.render(state(*many), "", "", chrome)
+        v.render(state(*many), "", chrome)
         relayout(v, height = 120)
         val scroll = (0 until v.childCount).map { v.getChildAt(it) }
             .first { it is android.widget.ScrollView } as android.widget.ScrollView
         scroll.scrollTo(0, 200)
-        v.render(state("新"), "", "", chrome)
+        v.render(state("新"), "", chrome)
         assertEquals(0, scroll.scrollY)
     }
 

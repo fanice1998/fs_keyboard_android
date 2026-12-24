@@ -12,7 +12,6 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -292,7 +291,7 @@ class RerankingDecoderTest {
         late.close()
         late.open(SentenceEngine(WordPack(packOf(words))))
         assertFalse(late.ready)
-        assertNull(late.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "")) {}.completion)
+        assertTrue(late.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "")) {}.sentences.isEmpty())
         assertTrue(late.words(typed("ㄏㄨㄟˋ"), "").isEmpty())
     }
 }

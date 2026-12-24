@@ -45,7 +45,6 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             if (text.isNotEmpty() && window.isShowing) place()
         }
     private var text: String = ""
-    private var hint: String = ""
     private var placedText: String = ""
     private var placedLeft = Int.MIN_VALUE
     private var placedTop = Int.MIN_VALUE
@@ -76,15 +75,14 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         anchor.addOnAttachStateChangeListener(onAttach)
     }
 
-    /** Shows [next], or hides the bubble when the composition is empty. [hint] is not underlined. */
-    fun show(next: String, hint: String = "") {
+    /** Shows [next], or hides the bubble when the composition is empty. */
+    fun show(next: String) {
         if (next.isEmpty()) {
             hide()
             return
         }
-        val same = next == text && hint == this.hint && window.isShowing
+        val same = next == text && window.isShowing
         text = next
-        this.hint = hint
         if (same) return
         if (!canShow()) return
         place()
@@ -103,7 +101,6 @@ internal class CompositionPreviewPopup(private val anchor: View) {
 
     fun hide() {
         text = ""
-        hint = ""
         dismiss()
     }
 
@@ -121,8 +118,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
     }
 
     private fun place() {
-        val label = CompositionPreview.measuredLabel(text, hint)
-        if (label.isEmpty()) return
+        if (text.isEmpty()) return
         if (!canShow()) return
         val root = anchor.rootView
         if (root.width <= 0) return
@@ -132,7 +128,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         val padX = anchor.dp(10)
         val padY = anchor.dp(4)
         val font = (measure.descent() - measure.ascent()).roundToInt().coerceAtLeast(1)
-        val desiredWidth = measure.measureText(label).roundToInt() + padX * 2
+        val desiredWidth = measure.measureText(text).roundToInt() + padX * 2
         val desiredHeight = font + padY * 2
         val rootAt = IntArray(2)
         val anchorAt = IntArray(2)
@@ -151,14 +147,13 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         )
         if (frame.width < 1 || frame.height < 1) return
         val samePlace = window.isShowing &&
-            label == placedText &&
+            text == placedText &&
             frame.left == placedLeft &&
             frame.top == placedTop &&
             frame.width == placedWidth &&
             frame.height == placedHeight
         if (samePlace) return
         bubble.label = text
-        bubble.hint = hint
         bubble.textSizePx = textSize
         bubble.padX = padX.toFloat()
         bubble.cornerPx = anchor.dp(8).toFloat()
@@ -171,7 +166,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
                 window.height = frame.height
                 window.showAtLocation(anchor, Gravity.NO_GRAVITY, frame.left, frame.top)
             }
-            placedText = label
+            placedText = text
             placedLeft = frame.left
             placedTop = frame.top
             placedWidth = frame.width
@@ -183,7 +178,6 @@ internal class CompositionPreviewPopup(private val anchor: View) {
 
     private class Bubble(context: android.content.Context) : View(context) {
         var label: String = ""
-        var hint: String = ""
         var textSizePx: Float = 0f
         var padX: Float = 0f
         var cornerPx: Float = 0f
@@ -211,13 +205,6 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
             val shown = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END)
             canvas.drawText(shown, 0, shown.length, padX, baseline, text)
-            if (hint.isNotEmpty() && shown.length == label.length) {
-                val used = text.measureText(label)
-                val rest = (available - used).coerceAtLeast(0f)
-                text.color = colors.bubbleHint
-                val tail = TextUtils.ellipsize(hint, text, rest, TextUtils.TruncateAt.END)
-                canvas.drawText(tail, 0, tail.length, padX + used, baseline, text)
-            }
         }
     }
 }

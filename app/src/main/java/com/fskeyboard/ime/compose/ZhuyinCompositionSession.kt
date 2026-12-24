@@ -103,10 +103,6 @@ internal class ZhuyinCompositionSession(
     var previewReading: String = ""
         private set
 
-    /** Untyped tail of a lexicon word. Drawn on the bubble only. */
-    var previewHint: String = ""
-        private set
-
     /** Syllables still open. The candidate row uses this to accent the chip Enter commits. */
     var openSyllables: Int = 0
         private set
@@ -256,7 +252,7 @@ internal class ZhuyinCompositionSession(
     /**
      * True when Enter committed the open composition instead of the editor action.
      * Open bopomofo becomes the first Hanzi that covers every typed syllable once the
-     * lexicon is resident. The prediction stays on its own chip.
+     * lexicon is resident. A next word stays on its own chip.
      */
     fun onEnter(): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN || !hasComposition) return false
@@ -317,7 +313,6 @@ internal class ZhuyinCompositionSession(
         }
         previewComposing = ""
         previewReading = ""
-        previewHint = ""
         noteShown(emptyList())
         host.apply(EngineSnapshot())
     }
@@ -430,16 +425,14 @@ internal class ZhuyinCompositionSession(
      */
     private fun present(reading: String, row: SelectionResult, late: Boolean = false) {
         row.reorder?.let { lastReorder = it }
-        val hint = if (reading.isEmpty()) "" else row.hint
         val gapStart = System.nanoTime()
         val rows = if (row === NO_ROW) emptyList() else withCreated(reading, withNextWordChips(row.candidates))
         KeyStages.addGap(System.nanoTime() - gapStart)
-        if (late && rows == shownCandidates && hint == previewHint) return
+        if (late && rows == shownCandidates) return
         val hanzi = chosenPrefix.toString()
         val shown = hanzi + reading
         previewComposing = hanzi
         previewReading = reading
-        previewHint = hint
         noteShown(rows)
         host.apply(
             EngineSnapshot(
@@ -455,7 +448,7 @@ internal class ZhuyinCompositionSession(
     /**
      * Next-word chips while bopomofo is still open. The committed context is read with the
      * open reading stripped, so a trailing non-Han character does not empty [following].
-     * Each chip is a gray completion (completion = true, so Enter skips it) whose span covers
+     * The chips close the row. Enter skips them (completion = true), and the span of each covers
      * every open syllable, so a tap commits the whole word and drops the unfinished reading.
      * When the typed syllables are a prefix of one of a next word's real readings, only the
      * matching words stay; when nothing matches, or no reading is known, the full list stays.
@@ -468,21 +461,15 @@ internal class ZhuyinCompositionSession(
         val partial = chain.text
         val matched = next.filter { word -> decoder?.readingsOf(word).orEmpty().any { it.startsWith(partial) } }
         val kept = if (matched.isEmpty()) next else matched
-        val have = HashSet<String>()
-        for (candidate in candidates) if (candidate.completion) have += candidate.text
-        val chips = ArrayList<Candidate>(kept.size)
-        for (surface in kept) {
-            if (!have.add(surface)) continue
-            chips += Candidate(
-                text = surface,
+        return candidates + kept.distinct().map { word ->
+            Candidate(
+                text = word,
                 decoded = true,
                 source = CandidateSource.SYNTHETIC,
                 span = chain.size,
                 completion = true,
             )
         }
-        if (chips.isEmpty()) return candidates
-        return candidates + chips
     }
 
     /** The row on screen, and how many syllables of it Enter must cover. */
@@ -500,7 +487,7 @@ internal class ZhuyinCompositionSession(
         if (total > KEY_BUDGET_NS && selection.ready) host.slowKey(total / 1_000_000, lastReorder)
     }
 
-    /** A phrase the user assembled sits after a prediction chip and ahead of the homophones. */
+    /** A phrase the user assembled leads the row. */
     private fun withCreated(reading: String, candidates: List<Candidate>): List<Candidate> {
         val extra = host.createdMatching(reading)
         if (extra.isEmpty()) return candidates
@@ -513,12 +500,7 @@ internal class ZhuyinCompositionSession(
             added += candidate.copy(span = syllableCount(candidate.reading))
         }
         if (added.isEmpty()) return candidates
-        val completion = ArrayList<Candidate>()
-        val rest = ArrayList<Candidate>()
-        for (candidate in candidates) {
-            if (candidate.completion) completion += candidate else rest += candidate
-        }
-        return completion + added + rest
+        return added + candidates
     }
 
     private fun syllableCount(reading: String): Int {
@@ -566,7 +548,7 @@ internal class ZhuyinCompositionSession(
         }
         if (touchLog != null && covered.isNotEmpty() && candidate.decoded) {
             val typed = covered.joinToString("") { it.marked }
-            touchLog.resolve(typed, candidate.labelReading.ifEmpty { candidate.reading })
+            touchLog.resolve(typed, candidate.reading)
         }
         if (covered.isNotEmpty()) chosenSpans.add(ChosenSpan(candidate.text, covered))
         chosenPrefix.append(candidate.text)
@@ -679,7 +661,6 @@ internal class ZhuyinCompositionSession(
         recordPicks = 0
         previewComposing = ""
         previewReading = ""
-        previewHint = ""
         shownCandidates = emptyList()
         openSyllables = 0
         rowOwed = false

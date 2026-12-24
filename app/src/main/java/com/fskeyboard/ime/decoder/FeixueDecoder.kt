@@ -45,10 +45,8 @@ internal class FeixueDecoder : Decoder {
         val picked = query.learned != null
         val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.neighbours), context)
 
-        fun answer(order: SentenceRanking.Ranking): Decoded {
-            val row = CandidateRow.of(proposal, order.sentences, query.learned)
-            return Decoded(row, row.firstOrNull()?.let { engine.completion(proposal, it.text) }, order.note)
-        }
+        fun answer(order: SentenceRanking.Ranking) =
+            Decoded(CandidateRow.of(proposal, order.sentences, query.learned), order.note)
 
         val ranking = ranking
         if (picked || ranking == null) return answer(SentenceRanking.Ranking(RankedSentences(proposal), "tables"))
@@ -63,12 +61,10 @@ internal class FeixueDecoder : Decoder {
                 // Nobody is above this call to catch it. The first answer stays.
                 null
             }
-            if (second != null && !same(second, first)) better(second)
+            if (second != null && second.sentences != first?.sentences) better(second)
         }
         return answer(order).also { first = it }
     }
-
-    private fun same(a: Decoded, b: Decoded?): Boolean = a.sentences == b?.sentences && a.completion == b.completion
 
     override fun words(reading: List<SyllableReading>, context: String): List<String> {
         val engine = engine ?: return emptyList()
