@@ -33,7 +33,7 @@ jobs:
   automerge:
     name: Automerge dev → main
     runs-on: ubuntu-latest
-    # The android workflow can take over an hour (train, then apk).
+    # The android workflow can take over an hour (tests, then the APK).
     timeout-minutes: 130
     steps:
       - name: Wait for CI and squash-merge

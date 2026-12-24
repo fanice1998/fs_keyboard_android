@@ -8,7 +8,6 @@ import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.NumberPad
 import com.fskeyboard.ime.keyboard.NumberPadKind
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -145,7 +144,6 @@ private fun controller(
     ) as InputConnection
     return CandidateController(
         context = object : ContextWrapper(null) {},
-        pipeline = CandidatePipeline(),
         connection = { connection },
         editorInfo = editorInfo,
         onUi = { states.add(it) },

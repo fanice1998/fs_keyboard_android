@@ -3,7 +3,6 @@ package com.fskeyboard.ime.candidate
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,11 +93,8 @@ class LengthBandTest {
         repeat(64) { preference.promote(lexicon) }
         val shown = mutableListOf<List<Candidate>>()
         val presenter = CandidatePresenter(
-            pipeline = CandidatePipeline(),
             preference = preference,
-            post = { it.run() },
             closed = { false },
-            contextBefore = { "" },
             dropUnusedHabits = { false },
             savePreference = {},
             onPresented = { shown += it },

@@ -43,8 +43,6 @@ import com.fskeyboard.ime.otp.OtpFieldKind
 import com.fskeyboard.ime.otp.OtpHint
 import com.fskeyboard.ime.otp.otpFieldKind
 import com.fskeyboard.ime.otp.otpHint
-import com.fskeyboard.ime.rerank.CandidatePipeline
-import com.fskeyboard.ime.rerank.RerankLimits
 import com.fskeyboard.ime.lingxi.LingxiPickMemory
 import com.fskeyboard.ime.selection.ChiaKeySelectionEngine
 import com.fskeyboard.ime.selection.SelectionContext
@@ -66,7 +64,6 @@ import java.util.concurrent.Executors
 
 internal class CandidateController(
     private val context: Context,
-    pipeline: CandidatePipeline,
     connection: () -> InputConnection?,
     private val editorInfo: () -> EditorInfo?,
     private val onUi: (ImeUiState) -> Unit,
@@ -168,11 +165,8 @@ internal class CandidateController(
     private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
     private val pickMemory: LingxiPickMemory? get() = (selection as? ChiaKeySelectionEngine)?.pickMemory
     private val presenter = CandidatePresenter(
-        pipeline = pipeline,
         preference = preference,
-        post = post,
         closed = { closed },
-        contextBefore = { contextBefore() },
         dropUnusedHabits = { dropUnusedHabits() },
         savePreference = { savePreference() },
         onPresented = { onUi(ui(it)) },
@@ -503,7 +497,6 @@ internal class CandidateController(
         closed = true
         zhuyin.cancelSettle()
         (selection as? ChiaKeySelectionEngine)?.close()
-        presenter.invalidate()
         endCursor()
         if (startupFilesQueued && !startupApplied) {
             // The startup post still has to merge the files and write what was learned.
@@ -1626,16 +1619,6 @@ internal class CandidateController(
             CursorSession(before + after, startOffset = 0, cursor = before.length)
         } catch (_: Exception) {
             null
-        }
-    }
-
-    private fun contextBefore(): String {
-        return traced("ime.contextBefore") {
-            try {
-                editor.textBefore(RerankLimits.CONTEXT_CHARS)?.toString().orEmpty()
-            } catch (_: Exception) {
-                ""
-            }
         }
     }
 

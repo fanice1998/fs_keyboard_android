@@ -15,7 +15,6 @@ import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.pressedFill
-import com.fskeyboard.ime.rerank.RerankPreferences
 
 /**
  * Keyboard height, symbol width, key feedback, and the last letter keyboard.
@@ -23,7 +22,7 @@ import com.fskeyboard.ime.rerank.RerankPreferences
  */
 internal class KeyboardPreferences(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(
-        RerankPreferences.NAME,
+        NAME,
         Context.MODE_PRIVATE,
     )
 
@@ -454,6 +453,8 @@ internal class KeyboardPreferences(context: Context) {
     }
 
     companion object {
+        /** The file every keyboard setting is stored in. */
+        const val NAME = "fskeyboard"
         const val KEY_ROW_DP = "keyboard_row_height_dp"
         const val KEY_LANDSCAPE_ROW_DP = "keyboard_landscape_row_height_dp"
         const val KEY_FULL_WIDTH = "zhuyin_full_width_symbols"

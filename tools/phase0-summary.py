@@ -4,8 +4,8 @@
 Percentiles use the same nearest-rank rule as KeyLatencyStats.percentile:
     rank = (percent * n + 99) // 100
     value = sorted[rank - 1]
-The rank is computed on the nanoseconds stored in the TSV. Key, lookup, and
-ONNX samples are all nanoseconds. ONNX is wall time around OnnxRerankModel.score.
+The rank is computed on the nanoseconds stored in the TSV. Key and lookup
+samples are both nanoseconds.
 """
 
 from __future__ import annotations
@@ -120,26 +120,6 @@ def render(header: dict[str, str], rows: list[tuple[str, str, int, str]]) -> str
     else:
         blocked = UNVERIFIED
 
-    infer = sorted(values(rows, "measured", "onnx_infer"))
-    window = header.get("onnx_window", "5")
-    onnx_error = header.get("onnx_error")
-    if onnx_error:
-        infer_p50 = UNVERIFIED
-        infer_p95 = UNVERIFIED
-        infer_n = "0"
-        infer_target = f"{UNVERIFIED}（onnx_error={onnx_error}）"
-    elif infer and header.get("rerank_model") == "present":
-        infer_p50 = ms(percentile(infer, 50))
-        infer_p95 = ms(percentile(infer, 95))
-        infer_n = str(len(infer))
-        infer_target = "p95 低於 40 ms" if percentile(infer, 95) < 40_000_000 else "p95 沒有低於 40 ms"
-    else:
-        infer_p50 = UNVERIFIED
-        infer_p95 = UNVERIFIED
-        infer_n = "0"
-        reason = header.get("rerank_model", "missing")
-        infer_target = f"{UNVERIFIED}（rerank_model={reason}，沒有 window={window} 的 infer 樣本）"
-
     key_target = "p95 低於 16 ms" if key_p95 < 16_000_000 else "p95 沒有低於 16 ms"
 
     lines = [
@@ -156,20 +136,18 @@ def render(header: dict[str, str], rows: list[tuple[str, str, int, str]]) -> str
         f"- fingerprint: {header.get('fingerprint', UNVERIFIED)}",
         f"- heap_max: {header.get('heap_max', UNVERIFIED)}",
         f"- lexicon_bin: {header.get('lexicon_bin', UNVERIFIED)}",
-        f"- rerank_model: {header.get('rerank_model', UNVERIFIED)}",
         f"- words: {words}",
         "",
         "## 百分位",
         "",
         "規則與 `KeyLatencyStats` 相同：由小到大排序後，`rank = (percent * n + 99) // 100`，取第 `rank` 筆（1 起算）。",
-        "key-to-first-candidate、lookup、ONNX score 的樣本都是奈秒。",
+        "key-to-first-candidate、lookup 的樣本都是奈秒。",
         "暖機與掃表進行中的那一個首字不進百分位。",
         "",
         f"| 指標 | n | p50 | p95 |",
         f"| --- | ---: | ---: | ---: |",
         f"| key-to-first-candidate | {len(measured_keys)} | {ms(key_p50)} | {ms(key_p95)} |",
         f"| lookup | {len(measured_lookups)} | {ms(lookup_p50)} | {ms(lookup_p95)} |",
-        f"| onnx infer window={window} | {infer_n} | {infer_p50} | {infer_p95} |",
         "",
         f"上表數字：{LABEL}",
         "",
@@ -189,7 +167,6 @@ def render(header: dict[str, str], rows: list[tuple[str, str, int, str]]) -> str
         "## 與 issue #14 目標對照（只在這次模擬器上）",
         "",
         f"- 主執行緒 key-to-first-candidate p95 < 16 ms：{key_target}（{ms(key_p95)}，{LABEL}）",
-        f"- ONNX rerank p95 < 40 ms（window={window}）：{infer_target}",
         f"- 啟動掃表不阻塞首字：{blocked}",
         "",
         "實機效能：未驗證",
@@ -222,8 +199,6 @@ def self_test() -> None:
         "corpus": corpus,
         "warmup_passes": "1",
         "measured_passes": "1",
-        "onnx_window": "5",
-        "rerank_model": "absent",
         "sdk_int": "34",
         "abis": "x86_64",
         "fingerprint": "test",
@@ -242,7 +217,7 @@ def self_test() -> None:
     rows.append(("startup", "first_char_lookup", 1_000_000, ""))
     text = render(header, rows)
     if "未驗證" not in text:
-        raise SystemExit("absent onnx should be 未驗證")
+        raise SystemExit("a value the header lacks should be 未驗證")
     if "3.000 ms" not in text:
         raise SystemExit("expected measured p95 to use only the measured rows")
     if LABEL not in text:

@@ -113,13 +113,11 @@ class ImeSettingsControlsTest {
     @Test
     fun everySwitchReadsAndWritesItsSetting() {
         val prefs = KeyboardPreferences(activity)
-        val rerank = com.fskeyboard.ime.rerank.RerankPreferences(activity)
         val stored: Map<Int, () -> Boolean> = mapOf(
             R.id.zhuyin_computer_layout_switch to prefs::zhuyinComputerLayout,
             R.id.latin_top_number_row_switch to prefs::latinTopNumberRow,
             R.id.full_width_switch to prefs::fullWidthSymbols,
             R.id.latin_computer_keys_switch to prefs::computerKeys,
-            R.id.rerank_switch to rerank::isEnabled,
             R.id.unused_habit_switch to prefs::forgetUnusedPredictions,
             R.id.zhuyin_correction_switch to prefs::zhuyinCorrectionEnabled,
             R.id.zhuyin_sense_switch to prefs::senseByContextEnabled,

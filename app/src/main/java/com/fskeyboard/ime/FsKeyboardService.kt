@@ -20,7 +20,6 @@ import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.widget.inline.InlinePresentationSpec
 import android.os.Debug
-import android.os.FileObserver
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -86,14 +85,7 @@ import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
 import com.fskeyboard.ime.voice.voiceFailureText
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.settings.KeyboardPreferences
-import com.fskeyboard.ime.rerank.ContextCandidateEncoder
-import com.fskeyboard.ime.rerank.OnnxCandidateRanker
-import com.fskeyboard.ime.rerank.RerankLogger
-import com.fskeyboard.ime.rerank.RerankPreferences
-import com.fskeyboard.ime.rerank.onnx.OnnxModelStore
-import com.fskeyboard.ime.rerank.onnx.OnnxRerankModel
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.CandidateChrome
@@ -136,9 +128,6 @@ class FsKeyboardService : InputMethodService() {
     private var seenTouchClear = -1
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private var lexiconListener: ((PartialLexicon) -> Unit)? = null
-    private lateinit var pipeline: CandidatePipeline
-    private var rerankRanker: OnnxCandidateRanker? = null
-    private var rerankWatcher: FileObserver? = null
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
     private var emojiView: EmojiKeyboardView? = null
@@ -223,27 +212,6 @@ class FsKeyboardService : InputMethodService() {
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
-        val preferences = RerankPreferences(this)
-        // Window and budget are NeuralRerankConfig() (9 and 50ms). The encoder
-        // is the OnnxRerankModel argument. No assets/rerank/model.onnx, so this
-        // ranker does not score; CandidatePresenter shows RuleBasedRanker
-        // (preference, then length bands, bigram off).
-        val modelDirectory = File(filesDir, OnnxModelStore.DIR)
-        modelDirectory.mkdirs()
-        val ranker = OnnxCandidateRanker(
-            model = OnnxRerankModel(
-                store = OnnxModelStore(this),
-                // Character features. A model that takes raw strings uses DirectStringEncoder().
-                encoder = ContextCandidateEncoder(),
-            ),
-            enabled = preferences::isEnabled,
-            logger = RerankLogger { message -> Log.i(TAG, message) },
-        )
-        rerankRanker = ranker
-        ranker.load()
-        rerankWatcher = watchRerankModel(modelDirectory) { ranker.reloadInstalledModel() }
-        rerankWatcher?.startWatching()
-        pipeline = CandidatePipeline(reranker = ranker)
         val engines = zhuyinEnginesFor(lingxiMergedPackaged())
         val root = File(filesDir, "chiakey")
         // A merged lexicon already holds the unigrams, and the database is not packaged.
@@ -281,7 +249,6 @@ class FsKeyboardService : InputMethodService() {
         )
         controller = CandidateController(
             context = this,
-            pipeline = pipeline,
             connection = { currentInputConnection },
             editorInfo = { currentInputEditorInfo },
             onUi = ::render,
@@ -353,16 +320,10 @@ class FsKeyboardService : InputMethodService() {
         // The native runtime and the unigram index stay in this process.
         // Closing them here deadlocks the next open against the scan, and
         // building the index a second time exhausts the heap.
-        rerankWatcher?.stopWatching()
-        rerankWatcher = null
-        rerankRanker = null
         lexiconListener?.let { ChiaKeyRuntime.detach(it) }
         lexiconListener = null
         if (::controller.isInitialized) {
             controller.close()
-        }
-        if (::pipeline.isInitialized) {
-            pipeline.close()
         }
         // The engine stays in the process. The next service attaches to it.
         lingxiSlot?.let { com.fskeyboard.ime.lingxi.LingxiRuntime.detach(it) }
@@ -1616,9 +1577,6 @@ class FsKeyboardService : InputMethodService() {
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
-        // A model file dropped into files/rerank while this process was alive.
-        // The open runs on the rerank thread. This call only schedules it.
-        rerankRanker?.reloadInstalledModel()
         // A lexicon the settings page downloaded while this process was alive.
         pickupDownloadedLexicon()
         window?.window?.decorView?.requestApplyInsets()
@@ -2202,24 +2160,5 @@ class FsKeyboardService : InputMethodService() {
         }
 
         fun claimExitLog(): Boolean = exitLogged.compareAndSet(false, true)
-    }
-}
-
-/**
- * Watches `files/rerank/model.onnx`. [onModelFile] only schedules a reload.
- * The session is opened on the rerank thread, not on this callback and not
- * on the key thread.
- */
-@Suppress("DEPRECATION")
-internal fun watchRerankModel(directory: File, onModelFile: () -> Unit): FileObserver {
-    // The mask constructor is API 29. minSdk is 26, so watch every event and filter.
-    return object : FileObserver(directory.absolutePath) {
-        override fun onEvent(event: Int, path: String?) {
-            if (path != OnnxModelStore.FILE_NAME) return
-            val kind = event and FileObserver.ALL_EVENTS
-            if (kind == FileObserver.CLOSE_WRITE || kind == FileObserver.MOVED_TO || kind == FileObserver.CREATE) {
-                onModelFile()
-            }
-        }
     }
 }

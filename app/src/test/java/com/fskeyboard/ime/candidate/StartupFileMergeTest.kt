@@ -4,7 +4,6 @@ import android.content.ContextWrapper
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +48,6 @@ class StartupFileMergeTest {
             context = object : ContextWrapper(null) {
                 override fun getFilesDir(): File = root
             },
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},
@@ -175,7 +173,6 @@ class StartupFileMergeTest {
             context = object : ContextWrapper(null) {
                 override fun getFilesDir(): File = root
             },
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},

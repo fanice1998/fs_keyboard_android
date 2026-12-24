@@ -9,8 +9,6 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
-import com.fskeyboard.ime.rerank.RerankPreferences
-import com.fskeyboard.ime.rerank.onnx.OnnxModelStore
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
 
@@ -19,14 +17,8 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
     override val view = SettingsPageView(activity, R.id.page_input, s(R.string.menu_input), onBack)
 
     init {
-        val rerank = RerankPreferences(activity)
-        val hasModel = OnnxModelStore(activity).hasModel()
         view.section(R.string.settings_group_pick) {
             card {
-                switch(
-                    R.id.rerank_switch, R.string.rerank_switch,
-                    if (hasModel) R.string.rerank_summary else R.string.rerank_summary_missing, rerank.isEnabled(),
-                ) { rerank.setEnabled(it) }
                 switch(
                     R.id.unused_habit_switch, R.string.unused_habit_switch, R.string.unused_habit_summary, prefs.forgetUnusedPredictions(),
                 ) { prefs.setForgetUnusedPredictions(it) }

@@ -15,7 +15,6 @@ import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.ZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.ZhuyinTone
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -177,7 +176,6 @@ class SelectionEngineContractTest {
         } as InputConnection
         return CandidateController(
             context = ContextWrapper(null),
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = { states.add(it) },

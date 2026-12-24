@@ -5,7 +5,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.ComputerKey
 import com.fskeyboard.ime.keyboard.KeyAction
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -49,7 +48,6 @@ class ComputerKeyDispatchTest {
         val armed = ArrayList<Set<ComputerKey>>()
         val controller = CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},
@@ -77,7 +75,6 @@ class ComputerKeyDispatchTest {
         val context = object : android.content.ContextWrapper(null) {}
         val controller = CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},
@@ -99,7 +96,6 @@ class ComputerKeyDispatchTest {
         val armed = ArrayList<Set<ComputerKey>>()
         val controller = CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},
@@ -181,7 +177,6 @@ class ComputerKeyDispatchTest {
         val context = object : android.content.ContextWrapper(null) {}
         return CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = {},

@@ -195,7 +195,7 @@ internal object KeyStages {
         if (phase == MEASURING && nanos >= 0L) composing = nanos
     }
 
-    /** withCreated, or contextBefore plus the rerank submit. Added, not subtracted. */
+    /** withCreated. Added, not subtracted. */
     fun addGap(nanos: Long) {
         if (phase == MEASURING && nanos > 0L) gap += nanos
     }

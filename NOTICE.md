@@ -96,7 +96,7 @@ the readings that table lacks, ranked below every table row. Both are compiled
 into app/src/main/assets/lexicon/lexicon.bin at build time.
 
 ONNX Runtime for Android (com.microsoft.onnxruntime:onnxruntime-android) is
-MIT. The neural reranker calls its public Java API. No model file is vendored.
+MIT. The zhuyin selection model calls its public Java API. No model file is vendored.
 
 ChiaKeyCore (https://github.com/chiakich/ChiaKey) is BSD-3-Clause. The app
 links it as libfs_chiakey.so and calls only the public C API in

@@ -12,7 +12,6 @@ import com.fskeyboard.ime.keyboard.ShiftMode
 import com.fskeyboard.ime.keyboard.applyingShift
 import com.fskeyboard.ime.keyboard.consumesOneShotShift
 import com.fskeyboard.ime.readProjectFile
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.session.dispatchedKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,7 +234,6 @@ class ComputerKeyTabTest {
         val info = EditorInfo().apply { this.inputType = inputType }
         return CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { info },
             onUi = {},
