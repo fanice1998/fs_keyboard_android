@@ -24,6 +24,7 @@ import com.fskeyboard.ime.candidate.usesCenterCandidates
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
+import com.fskeyboard.ime.ui.BackgroundSpacing
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyEffects
 import com.fskeyboard.ime.ui.KeyBorderStyle
@@ -269,7 +270,10 @@ internal class KeyboardView(context: Context) : View(context) {
         explicitAppearance = true
         resolvedNight = night
         if (paintResolved == resolved) return
+        val sideChanged = paintResolved.sidePaddingDp != resolved.sidePaddingDp
         paintResolved = resolved
+        // The side space moves every key, so the keys are laid out again.
+        if (sideChanged && width > 0 && height > 0) layoutKeys(width, height)
         invalidate()
     }
 
@@ -1506,7 +1510,8 @@ internal class KeyboardView(context: Context) : View(context) {
         draws.clear()
         zhuyinAreas = emptyList()
         if (rows.isEmpty() || width == 0 || height == 0) return
-        val pad = dp(3).toFloat()
+        val sidePx = sideSpacePx()
+        val pad = dp(3).toFloat() + sidePx
         val available = width - 2f * pad
         val rowHeight = height.toFloat() / rows.size
         var top = 0f
@@ -1559,6 +1564,7 @@ internal class KeyboardView(context: Context) : View(context) {
             top += rowHeight
         }
         extendZhuyinEdges(width)
+        if (sidePx > 0) extendEdgeHits(width, sidePx)
         zhuyinAreas = boxes.mapNotNull { box ->
             val action = box.spec.action as? KeyAction.Bopomofo ?: return@mapNotNull null
             val face = box.touch
@@ -1783,9 +1789,40 @@ internal class KeyboardView(context: Context) : View(context) {
      * blank. The drawn key keeps its grid cell, and [KeyBox.touch] keeps the
      * geometry the touch model learns from. Computer zhuyin has no gutter.
      */
+    /** The theme's left and right space in pixels. None in landscape. */
+    private fun sideSpacePx(): Int = BackgroundSpacing.sidePx(
+        paintResolved.sidePaddingDp,
+        resources.displayMetrics.density,
+        landscape = split,
+    )
+
+    /**
+     * With side space, the first and last key of every row reach the edge of the view. A finger on
+     * the blank still lands on the nearest key. The drawn key does not change.
+     */
+    private fun extendEdgeHits(width: Int, sidePx: Int) {
+        val rowsByTop = boxes.groupBy { it.face.top }
+        for (index in boxes.indices) {
+            val box = boxes[index]
+            val row = rowsByTop[box.face.top] ?: continue
+            val first = row.minByOrNull { it.face.left }
+            val last = row.maxByOrNull { it.face.right }
+            val span = BackgroundSpacing.hitSpan(
+                box.rect.left,
+                box.rect.right,
+                isFirst = box === first,
+                isLast = box === last,
+                sidePx = sidePx,
+                viewWidth = width.toFloat(),
+            )
+            if (span.first == box.rect.left && span.second == box.rect.right) continue
+            boxes[index] = box.copy(rect = RectF(span.first, box.rect.top, span.second, box.rect.bottom))
+        }
+    }
+
     private fun extendZhuyinEdges(width: Int) {
         if (mode != KeyboardMode.ZHUYIN || zhuyinComputerLayout) return
-        val margin = dp(3).toFloat()
+        val margin = dp(3).toFloat() + sideSpacePx()
         val limit = width.toFloat()
         for (index in boxes.indices) {
             val box = boxes[index]

@@ -21,6 +21,10 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BackgroundPattern
+import com.fskeyboard.ime.ui.BackgroundPatterns
+import com.fskeyboard.ime.ui.BackgroundSpacing
+import com.fskeyboard.ime.ui.GradientAngle
 import com.fskeyboard.ime.ui.CandidateLook
 import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.CandidateStyle
@@ -420,6 +424,7 @@ internal class ThemeEditorPage(
             ThemeSection.THEME_QUICK -> R.string.theme_section_quick
             ThemeSection.THEME_SHARE -> R.string.theme_section_share
             ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
+            ThemeSection.BACKGROUND_PATTERN -> R.string.theme_section_pattern
             ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
             ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
             ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
@@ -537,6 +542,74 @@ internal class ThemeEditorPage(
             ThemeItem.GRADIENT_BOTTOM -> addColor(R.string.theme_gradient_bottom, side().backgroundEnd) { spec, c ->
                 ThemeEdits.gradientBottom(spec, night, c)
             }
+            ThemeItem.GRADIENT_ANGLE -> {
+                val angles = GradientAngle.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_gradient_angle)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_gradient_vertical),
+                            s(R.string.theme_gradient_diagonal),
+                            s(R.string.theme_gradient_horizontal),
+                        ),
+                        angles.indexOf(shape.gradientAngle),
+                    ) { index -> edit { ThemeEdits.gradientAngle(it, angles[index]) } },
+                )
+            }
+            ThemeItem.DAILY_IMAGE -> list.addView(
+                ThemeViews.switchRow(activity, s(R.string.theme_daily_image), shape.dailyImage) { on ->
+                    edit { ThemeEdits.dailyImage(it, on) }
+                },
+            )
+            ThemeItem.PATTERN_KIND -> {
+                val kinds = BackgroundPattern.values().toList()
+                list.addView(ThemeViews.heading(activity, s(R.string.theme_pattern)))
+                list.addView(
+                    ThemeViews.chipRow(
+                        activity,
+                        listOf(
+                            s(R.string.theme_pattern_none),
+                            s(R.string.theme_pattern_dots),
+                            s(R.string.theme_pattern_grid),
+                            s(R.string.theme_pattern_stripes),
+                            s(R.string.theme_pattern_snow),
+                        ),
+                        kinds.indexOf(shape.pattern),
+                    ) { index -> edit { ThemeEdits.pattern(it, kinds[index]) } },
+                )
+            }
+            ThemeItem.PATTERN_COLOR -> addColor(R.string.theme_pattern_color, side().patternColor) { spec, c ->
+                ThemeEdits.patternColor(spec, night, c)
+            }
+            ThemeItem.PATTERN_PERCENT -> addSlider(
+                R.string.theme_pattern_percent,
+                BackgroundPatterns.PERCENT_MIN,
+                BackgroundPatterns.PERCENT_MAX,
+                shape.patternPercent,
+                "%",
+            ) { spec, v -> ThemeEdits.patternPercent(spec, v) }
+            ThemeItem.PATTERN_SIZE -> addSlider(
+                R.string.theme_pattern_size,
+                BackgroundPatterns.SIZE_MIN_DP,
+                BackgroundPatterns.SIZE_MAX_DP,
+                shape.patternSizeDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.patternSize(spec, v) }
+            ThemeItem.SIDE_PADDING -> addSlider(
+                R.string.theme_side_padding,
+                0,
+                BackgroundSpacing.MAX_SIDE_DP,
+                shape.sidePaddingDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.sidePadding(spec, v) }
+            ThemeItem.BOTTOM_PADDING -> addSlider(
+                R.string.theme_bottom_padding,
+                0,
+                BackgroundSpacing.MAX_BOTTOM_DP,
+                shape.bottomPaddingDp,
+                " dp",
+            ) { spec, v -> ThemeEdits.bottomPadding(spec, v) }
             ThemeItem.DIM -> addSlider(R.string.theme_dim, 0, 80, shape.dimPercent, "%") { spec, v ->
                 ThemeEdits.withShape(spec) { it.copy(dimPercent = v) }
             }

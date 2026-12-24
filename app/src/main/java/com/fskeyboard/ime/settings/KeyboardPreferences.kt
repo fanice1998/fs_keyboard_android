@@ -130,6 +130,13 @@ internal class KeyboardPreferences(context: Context) {
         editor.apply()
     }
 
+    /** The latest day the daily picture was drawn for, or null before the first time. Not part of a theme. */
+    fun dailyImageDay(): Long? = if (prefs.contains(KEY_DAILY_IMAGE_DAY)) prefs.getLong(KEY_DAILY_IMAGE_DAY, 0L) else null
+
+    fun setDailyImageDay(day: Long) {
+        prefs.edit().putLong(KEY_DAILY_IMAGE_DAY, day).apply()
+    }
+
     fun hasThemeSpec(): Boolean = prefs.contains(KEY_THEME_SPEC)
 
     /**
@@ -422,6 +429,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_PREVIEW = "key_preview_enabled"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_THEME_SPEC = ThemeSpec.PREF_KEY
+        const val KEY_DAILY_IMAGE_DAY = "theme_daily_image_day"
         const val KEY_FORGET_UNUSED = "forget_unused_predictions"
         const val KEY_ZHUYIN_CORRECTION = "zhuyin_correction_enabled"
         const val KEY_SENSE_BY_CONTEXT = "zhuyin_sense_by_context"

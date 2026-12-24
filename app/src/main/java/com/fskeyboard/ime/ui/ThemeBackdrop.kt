@@ -2,6 +2,7 @@ package com.fskeyboard.ime.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
@@ -41,6 +42,9 @@ internal data class BackdropParams(
     val position: ImagePosition,
     /** Radius of the two top corners in pixels. 0 keeps the square edge. */
     val cornerPx: Float = 0f,
+    val gradientAngle: GradientAngle = GradientAngle.VERTICAL,
+    /** A pattern over the base and the picture, under the keys. */
+    val pattern: PatternSpec = PatternSpec.NONE,
 )
 
 /**
@@ -68,6 +72,9 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     private var queued = false
     private var gradient: LinearGradient? = null
     private var gradientKey = 0L
+    private var tile: Bitmap? = null
+    private var tileSpec: PatternSpec? = null
+    private val tilePaint = Paint()
     private var windowAlpha = 255
     private var liveOn = false
     private var liveScaleX = 1f
@@ -96,6 +103,7 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
     fun configure(next: BackdropParams) {
         if (next == params) return
         params = next
+        rebuildTile(next.pattern)
         rebuildClip()
         invalidateSelf()
         queue()
@@ -137,6 +145,26 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
         requested = null
         liveOn = false
         if (old != null) retire(old)
+        tilePaint.shader = null
+        tileSpec = null
+        tile?.let { retire(it) }
+        tile = null
+    }
+
+    /** One small repeating tile, made when the pattern changes and never while drawing. */
+    private fun rebuildTile(spec: PatternSpec) {
+        if (spec == tileSpec) return
+        tileSpec = spec
+        tilePaint.shader = null
+        val old = tile
+        tile = null
+        if (old != null) retire(old)
+        if (!spec.active) return
+        val pixels = BackgroundPatterns.tile(spec)
+        val made = Bitmap.createBitmap(spec.edgePx, spec.edgePx, Bitmap.Config.ARGB_8888)
+        made.setPixels(pixels, 0, spec.edgePx, 0, 0, spec.edgePx, spec.edgePx)
+        tile = made
+        tilePaint.shader = BitmapShader(made, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     }
 
     /** Built when the size or the corner changes, never while drawing. */
@@ -233,8 +261,18 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
                 canvas.drawBitmap(shown, null, dst, paint)
             }
         }
+        drawPattern(canvas)
         if (layered) canvas.restore()
         if (rounded) canvas.restoreToCount(clipSave)
+    }
+
+    /** The tile repeats from the corner of the whole keyboard, so no seam shows between its parts. */
+    private fun drawPattern(canvas: Canvas) {
+        if (tile == null || tilePaint.shader == null) return
+        val save = canvas.save()
+        canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.drawRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat(), tilePaint)
+        canvas.restoreToCount(save)
     }
 
     private fun drawBase(canvas: Canvas, now: BackdropParams) {
@@ -244,14 +282,22 @@ internal class ThemeBackdropDrawable(context: Context) : Drawable() {
             return
         }
         val bottom = now.backgroundEnd or OPAQUE
-        val key = (bounds.height().toLong() shl 40) xor (top.toLong() shl 8) xor bottom.toLong()
+        val key = (bounds.height().toLong() shl 40) xor (bounds.width().toLong() shl 20) xor
+            (top.toLong() shl 8) xor bottom.toLong() xor (now.gradientAngle.ordinal.toLong() shl 60)
         var shader = gradient
         if (shader == null || gradientKey != key) {
-            shader = LinearGradient(
-                0f,
+            val line = GradientGeometry.line(
+                now.gradientAngle,
+                bounds.left.toFloat(),
                 bounds.top.toFloat(),
-                0f,
-                bounds.bottom.toFloat(),
+                bounds.width().toFloat(),
+                bounds.height().toFloat(),
+            )
+            shader = LinearGradient(
+                line.x0,
+                line.y0,
+                line.x1,
+                line.y1,
                 top,
                 bottom,
                 Shader.TileMode.CLAMP,

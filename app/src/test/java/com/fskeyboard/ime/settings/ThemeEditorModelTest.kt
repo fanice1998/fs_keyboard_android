@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.settings
 
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BackgroundPattern
 import com.fskeyboard.ime.ui.CornerHint
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
@@ -167,6 +168,7 @@ class ThemeEditorModelTest {
                             keyLayout = layout,
                             animation = if (on) KeyAnimation.SNOW else KeyAnimation.NONE,
                             keySound = if (on) KeySound.WOOD else KeySound.NONE,
+                            pattern = if (on) BackgroundPattern.SNOW else BackgroundPattern.NONE,
                         )
                     }
                 }
@@ -213,7 +215,12 @@ class ThemeEditorModelTest {
     @Test
     fun sectionsFollowTheirTab() {
         assertEquals(
-            listOf(ThemeSection.BACKGROUND_IMAGE, ThemeSection.BACKGROUND_FRAME, ThemeSection.BACKGROUND_SPACING),
+            listOf(
+                ThemeSection.BACKGROUND_IMAGE,
+                ThemeSection.BACKGROUND_PATTERN,
+                ThemeSection.BACKGROUND_FRAME,
+                ThemeSection.BACKGROUND_SPACING,
+            ),
             ThemeEditorRules.sections(ThemeTab.BACKGROUND, paper.shape),
         )
         assertEquals(

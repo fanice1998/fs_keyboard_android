@@ -79,11 +79,12 @@ internal object ThemeLegibility {
     private fun samplesFor(spec: ThemeSpec, night: Boolean, given: List<Int>): List<Int> {
         if (spec.shape.keyLayout != KeyLayout.BARE || spec.shape.backgroundKind == BackgroundKind.IMAGE) return given
         val side = spec.side(night)
-        return if (spec.shape.backgroundKind == BackgroundKind.SOLID) {
+        val plain = if (spec.shape.backgroundKind == BackgroundKind.SOLID) {
             listOf(side.background)
         } else {
             listOf(side.background, side.backgroundEnd)
         }
+        return BackgroundPatterns.withPattern(plain, spec.shape, side)
     }
 
     private const val MAX_ROUNDS = 4
@@ -278,7 +279,7 @@ internal object ThemeLegibility {
     }
 
     private fun candidateBehind(shape: ThemeShape, side: ThemeSide, background: List<Int>): List<Int> {
-        val clear = shape.backgroundKind != BackgroundKind.SOLID && !shape.candidateBarOwn
+        val clear = shape.hasBackdrop && !shape.candidateBarOwn
         return if (clear) background else listOf(side.candidateBar.solidColor())
     }
 
