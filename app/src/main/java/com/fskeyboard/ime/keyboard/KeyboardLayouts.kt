@@ -80,8 +80,9 @@ internal object KeyboardLayouts {
                     weight = 1.15f,
                     secondary = KeyAction.KeyboardList,
                 ),
-                // Labelled as a space bar; while composing it marks 平聲.
-                KeySpec("空格", KeyAction.Space, weight = 4.6f, role = KeyRole.SPACE),
+                emojiKey().copy(weight = 1.15f),
+                // While composing it marks 平聲.
+                spaceKey(3.45f),
                 enterKey(enter, 1.85f),
             ),
         )
@@ -89,7 +90,7 @@ internal object KeyboardLayouts {
 
     /**
      * Daiqian zhuyin in four rows of ten, the arrangement on a computer keyboard.
-     * ㄦ sits on the bottom row. The key where an emoji would be is the language key.
+     * ㄦ sits on the bottom row.
      * Corner hints and long-press symbols are not keys yet.
      */
     private fun zhuyinComputer(enter: EnterChoice): List<KeyRow> {
@@ -108,7 +109,8 @@ internal object KeyboardLayouts {
                     weight = 1.05f,
                     secondary = KeyAction.KeyboardList,
                 ),
-                KeySpec("注音", KeyAction.Space, weight = 3.2f, role = KeyRole.SPACE),
+                emojiKey().copy(weight = 1.05f),
+                spaceKey(2.15f),
                 bopomofoKey(er, 0.95f),
                 deleteKey().copy(weight = 1f),
                 enterKey(enter, 1.4f),
@@ -154,10 +156,11 @@ internal object KeyboardLayouts {
                 weight = 1f,
                 secondary = KeyAction.KeyboardList,
             ),
-            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+            emojiKey(),
+            spaceKey(),
         )
         val right = listOf(
-            KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+            spaceKey(),
             deleteKey(),
             enterKey(enter, 1f),
         )
@@ -165,12 +168,15 @@ internal object KeyboardLayouts {
             left,
             right,
             wide = false,
-            leftWidths = listOf(1f, 1f, 4f),
+            leftWidths = listOf(1f, 1f, 1f, 3f),
             rightWidths = listOf(1.5f, 2f, 1.5f),
         )
     }
 
-    /** Landscape ten-column zhuyin. Five keys a side, and ㄦ stays on the right. */
+    /**
+     * Landscape ten-column zhuyin. Five keys a side, and ㄦ stays on the right. No emoji key: it
+     * would leave the left space bar only one cell.
+     */
     private fun zhuyinComputerSplit(enter: EnterChoice): List<KeyRow> {
         val phonetic = ZhuyinLayout.rows.map { row ->
             val keys = if (row.last().label == "ㄦ") row.dropLast(1) else row
@@ -187,10 +193,10 @@ internal object KeyboardLayouts {
                 weight = 1f,
                 secondary = KeyAction.KeyboardList,
             ),
-            KeySpec("注音", KeyAction.Space, role = KeyRole.SPACE),
+            spaceKey(),
         )
         val right = listOf(
-            KeySpec("注音", KeyAction.Space, role = KeyRole.SPACE),
+            spaceKey(),
             bopomofoKey(er),
             deleteKey(),
             enterKey(enter, 1f),
@@ -229,7 +235,7 @@ internal object KeyboardLayouts {
             bottom.drop(4) + period,
             wide = true,
         )
-        val comma = emojiKey(computerKeys, computerMap)
+        val emoji = emojiKey(computerKeys, computerMap)
         val lead = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
         } else {
@@ -244,9 +250,9 @@ internal object KeyboardLayouts {
             )
         }
         rows += splitRow(
-            lead + comma + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+            lead + emoji + spaceKey(),
             listOf(
-                KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                spaceKey(),
                 deleteKey(computerKeys, computerMap),
                 enterKey(enter, 1f),
             ),
@@ -277,7 +283,7 @@ internal object KeyboardLayouts {
                 letters("zxcvbnm", upper, computerKeys, computerMap) +
                 deleteKey(computerKeys, computerMap),
         )
-        val comma = emojiKey(computerKeys, computerMap)
+        val emoji = emojiKey(computerKeys, computerMap).copy(weight = 1.15f)
         val period = if (computerKeys) keyed(".", computerKeys, computerMap) else periodKey()
         val leading = if (computerKeys) {
             listOf(latinCtrlKey(), latinLanguageKey())
@@ -292,7 +298,7 @@ internal object KeyboardLayouts {
                 ),
             )
         }
-        rows += KeyRow(leading + comma + space() + period + enterKey(enter, 1.7f))
+        rows += KeyRow(leading + emoji + spaceKey(3.85f) + period + enterKey(enter, 1.7f))
         return rows
     }
 
@@ -349,7 +355,7 @@ internal object KeyboardLayouts {
                 KeyRow(listOf(page) + symbolKeys(third).map { it.copy(weight = wide) } + deleteKey()),
                 KeyRow(
                     bottomLead +
-                        KeySpec("空格", KeyAction.Space, weight = 4.6f, role = KeyRole.SPACE) +
+                        spaceKey(4.6f) +
                         enterKey(enter, 1.85f),
                 ),
             )
@@ -367,9 +373,9 @@ internal object KeyboardLayouts {
             splitRow(symbolKeys(second).take(5), symbolKeys(second).drop(5), wide = true),
             splitRow(leftThird, rightThird, wide = true, leftWidths = leftWidths, rightWidths = rightWidths),
             splitRow(
-                bottomLead + KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                bottomLead + spaceKey(),
                 listOf(
-                    KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE),
+                    spaceKey(),
                     deleteKey(),
                     enterKey(enter, 1f),
                 ),
@@ -398,7 +404,7 @@ internal object KeyboardLayouts {
                     iconKey(KeyIcon.SYMBOLS, KeyAction.SetMode(KeyboardMode.SYMBOLS), 1.45f),
                     globeKey(1.15f),
                     clearKey(1.3f),
-                    KeySpec("空格", KeyAction.Space, weight = 3.3f, role = KeyRole.SPACE),
+                    spaceKey(3.3f),
                     enterKey(enter, 1.85f),
                 ),
             )
@@ -421,7 +427,7 @@ internal object KeyboardLayouts {
             marks("「」", "？！"),
             splitRow(
                 listOf(clearKey(1f)),
-                listOf(KeySpec("空格", KeyAction.Space, role = KeyRole.SPACE)),
+                listOf(spaceKey()),
                 wide = false,
                 leftWidths = listOf(2f),
                 rightWidths = listOf(3.5f),
@@ -504,7 +510,7 @@ internal object KeyboardLayouts {
         )
         val delete = deleteKey().copy(weight = 1f)
         val enterKey = enterKey(enter, 1f)
-        val space = char(' ', label = "␣")
+        val space = char(' ', label = "空格").copy(icon = KeyIcon.SPACE)
         val top = KeyRow(listOf(digit('1'), digit('2'), digit('3'), delete))
         fun body(right1: KeySpec, right2: KeySpec) = listOf(
             KeyRow(listOf(digit('4'), digit('5'), digit('6'), right1)),
@@ -636,7 +642,9 @@ internal object KeyboardLayouts {
         secondary = secondary,
     )
 
-    private fun space() = KeySpec("空格", KeyAction.Space, weight = 4f, role = KeyRole.SPACE)
+    /** Every space bar. A theme may put its own words in place of the icon. */
+    private fun spaceKey(weight: Float = 1f) =
+        KeySpec("空格", KeyAction.Space, weight = weight, role = KeyRole.SPACE, icon = KeyIcon.SPACE)
 
     /**
      * The period key of the native English bottom row, split by a diagonal:
@@ -652,11 +660,9 @@ internal object KeyboardLayouts {
         diagonal = "," to ".",
     )
 
-    private const val EMOJI_KEY_LABEL = "😀"
-
     /**
-     * The emoji keyboard switch on the English bottom row, where the comma key
-     * used to be. A tap switches to [KeyboardMode.EMOJI]. In computer mode the
+     * The switch to [KeyboardMode.EMOJI], right after the globe on the zhuyin and English bottom
+     * rows. On the English one it is where the comma key used to be. In computer mode the
      * comma position's old swipes (grave, meta) stay on this key, and the comma
      * itself is flicked from m down-left. On the plain layout the comma lives on
      * the period key as the upper-left flick.
@@ -665,8 +671,10 @@ internal object KeyboardLayouts {
         computerKeys: Boolean = false,
         computerMap: ComputerKeyMap = ComputerKeyMap.DEFAULT,
     ): KeySpec = KeySpec(
-        label = EMOJI_KEY_LABEL,
+        label = "表情",
         action = KeyAction.SetMode(KeyboardMode.EMOJI),
+        role = KeyRole.ACTION,
+        icon = KeyIcon.SMILE,
         swipes = if (computerKeys) computerMap.swipes(',') else emptyMap(),
     )
 }

@@ -257,7 +257,11 @@
     <string name="theme_corner_hint">角落小字</string>
     <string name="theme_hint_none">無</string>
     <string name="theme_hint_qwerty">英文鍵位</string>
-    <string name="theme_space_text">空白鍵的字（最多 8 個字，留空就不顯示）</string>
+    <string name="theme_space_shows">空白鍵上面</string>
+    <string name="theme_space_icon">圖示</string>
+    <string name="theme_space_words">自己的字</string>
+    <string name="theme_space_blank">不顯示</string>
+    <string name="theme_space_text">空白鍵的字（最多 8 個字）</string>
     <string name="theme_space_text_reset">還原預設</string>
     <string name="theme_zone_mode">注音分區</string>
     <string name="theme_zone_off">關</string>
