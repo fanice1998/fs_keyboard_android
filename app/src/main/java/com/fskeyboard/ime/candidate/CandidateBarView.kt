@@ -60,7 +60,6 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     private val reading = TextView(context)
     /** Tools shown while nothing is typed. Never over a candidate, and the bar does not change height. */
     private val tools = LinearLayout(context)
-    private var toolList: List<IdleTool> = emptyList()
     private var toolsBuilt: List<IdleTool> = emptyList()
     private var toolColor = 0
     private val strip = CandidateStrip(context)
@@ -166,9 +165,10 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         if (list != toolsBuilt) {
             toolsBuilt = list
             tools.removeAllViews()
+            // New buttons start in the system's text color, so they are colored below even when the theme is the same.
+            toolColor = 0
             for (tool in list) tools.addView(toolButton(tool), LayoutParams(dp(IdleTools.MIN_WIDTH_DP), dp(IdleTools.MIN_HEIGHT_DP)))
         }
-        toolList = list
         if (toolColor != chrome.text) {
             toolColor = chrome.text
             for (i in 0 until tools.childCount) (tools.getChildAt(i) as? TextView)?.setTextColor(chrome.text)
