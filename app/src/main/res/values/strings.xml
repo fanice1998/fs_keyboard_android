@@ -529,8 +529,8 @@
     <string name="licence_select_note">CC BY-SA 4.0。底模是 Funmula 的 0c-sequence-d512（MIT），我們用 CC0 句子和中文維基百科的句子再訓練過。</string>
     <string name="licence_huiyi">會意模型</string>
     <string name="licence_huiyi_note">CC BY-SA 4.0。來自善解 BopoMola，訓練資料有中文維基百科、Tatoeba 和 OpenSubtitles 等。我們轉成 ONNX 格式，並重新量化。</string>
-    <string name="licence_next">下一個詞、英文詞和注音表</string>
-    <string name="licence_next_note">小麥注音（MIT）、萊比錫語料庫 Leipzig Corpora Collection（CC BY）、全字庫（政府資料開放授權）、Unicode，以及善解 BopoMola 的規則表（CC0）。都整理和轉換過。</string>
+    <string name="licence_next">下一個詞、英文詞、注音表和表情搜尋</string>
+    <string name="licence_next_note">小麥注音（MIT）、萊比錫語料庫 Leipzig Corpora Collection（CC BY）、全字庫（政府資料開放授權）、Unicode 的字和表情資料（Unicode License V3），以及善解 BopoMola 的規則表（CC0）。都整理和轉換過。</string>
     <string name="licence_share_alike">飛雪詞庫、選字模型和會意可以自由使用、修改和分享，商業用途也可以，條件是標示來源，改過的版本也用 CC BY-SA 4.0 分享。</string>
     <string name="licence_words_missing">這個版本沒有附飛雪的詞庫和模型，所以沒有列出它們的來源。</string>
     <string name="licences_fonts">字型</string>
