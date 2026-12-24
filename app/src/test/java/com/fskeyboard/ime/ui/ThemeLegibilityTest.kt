@@ -109,4 +109,43 @@ class ThemeLegibilityTest {
         assertTrue(fixed.shape.keyThroughPercent < 80)
         assertEquals(0, fixed.shape.keyThroughPercent % 2)
     }
+
+    @Test
+    fun theWashIsWhiteByDayAndBlackByNight() {
+        val dark = 0xFF202020.toInt()
+        val light = 0xFFE0E0E0.toInt()
+        val white = 0xFFFFFFFF.toInt()
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val shape = paper.shape.copy(backgroundKind = BackgroundKind.IMAGE, keyThroughPercent = 60)
+        val day = paper.copy(shape = shape)
+        val dayWashed = paper.copy(shape = shape.copy(dimPercent = 60))
+        // Dark text on light keys over a dark picture: a white wash helps.
+        assertTrue(ThemeLegibility.keys(dayWashed, false, listOf(dark)) > ThemeLegibility.keys(day, false, listOf(dark)))
+        // White text on dark keys over a light picture: a black wash helps.
+        val side = paper.dark.copy(label = white, spaceLabel = white)
+        val nightTheme = paper.copy(dark = side, shape = shape)
+        val nightWashed = nightTheme.copy(shape = shape.copy(dimPercent = 60))
+        assertTrue(
+            ThemeLegibility.keys(nightWashed, true, listOf(light)) > ThemeLegibility.keys(nightTheme, true, listOf(light)),
+        )
+    }
+
+    @Test
+    fun aMidToneKeyStillGetsReadableText() {
+        // Neither #111111 nor white reaches 4.5 on this grey.
+        val grey = 0xFF797979.toInt()
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val spec = paper.copy(light = paper.light.copy(key = grey, label = grey, spaceLabel = grey))
+        val fixed = ThemeLegibility.fix(spec, false, listOf(grey))
+        assertTrue(ThemeLegibility.keys(fixed, false, listOf(grey)) >= threshold)
+    }
+
+    @Test
+    fun aWeakSpaceHintDoesNotChangeTheLabel() {
+        val paper = ThemeSpec.of(KeyboardTheme.paper())
+        val spec = paper.copy(light = paper.light.copy(spaceLabel = 0xFFEEEEEE.toInt()))
+        val fixed = ThemeLegibility.fix(spec, false, listOf(paper.light.background))
+        assertEquals(paper.light.label, fixed.light.label)
+        assertEquals(paper.light.label, fixed.light.spaceLabel)
+    }
 }

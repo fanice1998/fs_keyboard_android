@@ -17,21 +17,22 @@ internal object ThemeLegibility {
     /** Worst contrast over key labels (normal and function keys) and the space key's hint. */
     fun keys(spec: ThemeSpec, night: Boolean, backgroundSamples: List<Int>): Double {
         val side = spec.side(night)
-        val behind = dimmed(spec.shape, side, backgroundSamples)
+        val behind = dimmed(spec.shape, side, night, backgroundSamples)
         return worstKeys(side, spec.shape, behind)
     }
 
     /** Worst contrast over the candidate text on the selected and the unselected face. */
     fun candidates(spec: ThemeSpec, night: Boolean, backgroundSamples: List<Int>): Double {
         val side = spec.side(night)
-        val behind = candidateBehind(spec.shape, side, dimmed(spec.shape, side, backgroundSamples))
+        val behind = candidateBehind(spec.shape, side, dimmed(spec.shape, side, night, backgroundSamples))
         return worstCandidates(side, spec.shape, behind)
     }
 
     /**
      * Returns [spec] itself when both groups already pass. Otherwise, for each failing group:
-     * lower the see-through share by 2 at a time, then switch the text to #111111 or white,
-     * then move the function key (or selected chip) face away from the text. Always ends passing.
+     * lower the see-through share by 2 at a time, then switch the text to #111111 or white (pure
+     * black on the few mid tones where neither is enough), then move the function key (or selected
+     * chip) face away from the text. Always ends passing.
      */
     fun fix(spec: ThemeSpec, night: Boolean, backgroundSamples: List<Int>): ThemeSpec {
         var next = spec
@@ -53,10 +54,13 @@ internal object ThemeLegibility {
         }
         if (keys(next, night, samples) >= THRESHOLD) return next
         val side = next.side(night)
+        // Only the space key's hint fails: give it the label color and keep the chosen label.
+        val hintOnly = withSide(next, night, side.copy(spaceLabel = side.label))
+        if (keys(hintOnly, night, samples) >= THRESHOLD) return hintOnly
         val text = betterText(side.key)
         next = withSide(next, night, side.copy(label = text, spaceLabel = text))
         if (keys(next, night, samples) >= THRESHOLD) return next
-        val away = if (text == DARK_TEXT) LIGHT_TEXT else BLACK
+        val away = if (text == LIGHT_TEXT) BLACK else LIGHT_TEXT
         val base = next
         val action = awayFrom(base.side(night).keyAction, away) { face ->
             keys(withSide(base, night, base.side(night).copy(keyAction = face)), night, samples)
@@ -75,7 +79,7 @@ internal object ThemeLegibility {
         val text = betterText(side.candidateUnselected)
         next = withSide(next, night, side.copy(candidateText = text))
         if (candidates(next, night, samples) >= THRESHOLD) return next
-        val away = if (text == DARK_TEXT) LIGHT_TEXT else BLACK
+        val away = if (text == LIGHT_TEXT) BLACK else LIGHT_TEXT
         val base = next
         val selected = awayFrom(base.side(night).candidateSelected, away) { face ->
             candidates(withSide(base, night, base.side(night).copy(candidateSelected = face)), night, samples)
@@ -94,16 +98,20 @@ internal object ThemeLegibility {
 
     private const val STEPS = 20
 
-    private fun betterText(face: Int): Int =
-        if (contrastRatio(DARK_TEXT, face) >= contrastRatio(LIGHT_TEXT, face)) DARK_TEXT else LIGHT_TEXT
+    /** On some mid tones neither #111111 nor white reaches the threshold. Pure black does. */
+    private fun betterText(face: Int): Int {
+        val text = if (contrastRatio(DARK_TEXT, face) >= contrastRatio(LIGHT_TEXT, face)) DARK_TEXT else LIGHT_TEXT
+        return if (contrastRatio(text, face) >= THRESHOLD) text else BLACK
+    }
 
     private fun withSide(spec: ThemeSpec, night: Boolean, side: ThemeSide): ThemeSpec =
         if (night) spec.copy(dark = side) else spec.copy(light = side)
 
-    /** The samples after the dim layer, which darkens whatever the background is. */
-    private fun dimmed(shape: ThemeShape, side: ThemeSide, samples: List<Int>): List<Int> {
-        val dim = shape.dimPercent.coerceIn(0, 80) / 100f
-        return samples.ifEmpty { listOf(side.background) }.map { mix(it.solidColor(), BLACK, dim) }
+    /** The samples after the wash [ThemeBackdropDrawable] puts on a picture: white by day, black by night. */
+    private fun dimmed(shape: ThemeShape, side: ThemeSide, night: Boolean, samples: List<Int>): List<Int> {
+        val dim = if (shape.backgroundKind == BackgroundKind.IMAGE) shape.dimPercent.coerceIn(0, 80) / 100f else 0f
+        val wash = if (night) BLACK else LIGHT_TEXT
+        return samples.ifEmpty { listOf(side.background) }.map { mix(it.solidColor(), wash, dim) }
     }
 
     private fun candidateBehind(shape: ThemeShape, side: ThemeSide, background: List<Int>): List<Int> {
