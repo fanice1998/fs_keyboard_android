@@ -237,6 +237,13 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     /** A theme before a photo swap, and the saved theme that keeps the photos it had. */
     private val photosBefore = IdentityHashMap<ThemeSpec, String>()
 
+    fun photoSteps(): Map<ThemeSpec, String> = photosBefore
+
+    /** The steps of the screen that was there before the phone was turned. The keys are the same objects. */
+    fun adoptPhotoSteps(steps: Map<ThemeSpec, String>) {
+        photosBefore.putAll(steps)
+    }
+
     private fun applySaved(theme: SavedTheme) {
         if (busy) return
         if (!theme.hasPhoto) {

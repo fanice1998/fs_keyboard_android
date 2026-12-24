@@ -256,6 +256,36 @@ class ThemeEditorModelTest {
     }
 
     @Test
+    fun thePlaceInTheEditorComesBack() {
+        val nav = ThemeEditorNav()
+        nav.select(ThemeSection.KEYS_BORDER)
+        nav.select(ThemeSection.FEEL_VIBRATION)
+        nav.selectTab(ThemeTab.KEYS)
+        nav.keyGroup = KeyGroup.SPACE
+        val place = ThemeEditorPlace(
+            tab = nav.tab.name,
+            sections = nav.remembered().map { it.name },
+            keyGroup = nav.keyGroup.name,
+            panel = PreviewPanel.EMOJI.name,
+            night = true,
+            expanded = false,
+            scroll = 120,
+            positionOpen = true,
+        )
+        val read = ThemeEditorPlace.decode(place.encode())
+        assertEquals(place, read)
+        val back = ThemeEditorNav()
+        back.restore(read!!)
+        assertEquals(ThemeTab.KEYS, back.tab)
+        assertEquals(ThemeSection.KEYS_BORDER, back.section(paper.shape))
+        assertEquals(KeyGroup.SPACE, back.keyGroup)
+        back.selectTab(ThemeTab.FEEL)
+        assertEquals(ThemeSection.FEEL_VIBRATION, back.section(paper.shape))
+        assertEquals(null, ThemeEditorPlace.decode(null))
+        assertEquals(null, ThemeEditorPlace.decode("KEYS|nonsense"))
+    }
+
+    @Test
     fun tappingThePreviewJumpsToTheMatchingSection() {
         assertEquals(ThemeSection.KEYS_COLORS, PreviewJump.section(PreviewTarget.KEY, ThemeTab.BACKGROUND))
         assertEquals(ThemeSection.CANDIDATES_COLORS, PreviewJump.section(PreviewTarget.CANDIDATE, ThemeTab.KEYS))

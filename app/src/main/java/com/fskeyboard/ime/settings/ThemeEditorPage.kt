@@ -81,7 +81,7 @@ internal class ThemeEditorPage(
     private val nav = ThemeEditorNav()
     private var panelChoice = PreviewPanel.ZHUYIN
     private var expanded = false
-    private val undo = ThemeUndoStack()
+    private var undo = ThemeUndoStack()
     private var released = false
     private var active = false
 
@@ -192,17 +192,52 @@ internal class ThemeEditorPage(
     // Lifecycle, called by the settings activity
     // ---------------------------------------------------------------
 
-    /** The page was opened. Starts from what is stored, with a fresh undo list. */
-    fun onShown() {
+    /**
+     * The page was opened. Starts from what is stored, with a fresh undo list. After the phone was
+     * turned, [state] is what [saveState] gave and [kept] what [keepSteps] gave, and the page is
+     * back where it was.
+     */
+    fun onShown(state: String? = null, kept: Any? = null) {
         if (released) return
         active = true
         current = loadThemeSpec(activity)
         night = activity.isNightMode()
         undo.clear()
         closePosition()
+        val place = ThemeEditorPlace.decode(state)
+        if (place != null) {
+            nav.restore(place)
+            night = place.night
+            panelChoice = PreviewPanel.values().firstOrNull { it.name == place.panel } ?: panelChoice
+            expanded = place.expanded
+        }
+        if (kept is KeptSteps) {
+            undo = kept.undo
+            shelf.adoptPhotoSteps(kept.photos)
+        }
         refreshAll()
         preview.setActive(true)
+        if (place == null) return
+        listScroll.post { listScroll.scrollTo(0, place.scroll) }
+        if (place.positionOpen && imageAvailable(current.image(night), dir(), night)) openPosition()
     }
+
+    /** Where the user is on the page, for [onShown] after the phone was turned. */
+    fun saveState(): String = ThemeEditorPlace(
+        tab = nav.tab.name,
+        sections = nav.remembered().map { it.name },
+        keyGroup = nav.keyGroup.name,
+        panel = panelChoice.name,
+        night = night,
+        expanded = expanded,
+        scroll = listScroll.scrollY,
+        positionOpen = positionScreen != null,
+    ).encode()
+
+    private class KeptSteps(val undo: ThemeUndoStack, val photos: Map<ThemeSpec, String>)
+
+    /** The undo steps, and the photos that go with them. */
+    fun keepSteps(): Any = KeptSteps(undo, shelf.photoSteps())
 
     /** The page was left. */
     fun onHidden() {
@@ -218,6 +253,8 @@ internal class ThemeEditorPage(
      */
     fun onPaused() {
         if (released) return
+        // The boxes are built again after a turn of the phone, so a text still being typed is saved now.
+        if (activity.isChangingConfigurations) activity.currentFocus?.clearFocus()
         preview.setActive(false)
         positionScreen?.setActive(false)
     }
