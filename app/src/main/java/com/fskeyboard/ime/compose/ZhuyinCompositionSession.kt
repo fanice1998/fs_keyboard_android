@@ -23,6 +23,7 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.latency.Phase0Timing
 import com.fskeyboard.ime.lexicon.Lexicon
 import com.fskeyboard.ime.selection.SelectionResult
+import com.fskeyboard.ime.selection.StableFront
 
 private const val ZHUYIN_SUPPLEMENT_LIMIT = 8
 
@@ -102,7 +103,11 @@ internal class ZhuyinCompositionSession(
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
     /** Redoes the full selection once deleting stops. Null never redoes it. */
     private val settle: DeleteSettle? = null,
+    /** Shows the engine's own sentence once typing pauses. Null leaves every row as the engine gave it. */
+    private val pause: DeleteSettle? = null,
 ) : Composer {
+    /** Keeps the front of a long sentence still between pauses. */
+    private val stable: StableFront? = pause?.let { StableFront() }
     private var deleting = false
 
     /** This delete is a repeat of a hold: change the reading, look nothing up and show no candidates. */
@@ -212,6 +217,7 @@ internal class ZhuyinCompositionSession(
     /** Drops the chain and the unused syllable buffer. The engine frame stays. */
     fun cancelSettle() {
         settle?.cancel()
+        pause?.cancel()
     }
 
     fun dropChain() {
@@ -416,6 +422,7 @@ internal class ZhuyinCompositionSession(
     fun acceptCandidate(candidate: Candidate): Boolean {
         settle?.cancel()
         host.invalidateSelection()
+        forgetFront()
         if (candidate.source == CandidateSource.SYNTHETIC &&
             (holdingSentence || !chain.isEmpty || pendingTone.isNotEmpty())
         ) {
@@ -729,9 +736,24 @@ internal class ZhuyinCompositionSession(
     fun applyDeferred(result: SelectionResult) {
         if (chain.isEmpty || host.mode() != KeyboardMode.ZHUYIN) return
         result.reorder?.let { lastReorder = it }
+        show(if (stable == null) result else stable.reordered(result) ?: return)
+    }
+
+    /** Typing paused: the sentence held still so far gives way to the engine's own. */
+    private fun showOwnSentence() {
+        if (chain.isEmpty || host.mode() != KeyboardMode.ZHUYIN) return
+        show(stable?.settle() ?: return)
+    }
+
+    private fun show(result: SelectionResult) {
         offeredHint = result.hint
         servedByLingxi = result.rankLocked
         presentComposition(chain.text, result.candidates)
+    }
+
+    private fun forgetFront() {
+        pause?.cancel()
+        stable?.clear()
     }
 
     /**
@@ -740,19 +762,27 @@ internal class ZhuyinCompositionSession(
      * The controller's [ZhuyinHost.propose] owns that lookup.
      */
     private fun offer(readings: List<SyllableReading>): List<Candidate> {
+        pause?.cancel()
         if (readings.isEmpty()) {
+            stable?.clear()
             // lookup used to clear the tail even when there was nothing to read.
             host.resetSelection()
             offeredHint = ""
             return emptyList()
         }
         if (held) {
+            // The row is empty until the hold ends, so there is no front to keep.
+            stable?.clear()
             offeredHint = ""
             return emptyList()
         }
         host.noteKeyStarted(keyStartedNs)
         if (deleting) host.noteDeleting()
-        val result = host.propose(frame, readingForLookup(readings), rankLocked = false)
+        val asked = readingForLookup(readings)
+        val proposed = host.propose(frame, asked, rankLocked = false)
+        val result = stable?.typed(asked, proposed) ?: proposed
+        // A delete is followed by [redoAfterDelete], which asks the engine again and shows that.
+        if (!deleting || settle == null) pause?.arm { showOwnSentence() }
         result.reorder?.let { lastReorder = it }
         offeredHint = result.hint
         servedByLingxi = result.rankLocked
@@ -990,6 +1020,7 @@ internal class ZhuyinCompositionSession(
         if (span.reading.isNotEmpty()) {
             chain.insertFront(span.reading)
         }
+        forgetFront()
         holdingSentence = true
         host.edit { showHeld() }
     }
@@ -1020,6 +1051,7 @@ internal class ZhuyinCompositionSession(
     private fun clearChain() {
         settle?.cancel()
         host.invalidateSelection()
+        forgetFront()
         touchLog?.endRun()
         chain.clear()
         correction = null
