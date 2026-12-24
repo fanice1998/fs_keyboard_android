@@ -117,6 +117,8 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
+    // android.jar has only empty org.json classes outside Robolectric, and the engine reads its models' JSON.
+    testImplementation("org.json:json:20250517")
     androidTestImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
