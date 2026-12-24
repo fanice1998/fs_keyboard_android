@@ -18,6 +18,9 @@ LAYOUTS = ROOT / "app/src/main/java/com/fskeyboard/ime/keyboard/KeyboardLayouts.
 OUT = ROOT / "app/src/main/res/font"
 # Extra words for the space and Enter keys.
 WORDS = "空格白注音英文飛雪換行完成送出搜尋前往下一個全形半"
+# The keys and tabs of the panels: strings.xml (voice_*, handwriting_hint) and the emoji categories.
+WORDS += "取消說完了回到鍵盤在這裡寫字手寫清除"
+WORDS += "歷史表情手勢人物動物自然食物飲料活動物件符號旅行地點旗幟"
 FONTS = {
     "round": ("Chiron GoRound TC", "FsKeys Round", (400, 500, 700)),
     "soft": ("Huninn", "FsKeys Soft", (400,)),

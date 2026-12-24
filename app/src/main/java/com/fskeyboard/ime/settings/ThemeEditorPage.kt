@@ -388,14 +388,20 @@ internal class ThemeEditorPage(
                 refreshPreview()
             }
         } else {
-            val panels = listOf(PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.EMOJI, PreviewPanel.HANDWRITING)
+            val panels = listOf(
+                PreviewPanel.ZHUYIN, PreviewPanel.ENGLISH, PreviewPanel.NUMBER, PreviewPanel.SYMBOLS,
+                PreviewPanel.EMOJI, PreviewPanel.HANDWRITING, PreviewPanel.VOICE,
+            )
             ThemeViews.chipRow(
                 activity,
                 listOf(
                     activity.getString(R.string.theme_panel_zhuyin),
                     activity.getString(R.string.theme_panel_english),
+                    activity.getString(R.string.theme_panel_number),
+                    activity.getString(R.string.theme_panel_symbols),
                     activity.getString(R.string.theme_panel_emoji),
                     activity.getString(R.string.theme_panel_handwriting),
+                    activity.getString(R.string.theme_panel_voice),
                 ),
                 panels.indexOf(panelChoice),
             ) { index ->

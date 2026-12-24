@@ -750,7 +750,7 @@ internal class CandidateController(
             is KeyAction.Punctuation -> deliverPunctuation(action.text)
             is KeyAction.SetMode -> setMode(action.mode)
             KeyAction.NextKeyboard -> chooseKeyboard(KeyboardSwitch.next(home, base, handwritingListed()))
-            KeyAction.Shift, KeyAction.KeyboardList, KeyAction.ClearInk -> Unit
+            KeyAction.Shift, KeyAction.KeyboardList, KeyAction.ClearInk, is KeyAction.Panel -> Unit
             KeyAction.Backspace -> deliverBackspace()
             else -> {
                 if (action is KeyAction.Space || action is KeyAction.Character ||

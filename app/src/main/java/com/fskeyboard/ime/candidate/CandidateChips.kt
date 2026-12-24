@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.TextView
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.CandidateLook
 import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.CandidateStyle
 import com.fskeyboard.ime.ui.candidateFaceFill
@@ -75,9 +76,9 @@ internal object CandidateChips {
 
     fun labelOf(candidate: Candidate): String = candidate.visibleLabel()
 
-    fun rounded(host: View, color: Int): GradientDrawable {
+    fun rounded(host: View, color: Int, cornerDp: Int = CandidateLook.DEFAULT_CORNER_DP): GradientDrawable {
         return GradientDrawable().apply {
-            cornerRadius = host.dp(8).toFloat()
+            cornerRadius = host.dp(cornerDp).toFloat()
             setColor(color)
         }
     }

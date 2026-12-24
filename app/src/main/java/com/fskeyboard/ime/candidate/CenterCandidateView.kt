@@ -12,6 +12,9 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import com.fskeyboard.ime.ui.CandidateChrome
+import com.fskeyboard.ime.ui.PanelColors
+import com.fskeyboard.ime.ui.PanelLook
+import com.fskeyboard.ime.ui.ThemedPanel
 import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.dp
 
@@ -21,7 +24,7 @@ import com.fskeyboard.ime.ui.dp
  * is one. Below it the candidates sit two to a row in a scrolling grid. The
  * background is transparent, so an empty view shows the keyboard behind it.
  */
-internal class CenterCandidateView(context: Context) : LinearLayout(context) {
+internal class CenterCandidateView(context: Context) : LinearLayout(context), ThemedPanel {
     var onCandidate: (Candidate) -> Unit = {}
     var onCandidateHold: (View, Candidate) -> Unit = { _, _ -> }
 
@@ -42,6 +45,11 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context) {
     private var shown: List<Candidate> = emptyList()
     private var shownSyllables = 0
     private var shownChrome: CandidateChrome? = null
+
+    /** The reading's card has the colors of the bubble that shows it in portrait. */
+    override fun applyLook(look: PanelLook) {
+        line.colors = look.colors
+    }
 
     init {
         orientation = VERTICAL
@@ -110,6 +118,12 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context) {
         private var hint = ""
         private var message = ""
         private var messageColor = 0
+        var colors: PanelColors = PanelColors.stock(false)
+            set(value) {
+                if (field == value) return
+                field = value
+                invalidate()
+            }
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
         private val paint = TextPaint(Paint.ANTI_ALIAS_FLAG)
         private val card = RectF()
@@ -150,16 +164,16 @@ internal class CenterCandidateView(context: Context) : LinearLayout(context) {
             val cardWidth = (paint.measureText(label) + padX * 2).coerceAtMost(width.toFloat())
             val left = (width - cardWidth) / 2f
             card.set(left, dp(2).toFloat(), left + cardWidth, height - dp(2).toFloat())
-            fill.color = CompositionPreview.FILL
+            fill.color = colors.bubbleFill
             val corner = dp(8).toFloat()
             canvas.drawRoundRect(card, corner, corner, fill)
             val available = (cardWidth - padX * 2).coerceAtLeast(0f)
-            paint.color = CompositionPreview.TEXT
+            paint.color = colors.bubbleText
             val head = TextUtils.ellipsize(reading, paint, available, TextUtils.TruncateAt.END)
             canvas.drawText(head, 0, head.length, left + padX, baseline, paint)
             if (hint.isNotEmpty() && head.length == reading.length) {
                 val used = paint.measureText(reading)
-                paint.color = CompositionPreview.HINT
+                paint.color = colors.bubbleHint
                 val tail = TextUtils.ellipsize(
                     hint, paint, (available - used).coerceAtLeast(0f), TextUtils.TruncateAt.END,
                 )

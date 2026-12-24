@@ -24,7 +24,7 @@ internal object CandidateWeightMenu {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
-            background = CandidateChips.rounded(anchor, palette.candidateFace)
+            background = CandidateChips.rounded(anchor, palette.candidateFace, palette.candidateCornerDp)
         }
         val popup = PopupWindow(row, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true)
         popup.isOutsideTouchable = true

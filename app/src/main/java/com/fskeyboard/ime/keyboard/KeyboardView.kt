@@ -20,6 +20,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.usesCenterCandidates
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
@@ -45,6 +46,7 @@ import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyKind
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyLook
+import com.fskeyboard.ime.ui.OwnDefaults
 import com.fskeyboard.ime.ui.PathOp
 import com.fskeyboard.ime.ui.ShadowLayer
 import com.fskeyboard.ime.ui.KeyShape
@@ -342,6 +344,31 @@ internal class KeyboardView(context: Context) : View(context) {
         return true
     }
 
+    /**
+     * Keys a panel puts where it wants, in place of the rows. The emoji and voice panels lay a view
+     * like this over themselves, so their keys are drawn, pressed and heard the same way as every
+     * other key and no theme option has to be repeated there. A finger beside the keys goes through
+     * to the panel. Null is a normal keyboard.
+     */
+    var placed: List<PlacedKey>? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (width > 0 && height > 0) layoutKeys(width, height)
+            invalidate()
+        }
+
+    /** The theme's key sound, for something a panel draws itself, like an emoji. */
+    fun playKeySound() {
+        val resolved = paintResolved
+        sounds.play(resolved.keySound, resolved.keySoundVolume)
+    }
+
+    /** Snow or glow over [face]. The other animations move or cover a key face, which an emoji has not. */
+    fun playFloating(face: RectF) {
+        if (KeyEffects.overlay(paintResolved.animation)) startAnim(face)
+    }
+
     private var mode = KeyboardMode.ZHUYIN
     private var base = KeyboardMode.ZHUYIN
     private var home = KeyboardMode.ZHUYIN
@@ -419,8 +446,12 @@ internal class KeyboardView(context: Context) : View(context) {
     private var paintResolved: ResolvedKeyboard = defaultFromTheme()
         set(value) {
             field = value
+            writingLook = null
             rebuildDraws()
         }
+
+    /** Kept, because the page is drawn again for every bit of a stroke. */
+    private var writingLook: WritingLook? = null
     private var backgroundBitmap: Bitmap? = null
     private var backgroundMtime = Long.MIN_VALUE
     private var loggedBlitMtime = Long.MIN_VALUE
@@ -578,36 +609,84 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun writingBorderPx(): Float = KeyShape.borderPx(paintResolved.borderDp, resources.displayMetrics.density)
 
-    /** How the writing area looks: a big key of the theme. Read while drawing. */
-    fun writingLook(): WritingLook {
+    private fun writingCornerPx(): Float {
         val resolved = paintResolved
         val corner = when (resolved.layout) {
             KeyLayout.GRID -> 0f
             KeyLayout.BARE -> KeyLook.BARE_CORNER_DP
             else -> resolved.cornerDp.toFloat().coerceAtMost(MAX_WRITING_CORNER_DP)
         }
+        return corner * resources.displayMetrics.density
+    }
+
+    private fun writingRadii(width: Float, height: Float): FloatArray = KeyLook.radii(
+        paintResolved.cornerKind,
+        writingCornerPx(),
+        width,
+        height,
+        KeyLook.LEAF_SMALL_MAX_DP * resources.displayMetrics.density,
+    )
+
+    /**
+     * How the writing area looks at this size: a big key of the theme, with its corners, border and
+     * cap side. Only the gloss is left out, because dark ink has to be read on it from top to bottom.
+     * The shadow is drawn by this view, under everything.
+     */
+    fun writingLook(width: Float, height: Float): WritingLook {
+        writingLook?.takeIf { it.width == width && it.height == height }?.let { return it }
+        val resolved = paintResolved
+        val density = resources.displayMetrics.density
+        val layout = resolved.layout
+        val bare = layout == KeyLayout.BARE
+        val grid = layout == KeyLayout.GRID
+        val cap = layout == KeyLayout.CAP
         val key = resolved.palette.key
+        val lined = resolved.borderStyle == KeyBorderStyle.FULL || grid || bare
+        val layers = KeyShape.layers(
+            cell = KeyBounds(0f, 0f, width, height),
+            style = when {
+                cap -> KeyBorderStyle.BOTTOM
+                lined -> KeyBorderStyle.FULL
+                else -> resolved.borderStyle
+            },
+            borderDp = when {
+                cap -> resolved.capDepthDp.toFloat()
+                bare -> 1f
+                else -> resolved.borderDp
+            },
+            cornerDp = writingCornerPx() / density,
+            density = density,
+            split = false,
+        )
+        val kind = if (grid || bare) CornerKind.ROUND else resolved.cornerKind
+        val radii = writingRadii(layers.face.width, layers.face.height)
+        val plain = kind == CornerKind.ROUND
+        val under = layers.under
+        val line = layers.line
         return WritingLook(
             // Bare keys have no face, so the area is only a faint one over the background, with a thin edge.
-            fill = if (resolved.layout == KeyLayout.BARE) {
-                (key and 0x00FFFFFF) or (KeyLook.bareFaceAlpha() shl 24)
-            } else {
-                key
-            },
+            fill = if (bare) (key and 0x00FFFFFF) or (KeyLook.bareFaceAlpha() shl 24) else key,
             ink = resolved.labelColor,
             hint = resolved.palette.hint,
-            border = when {
-                resolved.drawBorder || resolved.layout == KeyLayout.GRID -> resolved.borderColor
-                resolved.layout == KeyLayout.BARE -> (resolved.palette.hint and 0x00FFFFFF) or (BARE_WRITING_EDGE_ALPHA shl 24)
-                else -> null
-            },
-            borderPx = if (resolved.drawBorder || resolved.layout == KeyLayout.GRID) {
-                writingBorderPx()
+            border = if (bare) (resolved.palette.hint and 0x00FFFFFF) or (BARE_WRITING_EDGE_ALPHA shl 24) else resolved.borderColor,
+            borderPx = layers.lineWidth,
+            side = if (cap) KeyLook.capSide(key, resolved.capDarken) else resolved.borderColor,
+            face = rectOf(layers.face),
+            facePath = if (plain) null else pathOf(KeyLook.outline(kind, layers.face, radii)),
+            under = under?.let { rectOf(it) },
+            underPath = if (plain || under == null) null else pathOf(KeyLook.outline(kind, under, radii)),
+            line = line?.let { rectOf(it) },
+            linePath = if (plain || line == null) {
+                null
             } else {
-                resources.displayMetrics.density
+                pathOf(KeyLook.outline(kind, line, KeyLook.shrunk(radii, layers.lineWidth / 2f)))
             },
-            cornerPx = corner * resources.displayMetrics.density,
-        )
+            cornerPx = layers.radius,
+            lineCornerPx = layers.lineRadius,
+            typeface = if (resolved.text.isStock) null else KeyFonts.forText(context, resolved.text, context.getString(R.string.handwriting_hint)),
+            width = width,
+            height = height,
+        ).also { writingLook = it }
     }
 
     /** The globe key in this view, so its list can open above it. Null when there is none. */
@@ -650,6 +729,10 @@ internal class KeyboardView(context: Context) : View(context) {
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
+        if (placed != null) {
+            setMeasuredDimension(width, MeasureSpec.getSize(heightMeasureSpec))
+            return
+        }
         val height = if (split && width > 0 && rows.isNotEmpty()) {
             (rows.size * splitMetrics(width.toFloat(), rows.size).rowHeight).toInt().coerceAtLeast(1)
         } else {
@@ -888,7 +971,10 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN && writing()) return false
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            if (writing()) return false
+            if (placed != null && boxes.none { it.rect.contains(event.x, event.y) }) return false
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
@@ -1598,6 +1684,12 @@ internal class KeyboardView(context: Context) : View(context) {
         boxes.clear()
         draws.clear()
         zhuyinAreas = emptyList()
+        val own = placed
+        if (own != null) {
+            for (key in own) boxes += KeyBox(key.spec, key.hit, key.cell, round = key.round)
+            rebuildDraws()
+            return
+        }
         if (rows.isEmpty() || width == 0 || height == 0) return
         val sidePx = sideSpacePx()
         val pad = dp(3).toFloat() + sidePx
@@ -1753,7 +1845,7 @@ internal class KeyboardView(context: Context) : View(context) {
             val box = boxes[i]
             val flag = flags?.get(i) ?: JoinFlags(left = false, right = false)
             var cell = KeyLook.face(cells[i], layout, gapX, gapY, flag)
-            val pill = resolved.tonePill && box.spec.role == KeyRole.TONE &&
+            val pill = box.round || resolved.tonePill && box.spec.role == KeyRole.TONE &&
                 (layout == KeyLayout.SPLIT || layout == KeyLayout.CAP)
             if (pill) {
                 val side = minOf(cell.width, cell.height)
@@ -1762,9 +1854,9 @@ internal class KeyboardView(context: Context) : View(context) {
                 cell = KeyBounds(cx - side / 2f, cy - side / 2f, cx + side / 2f, cy + side / 2f)
             }
             val cornerDp = when {
+                pill -> 100f
                 layout == KeyLayout.GRID -> 0f
                 layout == KeyLayout.BARE -> KeyLook.BARE_CORNER_DP
-                pill -> 100f
                 else -> resolved.cornerDp.toFloat()
             }
             val kind = if (pill || layout == KeyLayout.GRID || layout == KeyLayout.BARE) {
@@ -1776,7 +1868,12 @@ internal class KeyboardView(context: Context) : View(context) {
             val cap = layout == KeyLayout.CAP
             val layers = KeyShape.layers(
                 cell = cell,
-                style = if (cap) KeyBorderStyle.BOTTOM else resolved.borderStyle,
+                style = when {
+                    cap -> KeyBorderStyle.BOTTOM
+                    // A round key has no cell lines to share, so in the grid it carries its own.
+                    box.round && layout == KeyLayout.GRID -> KeyBorderStyle.FULL
+                    else -> resolved.borderStyle
+                },
                 borderDp = if (cap) resolved.capDepthDp.toFloat() else resolved.borderDp,
                 cornerDp = cornerDp,
                 density = density,
@@ -1840,7 +1937,7 @@ internal class KeyboardView(context: Context) : View(context) {
             if (layout == KeyLayout.JOINED && flag.right) {
                 d.seam = rectOf(KeyLook.seam(layers.face, density))
             }
-            if (edges != null) {
+            if (edges != null && !box.round) {
                 val width = KeyShape.borderPx(resolved.borderDp, density)
                 d.grid = KeyLook.gridLines(cell, width, edges[i]).map { rectOf(it) }.toTypedArray()
             }
@@ -1850,6 +1947,18 @@ internal class KeyboardView(context: Context) : View(context) {
                 )
             }
             draws += d
+        }
+        val area = if (casts) writingArea(width, height) else null
+        if (area != null) {
+            val page = boundsOf(area)
+            val radius = writingCornerPx()
+            val path = if (resolved.cornerKind == CornerKind.ROUND) {
+                null
+            } else {
+                pathOf(KeyLook.outline(resolved.cornerKind, page, writingRadii(page.width, page.height)))
+            }
+            shadowShapes += ShadowShape(area, radius, path)
+            if (path != null) hole?.addPath(path) else hole?.addRoundRect(area, radius, radius, Path.Direction.CW)
         }
         shadowHole = hole
     }
@@ -2087,11 +2196,16 @@ internal class KeyboardView(context: Context) : View(context) {
         canvas.drawText(text, x, baseline, swipeLabel)
     }
 
+    /** The chosen direction of a computer key. A theme with its own colors marks it with its accent. */
     private fun swipeInk(): Int {
+        val resolved = paintResolved
+        if (resolved.swipeColor != null) return resolved.swipeColor
         return if (resolvedNight) Color.parseColor("#8EB4F0") else Color.parseColor("#2F6FDB")
     }
 
     private fun swipeOnInk(): Int {
+        val chosen = paintResolved.swipeColor
+        if (chosen != null) return OwnDefaults.inkOn(chosen)
         return if (resolvedNight) Color.parseColor("#1C1C1E") else Color.WHITE
     }
 
@@ -2359,6 +2473,8 @@ internal class KeyboardView(context: Context) : View(context) {
         val rect: RectF,
         val face: RectF = rect,
         val touch: RectF = face,
+        /** Drawn as a circle in every key style. */
+        val round: Boolean = false,
     )
 
     private val haptics by lazy { TapHaptics(context) }
@@ -2381,14 +2497,37 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 }
 
-/** Colors and shape of the writing area, taken from the keys around it. [border] null draws none. */
+/** Colors and shape of the writing area, taken from the keys around it. A null path is a plain rounded rectangle. */
 internal class WritingLook(
     val fill: Int,
     val ink: Int,
     val hint: Int,
-    val border: Int?,
+    val border: Int,
     val borderPx: Float,
+    /** Color of [under]: the cap side, or the border under a key that only has a bottom edge. */
+    val side: Int,
+    val face: RectF,
+    val facePath: Path?,
+    val under: RectF?,
+    val underPath: Path?,
+    val line: RectF?,
+    val linePath: Path?,
     val cornerPx: Float,
+    val lineCornerPx: Float,
+    val typeface: android.graphics.Typeface?,
+    val width: Float,
+    val height: Float,
+)
+
+/**
+ * A key that a panel places itself. [cell] is what a row would give it, gap included. A finger
+ * counts inside [hit]. A [round] key is a circle in every key style.
+ */
+internal data class PlacedKey(
+    val spec: KeySpec,
+    val cell: RectF,
+    val hit: RectF = cell,
+    val round: Boolean = false,
 )
 
 /** Half-open edges, matching a key rectangle. */

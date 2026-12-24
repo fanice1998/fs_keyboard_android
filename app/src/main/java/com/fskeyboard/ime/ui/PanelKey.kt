@@ -3,13 +3,34 @@ package com.fskeyboard.ime.ui
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.InsetDrawable
 import android.view.View
+import android.view.ViewGroup
 
 private const val PANEL_KEY_GAP_DP = 2f
 
 /**
- * Fills a key of the emoji or handwriting panel. Stock panels keep their square fill. A theme
- * rounds it like the main keys, with a small gap so neighbors do not touch. The view keeps its
- * padding, so its size does not change.
+ * What a panel beside the keys draws with. [keys] is the same look the keys have, for the keys on
+ * the panel. It is null while nothing of the theme was changed: panels then keep the keys they had
+ * before themes.
+ */
+internal data class PanelLook(val colors: PanelColors, val keys: ResolvedKeyboard?, val night: Boolean)
+
+/**
+ * A panel that takes the place of the keys. The keyboard hands the theme to every one of these on
+ * its stage, so a new panel only has to implement this to follow the theme.
+ */
+internal interface ThemedPanel {
+    fun applyLook(look: PanelLook)
+}
+
+/** Hands [look] to every panel directly inside this view. */
+internal fun ViewGroup.applyLookToPanels(look: PanelLook) {
+    for (index in 0 until childCount) (getChildAt(index) as? ThemedPanel)?.applyLook(look)
+}
+
+/**
+ * Fills a small button that is not a key, like the retry button of the handwriting page. The stock
+ * look keeps its square fill. A theme rounds it like the main keys. The view keeps its padding, so
+ * its size does not change. Real keys on a panel go through [com.fskeyboard.ime.keyboard.KeyboardView.placed] instead.
  */
 internal fun View.setPanelKeyFill(colors: PanelColors) {
     if (colors.keyCornerDp <= 0) {
