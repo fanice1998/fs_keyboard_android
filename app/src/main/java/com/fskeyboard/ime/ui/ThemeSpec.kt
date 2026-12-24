@@ -171,6 +171,7 @@ internal data class ThemeSpec(
 
     fun resolved(night: Boolean, appearanceDir: File?): ResolvedKeyboard {
         val s = side(night)
+        val through = 100 - shape.keyThroughPercent.coerceIn(0, 80)
         val palette = KeyboardPalette(
             background = s.background,
             key = colorWithAlpha(s.key, through),
@@ -181,7 +182,6 @@ internal data class ThemeSpec(
             accent = s.accent,
             keyPreview = s.keyPreview,
         )
-        val through = 100 - shape.keyThroughPercent.coerceIn(0, 80)
         val drawBorder = shape.keyBorderStyle == KeyBorderStyle.FULL
         val borderDp = if (drawBorder) shape.keyBorderDp.roundToInt().coerceAtLeast(1) else 0
         val image = if (shape.backgroundKind == BackgroundKind.IMAGE && appearanceDir != null) {

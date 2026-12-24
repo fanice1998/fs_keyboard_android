@@ -1495,7 +1495,12 @@ class FsKeyboardService : InputMethodService() {
             // Label the switch-back key before the surface is shown. onExit
             // reads the same base (pending is this state).
             if (emojiMode) emojiView?.returnBase = state.base
-            keyboard?.visibility = if (emojiMode || inkMode) View.GONE else View.VISIBLE
+            keyboard?.visibility = when {
+                emojiMode || inkMode -> View.GONE
+                // The voice screen may be clear over a picture, so the keys must stay hidden under it.
+                voiceOpen -> View.INVISIBLE
+                else -> View.VISIBLE
+            }
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
             if (inkMode) {
                 // The panel draws itself; the key view keeps its last mode.
@@ -1517,7 +1522,7 @@ class FsKeyboardService : InputMethodService() {
                 candidateBar?.render(CandidateUiState(), candidateChrome)
                 compositionPreview?.hide()
                 showPanel(false)
-                centerCandidates?.visibility = View.VISIBLE
+                centerCandidates?.visibility = if (voiceOpen) View.INVISIBLE else View.VISIBLE
                 centerCandidates?.render(
                     state.candidates,
                     state.preview,
@@ -1578,6 +1583,7 @@ class FsKeyboardService : InputMethodService() {
         showPanel(false)
         voiceOpen = true
         keyboard?.visibility = View.INVISIBLE
+        if (centerActive) centerCandidates?.visibility = View.INVISIBLE
         val view = voiceView ?: return
         view.listening = false
         view.partial = ""
@@ -1636,6 +1642,7 @@ class FsKeyboardService : InputMethodService() {
         voiceView?.message = ""
         voiceView?.visibility = View.GONE
         keyboard?.visibility = View.VISIBLE
+        if (centerActive) centerCandidates?.visibility = View.VISIBLE
     }
 
     private fun destroySpeech() {
