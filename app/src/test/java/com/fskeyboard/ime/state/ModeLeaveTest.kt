@@ -8,7 +8,6 @@ import com.fskeyboard.ime.candidate.CandidateController
 import com.fskeyboard.ime.candidate.ImeUiState
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -114,7 +113,6 @@ class ModeLeaveTest {
         val info = EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT }
         return CandidateController(
             context = object : ContextWrapper(null) {},
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { info },
             onUi = { states.add(it) },

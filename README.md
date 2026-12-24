@@ -12,9 +12,7 @@ Android 台灣注音輸入法骨架。Kotlin `InputMethodService` 負責鍵盤�
   -> CandidateController
   -> ZhuyinEngine（ChiaKeySession）
   -> EngineSnapshot（每個候選帶著原本的 engineIndex）
-  -> CandidatePipeline
-       -> CandidateReranker
-       -> OutputScript（只轉換 reranker 新增的詞）
+  -> CandidatePresenter（使用者偏好，再依長度分段）
   -> 候選列
 ```
 
@@ -31,9 +29,7 @@ app/src/main/java/com/fskeyboard/ime/
   keyboard/                     標準注音、英文、符號，三種版面
   candidate/                    候選列、點選、上屏
   engine/                       ZhuyinEngine、ChiaKeySession、詞庫下載
-  rerank/                       候選重排。OnnxCandidateRanker、字元特徵或字串、ONNX 載入
-  settings/                   系統鍵盤設定頁，開關神經重排
-  script/                       只給「非引擎候選」用的字形轉換
+  settings/                     系統鍵盤設定頁
 app/src/main/cpp/chiakey_jni.cpp  ChiaKey C API 的薄封裝
 app/src/main/assets/rime/shared 注音方案、示範詞庫、OpenCC t2tw / s2tw 設定
 third_party/librime/            不再建置、不再連結
@@ -43,8 +39,6 @@ tools/install-shared-data.sh    複製 OpenCC 字典
 注音引擎是 `ZhuyinEngine`，實作是 `ChiaKeySession`。
 
 `ZhuyinLayout` 是注音鍵位的唯一來源。鍵盤顯示注音符號，`KeyAction.Bopomofo` 把注音字形交給 ChiaKey。方案裡的 `algebra` 與 `preedit_format` 必須和這張表一致。
-
-Rime 已經用 `t2tw` 轉過的候選不要再轉一次。`CandidatePipeline` 只對 `SYNTHETIC` 候選呼叫 `OutputScript`。預設是原樣返回；若 reranker 會吐出尚未對齊臺灣標準的新詞，再換上真正的轉換器。
 
 ## 鍵盤
 
@@ -65,55 +59,6 @@ Rime 已經用 `t2tw` 轉過的候選不要再轉一次。`CandidatePipeline` �
 底部可切到英文或符號。英文版面的「注」回到注音。候選列右側的「臺 / 通」切換方案選項 `zh_tw`：`臺` 是 OpenCC `t2tw`（臺灣標準），`通` 是關掉 filter 後的詞庫原文。候選詞有內容說明，自繪按鍵還沒有無障礙節點。
 
 ChiaKey 詞庫還沒就緒時，注音鍵會在候選列提示下載，不會把注音送進引擎。
-
-## 神經重排
-
-`FsKeyboardService` 啟動時建立 `OnnxCandidateRanker`，呼叫 `load()` 一次，再放進 `CandidatePipeline`。載入在 `fskeyboard-rerank` 執行緒進行：讀 assets 的 `rerank/model.onnx`（`files/rerank/model.onnx` 已有內容就用那一份），建立 ONNX session。沒有模型檔不會讓輸入法崩潰，候選維持原本順序。
-
-模組只拿前 9 個字串，加上游標前最近 20 字，做一次推論，回傳新的順序。後面的候選保持原順序。`engineIndex` 留在原來的候選物件上。相同文字的兩筆候選不會被當成同一筆。
-
-按鍵執行緒不等推論。候選列先畫原本順序，推論在 `fskeyboard-rerank` 進行。50ms 內回來，而且使用者還沒按下一鍵，才改候選列。超過、模型丟出例外、分數數量不合、或上一筆還在跑，就留著已經顯示的順序，按鍵不會多等這 50ms。
-
-logcat 標籤 `FsKeyboard`，過濾 `latency`：
-
-```sh
-adb logcat -s FsKeyboard
-```
-
-`lookup` 是這次查詞的耗時（不含在佇列裡等待）。`infer` 是 `score()` 本身。`elapsed` 是從送出推論到結果回來，含排隊。`fallback=none` 才會改順序。`fallback=stale` 表示下一鍵已經發生。模型沒載入時只會看到 `rime=` 那一行。
-
-模型檔不進 git。CI 用 `tools/train-rerank.py` 從詞庫與 bigram 訓練後，打包進 `assets/rerank/model.onnx`。規格在 `app/src/main/assets/rerank/MODEL.txt`，作法在 `docs/rerank/onnx-model.md`。
-
-兩種輸入都實作 `RerankEncoder`，在 `FsKeyboardService` 替換：
-
-- `ContextCandidateEncoder`：字元級特徵，`features` `[1, N, 64]` 與 `mask` `[1, N]`。目前預設是這個。
-- `DirectStringEncoder`：直接送字串，`context` `[1]` 與 `candidates` `[N]`。
-
-系統設定 → 鍵盤 → FsKeyboard 注音 → 設定，可以關掉「神經重排」。關掉之後模型不會被呼叫。這個 App 沒有桌面圖示。
-
-換模型的方式：
-
-- 字元特徵、輸出仍是 `scores`：換 `files/rerank/model.onnx`。不必重開輸入法。新的 session 在重排執行緒打開，成功後才換上並關掉舊的。打開期間與失敗時，候選留在 `RuleBasedRanker` 的順序。沒有檔案時不會呼叫 `score`。Session 是 INT8 權重、CPU、intra-op 與 inter-op 各 1 條執行緒，不開 NNAPI。規格在 `app/src/main/assets/rerank/MODEL.txt`。
-- 模型吃字串：把 encoder 換成 `DirectStringEncoder()`。
-- 輸入名稱不同：做一個新的 `RerankEncoder`，傳給 `OnnxRerankModel`。
-- 不用 ONNX：做一個新的 `RerankModel`，傳給 `OnnxCandidateRanker`。
-- 窗口要大於 9，或延遲預算不同：另寫一個 `CandidateReranker`。`ScoreBoostReranker` 是不跑模型的對照實作。
-
-契約在 `CandidateReranker`：
-
-- 可以重排、刪除，或在後面加上新詞。
-- 引擎候選的 `engineIndex` 和文字都要保留。改了文字卻留著索引，選詞會套到另一個詞。
-- 新詞用負的 `engineIndex`。上屏時不會呼叫 `ZhuyinEngine.select`。
-- 神經重排只動候選列前面的 5–9 個。少於 2 個候選不會跑模型。
-
-## 降低重排延遲
-
-先看 `latency` 的 `lookup` 和 `infer` 哪一個大，再動對應的那一側。
-
-- 重排窗口預設 9。若 `infer` 隨 N 變大，在 `FsKeyboardService` 傳 `NeuralRerankConfig(windowSize = 5)`。
-- 模型量化：權重是 INT8，輸入輸出名稱維持 `MODEL.txt` 的契約。Session 固定一條 CPU 執行緒（intra-op 與 inter-op 都是 1）、`ALL_OPT`、循序執行。這種 9 列的小模型不要開 NNAPI，啟動時間通常比計算還長。
-- 非同步：鍵盤已經不等推論。50ms 後的結果直接丟棄。不要在按鍵執行緒呼叫 `rerank()`；那條同步 API 最多阻塞一個預算，只留給測試。
-- 同一個 session 一次只跑一筆。上一筆超過 50ms 時，接下來的按鍵會立刻 `BUSY`，並維持原本順序。
 
 ## JNI
 
@@ -145,7 +90,7 @@ adb logcat -s FsKeyboard
 
 ## 載入 librime 與方案
 
-注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。CI 會把當次訓練的 `model.onnx` 打進 APK；git 仍不收這個檔。
+注音走 ChiaKey，librime 不再連結。CI 不再執行 `tools/ci-engine.sh`，也不再編譯 librime。`gradle.properties` 沒有 `rime.enabled`。
 
 下面是舊的 librime 接法，現在不要做。
 
@@ -255,9 +200,7 @@ JNI `startup` 把 `shared_data_dir` 指到 shared、`user_data_dir` 指到 user�
 - 方案預設 `t2tw` 與 `enable_user_dict`
 - 詞庫是 tab 分隔的注音，聲調在音節最後
 - `rime_jni.cpp`、`RimeEngine.kt`、`RustZhuyinLexicon.kt` 不在原始碼裡
-- rerank 之後 `engineIndex` 還在
-- 神經重排只動前 9 個與最近 20 字；超過 50ms、模型失敗、載入失敗或開關關掉時維持原順序，而且非同步路徑不會等滿預算
-- 合成候選才會再做字形轉換
+- 依偏好和長度重新排序之後 `engineIndex` 還在
 - 空白鍵接受畫面上的第一個候選
 
 ```sh

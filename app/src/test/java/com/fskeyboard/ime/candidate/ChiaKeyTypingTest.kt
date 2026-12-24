@@ -11,7 +11,6 @@ import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.ZhuyinSpelling
 import com.fskeyboard.ime.lexicon.FsLexicon
 import com.fskeyboard.ime.lexicon.Row
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1250,7 +1249,6 @@ private fun chiakeyController(
     } as InputConnection
     return CandidateController(
         context = ContextWrapper(null),
-        pipeline = CandidatePipeline(),
         connection = { connection },
         editorInfo = editorInfo,
         onUi = { states.add(it) },

@@ -8,7 +8,6 @@ import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.engine.UnavailableZhuyinEngine
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import com.fskeyboard.ime.selection.SelectionContext
 import com.fskeyboard.ime.selection.SelectionEngine
 import com.fskeyboard.ime.selection.SelectionResult
@@ -65,7 +64,6 @@ class DeleteHoldTest {
         ) as InputConnection
         val controller = CandidateController(
             context = ContextWrapper(null),
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo().apply { inputType = InputType.TYPE_CLASS_TEXT } },
             onUi = { states += it },

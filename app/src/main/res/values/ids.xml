@@ -33,7 +33,6 @@
     <item name="computer_keys_row" type="id" />
     <item name="computer_key_pad" type="id" />
     <item name="computer_key_reset" type="id" />
-    <item name="rerank_switch" type="id" />
     <item name="unused_habit_switch" type="id" />
     <item name="zhuyin_correction_switch" type="id" />
     <item name="zhuyin_sense_switch" type="id" />

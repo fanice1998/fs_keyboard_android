@@ -4,7 +4,6 @@ import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -63,7 +62,6 @@ class BackspaceSelectionTest {
 
         return CandidateController(
             context = context,
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = editorInfo,
             onUi = {},

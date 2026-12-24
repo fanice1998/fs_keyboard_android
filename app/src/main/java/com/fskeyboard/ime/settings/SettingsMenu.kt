@@ -15,7 +15,6 @@ import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.keyboard.KeyboardHeight
-import com.fskeyboard.ime.rerank.RerankPreferences
 
 /** One page of the settings. The activity shows one at a time. */
 internal abstract class SettingsScreen(protected val activity: Activity, protected val prefs: KeyboardPreferences) {
@@ -73,7 +72,6 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
         )
         SettingsCategory.TYPING -> join(
             listOfNotNull(
-                if (RerankPreferences(activity).isEnabled()) s(R.string.summary_rerank) else null,
                 if (prefs.zhuyinCorrectionEnabled()) s(R.string.summary_correction) else null,
             ),
         ).ifEmpty { s(R.string.summary_all_off) }

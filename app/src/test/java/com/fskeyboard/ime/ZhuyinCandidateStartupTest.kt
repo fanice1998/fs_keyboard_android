@@ -16,7 +16,6 @@ import com.fskeyboard.ime.lingxi.LingxiSlot
 import com.fskeyboard.ime.lingxi.LingxiTables
 import com.fskeyboard.ime.lingxi.decodeLexicon
 import com.fskeyboard.ime.lingxi.encodeLexicon
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -122,7 +121,6 @@ class ZhuyinCandidateStartupTest {
         } as InputConnection
         return CandidateController(
             context = ContextWrapper(null),
-            pipeline = CandidatePipeline(),
             connection = { connection },
             editorInfo = { EditorInfo() },
             onUi = { states.add(it) },

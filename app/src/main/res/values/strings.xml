@@ -33,8 +33,6 @@
     <string name="keyboard_landscape_height_label">橫向鍵盤高度</string>
     <string name="keyboard_landscape_height_value">%1$d%%</string>
     <string name="keyboard_landscape_height_summary">手機轉橫向時用這個高度。</string>
-    <string name="rerank_switch">依前後文挑字</string>
-    <string name="rerank_summary">看游標前 20 個字，把比較可能的候選字排前面。</string>
     <string name="otp_switch">驗證碼一鍵填入</string>
     <string name="handwriting_switch">手寫鍵盤</string>
     <string name="handwriting_summary">切換鍵盤時可以換到手寫，用手指或筆都能寫，中英文可以混寫。密碼欄位不開。</string>
@@ -366,7 +364,6 @@
     <string name="computer_keys_group">點一個鍵，再點一個方向</string>
     <string name="computer_keys_how_title">怎麼用</string>
     <string name="computer_keys_how">左下角點一下是 Ctrl，語言鍵往左上滑是 Alt、往右下滑是 Fn，逗號往左上滑是反引號、往右下滑是 ⌘。\n\n這些鍵點一下只加在下一個鍵上，再點一次就取消。按住約 0.4 秒再放開會一直按著，再點一次原來的鍵才放開。\n\nFn 加 1 到 9 是 F1 到 F9，0 是 F10，o 是 F11，p 是 F12。</string>
-    <string name="rerank_summary_missing">這個版本沒有附上需要的模型，打開也不會有作用。</string>
     <string name="handwriting_models_note">由 Google ML Kit 提供，下載後在手機上辨識。</string>
     <string name="lexicon_name">詞庫</string>
     <string name="update_name">版本 %1$s</string>
@@ -385,7 +382,6 @@
     <string name="summary_vibration">震動 %1$d%%</string>
     <string name="summary_vibration_off">不震動</string>
     <string name="summary_sound">有聲音</string>
-    <string name="summary_rerank">依前後文挑字</string>
     <string name="summary_correction">自動修正</string>
     <string name="summary_all_off">都關著</string>
     <string name="summary_pen_both">鍵盤和筆都開著</string>

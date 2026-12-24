@@ -28,13 +28,6 @@ import com.fskeyboard.ime.selection.SelectionContext
 import com.fskeyboard.ime.selection.SelectionResult
 import com.fskeyboard.ime.engine.ChiaKeyFrame
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.rerank.CandidatePipeline
-import com.fskeyboard.ime.rerank.ContextCandidateEncoder
-import com.fskeyboard.ime.rerank.NeuralRerankInput
-import com.fskeyboard.ime.rerank.OnnxCandidateRanker
-import com.fskeyboard.ime.rerank.RerankLogger
-import com.fskeyboard.ime.rerank.onnx.OnnxModelStore
-import com.fskeyboard.ime.rerank.onnx.OnnxRerankModel
 import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,8 +59,6 @@ class Phase0BaselineTest {
         val rows = ArrayList<Row>()
         val header = ArrayList<String>()
         var session: ChiaKeySession? = null
-        var pipeline: CandidatePipeline? = null
-        var inferModel: OnnxRerankModel? = null
         var worker: ExecutorService? = null
         var complete = false
         try {
@@ -78,8 +69,6 @@ class Phase0BaselineTest {
             header += "heap_max: ${Runtime.getRuntime().maxMemory()}"
             header += "warmup_passes: $WARMUP_PASSES"
             header += "measured_passes: $MEASURED_PASSES"
-            header += "onnx_window: $ONNX_WINDOW"
-            header += "onnx_warmup: $ONNX_WARMUP"
             header += "corpus: ${CORPUS.joinToString("|")}"
             header += "percentile: nearest-rank (percent * n + 99) / 100 on the sample integers"
             Log.i(TAG, "latency harness heap_max=${Runtime.getRuntime().maxMemory()}")
@@ -131,39 +120,22 @@ class Phase0BaselineTest {
                 continuations = continuations,
                 partial = PartialLexicon.EMPTY,
             )
-            val store = OnnxModelStore(context)
-            val rerankModel = if (store.hasModel()) "present" else "absent"
-            header += "rerank_model: $rerankModel"
-            val keyRanker = OnnxCandidateRanker(
-                model = OnnxRerankModel(store = store, encoder = ContextCandidateEncoder()),
-                enabled = { true },
-                logger = RerankLogger { message -> Log.i(TAG, message) },
-            )
-            keyRanker.load()
-            val keyPipeline = CandidatePipeline(reranker = keyRanker)
-            pipeline = keyPipeline
-            var shown: List<Candidate> = emptyList()
-            var preedit = ""
             val preference = CandidatePreference()
             val selection = ChiaKeySelectionEngine(
                 partial = { lexicon.currentPartial() },
                 lingxi = null,
             )
             val presenter = CandidatePresenter(
-                pipeline = keyPipeline,
                 preference = preference,
-                post = { it.run() },
                 closed = { false },
-                contextBefore = { "" },
                 dropUnusedHabits = { false },
                 savePreference = { },
-                onPresented = { shown = it },
+                onPresented = { },
             )
             val host = object : ZhuyinHost {
                 override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
                 override fun commit(text: String) = Unit
                 override fun apply(snapshot: EngineSnapshot) {
-                    preedit = snapshot.preedit
                     presenter.publish(snapshot, KeyboardMode.ZHUYIN, KeyboardMode.ZHUYIN)
                 }
                 override fun edit(block: () -> Unit) = block()
@@ -217,9 +189,8 @@ class Phase0BaselineTest {
                 }
             }
 
-            fun typePhrase(phrase: String, kind: String, keepForOnnx: Boolean): List<OnnxCase> {
+            fun typePhrase(phrase: String, kind: String) {
                 clearComposition()
-                val cases = ArrayList<OnnxCase>()
                 for (ch in phrase) {
                     val label = ch.toString()
                     val action = stroke(label)
@@ -236,11 +207,7 @@ class Phase0BaselineTest {
                         TAG,
                         "latency key-to-first-candidate ns=$keyNanos lookup ns=$looked phase=$kind label=$label",
                     )
-                    if (keepForOnnx && shown.size >= ONNX_WINDOW) {
-                        cases += OnnxCase(preedit, shown.take(ONNX_WINDOW).map { it.copy() })
-                    }
                 }
-                return cases
             }
 
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
@@ -330,67 +297,25 @@ class Phase0BaselineTest {
             lexicon.replacePartial(indexed)
             InstrumentationRegistry.getInstrumentation().waitForIdleSync()
 
-            val onnxCases = ArrayList<OnnxCase>()
             onMain(10 * 60) {
                 repeat(WARMUP_PASSES) {
-                    for (phrase in CORPUS) typePhrase(phrase, "warmup", keepForOnnx = false)
+                    for (phrase in CORPUS) typePhrase(phrase, "warmup")
                 }
                 repeat(MEASURED_PASSES) {
-                    for (phrase in CORPUS) onnxCases += typePhrase(phrase, "measured", keepForOnnx = true)
+                    for (phrase in CORPUS) typePhrase(phrase, "measured")
                 }
                 clearComposition()
             }
 
-            if (rerankModel == "present") {
-                val model = OnnxRerankModel(
-                    store = OnnxModelStore(context),
-                    encoder = ContextCandidateEncoder(),
-                )
-                inferModel = model
-                val cases = onnxCases.filter { it.candidates.size == ONNX_WINDOW }
-                header += "onnx_cases: ${cases.size}"
-                try {
-                    model.load()
-                    if (cases.isNotEmpty()) {
-                        repeat(ONNX_WARMUP) { score(model, cases.first()) }
-                        for (case in cases) {
-                            val nanos = score(model, case)
-                            rows += Row("measured", "onnx_infer", nanos, "window=$ONNX_WINDOW")
-                            Log.i(TAG, "latency infer window=$ONNX_WINDOW ns=$nanos")
-                        }
-                    }
-                } catch (error: Throwable) {
-                    header += "onnx_error: ${error.javaClass.simpleName}"
-                    Log.i(TAG, "latency infer window=$ONNX_WINDOW status=failed ${error.javaClass.simpleName}")
-                }
-            } else {
-                header += "onnx_cases: 0"
-                Log.i(TAG, "latency infer window=$ONNX_WINDOW status=absent")
-            }
             complete = true
         } finally {
             header += "status: ${if (complete) "complete" else "incomplete"}"
             writeSamples(context, header, rows)
             Phase0Timing.onLookupNanos = null
-            pipeline?.close()
-            inferModel?.close()
             session?.close()
             worker?.shutdownNow()
             ChiaKeyRuntime.resetForTest()
         }
-    }
-
-    /** Wall time of [OnnxRerankModel.score], the call inside NeuralCandidateReranker.infer. */
-    private fun score(model: OnnxRerankModel, case: OnnxCase): Long {
-        val start = System.nanoTime()
-        model.score(
-            NeuralRerankInput(
-                contextBefore = "",
-                preedit = case.preedit,
-                candidates = case.candidates,
-            ),
-        )
-        return System.nanoTime() - start
     }
 
     private fun <T> onMain(timeoutSeconds: Long, block: () -> T): T {
@@ -445,7 +370,6 @@ class Phase0BaselineTest {
 
     private class FirstChar(val keyNanos: Long, val lookupNanos: Long, val scanRunning: Boolean)
 
-    private class OnnxCase(val preedit: String, val candidates: List<Candidate>)
 
     private class Row(val kind: String, val metric: String, val nanos: Long, val extra: String)
 
@@ -454,8 +378,6 @@ class Phase0BaselineTest {
         private const val LEXICON_BIN = "lexicon/lexicon.bin"
         const val WARMUP_PASSES = 1
         const val MEASURED_PASSES = 3
-        const val ONNX_WINDOW = 5
-        const val ONNX_WARMUP = 5
 
         val CORPUS: List<String> = listOf(
             "ㄉㄜ˙",

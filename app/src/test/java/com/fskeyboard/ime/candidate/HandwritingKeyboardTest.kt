@@ -6,7 +6,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
-import com.fskeyboard.ime.rerank.CandidatePipeline
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -225,7 +224,6 @@ private fun controller(
     ) as InputConnection
     return CandidateController(
         context = object : ContextWrapper(null) {},
-        pipeline = CandidatePipeline(),
         connection = { connection },
         editorInfo = editorInfo,
         onUi = { states.add(it) },
