@@ -55,6 +55,8 @@ class MailOtpListener : NotificationListenerService() {
                 runCatching { requestRebind(component(context)) }
             } else {
                 MailOtpBox.shared.clear()
+                // The static requestUnbind(ComponentName) is new in API 34. Before that, the listener
+                // unbinds itself the next time it connects, and drops what comes until then.
                 if (Build.VERSION.SDK_INT >= 34) runCatching { requestUnbind(component(context)) }
             }
         }
