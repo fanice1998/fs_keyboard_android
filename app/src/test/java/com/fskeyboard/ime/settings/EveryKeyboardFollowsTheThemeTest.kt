@@ -8,7 +8,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import com.fskeyboard.ime.R
-import com.fskeyboard.ime.emoji.EmojiCatalog
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
@@ -239,8 +238,8 @@ class EveryKeyboardFollowsTheThemeTest {
 
     @Test
     fun theKeyFontsHaveTheWordsOfThePanels() {
-        val words = listOf(R.string.voice_cancel, R.string.voice_done, R.string.voice_keyboard, R.string.handwriting_hint)
-            .map { activity.getString(it) } + EmojiCatalog.HISTORY_LABEL + EmojiCatalog.load(activity).map { it.label } + listOf("空格", "注音", "清除", "123", "#+=", "ABC")
+        val words = listOf(R.string.voice_cancel, R.string.voice_done, R.string.voice_keyboard, R.string.handwriting_hint, R.string.key_back, R.string.key_clear_ink)
+            .map { activity.getString(it) } + listOf("空格", "注音", "123", "#+=", "ABC")
         for (font in LabelFont.values()) {
             val style = KeyTextStyle(font = font)
             if (font != LabelFont.SANS) assertSame(KeyFonts.system(400), KeyFonts.forText(activity, style, "空龘"))

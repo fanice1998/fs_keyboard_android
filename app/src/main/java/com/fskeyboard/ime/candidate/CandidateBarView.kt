@@ -56,7 +56,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
             val changed = field != value
             field = value
             expand.text = if (value) "▴" else "▾"
-            expand.contentDescription = if (value) "收合候選字" else "展開候選字"
+            expand.contentDescription = context.getString(if (value) R.string.candidates_collapse else R.string.candidates_expand)
             if (!changed) return
             scroll.locked = value
             // Reset first, then stop any fling, or the old fling drags the row away again.
@@ -117,7 +117,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         scroll.addView(strip, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 
-        sideKey(expand, "▾", "展開候選字") { onExpand() }
+        sideKey(expand, "▾", context.getString(R.string.candidates_expand)) { onExpand() }
         expand.visibility = INVISIBLE
         mic.visibility = GONE
         mic.setOnClickListener { onMic() }

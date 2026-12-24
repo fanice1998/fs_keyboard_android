@@ -1,6 +1,8 @@
 package com.fskeyboard.ime.emoji
 
+import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.EnterChoice
+import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeySpec
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.KeyboardLayouts
@@ -30,13 +32,11 @@ class EmojiKeyboardTest {
 
     @Test
     fun returnKeyNamesTheLetterKeyboardItGoesBackTo() {
-        assertEquals("ABC", emojiReturnLabel(KeyboardMode.LATIN))
-        assertEquals("注", emojiReturnLabel(KeyboardMode.ZHUYIN))
-        assertEquals("返回", emojiReturnLabel(KeyboardMode.HANDWRITING))
-        for (mode in KeyboardMode.values()) {
-            if (mode == KeyboardMode.LATIN || mode == KeyboardMode.HANDWRITING) continue
-            assertEquals(mode.name, "注", emojiReturnLabel(mode))
-        }
+        fun back(home: KeyboardMode) = KeyboardLayouts.emojiRow(home, EnterChoice()).first()
+        assertEquals("ABC", back(KeyboardMode.LATIN).label)
+        assertEquals(R.string.key_back, back(KeyboardMode.HANDWRITING).words)
+        assertEquals("注", back(KeyboardMode.ZHUYIN).label)
+        for (mode in KeyboardMode.values()) assertEquals(KeyAction.SetMode(mode), back(mode).action)
     }
 
     @Test
@@ -66,7 +66,7 @@ class EmojiKeyboardTest {
         assertEquals(104, emojiKeyRowPx(520, landscape = false))
         assertEquals(100, emojiKeyRowPx(400, landscape = true))
         fun width(keys: List<KeySpec>) = keys.sumOf { it.weight.toDouble() }
-        val row = KeyboardLayouts.emojiRow(KeyboardMode.ZHUYIN, "注", EnterChoice())
+        val row = KeyboardLayouts.emojiRow(KeyboardMode.ZHUYIN, EnterChoice())
         val zhuyin = KeyboardLayouts.rows(KeyboardMode.ZHUYIN).last().keys
         assertEquals(width(zhuyin), width(row), 0.001)
         assertEquals(zhuyin.last(), row.last())

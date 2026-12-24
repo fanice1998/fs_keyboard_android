@@ -17,7 +17,7 @@ import kotlin.math.min
 /**
  * What the candidate row can offer from the clipboard.
  * [label] is the short chip. [text] is the original paste, including newlines.
- * An image clip has no [text]; [label] is [IMAGE_LABEL].
+ * An image clip has no [text] and no [label]. The chip names it in the interface language.
  */
 internal data class ClipOffer(
     val label: String,
@@ -32,8 +32,6 @@ internal data class ClipOffer(
 
 /** Code points kept on the chip before the ellipsis. The paste is never cut. */
 internal const val CLIP_LABEL_LIMIT = 18
-
-internal const val IMAGE_LABEL = "圖片"
 
 /** ClipDescription.EXTRA_IS_SENSITIVE, which has this value before Android 13 too. */
 private const val EXTRA_SENSITIVE = "android.content.extra.IS_SENSITIVE"
@@ -58,7 +56,7 @@ internal fun clipOffer(
     }
     if (!imageUri.isNullOrBlank() && !imageMime.isNullOrBlank()) {
         return ClipOffer(
-            label = IMAGE_LABEL,
+            label = "",
             imageUri = imageUri,
             imageMime = imageMime,
             copiedAt = stamp,

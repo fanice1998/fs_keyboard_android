@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.settings
 
+import android.content.Context
 import androidx.annotation.StringRes
 import com.fskeyboard.ime.R
 
@@ -19,8 +20,8 @@ internal class GestureEntry(
     @StringRes val name: Int,
     @StringRes val description: Int,
     val demo: GestureDemo,
-    /** What the gesture does, in a word: 刪除、選取、插入、換行、合併／分開. Feeds the settings row summary. */
-    val action: String,
+    /** What the gesture does, in a word. Feeds the settings row summary. */
+    @StringRes val action: Int,
     /** A gesture that can't be told apart from writing stays off, and the help page does not show it. */
     val enabled: Boolean,
 )
@@ -45,7 +46,7 @@ internal object GestureCatalog {
                     0.00f, 0.30f, 1.00f, 0.42f, 0.00f, 0.54f, 1.00f, 0.66f, 0.00f, 0.78f, 1.00f, 0.88f,
                 ),
             ),
-            action = "刪除",
+            action = R.string.gesture_action_delete,
             enabled = true,
         ),
         GestureEntry(
@@ -60,7 +61,7 @@ internal object GestureCatalog {
                     0.50f, 0.00f, 0.76f, 0.07f, 0.94f, 0.26f, 1.00f, 0.52f, 0.92f, 0.78f, 0.72f, 0.95f, 0.45f, 1.00f, 0.20f, 0.90f, 0.04f, 0.69f, 0.00f, 0.43f, 0.11f, 0.19f, 0.33f, 0.03f, 0.59f, 0.01f,
                 ),
             ),
-            action = "選取",
+            action = R.string.gesture_action_select,
             enabled = true,
         ),
         GestureEntry(
@@ -73,7 +74,7 @@ internal object GestureCatalog {
                 to = 4,
                 points = floatArrayOf(0.25f, 0.95f, 0.50f, 0.20f, 0.75f, 0.95f),
             ),
-            action = "插入",
+            action = R.string.gesture_action_insert,
             enabled = true,
         ),
         GestureEntry(
@@ -86,7 +87,7 @@ internal object GestureCatalog {
                 to = 4,
                 points = floatArrayOf(0.50f, 0.10f, 0.50f, 0.90f, 0.05f, 0.90f),
             ),
-            action = "換行",
+            action = R.string.gesture_action_newline,
             enabled = true,
         ),
         GestureEntry(
@@ -99,7 +100,7 @@ internal object GestureCatalog {
                 to = 6,
                 points = floatArrayOf(0.00f, 0.50f, 1.00f, 0.50f),
             ),
-            action = "刪除",
+            action = R.string.gesture_action_delete,
             enabled = true,
         ),
         GestureEntry(
@@ -112,7 +113,7 @@ internal object GestureCatalog {
                 to = 4,
                 points = floatArrayOf(0.10f, 0.35f, 0.25f, 0.80f, 0.50f, 0.95f, 0.75f, 0.80f, 0.90f, 0.35f),
             ),
-            action = "合併／分開",
+            action = R.string.gesture_action_joinsplit,
             enabled = true,
         ),
     )
@@ -120,9 +121,10 @@ internal object GestureCatalog {
     fun listed(entries: List<GestureEntry> = all): List<GestureEntry> = entries.filter { it.enabled }
 
     /** The settings row subtitle, built from the enabled gestures only; empty when none is enabled. */
-    fun summary(entries: List<GestureEntry> = all): String {
-        val actions = listed(entries).map { it.action }.distinct()
-        return if (actions.isEmpty()) "" else "用筆在字上" + actions.joinToString("、")
+    fun summary(context: Context, entries: List<GestureEntry> = all): String {
+        val actions = listed(entries).map { context.getString(it.action) }.distinct()
+        if (actions.isEmpty()) return ""
+        return context.getString(R.string.gestures_summary, actions.joinToString(context.getString(R.string.list_separator)))
     }
 }
 

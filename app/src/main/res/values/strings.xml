@@ -1,6 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FsKeyboard</string>
+    <string name="app_name" translatable="false">FsKeyboard</string>
+
+    <!-- Between the items of a list, and between the parts of a summary. -->
+    <string name="list_separator">、</string>
+    <string name="summary_separator">，</string>
+    <string name="percent">%1$d%%</string>
+
     <string name="ime_name">FsKeyboard 注音</string>
     <string name="subtype_zhuyin">中文（臺灣注音）</string>
     <string name="clipboard_description">剪貼簿，%1$s</string>
@@ -8,6 +14,7 @@
     <string name="clipboard_prompt_message">這是剪貼簿的內容。要清空系統剪貼簿嗎？</string>
     <string name="clipboard_clear">清空剪貼簿</string>
     <string name="clipboard_dismiss">取消</string>
+    <string name="clipboard_image">圖片</string>
     <string name="candidate_promote">提升權重</string>
     <string name="candidate_demote">降低權重</string>
     <string name="candidate_forget">刪除</string>
@@ -17,6 +24,28 @@
     <string name="emoji_key_enter">Enter</string>
     <string name="emoji_search">搜尋表情</string>
     <string name="emoji_search_nothing">找不到這個表情</string>
+    <string name="emoji_no_history">尚無歷史紀錄</string>
+
+    <!-- The tabs of the emoji keyboard, for a screen reader. -->
+    <string name="emoji_tab_history">歷史</string>
+    <string name="emoji_tab_smileys">表情</string>
+    <string name="emoji_tab_gestures">手勢</string>
+    <string name="emoji_tab_people">人物</string>
+    <string name="emoji_tab_animals">動物自然</string>
+    <string name="emoji_tab_food">食物飲料</string>
+    <string name="emoji_tab_activities">活動</string>
+    <string name="emoji_tab_objects">物件</string>
+    <string name="emoji_tab_symbols">符號</string>
+    <string name="emoji_tab_travel">旅行地點</string>
+    <string name="emoji_tab_flags">旗幟</string>
+
+    <string name="candidates_expand">展開候選字</string>
+    <string name="candidates_collapse">收合候選字</string>
+
+    <!-- On a key, so short. -->
+    <string name="key_back">返回</string>
+    <string name="key_clear_ink">清除</string>
+
     <string name="voice_permission">需要麥克風權限才能語音輸入</string>
     <string name="voice_unavailable">這台裝置沒有語音輸入</string>
     <string name="voice_failed">語音服務打不開，按麥克風再試一次</string>
@@ -26,6 +55,12 @@
     <string name="voice_failed_busy">語音服務正忙，等一下再按麥克風</string>
     <string name="voice_failed_server">語音服務沒有回應，按麥克風再試一次</string>
     <string name="voice_failed_language">手機的語音服務還不能聽這個語言</string>
+    <!-- %1$s is a list of the ways that were tried, each with the code it answered. -->
+    <string name="voice_failed_codes">代碼：%1$s</string>
+    <string name="voice_way_offline">離線</string>
+    <string name="voice_way_online">連線</string>
+    <string name="voice_way_google" translatable="false">Google</string>
+    <string name="voice_way_google_speech">Google 語音</string>
     <string name="voice_cancel">取消</string>
     <string name="voice_keyboard">回到鍵盤</string>
     <string name="voice_preparing">準備中…</string>
@@ -35,9 +70,7 @@
     <string name="voice_done">說完了</string>
     <string name="ime_settings_title">飛雪鍵盤</string>
     <string name="keyboard_height_label">鍵盤高度</string>
-    <string name="keyboard_height_value">%1$d%%</string>
     <string name="keyboard_landscape_height_label">橫向鍵盤高度</string>
-    <string name="keyboard_landscape_height_value">%1$d%%</string>
     <string name="keyboard_landscape_height_summary">手機轉橫向時用這個高度。</string>
     <string name="otp_switch">驗證碼一鍵填入</string>
     <string name="handwriting_switch">手寫鍵盤</string>
@@ -55,13 +88,25 @@
     <string name="keyboard_list_current">%1$s，使用中</string>
     <string name="handwriting_download">下載</string>
     <string name="handwriting_delete">刪除</string>
+    <string name="handwriting_download_of">下載%1$s</string>
+    <string name="handwriting_delete_of">刪除%1$s</string>
     <string name="handwriting_zh_title">中文模型</string>
     <string name="handwriting_en_title">英文模型</string>
     <string name="handwriting_downloaded">已下載，約 20 MB</string>
     <string name="handwriting_missing">還沒下載，約 20 MB</string>
     <string name="handwriting_busy">處理中…</string>
     <string name="handwriting_failed">失敗，請檢查網路</string>
+    <string name="handwriting_downloading">正在下載手寫模型（約 %1$d MB）…</string>
+    <string name="handwriting_download_failed">手寫模型下載失敗，請檢查網路。</string>
+    <string name="handwriting_not_read">辨識失敗，請再寫一次。</string>
     <string name="gestures_title">筆勢說明</string>
+    <!-- %1$s is a list of the actions below. -->
+    <string name="gestures_summary">用筆在字上%1$s</string>
+    <string name="gesture_action_delete">刪除</string>
+    <string name="gesture_action_select">選取</string>
+    <string name="gesture_action_insert">插入</string>
+    <string name="gesture_action_newline">換行</string>
+    <string name="gesture_action_joinsplit">合併／分開</string>
     <string name="gestures_footer">筆勢只在已經寫好的字上才有作用。寫在空白處的筆畫都當成字，兩筆以上的也是。</string>
     <string name="gesture_scribble_name">塗鴉刪除</string>
     <string name="gesture_scribble_desc">在字上來回塗掉，被蓋住的字就刪掉。</string>
@@ -85,8 +130,12 @@
     <string name="mail_otp_ready">已經開好。只看 Gmail 的通知，也只留驗證碼，五分鐘後忘掉。</string>
     <string name="clip_show_label">剪貼簿提示</string>
     <string name="clip_show_summary">複製後，內容在候選列顯示多久。選「一直」的話，貼過的內容也會再出現。</string>
-    <string name="clip_show_seconds">%1$d 秒</string>
-    <string name="clip_show_minutes">%1$d 分鐘</string>
+    <plurals name="clip_show_seconds">
+        <item quantity="other">%1$d 秒</item>
+    </plurals>
+    <plurals name="clip_show_minutes">
+        <item quantity="other">%1$d 分鐘</item>
+    </plurals>
     <string name="clip_show_always">一直</string>
     <string name="touch_log_switch">觸控紀錄</string>
     <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
@@ -266,6 +315,8 @@
     <string name="theme_space_shows">空白鍵上面</string>
     <string name="theme_space_icon">圖示</string>
     <string name="theme_space_words">自己的字</string>
+    <!-- What the box starts with. At most 8 characters. -->
+    <string name="theme_space_first_words">空格</string>
     <string name="theme_space_blank">不顯示</string>
     <string name="theme_space_text">空白鍵的字（最多 8 個字）</string>
     <string name="theme_space_text_reset">還原預設</string>
@@ -309,10 +360,9 @@
     <string name="theme_cand_text">文字顏色</string>
     <string name="theme_cand_through">字框透出背景</string>
     <string name="theme_legibility_ok">按鍵和候選字都看得清楚。</string>
-    <string name="theme_legibility_bad">%1$s和底色太接近，不容易看清楚。</string>
-    <string name="theme_legibility_keys">按鍵</string>
-    <string name="theme_legibility_candidates">候選字</string>
-    <string name="theme_legibility_both">按鍵和候選字</string>
+    <string name="theme_legibility_bad_keys">按鍵和底色太接近，不容易看清楚。</string>
+    <string name="theme_legibility_bad_candidates">候選字和底色太接近，不容易看清楚。</string>
+    <string name="theme_legibility_bad_both">按鍵和候選字和底色太接近，不容易看清楚。</string>
     <string name="theme_legibility_fix">幫我修</string>
     <string name="theme_color_row">%1$s，目前 %2$s，點一下更換</string>
     <string name="theme_color_hue">色相</string>
@@ -349,6 +399,7 @@
     <string name="update_checking">正在檢查…</string>
     <string name="update_current">已是最新版本。</string>
     <string name="update_available">有新版本 %1$s。</string>
+    <string name="update_chip">⬇ 更新 %1$s</string>
     <string name="update_failed">檢查失敗，稍後再試一次。</string>
     <string name="update_install">安裝</string>
     <string name="update_downloading">正在下載新版本…</string>
@@ -380,10 +431,14 @@
     <string name="handwriting_models_note">由 Google ML Kit 提供，下載後在手機上辨識。</string>
     <string name="update_name">版本 %1$s</string>
     <string name="update_idle">還沒檢查有沒有新版本。</string>
-    <string name="log_count">%1$,d 筆</string>
+    <plurals name="log_count">
+        <item quantity="other">%1$,d 筆</item>
+    </plurals>
     <string name="log_none">還沒有紀錄</string>
     <string name="log_clear">清除</string>
     <string name="log_export">匯出</string>
+    <string name="log_clear_of">清除%1$s</string>
+    <string name="log_export_of">匯出%1$s</string>
     <string name="log_clear_title">清除%1$s？</string>
     <string name="log_exported">已匯出%1$s</string>
     <string name="log_export_failed">匯出失敗，換一個位置再試一次。</string>
@@ -400,7 +455,9 @@
     <string name="summary_pen_board">只開手寫鍵盤</string>
     <string name="summary_pen_only">只用筆</string>
     <string name="summary_version">版本 %1$s</string>
-    <string name="summary_logging">正在記錄 %1$d 種</string>
+    <plurals name="summary_logging">
+        <item quantity="other">正在記錄 %1$d 種</item>
+    </plurals>
     <string name="summary_not_logging">沒有在記錄</string>
     <string name="summary_look_image">圖片背景</string>
     <string name="summary_look_solid">純色背景</string>
@@ -468,8 +525,8 @@
     <string name="theme_shelf_full">自己存的主題最多 30 套，請先刪掉一套。</string>
     <string name="theme_shelf_save_failed">空間不夠，沒有存成。原本的主題沒有改變。</string>
     <string name="theme_shelf_apply_failed">空間不夠，沒有換過去。原本的主題沒有改變。</string>
-    <string name="theme_shelf_current">，目前使用</string>
-    <string name="theme_shelf_has_photo">，含照片</string>
+    <string name="theme_shelf_current">目前使用</string>
+    <string name="theme_shelf_has_photo">含照片</string>
     <string name="theme_shelf_applied">已換成「%1$s」，可以按復原。</string>
     <string name="theme_switched">已換成「%1$s」</string>
     <string name="theme_switch_full">現在的主題還沒存，自己存的又滿 30 套了。請先到設定刪掉一套。</string>

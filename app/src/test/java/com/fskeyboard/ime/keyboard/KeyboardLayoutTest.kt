@@ -25,13 +25,13 @@ class KeyboardLayoutTest {
         assertTrue(locked.first { it.action == KeyAction.Shift }.highlighted)
         val search = KeyboardLayouts.rows(
             KeyboardMode.LATIN,
-            enter = EnterChoice(label = "搜尋", actionId = 3),
+            enter = EnterChoice(actionId = 3, runs = true),
         ).flatMap { it.keys }.first { it.action == KeyAction.Enter }
         assertEquals("", search.label)
         assertEquals(KeyIcon.RETURN, search.icon)
         val check = KeyboardLayouts.rows(
             KeyboardMode.LATIN,
-            enter = EnterChoice(label = "搜尋", actionId = 3, confirming = true),
+            enter = EnterChoice(actionId = 3, runs = true, confirming = true),
         ).flatMap { it.keys }.first { it.action == KeyAction.Enter }
         assertEquals("", check.label)
         assertEquals(KeyIcon.CHECK, check.icon)
@@ -92,7 +92,7 @@ class KeyboardLayoutTest {
         assertTrue(actions.contains(KeyAction.Backspace))
         assertTrue(actions.contains(KeyAction.Enter))
         val specs = rows.flatMap { it.keys }
-        assertEquals("空格", specs.first { it.action == KeyAction.Space }.label)
+        assertEquals("space", specs.first { it.action == KeyAction.Space }.label)
         assertEquals(KeyIcon.DELETE, specs.first { it.action == KeyAction.Backspace }.icon)
         assertEquals(KeyIcon.RETURN, specs.first { it.action == KeyAction.Enter }.icon)
         assertEquals(KeyIcon.SYMBOLS, specs.first { it.action == KeyAction.SetMode(KeyboardMode.SYMBOLS) }.icon)
@@ -132,7 +132,7 @@ class KeyboardLayoutTest {
         assertTrue(phonetic.none { it.action == KeyAction.Backspace })
         assertTrue(phonetic.all { it.secondary == null && it.holdKey == null && it.swipes.isEmpty() })
         val bottom = rows.last().keys
-        assertEquals(listOf("?123", ",", "", "表情", "空格", "ㄦ", "", ""), bottom.map { it.label })
+        assertEquals(listOf("?123", ",", "", "emoji", "space", "ㄦ", "", ""), bottom.map { it.label })
         assertEquals(KeyAction.SetMode(KeyboardMode.SYMBOLS), bottom[0].action)
         assertEquals(null, bottom[0].icon)
         assertEquals(KeyAction.Punctuation(","), bottom[1].action)
@@ -447,7 +447,7 @@ class KeyboardLayoutTest {
             val bottom = KeyboardLayouts.rows(KeyboardMode.LATIN, split = split).last().keys
             val emoji = bottom.first { it.action == KeyAction.SetMode(KeyboardMode.EMOJI) }
             assertEquals(KeyIcon.SMILE, emoji.icon)
-            assertEquals("表情", emoji.label)
+            assertEquals("emoji", emoji.label)
             assertTrue(emoji.swipes.isEmpty())
             assertTrue(emoji.extraSwipes.isEmpty())
             assertFalse(bottom.any { it.action == KeyAction.Character(',') })
@@ -480,7 +480,7 @@ class KeyboardLayoutTest {
             val keys = KeyboardLayouts.rows(mode, split = split, zhuyinComputerLayout = computer, computerKeys = computer).flatMap { it.keys }
             for (key in keys.filter { it.action == KeyAction.Space }) {
                 assertEquals("$mode", KeyIcon.SPACE, key.icon)
-                assertEquals("$mode", "空格", key.label)
+                assertEquals("$mode", "space", key.label)
             }
         }
     }

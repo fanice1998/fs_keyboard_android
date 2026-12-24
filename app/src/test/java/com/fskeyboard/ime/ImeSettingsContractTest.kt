@@ -83,7 +83,9 @@ class ImeSettingsContractTest {
             "theme_undo",
             "theme_reset",
             "theme_legibility_ok",
-            "theme_legibility_bad",
+            "theme_legibility_bad_keys",
+            "theme_legibility_bad_candidates",
+            "theme_legibility_bad_both",
             "theme_legibility_fix",
             "theme_position_done",
             "theme_position_center",
@@ -91,7 +93,7 @@ class ImeSettingsContractTest {
             assertTrue(strings.contains("name=\"$name\""))
         }
         assertTrue(strings.contains("按鍵和候選字都看得清楚。"))
-        assertTrue(strings.contains("%1\$s和底色太接近，不容易看清楚。"))
+        assertTrue(strings.contains("按鍵和底色太接近，不容易看清楚。"))
         assertTrue(strings.contains("幫我修"))
         assertTrue(strings.contains("正在讀取圖片"))
         // The editor reads and writes only the stored theme.

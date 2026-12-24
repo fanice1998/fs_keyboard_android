@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.keyboard
 
+import com.fskeyboard.ime.R
+
 internal object KeyboardLayouts {
     /**
      * [base] is the letter keyboard the symbol pages were opened from.
@@ -334,8 +336,8 @@ internal object KeyboardLayouts {
             modeKey("#+=", KeyboardMode.SYMBOLS_MORE, 1.5f)
         }
         val back = when {
-            written -> modeKey("返回", KeyboardMode.HANDWRITING, 1.45f)
-            base == KeyboardMode.ZHUYIN -> modeKey("注音", KeyboardMode.ZHUYIN, 1.45f)
+            written -> modeKey("back", KeyboardMode.HANDWRITING, 1.45f).copy(words = R.string.key_back)
+            base == KeyboardMode.ZHUYIN -> modeKey(KeyboardMark.ZHUYIN, KeyboardMode.ZHUYIN, 1.45f)
             else -> modeKey("ABC", KeyboardMode.LATIN, 1.45f)
         }
         val wide = 7f / third.size
@@ -445,7 +447,7 @@ internal object KeyboardLayouts {
         iconKey(KeyIcon.GLOBE, KeyAction.NextKeyboard, weight, secondary = KeyAction.KeyboardList)
 
     private fun clearKey(weight: Float) =
-        KeySpec("清除", KeyAction.ClearInk, weight = weight, role = KeyRole.MODIFIER)
+        KeySpec("clear", KeyAction.ClearInk, weight = weight, role = KeyRole.MODIFIER, words = R.string.key_clear_ink)
 
     /** Rows of the handwriting keyboard beside the writing area in portrait. The last row is under it. */
     const val WRITING_ROWS = 4
@@ -510,7 +512,7 @@ internal object KeyboardLayouts {
         )
         val delete = deleteKey().copy(weight = 1f)
         val enterKey = enterKey(enter, 1f)
-        val space = char(' ', label = "空格").copy(icon = KeyIcon.SPACE)
+        val space = char(' ', label = "space").copy(icon = KeyIcon.SPACE)
         val top = KeyRow(listOf(digit('1'), digit('2'), digit('3'), delete))
         fun body(right1: KeySpec, right2: KeySpec) = listOf(
             KeyRow(listOf(digit('4'), digit('5'), digit('6'), right1)),
@@ -646,8 +648,12 @@ internal object KeyboardLayouts {
      * The row under the emoji: back to [home], space, delete and Enter. It is as wide as the zhuyin
      * bottom row and its Enter is in the same place.
      */
-    fun emojiRow(home: KeyboardMode, back: String, enter: EnterChoice): List<KeySpec> = listOf(
-        modeKey(back, home, 1.45f),
+    fun emojiRow(home: KeyboardMode, enter: EnterChoice): List<KeySpec> = listOf(
+        when (home) {
+            KeyboardMode.LATIN -> modeKey("ABC", home, 1.45f)
+            KeyboardMode.HANDWRITING -> modeKey("back", home, 1.45f).copy(words = R.string.key_back)
+            else -> modeKey(KeyboardMark.ZHUYIN_SHORT, home, 1.45f)
+        },
         spaceKey(4.25f),
         deleteKey(),
         enterKey(enter, 1.85f),
@@ -655,7 +661,7 @@ internal object KeyboardLayouts {
 
     /** Every space bar. A theme may put its own words in place of the icon. */
     private fun spaceKey(weight: Float = 1f) =
-        KeySpec("空格", KeyAction.Space, weight = weight, role = KeyRole.SPACE, icon = KeyIcon.SPACE)
+        KeySpec("space", KeyAction.Space, weight = weight, role = KeyRole.SPACE, icon = KeyIcon.SPACE)
 
     /**
      * The period key of the native English bottom row, split by a diagonal:
@@ -682,7 +688,7 @@ internal object KeyboardLayouts {
         computerKeys: Boolean = false,
         computerMap: ComputerKeyMap = ComputerKeyMap.DEFAULT,
     ): KeySpec = KeySpec(
-        label = "表情",
+        label = "emoji",
         action = KeyAction.SetMode(KeyboardMode.EMOJI),
         role = KeyRole.ACTION,
         icon = KeyIcon.SMILE,

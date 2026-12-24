@@ -15,3 +15,13 @@ internal fun voiceFailureText(context: Context, failure: VoiceFailure?): String 
         VoiceReason.OTHER, null -> R.string.voice_failed
     },
 )
+
+/** Small print with every try, so a screenshot tells which one it was. */
+internal fun voiceFailureDetail(context: Context, failure: VoiceFailure?): String {
+    val tries = failure?.tries ?: return ""
+    val said = tries.joinToString(context.getString(R.string.list_separator)) { (plan, code) ->
+        val name = VoicePlan.label(plan)
+        "${if (name == 0) VoicePlan.packageOf(plan.service.orEmpty()) else context.getString(name)} $code"
+    }
+    return context.getString(R.string.voice_failed_codes, said)
+}
