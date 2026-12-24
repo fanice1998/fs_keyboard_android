@@ -20,8 +20,8 @@ internal object Feixue {
     fun attach(context: Context, onReady: () -> Unit): Decoder {
         val app = context.applicationContext
         val shared = shared ?: SharedDecoder { ready -> open(app, ready) }.also {
-            shared = it
-            removeOldPacks(app.filesDir)
+            this.shared = it
+            thread(name = "fs-old-packs", isDaemon = true) { removeOldPacks(app.filesDir) }
         }
         return shared.attach(onReady)
     }
@@ -47,10 +47,8 @@ internal object Feixue {
     }
 
     /** Earlier versions unpacked their dictionaries here, some 300 MB. What the user taught them stays. */
-    private fun removeOldPacks(files: File) {
-        thread(name = "fs-old-packs", isDaemon = true) {
-            File(files, "lingxi").deleteRecursively()
-            File(files, "chiakey/ChiaKeySource.db").delete()
-        }
+    internal fun removeOldPacks(files: File) {
+        File(files, "lingxi").deleteRecursively()
+        File(files, "chiakey/ChiaKeySource.db").delete()
     }
 }
