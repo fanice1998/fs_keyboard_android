@@ -112,6 +112,64 @@ class DeleteSettleTest {
     }
 
     @Test
+    fun theFullLookupWaitsWhileTheKeyIsStillDown() {
+        val f = Fixture()
+        f.type("ㄋㄧˇㄏㄠˇ")
+        f.host.keyDown = true
+        f.session.onBackspace()
+        val before = f.calls
+        f.queued!!.run()
+        assertEquals(before, f.calls)
+        f.host.keyDown = false
+        f.session.deleteReleased()
+        assertEquals(before + 1, f.calls)
+        f.session.deleteReleased()
+        assertEquals(before + 1, f.calls)
+    }
+
+    @Test
+    fun aHeldDeleteLooksNothingUpAndTheReleaseDoesTheFullLookupOnce() {
+        val f = Fixture()
+        f.type("ㄋㄧˇㄏㄠˇㄏㄠˇ")
+        f.session.onBackspace()
+        val lookups = f.host.proposed
+        val full = f.calls
+        repeat(3) { f.session.onBackspace(repeat = true) }
+        assertEquals(lookups, f.host.proposed)
+        assertEquals(emptyList<Candidate>(), f.host.last.candidates)
+        assertNull(f.queued)
+        f.session.refreshAfterHold()
+        f.session.refreshAfterHold()
+        assertEquals(lookups + 1, f.host.proposed)
+        assertEquals(full + 1, f.calls)
+        val fresh = Fixture()
+        fresh.type("ㄋㄧˇㄏㄠ")
+        assertEquals(fresh.host.last.preedit, f.host.last.preedit)
+        assertEquals(fresh.host.last.candidates, f.host.last.candidates)
+        assertTrue(f.host.last.candidates.any { it.text == "你好" })
+    }
+
+    @Test
+    fun enterBeforeTheReleaseLookupStillSendsHanzi() {
+        val f = Fixture()
+        f.type("ㄋㄧˇㄏㄠˇㄏ")
+        f.session.onBackspace()
+        f.type("ㄏ")
+        f.session.onBackspace(repeat = true)
+        assertTrue(f.session.onEnter())
+        assertEquals(listOf("你好"), f.host.sent)
+    }
+
+    @Test
+    fun aHoldDropsAReorderStillRunningForTheLongerReading() {
+        val f = Fixture()
+        f.type("ㄋㄧˇㄏㄠˇ")
+        val before = f.host.invalidated
+        f.session.onBackspace(repeat = true)
+        assertEquals(before + 1, f.host.invalidated)
+    }
+
+    @Test
     fun anotherDeleteReplacesTheQueuedRedo() {
         val f = Fixture()
         f.type("ㄋㄧˇㄏㄠˇ")
@@ -125,14 +183,23 @@ class DeleteSettleTest {
 
 private class SettleHost : ZhuyinHost {
     private lateinit var selection: ChiaKeySelectionEngine
+    var keyDown = false
+    var proposed = 0
+    var invalidated = 0
+    var last = EngineSnapshot()
+    val sent = ArrayList<String>()
 
     fun attach(engine: ChiaKeySelectionEngine) {
         selection = engine
     }
 
     override fun mode(): KeyboardMode = KeyboardMode.ZHUYIN
-    override fun commit(text: String) = Unit
-    override fun apply(snapshot: EngineSnapshot) = Unit
+    override fun commit(text: String) {
+        sent += text
+    }
+    override fun apply(snapshot: EngineSnapshot) {
+        last = snapshot
+    }
     override fun edit(block: () -> Unit) = block()
     override fun promote(candidate: Candidate) = Unit
     override fun rememberPhrase(candidate: Candidate) = Unit
@@ -144,6 +211,7 @@ private class SettleHost : ZhuyinHost {
         reading: List<SyllableReading>,
         rankLocked: Boolean,
     ): SelectionResult {
+        proposed += 1
         return selection.propose(
             frame,
             SelectionContext(
@@ -158,8 +226,12 @@ private class SettleHost : ZhuyinHost {
 
     override fun noteKeyStarted(nanos: Long) = selection.noteKeyStarted(nanos)
     override fun resetSelection() = selection.resetHint()
-    override fun invalidateSelection() = selection.invalidate()
+    override fun invalidateSelection() {
+        invalidated += 1
+        selection.invalidate()
+    }
     override fun noteDeleting() = selection.noteDeleting()
+    override fun deleteKeyDown(): Boolean = keyDown
 }
 
 private object SettleReadyEngine : ZhuyinEngine {

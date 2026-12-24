@@ -610,6 +610,8 @@ class FsKeyboardService : InputMethodService() {
                 inkWiped = false
                 controller.beginDeletePress()
             }
+            onDeleteHold = { controller.beginDeleteHold() }
+            onDeleteRelease = { controller.endDeletePress() }
             deleteLog = this@FsKeyboardService.deleteLog
             onKey = { action ->
                 when {

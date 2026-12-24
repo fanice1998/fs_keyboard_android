@@ -43,6 +43,8 @@ internal interface EnglishHost {
     /** Last composed letter was deleted. The owned span is already clear. */
     fun showClearedWord()
     fun refreshIdleSuggestions()
+    /** True while the delete key is held down and repeating: completions wait until it lifts. */
+    fun deleteHeld(): Boolean = false
     fun showEmailDomainsAfterAt()
     fun isEmailContext(): Boolean
     /** Same answer as [isEmailContext] from text the caller already read, without another field read. */
@@ -349,6 +351,11 @@ internal class EnglishCompositionSession(
     /** [known] is text before the caret already read for this key, so it is not read again. */
     private fun show(known: String? = null) {
         val typed = buffer.toString()
+        if (host.deleteHeld()) {
+            // The controller asks for the row again with [reload] once the finger lifts.
+            host.apply(EngineSnapshot(preedit = typed, composingPreview = typed))
+            return
+        }
         val before = known ?: host.textBefore(64).orEmpty()
         val start = System.nanoTime()
         val candidates: List<Candidate> = if (host.isEmailContext(before)) {

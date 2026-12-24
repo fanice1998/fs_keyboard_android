@@ -122,7 +122,7 @@ private fun controller(
     )
 }
 
-private fun compiledPairs(vararg pairs: Triple<String, String, Float>): ByteArray {
+internal fun compiledPairs(vararg pairs: Triple<String, String, Float>): ByteArray {
     val names = pairs.flatMap { listOf(it.first, it.second) }.distinct().sorted()
     val idOf = names.withIndex().associate { it.value to it.index }
     val runs = names.map { mutableListOf<Pair<Int, Float>>() }
