@@ -2,7 +2,6 @@ package com.fskeyboard.ime.settings
 
 import android.app.Activity
 import android.content.res.Configuration
-import android.os.Build
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -10,7 +9,6 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.ImagePosition
@@ -65,7 +63,6 @@ internal class ThemeImagePositionScreen(
     private var srcW = 0
     private var srcH = 0
     private var dragging = false
-    private var binding = false
 
     /** The place the drawable was last given. The bitmap on screen matches it. */
     private var shownPos = ImagePosition()
@@ -77,12 +74,9 @@ internal class ThemeImagePositionScreen(
     private var dy = 0f
     private var zoomBy = 1f
 
-    private lateinit var zoomBar: SeekBar
-    private lateinit var xBar: SeekBar
-    private lateinit var yBar: SeekBar
-    private lateinit var zoomCaption: TextView
-    private lateinit var xCaption: TextView
-    private lateinit var yCaption: TextView
+    private lateinit var zoomBar: SettingsSlider
+    private lateinit var xBar: SettingsSlider
+    private lateinit var yBar: SettingsSlider
     private lateinit var portraitChip: TextView
     private lateinit var landscapeChip: TextView
 
@@ -96,7 +90,10 @@ internal class ThemeImagePositionScreen(
         preview.rowDp = host.rowDp()
         preview.landscapeRowDp = host.landscapeRowDp()
 
-        val previewBox = FrameLayout(activity)
+        val previewBox = FrameLayout(activity).apply {
+            setBackgroundResource(R.drawable.settings_card)
+            clipToOutline = true
+        }
         previewBox.addView(preview, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
         val surface = Surface()
         surface.contentDescription = activity.getString(R.string.theme_position_surface)
@@ -106,6 +103,8 @@ internal class ThemeImagePositionScreen(
         } else {
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         }
+        val side = activity.dp(SettingsKit.EDGE_DP)
+        previewParams.setMargins(side, if (deviceLandscape) activity.dp(4) else 0, if (deviceLandscape) 0 else side, 0)
         root.addView(previewBox, previewParams)
 
         val column = LinearLayout(activity).apply {
@@ -128,8 +127,7 @@ internal class ThemeImagePositionScreen(
         }
         root.addView(controls, controlParams)
 
-        column.addView(ThemeViews.heading(activity, activity.getString(R.string.theme_position_title)))
-        column.addView(ThemeViews.note(activity, activity.getString(R.string.theme_position_hint)))
+        column.addView(ThemeViews.note(activity, activity.getString(R.string.theme_position_hint)).apply { setPadding(paddingLeft, activity.dp(14), paddingRight, 0) })
 
         val buttons = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         val done = ThemeViews.button(activity, activity.getString(R.string.theme_position_done)) { finishScreen() }
@@ -142,7 +140,7 @@ internal class ThemeImagePositionScreen(
         }
         buttons.addView(done, gap())
         buttons.addView(center, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        column.addView(buttons, ThemeViews.inset(activity, top = 2, bottom = 0))
+        column.addView(buttons, ThemeViews.inset(activity, top = 10, bottom = 0))
 
         val orientationRow = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
         portraitChip = ThemeViews.chip(activity, activity.getString(R.string.theme_position_portrait), !landscape) { setLandscape(false) }
@@ -152,86 +150,27 @@ internal class ThemeImagePositionScreen(
         column.addView(ThemeViews.heading(activity, activity.getString(R.string.theme_position_orientation)))
         column.addView(orientationRow, ThemeViews.inset(activity, bottom = 4))
 
-        zoomCaption = caption()
-        zoomBar = bar(ZOOM_MIN, ZOOM_MAX, activity.getString(R.string.theme_position_zoom))
-        xCaption = caption()
-        xBar = bar(0, 100, activity.getString(R.string.theme_position_x))
-        yCaption = caption()
-        yBar = bar(0, 100, activity.getString(R.string.theme_position_y))
-        column.addView(zoomCaption)
-        column.addView(zoomBar, barParams())
-        column.addView(xCaption)
-        column.addView(xBar, barParams())
-        column.addView(yCaption)
-        column.addView(yBar, barParams())
-
-        // A key press or a screen reader moves a slider without a touch, so that move is its own step.
-        var tracking = false
-        val listener = object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar, progress: Int, fromUser: Boolean) {
-                showCaptions()
-                if (binding || !fromUser) return
-                val place = ImagePosition(xBar.progress, yBar.progress, zoomBar.progress / 100f)
-                if (!tracking) host.beginStep()
-                host.setSpec(ThemeEdits.position(host.spec(), host.night(), landscape, place))
-                if (!tracking) host.endStep()
-                refresh()
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar) {
-                tracking = true
-                host.beginStep()
-            }
-
-            override fun onStopTrackingTouch(seekBar: SeekBar) {
-                tracking = false
-                host.endStep()
-            }
-        }
-        zoomBar.setOnSeekBarChangeListener(listener)
-        xBar.setOnSeekBarChangeListener(listener)
-        yBar.setOnSeekBarChangeListener(listener)
+        zoomBar = bar(ZOOM_MIN..ZOOM_MAX, R.string.theme_position_zoom)
+        xBar = bar(0..100, R.string.theme_position_x)
+        yBar = bar(0..100, R.string.theme_position_y)
+        for (bar in listOf(zoomBar, xBar, yBar)) column.addView(bar, SettingsKit.fullWidth())
         return root
     }
 
-    private fun caption(): TextView = SettingsKit.name(activity, "").apply {
-        setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(SettingsKit.ROW_PAD_DP), 0)
-    }
-
-    private fun bar(low: Int, high: Int, label: String): SeekBar = SettingsSeekBar(activity, null).apply {
-        min = low
-        max = high
-        minimumHeight = activity.dp(48)
-        contentDescription = label
-    }
+    private fun bar(range: IntRange, name: Int) = SettingsSlider(
+        activity, View.NO_ID, activity.getString(name), "", range, null, range.first,
+        describe = { "$it%" },
+        onMove = {
+            val place = ImagePosition(xBar.value, yBar.value, zoomBar.value / 100f)
+            host.setSpec(ThemeEdits.position(host.spec(), host.night(), landscape, place))
+            refresh()
+        },
+        onDone = { host.endStep() },
+        onStart = { host.beginStep() },
+    )
 
     private fun gap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
         setMargins(0, 0, activity.dp(8), 0)
-    }
-
-    private fun barParams() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-
-    private fun showCaptions() {
-        zoomCaption.text = activity.getString(
-            R.string.theme_slider_caption,
-            activity.getString(R.string.theme_position_zoom),
-            "${zoomBar.progress}%",
-        )
-        xCaption.text = activity.getString(
-            R.string.theme_slider_caption,
-            activity.getString(R.string.theme_position_x),
-            "${xBar.progress}%",
-        )
-        yCaption.text = activity.getString(
-            R.string.theme_slider_caption,
-            activity.getString(R.string.theme_position_y),
-            "${yBar.progress}%",
-        )
-        if (Build.VERSION.SDK_INT >= 30) {
-            zoomBar.stateDescription = "${zoomBar.progress}%"
-            xBar.stateDescription = "${xBar.progress}%"
-            yBar.stateDescription = "${yBar.progress}%"
-        }
     }
 
     private fun setLandscape(value: Boolean) {
@@ -267,12 +206,9 @@ internal class ThemeImagePositionScreen(
         preview.setActive(true)
         shownPos = spec.image(night).position(landscape)
         if (!dragging) livePos = shownPos
-        binding = true
-        zoomBar.progress = (shownPos.zoom * 100f).roundToInt().coerceIn(ZOOM_MIN, ZOOM_MAX)
-        xBar.progress = shownPos.x
-        yBar.progress = shownPos.y
-        binding = false
-        showCaptions()
+        zoomBar.value = (shownPos.zoom * 100f).roundToInt().coerceIn(ZOOM_MIN, ZOOM_MAX)
+        xBar.value = shownPos.x
+        yBar.value = shownPos.y
     }
 
     fun setActive(active: Boolean) {
@@ -299,12 +235,9 @@ internal class ThemeImagePositionScreen(
         val to = ImageGesture.movedCrop(srcW, srcH, vw, vh, startPos, dx, dy, zoomBy) ?: return
         val live = ImageGesture.live(from, to, vw, vh) ?: return
         preview.backdrop.setLiveTransform(live.scaleX, live.offsetX, live.scaleY, live.offsetY)
-        binding = true
-        zoomBar.progress = (livePos.zoom * 100f).roundToInt().coerceIn(ZOOM_MIN, ZOOM_MAX)
-        xBar.progress = livePos.x
-        yBar.progress = livePos.y
-        binding = false
-        showCaptions()
+        zoomBar.value = (livePos.zoom * 100f).roundToInt().coerceIn(ZOOM_MIN, ZOOM_MAX)
+        xBar.value = livePos.x
+        yBar.value = livePos.y
     }
 
     private fun setFade(drag: Boolean) {

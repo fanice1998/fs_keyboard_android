@@ -26,7 +26,7 @@ internal object ThemeViews {
 
     /** Choices this short fit side by side in one bar. Longer ones become pills that wrap. */
     private const val SEGMENT_CHARS = 14
-    private const val SEGMENT_MAX = 4
+    private const val SEGMENT_MAX = 5
 
     /** The name of a choice. The choice itself comes under it. Both line up with the other rows of a card. */
     fun heading(context: Context, text: String): TextView = SettingsKit.name(context, text).apply {
@@ -227,7 +227,7 @@ internal object ThemeViews {
                 minWidth = 0
                 maxLines = 2
             }
-            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            val params = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f)
             params.setMargins(0, 0, if (index == labels.lastIndex) 0 else context.dp(6), 0)
             row.addView(tab, params)
         }
@@ -235,8 +235,8 @@ internal object ThemeViews {
     }
 
     /** A labelled on/off row. The switch is real state, so a screen reader says it. */
-    fun switchRow(context: Context, label: String, checked: Boolean, onChange: (Boolean) -> Unit): View =
-        SettingsKit.switchRow(context, View.NO_ID, label, "", checked, onChange)
+    fun switchRow(context: Context, label: String, checked: Boolean, note: String = "", onChange: (Boolean) -> Unit): View =
+        SettingsKit.switchRow(context, View.NO_ID, label, note, checked, onChange)
 
     /** A labelled color square. Shows the opaque color of the theme side. */
     fun colorRow(context: Context, label: String, color: Int, onClick: () -> Unit): View {
