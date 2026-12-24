@@ -83,13 +83,13 @@ class AppearanceTest {
         assertEquals(100, paper.alphaPercent)
         assertEquals(KeyAnimation.NONE, paper.animation)
         assertFalse(paper.drawBorder)
-        assertEquals(0, paper.borderDp)
+        assertEquals(0f, paper.borderDp, 0f)
         assertNull(paper.imageFile)
         assertFalse(paper.labelOverridden)
 
         val ink = resolveKeyboard(KeyboardTheme.ink(), night = false, AppearanceOverrides.NONE, null)
         assertTrue(ink.drawBorder)
-        assertEquals(KeyboardTheme.ink().borderDp, ink.borderDp)
+        assertEquals(KeyboardTheme.ink().borderDp.toFloat(), ink.borderDp, 0f)
 
         val borderOnPaper = resolveKeyboard(
             KeyboardTheme.paper(),
@@ -98,7 +98,7 @@ class AppearanceTest {
             null,
         )
         assertTrue(borderOnPaper.drawBorder)
-        assertEquals(1, borderOnPaper.borderDp)
+        assertEquals(1f, borderOnPaper.borderDp, 0f)
 
         val chrome = CandidateChrome.resolve(false, AppearanceOverrides.NONE)
         val base = KeyboardPalette.of(false)
