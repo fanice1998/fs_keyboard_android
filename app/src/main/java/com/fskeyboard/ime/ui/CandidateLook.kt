@@ -20,7 +20,7 @@ internal enum class ReadingPlace {
 
 /** A tool that can sit in the candidate bar while nothing is typed. */
 internal enum class IdleTool {
-    EMOJI, HANDWRITING, VOICE, CLIPBOARD, SETTINGS, HIDE;
+    EMOJI, HANDWRITING, VOICE, CLIPBOARD, SETTINGS, HIDE, SWITCH_THEME;
 
     companion object {
         fun of(stored: String?): IdleTool? = values().firstOrNull { it.name == stored }

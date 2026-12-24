@@ -103,6 +103,7 @@ import com.fskeyboard.ime.ui.appearanceDir
 import com.fskeyboard.ime.ui.colorWithAlpha
 import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.ThemeShelfActions
 import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.ui.resolveKeyboard
 
@@ -1591,6 +1592,12 @@ class FsKeyboardService : InputMethodService() {
                 Intent(this, ImeSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             IdleTool.HIDE -> requestHideSelf(0)
+            IdleTool.SWITCH_THEME -> {
+                if (ThemeShelfActions.switchToNext(this)) {
+                    themeSpec = loadThemeSpec(this)
+                    applyResolvedAppearance(decodeImage = true)
+                }
+            }
         }
     }
 
