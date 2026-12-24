@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal enum class KeyAnimation {
-    NONE, POP, RIPPLE, FLASH, SINK;
+    NONE, POP, RIPPLE, FLASH, SINK, SNOW, GLOW;
 
     val durationMs: Int
         get() = when (this) {
@@ -20,6 +20,8 @@ internal enum class KeyAnimation {
             RIPPLE -> 160
             FLASH -> 80
             SINK -> 100
+            SNOW -> 800
+            GLOW -> 480
         }
 
     fun stored(): String = when (this) {
@@ -28,6 +30,8 @@ internal enum class KeyAnimation {
         RIPPLE -> "ripple"
         FLASH -> "flash"
         SINK -> "sink"
+        SNOW -> "snow"
+        GLOW -> "glow"
     }
 
     companion object {
@@ -36,6 +40,8 @@ internal enum class KeyAnimation {
             "ripple" -> RIPPLE
             "flash" -> FLASH
             "sink" -> SINK
+            "snow" -> SNOW
+            "glow" -> GLOW
             else -> NONE
         }
     }
@@ -103,6 +109,12 @@ internal data class ResolvedKeyboard(
     val coloring: KeyColoring = KeyColoring.EMPTY,
     /** Font, size, place and small text. The defaults draw what the keyboard always drew. */
     val text: KeyTextStyle = KeyTextStyle.STOCK,
+    /** Color of ripple, snow and glow. Null keeps the ripple's own mix of the label color. */
+    val effectColor: Int? = null,
+    /** 50..200. Every animation divides its time by this. */
+    val effectSpeedPercent: Int = KeyEffects.SPEED_DEFAULT,
+    val keySound: KeySound = KeySound.NONE,
+    val keySoundVolume: Int = KeyEffects.VOLUME_DEFAULT,
 ) {
     /** True for the full outline. The bottom edge style is not an outline. */
     val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL

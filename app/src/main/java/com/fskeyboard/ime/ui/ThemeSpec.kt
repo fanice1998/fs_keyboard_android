@@ -83,6 +83,8 @@ internal data class ThemeSide(
     /** Reading bubble face and text. Drawn only while [ThemeShape.bubbleOwn] is on. */
     val bubbleFill: Int = candidateUnselected,
     val bubbleText: Int = candidateText,
+    /** Ripple, snow and glow color. Starts as [accent]. */
+    val effectColor: Int = accent,
 ) {
     /**
      * Moves the own colors that were still equal to the color they follow along with it, after an
@@ -100,6 +102,7 @@ internal data class ThemeSide(
             enterLabel = follow(enterLabel, old.enterLabel, old.label, label),
             bubbleFill = follow(bubbleFill, old.bubbleFill, old.candidateUnselected, candidateUnselected),
             bubbleText = follow(bubbleText, old.bubbleText, old.candidateText, candidateText),
+            effectColor = follow(effectColor, old.effectColor, old.accent, accent),
         )
     }
 
@@ -135,6 +138,7 @@ internal data class ThemeSide(
         zoneTone = zoneTone.solid(),
         bubbleFill = bubbleFill.solid(),
         bubbleText = bubbleText.solid(),
+        effectColor = effectColor.solid(),
     )
 
     companion object {
@@ -199,6 +203,10 @@ internal data class ThemeShape(
     val bubbleOwn: Boolean = false,
     /** Tools shown in the candidate bar while nothing is typed. In the order they were added. */
     val idleTools: List<IdleTool> = emptyList(),
+    /** 50..200. Every key animation divides its time by this. */
+    val effectSpeedPercent: Int = KeyEffects.SPEED_DEFAULT,
+    val keySound: KeySound = KeySound.NONE,
+    val keySoundVolume: Int = KeyEffects.VOLUME_DEFAULT,
 ) {
     /** What the candidate row, the panel and the middle block draw with. */
     val candidateLook: CandidateLook
@@ -242,6 +250,8 @@ internal data class ThemeShape(
         candidateSp = candidateSp.coerceIn(CandidateLook.SP_MIN, CandidateLook.SP_MAX),
         candidateCornerDp = candidateCornerDp.coerceIn(0, CandidateLook.CORNER_MAX_DP),
         idleTools = IdleTools.clean(idleTools),
+        effectSpeedPercent = KeyEffects.speed(effectSpeedPercent),
+        keySoundVolume = KeyEffects.volume(keySoundVolume),
     )
 
     companion object {
@@ -378,6 +388,10 @@ internal data class ThemeSpec(
             glossPercent = shape.keyGlossPercent,
             coloring = KeyColoring.of(s, shape, through, solidFace, night),
             text = KeyTextStyle.of(shape, night),
+            effectColor = if (s.effectColor != s.accent) s.effectColor else null,
+            effectSpeedPercent = shape.effectSpeedPercent,
+            keySound = shape.keySound,
+            keySoundVolume = shape.keySoundVolume,
         )
     }
 
@@ -635,6 +649,9 @@ internal object ThemeSpecCodec {
         out["readingPlace"] = s.readingPlace.name
         out["bubbleOwn"] = s.bubbleOwn.toString()
         out["idleTools"] = IdleTools.encode(s.idleTools)
+        out["effectSpeedPercent"] = s.effectSpeedPercent.toString()
+        out["keySound"] = s.keySound.stored()
+        out["keySoundVolume"] = s.keySoundVolume.toString()
         return out
     }
 
@@ -656,6 +673,7 @@ internal object ThemeSpecCodec {
             if (missing("enterLabel")) next = next.copy(enterLabel = next.label)
             if (missing("bubbleFill")) next = next.copy(bubbleFill = next.candidateUnselected)
             if (missing("bubbleText")) next = next.copy(bubbleText = next.candidateText)
+            if (missing("effectColor")) next = next.copy(effectColor = next.accent)
             return next.opaque()
         }
         val d = fallback.shape
@@ -715,6 +733,9 @@ internal object ThemeSpecCodec {
             readingPlace = ReadingPlace.of(map["readingPlace"]?.trim()) ?: d.readingPlace,
             bubbleOwn = bool("bubbleOwn", d.bubbleOwn),
             idleTools = map["idleTools"]?.let { IdleTools.decode(it) } ?: d.idleTools,
+            effectSpeedPercent = int("effectSpeedPercent", d.effectSpeedPercent),
+            keySound = map["keySound"]?.let { KeySound.of(it) } ?: d.keySound,
+            keySoundVolume = int("keySoundVolume", d.keySoundVolume),
         ).clamped()
         fun image(prefix: String, base: ThemeImage): ThemeImage = ThemeImage(
             image = map["$prefix.image"]?.let { ThemeImage.cleanImage(it) } ?: base.image,
@@ -762,6 +783,7 @@ internal object ThemeSpecCodec {
         "zoneTone" to { s -> s.zoneTone },
         "bubbleFill" to { s -> s.bubbleFill },
         "bubbleText" to { s -> s.bubbleText },
+        "effectColor" to { s -> s.effectColor },
     )
 
     private fun withColor(side: ThemeSide, name: String, value: Int): ThemeSide = when (name) {
@@ -796,6 +818,7 @@ internal object ThemeSpecCodec {
         "zoneTone" -> side.copy(zoneTone = value)
         "bubbleFill" -> side.copy(bubbleFill = value)
         "bubbleText" -> side.copy(bubbleText = value)
+        "effectColor" -> side.copy(effectColor = value)
         else -> side
     }
 

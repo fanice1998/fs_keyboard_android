@@ -11,6 +11,7 @@ import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyLayout
@@ -56,6 +57,7 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     CANDIDATES_TOOLS(ThemeTab.CANDIDATES),
     FEEL_ANIMATION(ThemeTab.FEEL),
     FEEL_VIBRATION(ThemeTab.FEEL),
+    FEEL_SOUND(ThemeTab.FEEL),
 }
 
 /** One row of settings. [ThemeEditorRules] decides which rows a section shows. */
@@ -124,6 +126,10 @@ internal enum class ThemeItem {
     CORNER_HINT,
     SPACE_TEXT,
     KEY_ANIMATION,
+    EFFECT_COLOR,
+    EFFECT_SPEED,
+    KEY_SOUND,
+    KEY_SOUND_VOLUME,
 
     /** Not part of the theme: the key preview switch of the keyboard preferences. */
     KEY_PREVIEW_SWITCH,
@@ -183,9 +189,31 @@ internal object ThemeEditorRules {
         ThemeSection.CANDIDATES_COLORS -> candidates(shape)
         ThemeSection.CANDIDATES_READING -> reading(shape)
         ThemeSection.CANDIDATES_TOOLS -> listOf(ThemeItem.IDLE_TOOLS)
-        ThemeSection.FEEL_ANIMATION -> listOf(ThemeItem.KEY_ANIMATION, ThemeItem.KEY_PREVIEW_SWITCH)
+        ThemeSection.FEEL_ANIMATION -> animation(shape)
         ThemeSection.FEEL_VIBRATION -> listOf(ThemeItem.VIBRATION_SWITCH, ThemeItem.VIBRATION_STRENGTH)
+        ThemeSection.FEEL_SOUND -> sound(shape)
     }
+
+    /** Speed and color only show for an animation that uses them. */
+    private fun animation(shape: ThemeShape): List<ThemeItem> {
+        val out = ArrayList<ThemeItem>()
+        out += ThemeItem.KEY_ANIMATION
+        if (shape.animation != KeyAnimation.NONE) out += ThemeItem.EFFECT_SPEED
+        if (shape.animation == KeyAnimation.RIPPLE || shape.animation == KeyAnimation.SNOW ||
+            shape.animation == KeyAnimation.GLOW
+        ) {
+            out += ThemeItem.EFFECT_COLOR
+        }
+        out += ThemeItem.KEY_PREVIEW_SWITCH
+        return out
+    }
+
+    private fun sound(shape: ThemeShape): List<ThemeItem> =
+        if (shape.keySound == KeySound.NONE) {
+            listOf(ThemeItem.KEY_SOUND)
+        } else {
+            listOf(ThemeItem.KEY_SOUND, ThemeItem.KEY_SOUND_VOLUME)
+        }
 
     /** The section a tab opens on when it has none remembered, or null for a tab with nothing. */
     fun firstSection(tab: ThemeTab, shape: ThemeShape): ThemeSection? = sections(tab, shape).firstOrNull()
@@ -705,6 +733,18 @@ internal object ThemeEdits {
 
     fun animation(spec: ThemeSpec, animation: KeyAnimation): ThemeSpec =
         withShape(spec) { it.copy(animation = animation) }
+
+    fun effectColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
+        withSide(spec, night) { it.copy(effectColor = color) }
+
+    fun effectSpeed(spec: ThemeSpec, percent: Int): ThemeSpec =
+        withShape(spec) { it.copy(effectSpeedPercent = percent) }
+
+    fun keySound(spec: ThemeSpec, sound: KeySound): ThemeSpec =
+        withShape(spec) { it.copy(keySound = sound) }
+
+    fun keySoundVolume(spec: ThemeSpec, percent: Int): ThemeSpec =
+        withShape(spec) { it.copy(keySoundVolume = percent) }
 
     /** Paper or ink. Colors of the keys and chips, and the key border and corner, take its values. */
     fun startingStyle(spec: ThemeSpec, style: StartingStyle): ThemeSpec {
