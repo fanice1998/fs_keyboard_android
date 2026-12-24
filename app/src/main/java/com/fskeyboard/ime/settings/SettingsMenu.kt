@@ -83,8 +83,7 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
                 else -> R.string.summary_all_off
             },
         )
-        SettingsCategory.SYSTEM ->
-            if (lexiconMissing()) s(R.string.summary_lexicon_missing) else s(R.string.summary_version, AppUpdater(activity).installedVersion())
+        SettingsCategory.SYSTEM -> system(lexiconMissing())
         SettingsCategory.LOG -> {
             val on = listOf(
                 prefs.touchLogEnabled(), prefs.selectionLogEnabled(), prefs.deleteLogEnabled(), prefs.gestureLogEnabled(),
@@ -92,6 +91,14 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
             if (on == 0) s(R.string.summary_not_logging) else s(R.string.summary_logging, on)
         }
     }
+
+    /** The version is always there, as this is where people look for it. */
+    fun system(lexiconMissing: Boolean): String = join(
+        listOfNotNull(
+            s(R.string.summary_version, AppUpdater(activity).installedVersion()),
+            if (lexiconMissing) s(R.string.summary_lexicon_missing) else null,
+        ),
+    )
 
     private fun lexiconMissing(): Boolean = try {
         LexiconDownload.missing(activity)

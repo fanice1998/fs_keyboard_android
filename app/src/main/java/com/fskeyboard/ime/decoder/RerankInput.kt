@@ -32,6 +32,19 @@ internal class RerankInput private constructor(
     val types: LongArray get() = tokens.column { it.type }
     val positions: LongArray get() = tokens.positions()
 
+    /** Writes this into the model's inputs. */
+    fun fill(tensors: OnnxNetwork.Tensors) {
+        tensors.longs("ids", ids, 1, length)
+        tensors.longs("bases", bases, 1, length)
+        tensors.longs("tones", tones, 1, length)
+        tensors.longs("types", types, 1, length)
+        tensors.longs("positions", positions, 1, length)
+        tensors.flags("mask", mask(), 1, 1, length, length)
+        tensors.longs("proj_pos", asked, asked.size)
+        tensors.rows("target_node", askedAt.asList())
+        tensors.rows("target_ids", answers.asList())
+    }
+
     /** Row after row: 1 where token `row` sees token `column`. */
     fun mask(): ByteArray = tokens.mask()
 

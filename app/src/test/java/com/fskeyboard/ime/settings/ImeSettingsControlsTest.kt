@@ -109,6 +109,27 @@ class ImeSettingsControlsTest {
         assertEquals(activity.getString(R.string.log_none), count.text.toString())
     }
 
+    /** The version is on the menu whether or not there is a dictionary, and first on its own page. */
+    @Test
+    fun theVersionIsAlwaysOnTheMenu() {
+        val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+        assertNotEquals("", version)
+        val shown = activity.getString(R.string.summary_version, version)
+        val summaries = SettingsSummaries(activity, KeyboardPreferences(activity))
+        assertEquals(shown, summaries.system(lexiconMissing = false))
+        assertEquals("$shown，" + activity.getString(R.string.summary_lexicon_missing), summaries.system(lexiconMissing = true))
+        val row = activity.findViewById<SettingsLink>(R.id.menu_system)
+        assertTrue(row.summary, row.summary.startsWith(shown))
+
+        fun top(id: Int): Int {
+            val place = IntArray(2)
+            activity.findViewById<View>(id).getLocationInWindow(place)
+            return place[1]
+        }
+        tap(R.id.menu_system)
+        assertTrue(top(R.id.update_status) < top(R.id.lexicon_status))
+    }
+
     /** Every switch and slider shows what is stored, and a change is stored at once. */
     @Test
     fun everySwitchReadsAndWritesItsSetting() {

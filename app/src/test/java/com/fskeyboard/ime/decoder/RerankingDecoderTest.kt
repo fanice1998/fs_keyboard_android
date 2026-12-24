@@ -21,46 +21,91 @@ class RerankingDecoderTest {
     private val words = Words(
         listOf(
             Word("權限", "ㄑㄩㄢˊ ㄒㄧㄢˋ"), Word("全線", "ㄑㄩㄢˊ ㄒㄧㄢˋ"), Word("泉線", "ㄑㄩㄢˊ ㄒㄧㄢˋ"),
-            Word("會", "ㄏㄨㄟˋ"), Word("惠", "ㄏㄨㄟˋ"), Word("貴", "ㄍㄨㄟˋ"),
+            Word("會", "ㄏㄨㄟˋ"), Word("限", "ㄒㄧㄢˋ"), Word("惠", "ㄏㄨㄟˋ"), Word("貴", "ㄍㄨㄟˋ"),
             Word("擬", "ㄏㄨㄟˋ", rare = true),
         ),
-        mapOf("權限" to 0.01, "全線" to 0.005, "泉線" to 0.001, "會" to 0.01, "惠" to 0.001, "貴" to 0.01, "擬" to 0.1),
+        mapOf("權限" to 0.01, "全線" to 0.005, "泉線" to 0.001, "會" to 0.01, "限" to 0.01, "惠" to 0.001, "貴" to 0.01, "擬" to 0.1),
     )
     private val characters = "權限全線泉會惠貴擬好".map { it.toString() }
     private val editor = LinkedBlockingQueue<Runnable>()
-    private val go = LinkedBlockingQueue<Boolean>()
     private var decoder: FeixueDecoder? = null
 
-    @Volatile
-    private var asked = 0
-
-    private inner class Likes(character: Char, private val much: Float, private val waits: Boolean) : SentenceModel {
-        private val number = characters.indexOf(character.toString()) + 8 - RerankVocabulary.FIRST_TARGET
+    /** Gives a sentence [much] when [likes] finds the liked character in it. Counts its runs, and waits for [go] in each. */
+    private class Fan<Input>(
+        private val much: Float,
+        private val likes: (Input) -> FloatArray,
+        private val go: LinkedBlockingQueue<Boolean>?,
+    ) : SentenceModel<Input> {
         private var warm = false
 
-        override fun score(input: RerankInput): FloatArray {
-            if (warm) asked++ else return FloatArray(1).also { warm = true }
-            if (waits) go.take()
-            return input.perQuestion(FloatArray(input.answers.size) { row -> if (number in input.answers[row].toList()) much else 0f })
+        @Volatile
+        var asked = 0
+
+        @Volatile
+        var stopped = 0
+
+        override fun score(input: Input): FloatArray {
+            if (!warm) return FloatArray(1).also { warm = true }
+            asked++
+            if (go?.take() == false) {
+                stopped++
+                error("stopped")
+            }
+            return likes(input).map { it * much }.toFloatArray()
         }
 
-        override fun interrupt() = Unit
+        override fun interrupt() {
+            go?.offer(false)
+        }
+
         override fun close() = Unit
     }
 
-    private fun decoder(likes: Char, much: Float = 100f, waits: Boolean = false, protect: List<WordRule> = emptyList()): FeixueDecoder {
+    /** Let one run of the reranker or of the text model go on. */
+    private val goReading = LinkedBlockingQueue<Boolean>()
+    private val goText = LinkedBlockingQueue<Boolean>()
+
+    private fun reader(likes: Char, much: Float, waits: Boolean): Fan<RerankInput> {
+        val number = characters.indexOf(likes.toString()) + 8 - RerankVocabulary.FIRST_TARGET
+        return Fan(much, { input -> input.perQuestion(FloatArray(input.answers.size) { if (number in input.answers[it]) 1f else 0f }) }, goReading.takeIf { waits })
+    }
+
+    private fun textFan(likes: Char, much: Float, waits: Boolean): Fan<List<TextInput>> {
+        val number = characters.indexOf(likes.toString()) + 3L
+        return Fan(much, { inputs -> inputs.flatMap { it.sentences }.map { if (number in it) 1f else 0f }.toFloatArray() }, goText.takeIf { waits })
+    }
+
+    private lateinit var reading: Fan<RerankInput>
+    private lateinit var text: Fan<List<TextInput>>
+
+    private fun decoder(
+        likes: Char,
+        much: Float = 100f,
+        waits: Boolean = false,
+        protect: List<WordRule> = emptyList(),
+        textLikes: Char? = null,
+        textMuch: Float = 100f,
+        textWaits: Boolean = false,
+    ): FeixueDecoder {
         val pack = WordPack(packOf(words))
         val reranker = Reranker(RerankVocabulary(characters, listOf("ㄑㄩㄢ", "ㄒㄧㄢ", "ㄏㄨㄟ", "ㄍㄨㄟ")), WordProtection(pack, protect))
-        return FeixueDecoder().apply {
-            open(SentenceEngine(pack))
-            rerankWith(reranker, ModelRunner({ Likes(likes, much, waits) }, { editor += it }))
-            decoder = this
+        reading = reader(likes, much, waits)
+        val opened = FeixueDecoder()
+        opened.open(SentenceEngine(pack))
+        opened.rankWith(SentenceRanking(reranker, ModelRunner("test-rerank", { reading }, RerankInput.WARM_UP, { editor += it })))
+        if (textLikes != null) {
+            text = textFan(textLikes, textMuch, textWaits)
+            val vocabulary = TextVocabulary(characters.joinToString(""), beginning = 2, unknown = 1, gap = 99, longest = 64, before = 62, fewCharacters = 4)
+            val runner = ModelRunner("test-text", { text }, listOf(vocabulary.input("", listOf("權限"))), { editor += it })
+            opened.rankAlsoWith(TextJudge(vocabulary, runner))
+            while (!runner.isOpen) Thread.sleep(1)
         }
+        decoder = opened
+        return opened
     }
 
     @After
     fun close() {
-        go += true
         decoder?.close()
     }
 
@@ -80,7 +125,7 @@ class RerankingDecoderTest {
         val better = ArrayList<Decoded>()
         val first = decoder.decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", deadlineNs = System.nanoTime())) { better += it }
         assertEquals(listOf("權限", "全線", "泉線"), first.texts())
-        go += true
+        goReading += true
         nextJob().run()
         assertEquals(listOf("全線", "權限", "泉線"), better.single().texts())
     }
@@ -89,7 +134,7 @@ class RerankingDecoderTest {
     fun aLateModelThatAgreesSaysNothing() {
         val decoder = decoder('權', waits = true)
         decoder.decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", deadlineNs = System.nanoTime())) { error("the same row") }
-        go += true
+        goReading += true
         nextJob().run()
     }
 
@@ -98,12 +143,12 @@ class RerankingDecoderTest {
         val decoder = decoder('全', waits = true)
         fun ask() = decoder.decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", deadlineNs = System.nanoTime())) { error("too late") }
         ask()
-        go += true
+        goReading += true
         val job = nextJob()
         decoder.cancel()
         job.run()
         ask()
-        go += true
+        goReading += true
         val last = nextJob()
         decoder.close()
         last.run()
@@ -128,7 +173,7 @@ class RerankingDecoderTest {
         val decoder = decoder('惠')
         assertEquals(listOf("會", "惠", "擬"), decoder.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "")) {}.texts())
         assertEquals(listOf("會", "惠", "擬"), decoder.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "好", learned = "會")) {}.texts())
-        assertEquals(0, asked)
+        assertEquals(0, reading.asked)
         assertEquals("惠", decoder.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "好")) {}.texts().first())
     }
 
@@ -149,6 +194,96 @@ class RerankingDecoderTest {
         assertEquals("權限", first.texts().first())
         nextJob().run()
         assertEquals("全線", better.single().texts().first())
+    }
+
+    private val now get() = System.nanoTime()
+
+    /** Long enough for a model that does not wait, on any machine. */
+    private val soon get() = now + TimeUnit.SECONDS.toNanos(60)
+    private val full = typed("ㄑㄩㄢˊ ㄒㄧㄢˋ")
+
+    private fun open(decoder: FeixueDecoder) = decoder.also { it.decode(DecodeQuery(full, "")) {} }
+
+    @Test
+    fun withoutADeadlineTheTextModelHasTheLastWord() {
+        val found = decoder('泉', textLikes = '全').decode(DecodeQuery(full, "")) { error("not twice") }
+        assertEquals("both like their own, and the text counts more", listOf("全線", "泉線", "權限"), found.texts())
+    }
+
+    @Test
+    fun theKeyGetsTheRerankersOrderAndTheTextModelComesLater() {
+        val decoder = decoder('泉', textLikes = '全', textWaits = true)
+        goText += true
+        open(decoder)
+        val better = ArrayList<Decoded>()
+        val first = decoder.decode(DecodeQuery(full, "", deadlineNs = soon)) { better += it }
+        assertEquals("泉線", first.texts().first())
+        assertTrue(editor.isEmpty())
+        goText += true
+        nextJob().run()
+        assertEquals("全線", better.single().texts().first())
+        assertEquals("the reranker is not asked again", 2, reading.asked)
+    }
+
+    @Test
+    fun aLateRerankerWaitsForTheTextModelSoTheRowChangesOnce() {
+        val decoder = decoder('泉', waits = true, textLikes = '全', textWaits = true)
+        val better = ArrayList<Decoded>()
+        val first = decoder.decode(DecodeQuery(full, "", deadlineNs = now)) { better += it }
+        assertEquals("權限", first.texts().first())
+        goReading += true
+        nextJob().run()
+        assertEquals("not yet", emptyList<Decoded>(), better)
+        goText += true
+        nextJob().run()
+        assertEquals("全線", better.single().texts().first())
+    }
+
+    @Test
+    fun aTextModelThatFailsLeavesTheRerankersOrder() {
+        val decoder = decoder('泉', waits = true, textLikes = '全', textWaits = true)
+        val better = ArrayList<Decoded>()
+        decoder.decode(DecodeQuery(full, "", deadlineNs = now)) { better += it }
+        goReading += true
+        nextJob().run()
+        goText += false
+        nextJob().run()
+        assertEquals("泉線", better.single().texts().first())
+    }
+
+    @Test
+    fun theNextKeyStopsTheTextModel() {
+        val decoder = decoder('泉', textLikes = '全', textWaits = true)
+        goText += true
+        open(decoder)
+        decoder.decode(DecodeQuery(full, "", deadlineNs = soon)) { error("too late") }
+        while (text.asked < 2) Thread.sleep(1)
+        decoder.cancel()
+        while (text.stopped == 0) Thread.sleep(1)
+        assertTrue("nothing to deliver", editor.all { it.run(); true })
+    }
+
+    @Test
+    fun aNeighbouringKeyNeedsMuchMoreWithTheTextModel() {
+        val swap = listOf(listOf(SyllableAlt("ㄍㄨㄟˋ", -1.0)), emptyList())
+        fun first(much: Float) = decoder('泉', textLikes = '貴', textMuch = much)
+            .decode(DecodeQuery(typed("ㄏㄨㄟˋ ㄒㄧㄢˋ"), "", neighbours = swap)) {}.sentences.first()
+        assertEquals("ㄏㄨㄟˋㄒㄧㄢˋ", first(8f).reading)
+        assertEquals("ㄍㄨㄟˋㄒㄧㄢˋ", first(12f).reading)
+    }
+
+    @Test
+    fun oneSyllableIsNotAQuestionForTheTextModel() {
+        val decoder = decoder('會', textLikes = '惠')
+        assertEquals("會", decoder.decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "好")) {}.texts().first())
+        assertEquals(0, text.asked)
+    }
+
+    @Test
+    fun aProtectedWordIsSafeFromTheTextModelToo() {
+        val rule = WordRule("權限", listOf("ㄑㄩㄢˊ", "ㄒㄧㄢˋ"))
+        val found = decoder('泉', protect = listOf(rule), textLikes = '全').decode(DecodeQuery(full, "")) {}
+        assertEquals("權限", found.texts().first())
     }
 
     @Test
