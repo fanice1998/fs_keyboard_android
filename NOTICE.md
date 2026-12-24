@@ -147,3 +147,10 @@ not delete that database.
 app/src/main/assets/themes/*.webp are the default keyboard backgrounds. They
 were computed for this project by tools/theme-backgrounds/make.py. No photo,
 stock image or generated third-party artwork was used.
+
+app/src/main/res/font/keys_*.ttf are key label fonts, licensed under the SIL
+Open Font License, Version 1.1. tools/fetch-key-fonts.py cuts them down to the
+characters the keys use and renames them: FsKeys Round from Chiron GoRound TC,
+FsKeys Soft from Huninn, FsKeys Kai from LXGW WenKai TC, FsKeys Serif from Noto
+Serif TC. The copyright lines and the license are in
+app/src/main/assets/fonts/OFL.txt, which ships in the app.
