@@ -2,7 +2,6 @@ package com.fskeyboard.ime.voice
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.os.SystemClock
@@ -23,31 +22,44 @@ import com.fskeyboard.ime.ui.isNightMode
 import kotlin.math.hypot
 
 /**
- * Replaces the keys without changing their height. The microphone starts and
- * ends a session. The wide button cancels while listening, and returns to the
- * keys while idle.
+ * Replaces the keys without changing their height. The microphone ends a session
+ * while listening and starts one while idle. Listening has cancel and done; idle has one
+ * button back to the keys.
  */
 internal class VoiceInputView(context: Context) : FrameLayout(context) {
 
-    /** Panel colors from the theme. The cancel button and its text keep their own red. */
+    /** Panel colors from the theme. Nothing here has a color of its own. */
     var colors: PanelColors = PanelColors.stock(isNightMode())
         set(value) {
             if (field == value) return
             field = value
             invalidate()
-            button.invalidate()
+            cancelButton.invalidate()
+            doneButton.invalidate()
+            backButton.invalidate()
         }
     var onMic: () -> Unit = {}
-    var onButton: () -> Unit = {}
+    var onCancel: () -> Unit = {}
+    var onDone: () -> Unit = {}
+    var onBack: () -> Unit = {}
 
+    /** True while preparing or listening: the two buttons are cancel and done. Otherwise one button goes back. */
     var listening: Boolean = false
         set(value) {
             if (field == value) return
             field = value
-            button.contentDescription = context.getString(
-                if (value) R.string.voice_cancel else R.string.voice_keyboard,
-            )
-            button.invalidate()
+            cancelButton.visibility = if (value) VISIBLE else GONE
+            doneButton.visibility = if (value) VISIBLE else GONE
+            backButton.visibility = if (value) GONE else VISIBLE
+            requestLayout()
+            invalidate()
+        }
+
+    /** True once the recognizer can really hear. Only then the waves show. */
+    var ready: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
             invalidate()
         }
 
@@ -59,14 +71,18 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             invalidate()
         }
 
+    /** Every change is read out for a screen reader. */
     var message: String = ""
         set(value) {
             if (field == value) return
             field = value
             invalidate()
+            if (value.isNotEmpty()) announceForAccessibility(value)
         }
 
-    private val button = ButtonFace(context)
+    private val cancelButton = ButtonFace(context, ButtonKind.CANCEL)
+    private val doneButton = ButtonFace(context, ButtonKind.DONE)
+    private val backButton = ButtonFace(context, ButtonKind.BACK)
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val wave = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -81,30 +97,44 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     init {
         setWillNotDraw(false)
         isClickable = true
-        button.contentDescription = context.getString(R.string.voice_keyboard)
-        button.setOnClickListener { onButton() }
-        addView(button)
+        accessibilityLiveRegion = ACCESSIBILITY_LIVE_REGION_POLITE
+        cancelButton.setOnClickListener { onCancel() }
+        doneButton.setOnClickListener { onDone() }
+        backButton.setOnClickListener { onBack() }
+        cancelButton.visibility = GONE
+        doneButton.visibility = GONE
+        addView(cancelButton)
+        addView(doneButton)
+        addView(backButton)
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val height = MeasureSpec.getSize(heightMeasureSpec)
-        button.measure(
-            MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
-            MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST),
-        )
+        for (child in arrayOf(cancelButton, doneButton, backButton)) {
+            child.measure(
+                MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.AT_MOST),
+            )
+        }
         setMeasuredDimension(width, height)
     }
 
     override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
         val width = right - left
         val height = bottom - top
-        val buttonW = (width * 0.56f).toInt().coerceAtLeast(1)
-        val buttonH = minOf(dp(44), (height * 0.30f).toInt()).coerceAtLeast(1)
+        val buttonH = maxOf(dp(MIN_BUTTON_DP), minOf(dp(52), (height * 0.30f).toInt())).coerceAtMost(height)
         val margin = minOf(dp(12), (height * 0.06f).toInt())
-        val l = (width - buttonW) / 2
         val t = (height - buttonH - margin).coerceAtLeast(0)
-        button.layout(l, t, l + buttonW, (t + buttonH).coerceAtMost(height))
+        val gap = dp(12)
+        val total = (width * 0.86f).toInt().coerceAtLeast(1)
+        val half = ((total - gap) / 2).coerceAtLeast(1)
+        val l = (width - total) / 2
+        cancelButton.layout(l, t, l + half, t + buttonH)
+        doneButton.layout(l + half + gap, t, l + total, t + buttonH)
+        val single = (width * 0.56f).toInt().coerceAtLeast(1)
+        val sl = (width - single) / 2
+        backButton.layout(sl, t, sl + single, t + buttonH)
         placeMic()
     }
 
@@ -118,8 +148,9 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             val baseline = dp(8) - messagePaint.ascent()
             canvas.drawText(message, width / 2f, baseline, messagePaint)
         }
-        if (listening) drawWaves(canvas)
-        fill.color = palette.key
+        if (ready) drawWaves(canvas)
+        // Still preparing: the microphone is in the action color and does not ripple.
+        fill.color = if (listening && !ready) palette.keyAction else palette.key
         canvas.drawCircle(micX, micY, micRadius, fill)
         KeyIcons.draw(
             canvas,
@@ -130,7 +161,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
             scale = 0.62f,
         )
         drawPartial(canvas, palette)
-        if (listening && isAttachedToWindow) postInvalidateOnAnimation()
+        if (ready && isAttachedToWindow) postInvalidateOnAnimation()
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
@@ -139,7 +170,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     }
 
     private fun placeMic() {
-        val above = button.top.toFloat()
+        val above = (if (listening) cancelButton.top else backButton.top).toFloat()
         val room = above.coerceAtLeast(0f)
         micRadius = minOf(dp(28).toFloat(), room * 0.28f).coerceAtLeast(dp(16).toFloat())
         micX = width / 2f
@@ -160,7 +191,7 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
     private fun drawPartial(canvas: Canvas, palette: PanelColors) {
         if (partial.isEmpty()) return
         val top = (micY + micRadius + dp(8)).toInt()
-        val bottom = button.top - dp(8)
+        val bottom = (if (listening) cancelButton.top else backButton.top) - dp(8)
         val available = bottom - top
         if (available < dp(16)) return
         partialPaint.color = palette.text
@@ -191,35 +222,41 @@ internal class VoiceInputView(context: Context) : FrameLayout(context) {
         return TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, value, resources.displayMetrics)
     }
 
-    private inner class ButtonFace(context: Context) : View(context) {
+    private enum class ButtonKind { CANCEL, DONE, BACK }
+
+    private inner class ButtonFace(context: Context, private val kind: ButtonKind) : View(context) {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-        private val icon = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rect = RectF()
+        private val label = context.getString(
+            when (kind) {
+                ButtonKind.CANCEL -> R.string.voice_cancel
+                ButtonKind.DONE -> R.string.voice_done
+                ButtonKind.BACK -> R.string.voice_keyboard
+            },
+        )
 
         init {
             isClickable = true
+            contentDescription = label
         }
 
         override fun onDraw(canvas: Canvas) {
-            val rect = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            val palette = colors
+            rect.set(0f, 0f, width.toFloat(), height.toFloat())
             val radius = dp(10).toFloat()
-            if (listening) {
-                paint.color = Color.parseColor("#7A3333")
-                canvas.drawRoundRect(rect, radius, radius, paint)
-                text.color = Color.parseColor("#F3E8E8")
-                text.textSize = sp(16f)
-                val label = context.getString(R.string.voice_cancel)
-                val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
-                canvas.drawText(label, width / 2f, baseline, text)
-            } else {
-                paint.color = colors.keyAction
-                canvas.drawRoundRect(rect, radius, radius, paint)
-                KeyIcons.draw(canvas, KeyIcon.KEYBOARD, rect, colors.text, icon, scale = 0.46f)
-            }
+            // Only panel colors. The key and action fills both carry the panel text color.
+            paint.color = if (kind == ButtonKind.CANCEL) palette.key else palette.keyAction
+            canvas.drawRoundRect(rect, radius, radius, paint)
+            text.color = palette.text
+            text.textSize = sp(16f)
+            val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
+            canvas.drawText(label, width / 2f, baseline, text)
         }
     }
 
     private companion object {
         const val WAVE_MS = 1200L
+        const val MIN_BUTTON_DP = 48
     }
 }

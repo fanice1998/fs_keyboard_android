@@ -16,6 +16,10 @@
     <string name="voice_failed">語音辨識失敗</string>
     <string name="voice_cancel">取消</string>
     <string name="voice_keyboard">回到鍵盤</string>
+    <string name="voice_preparing">準備中…</string>
+    <string name="voice_speak">請說，停下來就會送出</string>
+    <string name="voice_no_speech">沒聽到聲音，按麥克風再說一次</string>
+    <string name="voice_done">說完了</string>
     <string name="ime_settings_title">FsKeyboard 設定</string>
     <string name="keyboard_height_label">鍵盤高度</string>
     <string name="keyboard_height_value">目前 %1$d%%，預設是 91%%</string>

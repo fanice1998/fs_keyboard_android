@@ -13,6 +13,8 @@ class VoicePermissionActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            VoiceGrantHub.resume.grant()
+            VoiceGrantHub.onGranted?.invoke()
             finish()
             return
         }
@@ -25,6 +27,12 @@ class VoicePermissionActivity : Activity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+            VoiceGrantHub.resume.grant()
+            VoiceGrantHub.onGranted?.invoke()
+        } else {
+            VoiceGrantHub.resume.clear()
+        }
         finish()
     }
 

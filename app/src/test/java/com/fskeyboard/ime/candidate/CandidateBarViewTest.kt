@@ -121,4 +121,76 @@ class CandidateBarViewTest {
         drag(bar, 300f, 50f)
         assertTrue(scroll.scrollX > 0)
     }
+
+    private fun measured(mic: Boolean, candidates: List<Candidate>): Int {
+        val bar = CandidateBarView(context)
+        bar.render(CandidateUiState(candidates = candidates), chrome, mic = mic)
+        bar.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.AT_MOST),
+        )
+        return bar.measuredHeight
+    }
+
+    @Test
+    fun microphoneDoesNotChangeBarHeight() {
+        assertEquals(measured(false, emptyList()), measured(true, emptyList()))
+        assertEquals(measured(false, words.take(3)), measured(true, words.take(3)))
+    }
+
+    private fun micBar(shown: Boolean, onMic: () -> Unit): CandidateBarView {
+        val bar = CandidateBarView(context)
+        bar.clock = { 1000L }
+        bar.onMic = onMic
+        bar.render(CandidateUiState(), chrome, mic = shown)
+        bar.measure(
+            View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(120, View.MeasureSpec.EXACTLY),
+        )
+        bar.layout(0, 0, 400, 120)
+        return bar
+    }
+
+    private fun press(bar: View, downAt: Long, upAt: Long) {
+        val down = MotionEvent.obtain(downAt, downAt, MotionEvent.ACTION_DOWN, 372f, 60f, 0)
+        bar.dispatchTouchEvent(down)
+        down.recycle()
+        val up = MotionEvent.obtain(downAt, upAt, MotionEvent.ACTION_UP, 372f, 60f, 0)
+        bar.dispatchTouchEvent(up)
+        up.recycle()
+    }
+
+    @Test
+    fun microphoneTapCallsOnMicOnce() {
+        var calls = 0
+        val bar = micBar(true) { calls++ }
+        press(bar, downAt = 1400L, upAt = 1420L)
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun microphonePressedTooSoonIsIgnored() {
+        var calls = 0
+        val bar = micBar(true) { calls++ }
+        // Down at 1100 is inside the guard, even though the finger lifts after it.
+        press(bar, downAt = 1100L, upAt = 1500L)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun microphoneIsGoneWhileTyping() {
+        var calls = 0
+        val bar = micBar(false) { calls++ }
+        press(bar, downAt = 1400L, upAt = 1420L)
+        assertEquals(0, calls)
+    }
+
+    @Test
+    fun screenReaderClickIsNotGuarded() {
+        var calls = 0
+        val bar = micBar(true) { calls++ }
+        val mic = (0 until bar.childCount).map { bar.getChildAt(it) }.last()
+        mic.performClick()
+        assertEquals(1, calls)
+    }
 }

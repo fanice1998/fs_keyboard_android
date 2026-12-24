@@ -71,7 +71,15 @@ import com.fskeyboard.ime.latency.KeyLatency
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.ui.KeyboardInsets
 import com.fskeyboard.ime.ui.KeyStage
+import com.fskeyboard.ime.candidate.BarMic
+import com.fskeyboard.ime.keyboard.TapHaptics
 import com.fskeyboard.ime.voice.SystemSpeech
+import com.fskeyboard.ime.voice.VoiceError
+import com.fskeyboard.ime.voice.VoiceField
+import com.fskeyboard.ime.voice.VoiceGrantHub
+import com.fskeyboard.ime.voice.VoiceSession
+import com.fskeyboard.ime.voice.VoiceShow
+import com.fskeyboard.ime.voice.VoiceStep
 import com.fskeyboard.ime.voice.VoiceInputView
 import com.fskeyboard.ime.voice.VoicePermissionActivity
 import com.fskeyboard.ime.rerank.CandidatePipeline
@@ -148,6 +156,11 @@ class FsKeyboardService : InputMethodService() {
     private var centerActive = false
     private var voiceView: VoiceInputView? = null
     private var speech: SystemSpeech? = null
+    private val voice = VoiceSession()
+    private val voiceFinishMs = 3000L
+    private var voiceTimeoutRound = 0
+    private val voiceTimeout = Runnable { applyVoice(voice.timeout(voiceTimeoutRound)) }
+    private val voiceHaptics by lazy { TapHaptics(this) }
     private var voiceOpen = false
     private var panelOpen = false
     private var lastClearance = -1
@@ -188,6 +201,7 @@ class FsKeyboardService : InputMethodService() {
         coldStartNanos = System.nanoTime()
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
+        VoiceGrantHub.onGranted = { onVoicePermissionGranted() }
         com.fskeyboard.ime.CrashLog.install(this)
         // Warm the in-memory model state used by the synchronous system handwriting check.
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
@@ -292,6 +306,8 @@ class FsKeyboardService : InputMethodService() {
     }
 
     override fun onDestroy() {
+        VoiceGrantHub.onGranted = null
+        closeVoice(keepResume = true)
         clipboardManager?.removePrimaryClipChangedListener(clipChangedListener)
         clipboardManager = null
         compositionPreview?.release()
@@ -509,6 +525,7 @@ class FsKeyboardService : InputMethodService() {
                 if (clearSystemClipboard(this@FsKeyboardService)) controller.dismissClipboard()
             }
             onTool = { handleIdleTool(it) }
+            onMic = { if (voiceOpen) voiceMic() else openVoice(undoSpace = false) }
         }
         candidateBar = bar
         // A rebuilt bar has no inline views; a stale count would hide the OTP chip.
@@ -567,13 +584,15 @@ class FsKeyboardService : InputMethodService() {
                     controller.onKey(action)
                 }
             }
-            onVoice = { openVoice() }
+            onVoice = { openVoice(undoSpace = true) }
             enterChoice = EnterActions.choose(currentInputEditorInfo)
         }
         voiceView = VoiceInputView(this).apply {
             visibility = View.GONE
-            onMic = { toggleVoice() }
-            onButton = { if (listening) cancelVoice() else closeVoice() }
+            onMic = { voiceMic() }
+            onCancel = { closeVoice() }
+            onDone = { applyVoice(voice.finish()) }
+            onBack = { closeVoice() }
         }
         controller.onComputerModifiers = { armed ->
             keyboard?.armedComputerKeys = armed
@@ -1329,6 +1348,8 @@ class FsKeyboardService : InputMethodService() {
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
+        // Nothing heard so far may reach the next field.
+        closeVoice(keepResume = true)
         clearInlineSuggestions()
         touchLog?.let { log ->
             log.recording = false
@@ -1436,15 +1457,23 @@ class FsKeyboardService : InputMethodService() {
         pickupDownloadedLexicon()
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
+        // The microphone permission may have just been granted for this very field.
+        val granted = VoiceGrantHub.resume.take(
+            fieldOf(info),
+            SystemClock.elapsedRealtime(),
+            com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(info),
+        )
+        if (granted) openVoice(undoSpace = false)
     }
 
     override fun onWindowHidden() {
+        closeVoice(keepResume = true)
         compositionPreview?.dismiss()
         super.onWindowHidden()
     }
 
     override fun onFinishInput() {
-        closeVoice()
+        closeVoice(keepResume = true)
         if (::controller.isInitialized) {
             controller.onFinishInput()
         }
@@ -1550,6 +1579,12 @@ class FsKeyboardService : InputMethodService() {
                     readingText = state.preview,
                     idle = idleToolsNow(),
                     composing = state.hasUnconfirmedText,
+                    mic = BarMic.showing(
+                        state.mode,
+                        state.hasUnconfirmedText,
+                        com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo),
+                        state.candidates.message,
+                    ),
                 )
                 // The floating bubble only shows while the theme puts the reading there.
                 if (place == ReadingPlace.BUBBLE) compositionPreview?.show(state.preview, state.previewHint) else compositionPreview?.hide()
@@ -1585,7 +1620,7 @@ class FsKeyboardService : InputMethodService() {
         when (tool) {
             IdleTool.EMOJI -> controller.onKey(KeyAction.SetMode(KeyboardMode.EMOJI))
             IdleTool.HANDWRITING -> controller.openHandwritingPanel()
-            IdleTool.VOICE -> openVoice()
+            IdleTool.VOICE -> openVoice(undoSpace = false)
             IdleTool.CLIPBOARD -> controller.pasteFromTool()
             IdleTool.SETTINGS -> startActivity(
                 Intent(this, ImeSettingsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
@@ -1624,66 +1659,150 @@ class FsKeyboardService : InputMethodService() {
         }
     }
 
-    private fun openVoice() {
-        if (::controller.isInitialized) controller.revertLastSpaceTap()
+    private fun fieldOf(info: EditorInfo?): VoiceField? {
+        info ?: return null
+        return VoiceField(info.packageName, info.fieldId, info.inputType)
+    }
+
+    /**
+     * Shows the voice screen and starts listening. Only the space-bar gesture ([undoSpace]) takes back
+     * the space that opened it; a tool or the bar's microphone is a plain tap and must not delete text.
+     */
+    private fun openVoice(undoSpace: Boolean) {
+        if (::controller.isInitialized) {
+            if (undoSpace) controller.revertLastSpaceTap()
+            // The emoji and handwriting panels sit over the voice screen. Leave them first.
+            val mode = pending.mode
+            if (mode == KeyboardMode.EMOJI || mode == KeyboardMode.HANDWRITING) {
+                controller.onKey(KeyAction.SetMode(pending.base))
+            }
+        }
         showPanel(false)
         voiceOpen = true
         keyboard?.visibility = View.INVISIBLE
         if (centerActive) centerCandidates?.visibility = View.INVISIBLE
         val view = voiceView ?: return
-        view.listening = false
-        view.partial = ""
-        view.message = if (!SystemSpeech.available(this)) getString(R.string.voice_unavailable) else ""
         view.visibility = View.VISIBLE
-    }
-
-    private fun toggleVoice() {
-        val view = voiceView ?: return
-        if (view.listening) {
-            speech?.finish { text ->
-                view.post {
-                    if (!voiceOpen) return@post
-                    if (text.isNotBlank() && ::controller.isInitialized) controller.commitVoice(text)
-                    closeVoice()
-                }
-            }
+        val password = com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo)
+        if (undoSpace && password) {
+            // A password field from the gesture keeps the old behavior: no listening until the microphone is pressed.
+            showVoiceIdle(if (SystemSpeech.available(this)) "" else getString(R.string.voice_unavailable))
             return
         }
+        beginListening()
+    }
+
+    private fun showVoiceIdle(message: String) {
+        val view = voiceView ?: return
+        view.ready = false
+        view.listening = false
+        view.partial = ""
+        view.message = message
+    }
+
+    /** The screen's microphone: stops a round that is running, or starts one. */
+    private fun voiceMic() {
+        val view = voiceView ?: return
+        if (view.listening) applyVoice(voice.finish()) else beginListening()
+    }
+
+    private fun beginListening() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            view.message = getString(R.string.voice_permission)
+            showVoiceIdle(getString(R.string.voice_permission))
+            val field = fieldOf(currentInputEditorInfo) ?: VoiceField(null, 0, 0)
+            VoiceGrantHub.resume.ask(field, SystemClock.elapsedRealtime())
             val intent = Intent(this, VoicePermissionActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
             return
         }
         if (!SystemSpeech.available(this)) {
-            view.message = getString(R.string.voice_unavailable)
+            showVoiceIdle(getString(R.string.voice_unavailable))
             return
         }
-        view.message = ""
-        view.partial = ""
-        view.listening = true
+        applyVoice(voice.begin())
+    }
+
+    /** The permission page answered while the voice screen was still up. */
+    private fun onVoicePermissionGranted() {
+        if (!voiceOpen) return
+        val granted = VoiceGrantHub.resume.take(
+            fieldOf(currentInputEditorInfo),
+            SystemClock.elapsedRealtime(),
+            com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo),
+        )
+        if (granted) beginListening()
+    }
+
+    /** Carries out what [VoiceSession] decided. */
+    private fun applyVoice(step: VoiceStep) {
+        val view = voiceView ?: return
+        step.partial?.let { view.partial = it }
+        when (step.show) {
+            VoiceShow.PREPARING -> {
+                view.listening = true
+                view.ready = false
+                view.message = getString(R.string.voice_preparing)
+            }
+            VoiceShow.SPEAK -> {
+                view.listening = true
+                view.ready = true
+                view.message = getString(R.string.voice_speak)
+                buzzVoice()
+            }
+            VoiceShow.NO_SPEECH -> showVoiceIdle(getString(R.string.voice_no_speech))
+            VoiceShow.FAILED -> showVoiceIdle(getString(R.string.voice_failed))
+            null -> Unit
+        }
+        if (step.cancelRecognizer) speech?.cancel()
+        if (step.stopRecognizer) speech?.stop()
+        step.startOffline?.let { startRecognizer(it) }
+        if (step.armTimeout) {
+            voiceTimeoutRound = voice.round
+            view.removeCallbacks(voiceTimeout)
+            view.postDelayed(voiceTimeout, voiceFinishMs)
+        }
+        val text = step.commit
+        if (text != null && ::controller.isInitialized) controller.commitVoice(text)
+        if (step.close) closeVoice()
+    }
+
+    private fun startRecognizer(offline: Boolean) {
+        val round = voice.round
         val active = speech ?: SystemSpeech(this).also { speech = it }
-        active.start(
-            language = keyboard?.voiceLanguageTag() ?: "zh-TW",
-            onPartial = { text -> view.partial = text },
-            onFailure = {
-                view.listening = false
-                view.message = getString(R.string.voice_failed)
+        val started = active.start(
+            keyboard?.voiceLanguageTag() ?: "zh-TW",
+            offline,
+            object : SystemSpeech.Listener {
+                override fun onReady() = applyVoice(voice.ready(round))
+                override fun onPartial(text: String) = applyVoice(voice.partial(round, text))
+                override fun onEnd() = applyVoice(voice.endOfSpeech(round))
+                override fun onResults(text: String) = applyVoice(voice.results(round, text))
+                override fun onError(kind: VoiceError) = applyVoice(voice.error(round, kind))
             },
         )
+        if (!started) applyVoice(voice.failed(round))
     }
 
-    private fun cancelVoice() {
-        speech?.cancel()
-        voiceView?.listening = false
-        voiceView?.partial = ""
+    private fun buzzVoice() {
+        val preferences = KeyboardPreferences(this)
+        if (!preferences.vibrationEnabled()) return
+        voiceHaptics.tap(preferences.vibrationScale() / 100f)
     }
 
-    private fun closeVoice() {
+    /**
+     * Leaves the voice screen and stops listening. [keepResume] is for the keyboard going away:
+     * a permission request in flight must survive that.
+     */
+    private fun closeVoice(keepResume: Boolean = false) {
+        if (!keepResume) VoiceGrantHub.resume.clear()
+        voice.cancel()
+        voiceView?.removeCallbacks(voiceTimeout)
         destroySpeech()
+        if (!voiceOpen) return
         voiceOpen = false
         voiceView?.listening = false
+        voiceView?.ready = false
         voiceView?.partial = ""
         voiceView?.message = ""
         voiceView?.visibility = View.GONE
