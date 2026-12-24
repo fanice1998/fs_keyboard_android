@@ -310,6 +310,7 @@ internal class ZhuyinCompositionSession(
 
     /** No bopomofo is open. Chosen Hanzi, if any, stay. */
     private fun showNothing() {
+        selection.clear()
         if (chosenPrefix.isNotEmpty()) {
             present("", NO_ROW)
             return

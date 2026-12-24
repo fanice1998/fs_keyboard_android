@@ -1,6 +1,5 @@
 package com.fskeyboard.ime.keyboard
 
-import com.fskeyboard.ime.lingxi.ALT_MIN_LOG
 import com.fskeyboard.ime.selection.SyllableAlt
 import kotlin.math.exp
 import kotlin.math.hypot
@@ -75,6 +74,16 @@ internal class ConfusionModel(areas: List<KeyArea>, samples: Collection<TouchSam
 }
 
 /**
+ * A replacement whose log confusion score is at or below this is not tried.
+ *
+ * Measured Dec 16 2026 (full lexicon + model, JVM; 225 typo sentences with tone):
+ * 3 per syllable / -2.0 rescued 83 (111 ms avg, 266 p95); 6 / -2.0 rescued 94;
+ * 6 / -4.0 rescued 120 (141 ms avg, 328 p95); all 12 neighbours / -9.0 rescued 124
+ * (210 ms avg, 517 p95). The 804 correct sentences are unchanged (672 / 570).
+ */
+internal const val ALT_MIN_LOG = -4.0
+
+/**
  * Readings a neighbouring key would make: per syllable, up to [SyllableAlt] [MAX_PER_SYLLABLE]
  * with one glyph swapped for a key the touch may have meant, kept only when the result is a
  * legal syllable and its confusion score is above [ALT_MIN_LOG].
@@ -121,7 +130,8 @@ internal class ReadingAlternatives(
     }
 
     companion object {
-        const val MAX_PER_SYLLABLE = com.fskeyboard.ime.lingxi.ALT_PER_SYLLABLE
+        /** Most replacements kept per syllable. */
+        const val MAX_PER_SYLLABLE = 6
     }
 }
 
