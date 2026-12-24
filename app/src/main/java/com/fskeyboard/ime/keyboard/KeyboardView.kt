@@ -22,6 +22,9 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
 import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeyBorderStyle
+import com.fskeyboard.ime.ui.KeyBounds
+import com.fskeyboard.ime.ui.KeyShape
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.ResolvedKeyboard
@@ -500,7 +503,6 @@ internal class KeyboardView(context: Context) : View(context) {
         val palette = resolved.palette
         prepareAnim()
         drawBackdrop(canvas, resolved)
-        val cornerRadius = dp(resolved.cornerDp).toFloat()
         val density = resources.displayMetrics.density
         for (box in boxes) {
             val marked = markedLetter != null && swipeKeyToken(box.spec) == markedLetter
@@ -515,8 +517,17 @@ internal class KeyboardView(context: Context) : View(context) {
                 box.spec.role == KeyRole.ACTION || box.spec.role == KeyRole.MODIFIER -> palette.keyAction
                 else -> palette.key
             }
-            val draw = inset(box.face)
-            val radius = if (split) minOf(cornerRadius, draw.height() * 0.3f) else cornerRadius
+            val cell = inset(box.face)
+            val layers = KeyShape.layers(
+                cell = KeyBounds(cell.left, cell.top, cell.right, cell.bottom),
+                style = resolved.borderStyle,
+                borderDp = resolved.borderDp,
+                cornerDp = resolved.cornerDp.toFloat(),
+                density = density,
+                split = split,
+            )
+            val draw = RectF(layers.face.left, layers.face.top, layers.face.right, layers.face.bottom)
+            val radius = layers.radius
             val kind = if (animFace != null && animFace == box.face) animKind else KeyAnimation.NONE
             if (kind == KeyAnimation.POP || kind == KeyAnimation.SINK) {
                 canvas.save()
@@ -527,13 +538,30 @@ internal class KeyboardView(context: Context) : View(context) {
                     canvas.translate(0f, dp(2).toFloat() * pulse(animT))
                 }
             }
-            fill.color = face
             fill.style = Paint.Style.FILL
+            val under = layers.under
+            if (under != null) {
+                fill.color = resolved.borderColor
+                canvas.drawRoundRect(
+                    RectF(under.left, under.top, under.right, under.bottom),
+                    radius,
+                    radius,
+                    fill,
+                )
+            }
+            fill.color = face
             canvas.drawRoundRect(draw, radius, radius, fill)
-            if (resolved.drawBorder && resolved.borderDp > 0) {
+            val line = layers.line
+            if (line != null) {
+                // Drawn on the face, so a see-through key does not show the border color under it.
                 stroke.color = resolved.borderColor
-                stroke.strokeWidth = dp(resolved.borderDp).toFloat()
-                canvas.drawRoundRect(draw, radius, radius, stroke)
+                stroke.strokeWidth = layers.lineWidth
+                canvas.drawRoundRect(
+                    RectF(line.left, line.top, line.right, line.bottom),
+                    layers.lineRadius,
+                    layers.lineRadius,
+                    stroke,
+                )
             }
             val chosen = box == down && swipeDirection != null &&
                 (box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty())
@@ -614,9 +642,13 @@ internal class KeyboardView(context: Context) : View(context) {
             var bottom = face.bottom - gutter
             if (animKind == KeyAnimation.POP) {
                 // 1.08 scale grows each side by 4% of the cap, plus half the border stroke.
-                val stroke = if (paintResolved.drawBorder) dp(paintResolved.borderDp) / 2f else 0f
-                val extraX = (right - left) * 0.04f + stroke
-                val extraY = (bottom - top) * 0.04f + stroke
+                val edge = if (paintResolved.borderStyle == KeyBorderStyle.NONE) {
+                    0f
+                } else {
+                    KeyShape.borderPx(paintResolved.borderDp, resources.displayMetrics.density)
+                }
+                val extraX = (right - left) * 0.04f + edge
+                val extraY = (bottom - top) * 0.04f + edge
                 left -= extraX
                 top -= extraY
                 right += extraX

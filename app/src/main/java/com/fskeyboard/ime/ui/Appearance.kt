@@ -76,8 +76,8 @@ internal data class AppearanceOverrides(
 
 internal data class ResolvedKeyboard(
     val palette: KeyboardPalette,
-    val drawBorder: Boolean,
-    val borderDp: Int,
+    val borderStyle: KeyBorderStyle,
+    val borderDp: Float,
     val borderColor: Int,
     val labelColor: Int,
     /** False keeps the space label on the theme hint. A stored label uses [labelColor] there too. */
@@ -88,7 +88,10 @@ internal data class ResolvedKeyboard(
     val cornerDp: Int = 11,
     /** How long a key preview stays after the finger lifts. 0 uses the default linger. */
     val previewLingerMs: Int = 0,
-)
+) {
+    /** True for the full outline. The bottom edge style is not an outline. */
+    val drawBorder: Boolean get() = borderStyle == KeyBorderStyle.FULL
+}
 
 internal data class CandidateChrome(
     val bar: Int,
@@ -168,15 +171,15 @@ internal fun resolveKeyboard(
     )
     val drawBorder = overrides.keyBorderEnabled ?: (theme.borderDp > 0)
     val borderDp = when {
-        !drawBorder -> 0
-        theme.borderDp > 0 -> theme.borderDp
-        else -> 1
+        !drawBorder -> 0f
+        theme.borderDp > 0 -> theme.borderDp.toFloat()
+        else -> 1f
     }
     val name = acceptedImageName(overrides.imageName)
     val image = if (name != null && appearanceDir != null) File(appearanceDir, name) else null
     return ResolvedKeyboard(
         palette = palette,
-        drawBorder = drawBorder,
+        borderStyle = if (drawBorder) KeyBorderStyle.FULL else KeyBorderStyle.NONE,
         borderDp = borderDp,
         borderColor = opaque(overrides.keyBorderColor) ?: base.hint,
         labelColor = opaque(overrides.keyLabelColor) ?: base.text,

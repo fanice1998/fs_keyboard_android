@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.ui
 
 import java.io.File
-import kotlin.math.roundToInt
 
 internal enum class BackgroundKind {
     SOLID, GRADIENT, IMAGE;
@@ -123,6 +122,8 @@ internal data class PanelColors(
     val bubbleHint: Int,
     /** What the handwriting and voice panels fill with. Transparent over a gradient or picture. */
     val surface: Int = background,
+    /** Corner of the panel keys. 0 keeps the stock square fill. */
+    val keyCornerDp: Int = 0,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -182,16 +183,24 @@ internal data class ThemeSpec(
             accent = s.accent,
             keyPreview = s.keyPreview,
         )
-        val drawBorder = shape.keyBorderStyle == KeyBorderStyle.FULL
-        val borderDp = if (drawBorder) shape.keyBorderDp.roundToInt().coerceAtLeast(1) else 0
+        val borderDp = if (shape.keyBorderStyle == KeyBorderStyle.NONE) 0f else shape.keyBorderDp
         val image = if (shape.backgroundKind == BackgroundKind.IMAGE && appearanceDir != null) {
             ownImageFile(appearanceDir, night)
         } else {
             null
         }
         return ResolvedKeyboard(
-            palette = palette,
-            drawBorder = drawBorder,
+            palette = if (shape.keyBorderStyle == KeyBorderStyle.BOTTOM) {
+                // The block under the key must not show through, so the faces are opaque.
+                palette.copy(
+                    key = palette.key.solid(),
+                    keyPressed = palette.keyPressed.solid(),
+                    keyAction = palette.keyAction.solid(),
+                )
+            } else {
+                palette
+            },
+            borderStyle = shape.keyBorderStyle,
             borderDp = borderDp,
             borderColor = s.keyBorder,
             labelColor = s.label,
@@ -242,6 +251,7 @@ internal data class ThemeSpec(
             bubbleText = s.label,
             bubbleHint = s.hint,
             surface = if (clear) see else s.background,
+            keyCornerDp = shape.keyCornerDp,
         )
     }
 
