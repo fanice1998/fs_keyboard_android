@@ -1501,6 +1501,8 @@ class FsKeyboardService : InputMethodService() {
                 emojiMode || inkMode -> View.GONE
                 // The voice screen may be clear over a picture, so the keys must stay hidden under it.
                 voiceOpen -> View.INVISIBLE
+                // A clear list shows the picture, so the keys under it must not show through.
+                panelOpen && candidateChrome.barFill ushr 24 == 0 -> View.INVISIBLE
                 else -> View.VISIBLE
             }
             emojiView?.visibility = if (emojiMode) View.VISIBLE else View.GONE
@@ -1571,6 +1573,12 @@ class FsKeyboardService : InputMethodService() {
         }
         candidatePanel?.visibility = if (panelOpen) View.VISIBLE else View.GONE
         candidateBar?.expanded = panelOpen
+        val mode = pending.mode
+        if (!voiceOpen && mode != KeyboardMode.EMOJI && mode != KeyboardMode.HANDWRITING) {
+            // INVISIBLE, not GONE: the height must not jump when the list opens or closes.
+            keyboard?.visibility =
+                if (panelOpen && candidateChrome.barFill ushr 24 == 0) View.INVISIBLE else View.VISIBLE
+        }
     }
 
     private fun showWeightMenu(anchor: View, candidate: Candidate) {

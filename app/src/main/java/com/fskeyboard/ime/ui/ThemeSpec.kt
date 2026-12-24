@@ -124,6 +124,9 @@ internal data class PanelColors(
     val surface: Int = background,
     /** Corner of the panel keys. 0 keeps the stock square fill. */
     val keyCornerDp: Int = 0,
+    /** The weight menu's face and icon. They follow the candidate colors, not the key colors. */
+    val candidateFace: Int = key,
+    val candidateText: Int = text,
 ) {
     companion object {
         /** The colors each panel had before themes. Used while the theme is the stock paper. */
@@ -247,11 +250,17 @@ internal data class ThemeSpec(
             emojiTab = s.hint,
             inkPad = s.key,
             wave = s.hint,
-            bubbleFill = s.keyPreview,
-            bubbleText = s.label,
+            // The bubble floats over another app, so it keeps at least 90% of its color.
+            bubbleFill = colorWithAlpha(
+                s.candidateUnselected,
+                (100 - shape.candidateThroughPercent.coerceIn(0, 80)).coerceAtLeast(MIN_BUBBLE_PERCENT),
+            ),
+            bubbleText = s.candidateText,
             bubbleHint = s.hint,
             surface = if (clear) see else s.background,
             keyCornerDp = shape.keyCornerDp,
+            candidateFace = s.candidateUnselected,
+            candidateText = s.candidateText,
         )
     }
 
@@ -300,6 +309,7 @@ internal data class ThemeSpec(
 
     companion object {
         const val PREF_KEY = "theme_spec_v1"
+        const val MIN_BUBBLE_PERCENT = 90
 
         /** A theme with nothing overridden. Image off, border and corner as the theme says. */
         fun of(theme: KeyboardTheme): ThemeSpec = fromLegacy(theme, AppearanceOverrides.NONE)

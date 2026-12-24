@@ -32,7 +32,8 @@ internal class CandidatePanelView(context: Context) : ScrollView(context) {
     }
 
     fun render(candidates: List<Candidate>, syllables: Int = 0, chrome: CandidateChrome) {
-        setBackgroundColor(chrome.bar)
+        // Same fill as the collapsed bar, so the two read as one. 0 lets the background show.
+        setBackgroundColor(chrome.barFill)
         val listChanged = shown != candidates || shownSyllables != syllables
         if (!listChanged && shownChrome == chrome) return
         shown = candidates

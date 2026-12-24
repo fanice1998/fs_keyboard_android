@@ -206,7 +206,11 @@ class ThemeSpecTest {
         assertNotEquals(PanelColors.stock(false), colors)
         assertEquals(ink.light.background, colors.background)
         assertEquals(ink.light.background, colors.emojiBackground)
-        assertEquals(ink.light.keyPreview, colors.bubbleFill)
+        // The bubble follows the candidate colors. It never drops below 90% of its color.
+        assertEquals(ink.light.candidateUnselected, colors.bubbleFill)
+        assertEquals(ink.light.candidateText, colors.bubbleText)
+        val clearChips = ink.copy(shape = ink.shape.copy(candidateThroughPercent = 60))
+        assertEquals(colorWithAlpha(ink.light.candidateUnselected, 90), clearChips.panelColors(false).bubbleFill)
         val paper = ThemeSpec.of(KeyboardTheme.paper())
         val custom = paper.copy(light = paper.light.copy(background = 0xFF010203.toInt()))
         assertEquals(0xFF010203.toInt(), custom.panelColors(false).background)
