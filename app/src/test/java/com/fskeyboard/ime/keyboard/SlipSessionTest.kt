@@ -69,8 +69,21 @@ class SlipSessionTest {
     fun everySyllableMayHaveASlip() {
         type("ㄍㄧㄣㄊㄧㄞ")
         assertEquals("今天", host.row.first().text)
-        type("ㄍㄧㄣㄊㄧㄞㄗㄚㄋ˙ˇ")
+        val session = type("ㄍㄧㄣㄊㄧㄞㄗㄚㄋ˙ˇ")
         assertEquals("今天在哪", host.row.first().text)
+        assertEquals("only the last tone counts, the rest is as typed", "ㄍㄧㄣㄊㄧㄞㄗㄚㄋˇ", session.previewReading)
+        assertEquals("the chip with the bopomofo too", session.previewReading, host.row.first { it.literal }.text)
+    }
+
+    @Test
+    fun aWordPickedForTheFrontLeavesTheRestAsTyped() {
+        val session = type("ㄍㄧㄣㄊㄧㄞㄗㄞ")
+        session.acceptCandidate(host.row.first { it.text == "今天" })
+        assertEquals("今天", session.previewComposing)
+        assertEquals("ㄗㄞ", session.previewReading)
+        session.onBackspace()
+        assertEquals("delete brings back what was typed, not the repair", "ㄍㄧㄣㄊㄧㄞㄗㄞ", session.previewReading)
+        assertEquals("今天在", host.row.first().text)
     }
 
     @Test

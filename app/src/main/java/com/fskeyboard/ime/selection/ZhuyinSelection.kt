@@ -154,7 +154,7 @@ internal class ZhuyinSelection(
         val reading = request.reading
         val before = textBefore()
         context = before
-        front = withoutOpenReading(before, reading.map { it.marked })
+        front = withoutOpenReading(before, reading)
         val engine = decoder?.takeIf { it.ready } ?: return SelectionResult(listOf(literal(reading)), rankLocked = false)
         val started = if (request.startedNs == 0L) System.nanoTime() else request.startedNs
         val shorter by lazy(LazyThreadSafetyMode.NONE) { frontWords(engine, reading, before) }
@@ -213,7 +213,7 @@ internal class ZhuyinSelection(
 
     /** Words for the first syllables only, the longest first. Picking one leaves the rest open. */
     private fun frontWords(engine: Decoder, reading: List<SyllableReading>, context: String): List<Candidate> {
-        val before = withoutOpenReading(context, reading.map { it.marked })
+        val before = withoutOpenReading(context, reading)
         val rows = ArrayList<Candidate>()
         for (length in reading.size - 1 downTo 1) {
             val part = reading.subList(0, length)
@@ -229,7 +229,7 @@ internal class ZhuyinSelection(
     }
 
     private fun literal(reading: List<SyllableReading>): Candidate {
-        val text = reading.joinToString("") { it.marked }
+        val text = reading.joinToString("") { it.shown }
         return word(text, text, reading.size).copy(literal = true)
     }
 
