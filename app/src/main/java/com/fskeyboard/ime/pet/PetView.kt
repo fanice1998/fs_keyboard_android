@@ -14,8 +14,6 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
-import com.fskeyboard.ime.keyboard.KeyIcon
-import com.fskeyboard.ime.keyboard.KeyIcons
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -62,8 +60,6 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
 
     private val picturePaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val iconPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val sign = RectF()
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -288,13 +284,6 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
             paint.color = if (night) 0x38FFFFFF else 0x2E000000
             canvas.drawPath(outline, paint)
         }
-        val scale = face.height() / KeyboardPet.KEY_HEIGHT
-        val size = SIGN * scale
-        val right = face.right - SIGN_EDGE * scale
-        sign.set(right - size, face.centerY() - size / 2f, right, face.centerY() + size / 2f)
-        paint.color = if (night) 0xB80E122A.toInt() else 0xCCFFFFFF.toInt()
-        canvas.drawRoundRect(sign, size * 0.35f, size * 0.35f, paint)
-        KeyIcons.draw(canvas, KeyIcon.SPACE, sign, if (night) 0xFFFFFFFF.toInt() else 0xFF172033.toInt(), iconPaint, scale = 0.74f)
     }
 
     /** It looks up when the keyboard opens. */
@@ -331,9 +320,5 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
         const val SIDE_DP = 8f
         const val ABOVE_DP = 20f
         const val BELOW_DP = 4f
-
-        /** The sign for space: its size, and how far from the right end of the key. */
-        const val SIGN = 23f
-        const val SIGN_EDGE = 4f
     }
 }

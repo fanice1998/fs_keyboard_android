@@ -141,12 +141,12 @@ internal class PetMotion(private val pet: KeyboardPet) {
         )
     }
 
-    /** It keeps clear of the sign for space at the right end. */
+    /** It has the whole key, but for a little room at both ends. */
     private fun homeX(keyWidth: Float): Float {
         val half = pet.halfWidths[stage]
-        val from = half + 4f
-        val to = keyWidth - SIGN_ROOM - half
-        return if (to < from) (keyWidth - SIGN_ROOM + 3f) / 2f else from + (to - from) * wish
+        val from = half + EDGE
+        val to = keyWidth - half - EDGE
+        return if (to < from) keyWidth / 2f else from + (to - from) * wish
     }
 
     companion object {
@@ -156,8 +156,8 @@ internal class PetMotion(private val pet: KeyboardPet) {
         /** Between the lower edge of the key and its feet. */
         const val FLOOR = 2.6f
 
-        /** What the sign for space takes at the right end of the key. */
-        const val SIGN_ROOM = 31f
+        /** What stays free between the pet and either end of the key. */
+        const val EDGE = 4f
         private const val GROWN_AWAKE_MS = 6_000L
         private const val HOP_MS = 420L
         private const val GLAD_MS = 900L

@@ -113,7 +113,7 @@ class PetGrowthTest {
         assertTrue(run(1_000))
         val there = motion.shot(now, 147f, false, 0)
         assertTrue("it went to the right", there.x > 80f)
-        assertTrue("and keeps clear of the sign", there.x + fish.halfWidths[2] <= 147f - PetMotion.SIGN_ROOM + 0.01f)
+        assertTrue("and stays on the key", there.x + fish.halfWidths[2] <= 147f - PetMotion.EDGE + 0.01f)
         assertFalse("nothing is drawn while it sleeps", run(6_000))
         val asleep = motion.shot(now, 147f, false, 0)
         assertTrue(asleep.pose.eyesShut)
