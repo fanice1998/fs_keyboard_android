@@ -19,6 +19,8 @@ import android.widget.Toast
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BuiltinTheme
+import com.fskeyboard.ime.ui.ColorSet
+import com.fskeyboard.ime.ui.ColorSets
 import com.fskeyboard.ime.ui.SaveResult
 import com.fskeyboard.ime.ui.SavedTheme
 import com.fskeyboard.ime.ui.ThemeCode
@@ -30,6 +32,7 @@ import com.fskeyboard.ime.ui.ThemeShelfStore
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.appearanceDir
 import com.fskeyboard.ime.ui.builtinThemeName
+import com.fskeyboard.ime.ui.colorSetName
 import com.fskeyboard.ime.ui.dp
 import java.io.File
 import java.util.IdentityHashMap
@@ -103,8 +106,12 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     }
 
     /** Every theme on one line, the user's own first. Renaming and deleting are on the page of my themes. */
-    fun addStrip(list: LinearLayout) {
-        val tiles = store.list().map { mine(it) } + BuiltinTheme.values().map { builtin(it) }
+    fun addStrip(list: LinearLayout) = addLine(list, "themes", store.list().map { mine(it) } + BuiltinTheme.values().map { builtin(it) })
+
+    /** The sets of colors, each shown on the keyboard as it is now. A tap changes the colors and nothing else. */
+    fun addColorSets(list: LinearLayout) = addLine(list, "colors", ColorSet.values().map { colorSet(it) })
+
+    private fun addLine(list: LinearLayout, key: String, tiles: List<Tile>) {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(activity.dp(SettingsKit.EDGE_DP), 0, activity.dp(SettingsKit.EDGE_DP - 12), 0)
@@ -115,7 +122,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
                 LinearLayout.LayoutParams(activity.dp(STRIP_TILE_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = activity.dp(12) },
             )
         }
-        list.addView(ChipScroller(activity, "themes").apply { addView(row) })
+        list.addView(ChipScroller(activity, key).apply { addView(row) })
     }
 
     /** One tile: a picture, a name, and what a tap and the menu do. */
@@ -146,6 +153,18 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             photoDir = null,
             hasPhoto = false,
             onTap = { applyPlain(spec, s(builtinThemeName(theme))) },
+            onMenu = null,
+        )
+    }
+
+    private fun colorSet(set: ColorSet): Tile {
+        val spec = ColorSets.apply(host.spec(), set)
+        return Tile(
+            name = s(colorSetName(set)),
+            spec = spec,
+            photoDir = null,
+            hasPhoto = false,
+            onTap = { applyPlain(spec, s(colorSetName(set))) },
             onMenu = null,
         )
     }

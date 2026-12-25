@@ -640,6 +640,9 @@ internal class ThemeEditorPage(
             ThemeViews.chipStrip(activity, panels.map { s(it.second) }, panels.indexOfFirst { it.first == panelChoice }) { showPanel(it) },
             SettingsKit.fullWidth().apply { bottomMargin = activity.dp(14) },
         )
+        addName(R.string.theme_home_colors, gap = 0)
+        shelf.addColorSets(page)
+        addName(R.string.theme_home_themes, gap = 8)
         shelf.addStrip(page)
         val shape = current.shape
         addGroup(R.string.theme_home_own, gap = 8) {
@@ -669,6 +672,12 @@ internal class ThemeEditorPage(
             }
             addView(reset, SettingsKit.fullWidth())
         }
+    }
+
+    /** The name of a group that is not on a card. */
+    private fun addName(name: Int, gap: Int) {
+        val edge = activity.dp(SettingsKit.EDGE_DP)
+        page.addView(SettingsSection(activity, name), SettingsKit.fullWidth().apply { setMargins(edge, activity.dp(gap), edge, 0) })
     }
 
     private fun addGroup(name: Int, gap: Int, build: SettingsCard.() -> Unit) {
