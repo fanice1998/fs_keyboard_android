@@ -14,6 +14,7 @@ import com.fskeyboard.ime.ui.CornerKind
 import com.fskeyboard.ime.ui.CropRect
 import com.fskeyboard.ime.ui.ImagePosition
 import com.fskeyboard.ime.ui.KeyAnimation
+import com.fskeyboard.ime.ui.KeyEffects
 import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.KeyGroup
@@ -23,12 +24,14 @@ import com.fskeyboard.ime.ui.LabelBacking
 import com.fskeyboard.ime.ui.LabelFont
 import com.fskeyboard.ime.ui.KeyboardTheme
 import com.fskeyboard.ime.ui.OwnDefaults
+import com.fskeyboard.ime.ui.ParticleMotion
 import com.fskeyboard.ime.ui.ThemeGenerator
 import com.fskeyboard.ime.ui.ThemeLegibility
 import com.fskeyboard.ime.ui.ThemePresets
 import com.fskeyboard.ime.ui.ThemeShape
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
+import com.fskeyboard.ime.ui.VisibleInk
 import com.fskeyboard.ime.ui.ZoneMode
 import com.fskeyboard.ime.ui.coverCrop
 import com.fskeyboard.ime.ui.luminance
@@ -237,11 +240,7 @@ internal object ThemeEditorRules {
         val out = ArrayList<ThemeItem>()
         out += ThemeItem.KEY_ANIMATION
         if (shape.animation != KeyAnimation.NONE) out += ThemeItem.EFFECT_SPEED
-        if (shape.animation == KeyAnimation.RIPPLE || shape.animation == KeyAnimation.SNOW ||
-            shape.animation == KeyAnimation.GLOW
-        ) {
-            out += ThemeItem.EFFECT_COLOR
-        }
+        if (shape.animation == KeyAnimation.RIPPLE || KeyEffects.overlay(shape.animation)) out += ThemeItem.EFFECT_COLOR
         out += ThemeItem.KEY_PREVIEW_SWITCH
         return out
     }
@@ -634,11 +633,23 @@ internal object ThemeEdits {
 
     fun withSide(spec: ThemeSpec, night: Boolean, change: (ThemeSide) -> ThemeSide): ThemeSpec {
         return if (night) {
-            spec.copy(dark = change(spec.dark).following(spec.dark).opaque())
+            spec.copy(dark = effectFollows(spec.shape.animation, spec.dark, change(spec.dark).following(spec.dark).opaque()))
         } else {
-            spec.copy(light = change(spec.light).following(spec.light).opaque())
+            spec.copy(light = effectFollows(spec.shape.animation, spec.light, change(spec.light).following(spec.light).opaque()))
         }
     }
+
+    /** The color [kind] has on [side] until the user picks one. */
+    private fun startColor(kind: KeyAnimation, side: ThemeSide): Int =
+        ParticleMotion.ownColor(kind)?.let { VisibleInk.of(it, listOf(side.key, side.background)) } ?: side.defaultEffect
+
+    /** Keeps the color [kind] brought along clear on [now]'s keys. One the user picked stays as it is. */
+    private fun effectFollows(kind: KeyAnimation, old: ThemeSide, now: ThemeSide): ThemeSide =
+        if (ParticleMotion.ownColor(kind) != null && now.effectColor == old.effectColor && old.effectColor == startColor(kind, old)) {
+            now.copy(effectColor = startColor(kind, now))
+        } else {
+            now
+        }
 
     /** One color makes both sides. The result passes the legibility check. */
     fun quickColor(spec: ThemeSpec, color: Int): ThemeSpec = ThemeGenerator.fromColor(spec, color)
@@ -872,8 +883,14 @@ internal object ThemeEdits {
     fun cornerKind(spec: ThemeSpec, kind: CornerKind): ThemeSpec =
         withShape(spec) { it.copy(cornerKind = kind) }
 
-    fun animation(spec: ThemeSpec, animation: KeyAnimation): ThemeSpec =
-        withShape(spec) { it.copy(animation = animation) }
+    /** Petals and leaves bring a color of their own, unless the user already picked one. */
+    fun animation(spec: ThemeSpec, animation: KeyAnimation): ThemeSpec {
+        val was = spec.shape.animation
+        fun colored(side: ThemeSide): ThemeSide =
+            if (side.effectColor == startColor(was, side)) side.copy(effectColor = startColor(animation, side)) else side
+        return withShape(spec) { it.copy(animation = animation) }
+            .copy(light = colored(spec.light), dark = colored(spec.dark))
+    }
 
     fun effectColor(spec: ThemeSpec, night: Boolean, color: Int): ThemeSpec =
         withSide(spec, night) { it.copy(effectColor = color) }

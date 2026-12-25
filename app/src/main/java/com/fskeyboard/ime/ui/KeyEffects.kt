@@ -24,7 +24,7 @@ internal enum class KeySound {
     }
 }
 
-/** Timing and shape of the snow and glow effects. No Android types. */
+/** Timing of the key effects, and the shape of the snow and glow. The other pieces are in [ParticleMotion]. No Android types. */
 internal object KeyEffects {
     const val SPEED_MIN = 50
     const val SPEED_MAX = 200
@@ -33,9 +33,12 @@ internal object KeyEffects {
     const val VOLUME_MAX = 100
     const val VOLUME_DEFAULT = 60
 
-    /** Most snow groups alive at once. A newer one past this retires the oldest. */
+    /** Most groups alive at once. A newer one past this retires the oldest. See [EffectGroups]. */
     const val MAX_GROUPS = 3
     const val FLAKES = 8
+
+    /** How far a piece gets from the middle of its key at most, in key heights. */
+    const val REACH = 2.6f
     const val SNOW_MS = 800
     const val GLOW_MS = 480
 
@@ -51,18 +54,8 @@ internal object KeyEffects {
     }
 
     /** True for the effects drawn above every key, which may overlap each other. */
-    fun overlay(kind: KeyAnimation): Boolean = kind == KeyAnimation.SNOW || kind == KeyAnimation.GLOW
-
-    /**
-     * Start times of the groups still alive, oldest first. [now] is added and the oldest are
-     * dropped until at most [MAX_GROUPS] remain. Finished ones ([durationMs] passed) go first.
-     */
-    fun admit(starts: List<Long>, now: Long, durationMs: Int): List<Long> {
-        val alive = starts.filter { now - it < durationMs }.toMutableList()
-        alive += now
-        while (alive.size > MAX_GROUPS) alive.removeAt(0)
-        return alive
-    }
+    fun overlay(kind: KeyAnimation): Boolean =
+        kind == KeyAnimation.SNOW || kind == KeyAnimation.GLOW || ParticleMotion.count(kind) > 0
 
     /** Progress 0..1 of a group started at [start]. */
     fun progress(start: Long, now: Long, durationMs: Int): Float {

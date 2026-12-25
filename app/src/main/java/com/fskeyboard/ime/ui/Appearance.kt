@@ -11,7 +11,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 internal enum class KeyAnimation {
-    NONE, POP, RIPPLE, FLASH, SINK, SNOW, GLOW;
+    NONE, POP, RIPPLE, FLASH, SINK, SNOW, GLOW, PETAL, LEAF, DANDELION, BUBBLE, SPLASH, STAR, FIREWORK, CONFETTI;
 
     val durationMs: Int
         get() = when (this) {
@@ -22,6 +22,14 @@ internal enum class KeyAnimation {
             SINK -> 100
             SNOW -> 800
             GLOW -> 480
+            PETAL -> 950
+            LEAF -> 1100
+            DANDELION -> 1200
+            BUBBLE -> 900
+            SPLASH -> 620
+            STAR -> 800
+            FIREWORK -> 800
+            CONFETTI -> 950
         }
 
     fun stored(): String = when (this) {
@@ -32,6 +40,14 @@ internal enum class KeyAnimation {
         SINK -> "sink"
         SNOW -> "snow"
         GLOW -> "glow"
+        PETAL -> "petal"
+        LEAF -> "leaf"
+        DANDELION -> "dandelion"
+        BUBBLE -> "bubble"
+        SPLASH -> "splash"
+        STAR -> "star"
+        FIREWORK -> "firework"
+        CONFETTI -> "confetti"
     }
 
     companion object {
@@ -42,6 +58,14 @@ internal enum class KeyAnimation {
             "sink" -> SINK
             "snow" -> SNOW
             "glow" -> GLOW
+            "petal" -> PETAL
+            "leaf" -> LEAF
+            "dandelion" -> DANDELION
+            "bubble" -> BUBBLE
+            "splash" -> SPLASH
+            "star" -> STAR
+            "firework" -> FIREWORK
+            "confetti" -> CONFETTI
             else -> NONE
         }
     }
