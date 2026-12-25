@@ -404,6 +404,7 @@
     <string name="update_check">檢查更新</string>
     <string name="update_checking">正在檢查…</string>
     <string name="update_current">已是最新版本。</string>
+    <string name="update_test_build">這是測試版，不會在這裡更新。新版本會在和 Claude 的聊天裡給你。</string>
     <string name="update_available">有新版本 %1$s。</string>
     <string name="update_chip">⬇ 更新 %1$s</string>
     <string name="update_failed">檢查失敗，稍後再試一次。</string>
@@ -611,7 +612,7 @@
     <string name="privacy_ink">手寫辨識（Google ML Kit）</string>
     <string name="privacy_ink_note">寫字的筆畫和辨識結果都留在手機上。第一次打開手寫鍵盤時，會從 Google 下載辨識模型。ML Kit 也會把使用統計傳給 Google：手機廠牌和型號、Android 版本、飛雪的版本、安裝識別碼、手寫的語言、辨識花的時間、資料大小和錯誤代碼。鍵盤啟動時就會載入 ML Kit，所以沒在手寫也可能傳。目前沒有開關可以關掉。</string>
     <string name="privacy_update">檢查更新（GitHub）</string>
-    <string name="privacy_update_note">正式版打開鍵盤時，會向 GitHub 查有沒有新版本，最多 12 小時一次；按「檢查更新」時也會查。GitHub 會看到你的 IP 位址、手機型號和 Android 版本，看不到你打的字。按下安裝或更新才會下載。自動檢查目前沒有開關可以關掉。</string>
+    <string name="privacy_update_note">正式版打開鍵盤時，會向 GitHub 查有沒有新版本，最多 12 小時一次；按「檢查更新」時也會查。測試版不會查。GitHub 會看到你的 IP 位址、手機型號和 Android 版本，看不到你打的字。按下安裝或更新才會下載。自動檢查目前沒有開關可以關掉。</string>
     <string name="privacy_stays">留在手機上的</string>
     <string name="privacy_learned">學過的字和詞</string>
     <string name="privacy_learned_note">飛雪會記住你選過的字和詞、打過的英文詞、標點習慣、Email 帳號和最近用過的表情，用來排候選字。在密碼欄位，還有要求不要學習的欄位（例如無痕分頁），打的字和詞都不記。</string>

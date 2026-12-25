@@ -412,6 +412,7 @@
     <string name="update_check">Check for updates</string>
     <string name="update_checking">Checking…</string>
     <string name="update_current">You have the latest version.</string>
+    <string name="update_test_build">This is a test build, so it does not update here. New versions come in your chat with Claude.</string>
     <string name="update_available">Version %1$s is out.</string>
     <string name="update_chip">⬇ Update %1$s</string>
     <string name="update_failed">The check failed. Try again later.</string>
@@ -621,7 +622,7 @@
     <string name="privacy_ink">Handwriting recognition (Google ML Kit)</string>
     <string name="privacy_ink_note">Your strokes and the results stay on the phone. The first time you open the handwriting keyboard, the recognition models are downloaded from Google. ML Kit also sends usage statistics to Google: the make and model of the phone, the Android version, the version of this keyboard, an installation ID, the handwriting language, how long recognition took, data sizes and error codes. ML Kit loads when the keyboard starts, so it may send these even when you don\'t write by hand. There is no switch for this yet.</string>
     <string name="privacy_update">Update checks (GitHub)</string>
-    <string name="privacy_update_note">When the release version of the keyboard opens, it asks GitHub if there is a new version, at most once every 12 hours. It also asks when you tap “Check for updates”. GitHub sees your IP address, phone model and Android version, but not what you type. Nothing is downloaded until you tap install or update. There is no switch for the automatic check yet.</string>
+    <string name="privacy_update_note">When the release version of the keyboard opens, it asks GitHub if there is a new version, at most once every 12 hours. It also asks when you tap “Check for updates”. A test build never asks. GitHub sees your IP address, phone model and Android version, but not what you type. Nothing is downloaded until you tap install or update. There is no switch for the automatic check yet.</string>
     <string name="privacy_stays">What stays on the phone</string>
     <string name="privacy_learned">Learned characters and words</string>
     <string name="privacy_learned_note">The keyboard remembers the characters and words you picked, English words you typed, your punctuation habits, email accounts and recent emoji, and uses them to order suggestions. In password fields, and in fields that ask not to learn (such as private tabs), it remembers none of what you type.</string>
