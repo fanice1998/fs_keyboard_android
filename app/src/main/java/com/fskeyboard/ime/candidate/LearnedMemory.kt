@@ -2,6 +2,7 @@ package com.fskeyboard.ime.candidate
 
 import android.content.Context
 import com.fskeyboard.ime.CrashLog
+import com.fskeyboard.ime.CrashSummary
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.feixue.Feixue
 import com.fskeyboard.ime.handwriting.GestureLog
@@ -38,7 +39,7 @@ internal enum class LearnedPart(vararg val files: String) {
     ),
     EMOJI,
     TOUCHES(TouchLog.FILE_NAME),
-    LOGS(SelectionLog.FILE_NAME, DeleteLog.FILE_NAME, GestureLog.FILE_NAME, CrashLog.FILE_NAME),
+    LOGS(SelectionLog.FILE_NAME, DeleteLog.FILE_NAME, GestureLog.FILE_NAME, CrashLog.FILE_NAME, CrashSummary.FILE_NAME),
     ;
 
     /** Deletes the files, with what a save or SQLite may have left beside them. */

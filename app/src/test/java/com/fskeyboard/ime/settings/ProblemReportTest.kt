@@ -9,7 +9,7 @@ import android.os.Build
 import android.os.Looper
 import android.view.View
 import android.widget.TextView
-import com.fskeyboard.ime.CrashLog
+import com.fskeyboard.ime.CrashSummary
 import com.fskeyboard.ime.R
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,7 +61,7 @@ class ProblemReportTest {
         return line.body
     }
 
-    private fun crash() = CrashLog.write(activity.filesDir, "main", IllegalStateException("打過的字"))
+    private fun crash() = CrashSummary.write(activity.filesDir, IllegalStateException("打過的字"), "0.1.7", 1_700_000_000_000L)
 
     @Test
     fun theMailHasTheVersionAndThePhone() {
@@ -80,7 +80,7 @@ class ProblemReportTest {
         assertNull(Shadows.shadowOf(activity).nextStartedActivity)
         answer(DialogInterface.BUTTON_POSITIVE)
         val text = mail()
-        assertTrue(text.contains("\njava.lang.IllegalStateException\n  at "))
+        assertTrue(text.contains("\n2023-11-14T22:13:20Z 0.1.7\njava.lang.IllegalStateException\n  at "))
         assertTrue(text.contains("com.fskeyboard.ime.settings.ProblemReportTest.crash(ProblemReportTest.kt:"))
         assertFalse(text.contains("打過的字"))
     }

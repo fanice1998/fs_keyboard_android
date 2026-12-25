@@ -8,7 +8,7 @@ import android.content.ClipboardManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import com.fskeyboard.ime.CrashLog
+import android.text.format.DateUtils
 import com.fskeyboard.ime.CrashSummary
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.update.AppUpdater
@@ -19,14 +19,16 @@ import com.fskeyboard.ime.update.AppUpdater
  */
 internal class ProblemReport(private val activity: Activity) {
     fun start() {
-        val crash = if (CrashLog.isDebuggable(activity)) CrashSummary.read(activity.filesDir) else null
+        val crash = CrashSummary.read(activity.filesDir)
         if (crash == null) {
             write(null)
             return
         }
+        val at = CrashSummary.file(activity.filesDir).lastModified()
+        val date = DateUtils.formatDateTime(activity, at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME)
         AlertDialog.Builder(activity)
             .setTitle(R.string.report_crash_title)
-            .setMessage(R.string.report_crash_ask)
+            .setMessage(activity.getString(R.string.report_crash_ask, date))
             .setPositiveButton(R.string.report_crash_add) { _, _ -> write(crash) }
             .setNegativeButton(R.string.report_crash_skip) { _, _ -> write(null) }
             .show()
