@@ -57,6 +57,7 @@ import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.selection.withoutOpenReading
 import com.fskeyboard.ime.session.EditorSession
+import com.fskeyboard.ime.session.FieldReports
 import com.fskeyboard.ime.session.lastCharacterLength
 import com.fskeyboard.ime.settings.KeyboardPreferences
 import com.fskeyboard.ime.state.CompositionLeave
@@ -581,12 +582,12 @@ internal class CandidateController(
     fun onStartInput(restarting: Boolean) {
         glideTyping.forget()
         dropDeletePress()
-        editor.startInput()
         zhuyin.dropFixable()
         val info = editorInfo()
         otpFieldKind = otpFieldKind(info)
         selStart = info?.initialSelStart ?: -1
         selEnd = info?.initialSelEnd ?: -1
+        editor.startInput(selStart, selEnd)
         if (!restarting) {
             recent.setLength(0)
         }
@@ -622,10 +623,19 @@ internal class CandidateController(
         candidatesEnd: Int,
     ) {
         if (newSelStart != oldSelStart || newSelEnd != oldSelEnd) editor.caretMoved()
+        val kind = editor.reports.reported(newSelStart, newSelEnd, candidatesStart, candidatesEnd)
         selStart = newSelStart
         selEnd = newSelEnd
         if (editDepth > 0) return
         zhuyin.noteCaret(newSelStart, newSelEnd, candidatesStart >= 0)
+        if (kind == FieldReports.Kind.PAST) {
+            // The field has gone on since. What is open now is not what this tells of.
+            editor.reports.now?.let { now ->
+                selStart = now.start
+                selEnd = now.end
+            }
+            return
+        }
         if (candidatesStart >= 0 && candidatesEnd >= candidatesStart && english.active) {
             compositionSpanStart = candidatesStart
             compositionSpanEnd = candidatesEnd
@@ -633,9 +643,13 @@ internal class CandidateController(
         if (candidatesStart == -1 && candidatesEnd == -1) {
             compositionSpanStart = -1
             compositionSpanEnd = -1
-            if (composingGlide) return
             val owned = ownedCaretSpan
-            if (owned != null && newSelStart == newSelEnd && newSelStart in owned) return
+            val inWord = owned != null && newSelStart == newSelEnd && newSelStart in owned
+            if (composingGlide || inWord) {
+                val gone = inWord && kind == FieldReports.Kind.NEWS && !editor.keepsWord(owned!!.first, newSelStart)
+                if (!gone) return
+                endCursor()
+            }
             ownedCaretSpan = null
             var changed = false
             if (english.active) {
@@ -643,10 +657,16 @@ internal class CandidateController(
                 changed = true
             }
             if (zhuyin.hasComposition) {
+                val ended = editor.reports.endedWord
+                // Only the app's mark on it is gone. Half a sentence of bopomofo is no use as plain text.
+                if (ended != null && editor.keepsWord(ended.wordStart, newSelStart)) return
                 zhuyin.dropChain()
                 changed = true
             }
             if (changed) {
+                // Keys typed since then may have opened a word in the app again. Both sides start anew.
+                editor.finishComposing()
+                logState("dropped")
                 presenter.show(emptyList())
                 presenter.publish(EngineSnapshot(), mode, base)
             }
@@ -657,6 +677,15 @@ internal class CandidateController(
             compositionSpanStart >= 0 && newSelStart >= compositionSpanStart && newSelStart <= compositionSpanEnd
         ) {
             english.moveCaret(newSelStart - candidatesStart)
+        } else if (kind == FieldReports.Kind.NEWS && english.active && !composingGlide &&
+            candidatesStart >= 0 && (newSelStart !in candidatesStart..candidatesEnd || newSelEnd !in candidatesStart..candidatesEnd)
+        ) {
+            // The caret was put elsewhere in the text. The word stays there as it is, and keys act where the caret is.
+            english.clear()
+            editor.finishComposing()
+            presenter.show(emptyList())
+            presenter.publish(EngineSnapshot(), mode, base)
+            if (newSelStart == newSelEnd) refreshIdleSuggestions()
         }
     }
 
@@ -1219,12 +1248,19 @@ internal class CandidateController(
 
     private var deleteResult = "changed"
 
+    /** The word open here and the one in the app had come apart. No text, only that it happened. */
+    private fun logState(what: String) {
+        deleteLog?.state(System.currentTimeMillis(), mode.name, what, editorInfo()?.packageName)
+    }
+
     private fun deliverBackspace() {
         backspaceMoved = true
         english.consumedBackspace = false
         val composition = if (english.active) english.caretInfo() else "none"
+        val mended = editor.mendedWords
         deleteResult = "changed"
         deliverBackspaceNow()
+        if (editor.mendedWords != mended) deleteResult += "+mended"
         deleteLog?.finish(composition, deleteResult, editorInfo()?.packageName)
     }
 
@@ -1235,7 +1271,8 @@ internal class CandidateController(
             deleteResult = "selection"
             return
         }
-        if (english.active) {
+        // While reports are on their way, the last one tells where the caret was, not where it is.
+        if (english.active && !editor.reports.behind) {
             english.alignCaretToField(selStart, selEnd, compositionSpanStart, compositionSpanEnd)
         }
         when (stateFor(mode).handle(KeyAction.Backspace)) {
@@ -1290,6 +1327,8 @@ internal class CandidateController(
         val hasSelection = !selected.isNullOrEmpty() || (selStart >= 0 && selEnd >= 0 && selStart != selEnd)
         if (!hasSelection) return false
         editor.commitText("")
+        // The word was in the selection, or the app ends it now. The next letter must not write it again.
+        english.clear()
         selStart = -1
         selEnd = -1
         recent.setLength(0)
@@ -1455,6 +1494,7 @@ internal class CandidateController(
         if (closed) return
         if (!editor.hasField()) return
         val composingStart = System.nanoTime()
+        val mended = editor.mendedWords
         traced("ime.setComposing") {
             if (inline.isNotEmpty()) {
                 editor.setComposing(inline)
@@ -1466,6 +1506,7 @@ internal class CandidateController(
             }
         }
         KeyStages.noteComposing(System.nanoTime() - composingStart)
+        if (editor.mendedWords != mended) logState("mended")
     }
 
     /** Caret inside the underlined text. The end means setComposingText already placed it. */

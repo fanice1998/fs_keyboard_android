@@ -142,7 +142,7 @@
     <string name="selection_log_switch">選字紀錄</string>
     <string name="selection_log_summary">打字時選了哪個字，用來改進選字。密碼、驗證碼、Email、網址和無痕欄位不記。最多 20,000 筆。</string>
     <string name="delete_log_switch">刪除鍵紀錄</string>
-    <string name="delete_log_summary">刪除鍵的手勢和結果，不記文字。密碼和驗證碼欄位不記。最多 500 筆。</string>
+    <string name="delete_log_summary">刪除鍵的手勢和結果，以及組字和 App 對不上的時候，不記文字。密碼和驗證碼欄位不記。最多 500 筆。</string>
     <string name="gesture_log_switch">筆勢紀錄</string>
     <string name="gesture_log_summary">用筆寫在輸入框時，每一筆為什麼判成刪除或寫字，不記文字。密碼和驗證碼欄位不記。最多 300 筆。</string>
     <string name="log_clear_ask">清除後就找不回來了。</string>

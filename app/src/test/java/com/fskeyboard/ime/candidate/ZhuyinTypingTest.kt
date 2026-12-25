@@ -1024,7 +1024,13 @@ private fun typingController(
                 }
                 if (limit >= text.length) text else text.substring(text.length - limit)
             }
-            "finishComposingText", "deleteSurroundingText" -> true
+            // The composing text stays in the field as plain text, as in an editor.
+            "finishComposingText" -> {
+                field.append(composing)
+                composing.setLength(0)
+                true
+            }
+            "deleteSurroundingText" -> true
             "getSelectedText" -> null
             "toString" -> "field"
             "hashCode" -> 1
