@@ -40,6 +40,10 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
                 switch(
                     R.id.unused_habit_switch, R.string.unused_habit_switch, R.string.unused_habit_summary, prefs.forgetUnusedPredictions(),
                 ) { prefs.setForgetUnusedPredictions(it) }
+                switch(
+                    R.id.next_words_context_switch, R.string.next_words_context_switch,
+                    R.string.next_words_context_summary, prefs.nextWordsByContext(),
+                ) { prefs.setNextWordsByContext(it) }
             }
         }
         view.section(R.string.settings_group_punctuation) {

@@ -415,6 +415,8 @@
     <string name="key_preview_switch">Pop up a large letter while pressing</string>
     <string name="unused_habit_switch">Forget words I stopped picking</string>
     <string name="unused_habit_summary">A word that shows twenty times without being picked no longer comes first.</string>
+    <string name="next_words_context_switch">Guess the next word from what I wrote</string>
+    <string name="next_words_context_summary">After you finish a phrase, the suggested words follow the text before it. They may change a moment after they show.</string>
     <string name="key_latency_label">Key response time</string>
     <string name="key_latency_value">Key presses measured: %1$d. Typical %2$.0f ms, slow %3$.0f, very slow %4$.0f, slowest %5$.0f.</string>
     <string name="text_model_latency_value">Sentence checks in the background: %1$d. Typical %2$.0f ms, slow %3$.0f, slowest %4$.0f.</string>

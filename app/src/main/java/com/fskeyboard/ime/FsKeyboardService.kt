@@ -297,6 +297,7 @@ class FsKeyboardService : InputMethodService() {
             },
             correctionEnabled = { KeyboardPreferences(this).zhuyinCorrectionEnabled() },
             decoder = Feixue.attach(this) { if (::controller.isInitialized) controller.onDecoderReady() },
+            nextWordsByContext = { KeyboardPreferences(this).nextWordsByContext() },
             touchLearning = learning,
             selectionLog = selectionLog,
             holdSentenceFront = true,

@@ -93,7 +93,9 @@ internal class CandidateController(
     continuations: WordContinuations? = null,
     private val userLexicon: FsLexicon? = null,
     /** Turns bopomofo into words. Null offers only the bopomofo. */
-    decoder: Decoder? = null,
+    private val decoder: Decoder? = null,
+    /** Whether 會意 orders the next words by the text in front. Read from KeyboardPreferences by the service. */
+    private val nextWordsByContext: () -> Boolean = { false },
     /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
     private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
@@ -1301,11 +1303,14 @@ internal class CandidateController(
      */
     private fun refreshIdleSuggestions() {
         if (deleteHeld) return
-        if (closed || zhuyin.hasComposition || english.active || !mode.isLetters) return
-        if (cursorSession != null || composingGlide) return
+        if (closed || zhuyin.hasComposition || english.active || !mode.isLetters || cursorSession != null || composingGlide) {
+            // Typing cancels what 會意 was doing, so it is asked again once the row is idle.
+            orderingFor = null
+            return
+        }
         if (selStart >= 0 && selEnd >= 0 && selStart != selEnd) return
         val before = textBeforeCursor()
-        val words = lexiconStore.following(before)
+        val words = idleWords(before)
         val symbols = symbolFrequency.predict(before)
         val candidates = ArrayList<Candidate>(words.size + symbols.size)
         var index = 0
@@ -1322,6 +1327,35 @@ internal class CandidateController(
         presenter.show(candidates)
         presenter.publish(EngineSnapshot(candidates = candidates), mode, base)
     }
+
+    /** The words 會意 put in order, and the text they came for. */
+    private var orderedWords: Pair<String, List<String>>? = null
+
+    /** The text 會意 is working on now. */
+    private var orderingFor: String? = null
+
+    /**
+     * The next words for [before]: the tables' at once, then, with [nextWordsByContext], those 會意 puts in order,
+     * which come a moment later and show the row again. Not where the keyboard may not learn, as in a password.
+     */
+    private fun idleWords(before: String): List<String> {
+        val tables = lexiconStore.following(before)
+        if (!nextWordsByContext() || !mayLearn() || !orderable(before)) return tables
+        orderedWords?.let { (text, words) -> if (text == before) return words }
+        if (orderingFor != before) {
+            orderingFor = before
+            decoder?.nextWords(before, lexiconStore.following(before, NEXT_WORDS_FROM_TABLES)) { words ->
+                orderingFor = null
+                orderedWords = before to words
+                refreshIdleSuggestions()
+            }
+        }
+        return tables
+    }
+
+    /** Han text that does not end in a space or a line break. */
+    private fun orderable(before: String): Boolean =
+        before.isNotEmpty() && !before.last().isWhitespace() && before.codePoints().anyMatch(Character::isIdeographic)
 
     private fun idleSuggestion(text: String, index: Int): Candidate {
         return Candidate(
@@ -2072,6 +2106,9 @@ internal class CandidateController(
 
         /** An assembled phrase has no lexicon score. Rank steps stay on [CandidatePreference]. */
         const val USER_PHRASE_WEIGHT = 0.0
+
+        /** Words the tables give 會意 to put in order. */
+        const val NEXT_WORDS_FROM_TABLES = 20
     }
 
     private class CursorSession(val text: String, val startOffset: Int, var cursor: Int)

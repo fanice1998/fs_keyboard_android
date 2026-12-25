@@ -243,3 +243,42 @@ fn a_cut_or_strange_file_does_not_open() {
         }
     }
 }
+
+/// 會意 going on after [2, 11] with 3 ways of at most 4 characters; 20 is the mark, ids below 3 are never written.
+const GO_ON: [i32; 7] = [2, 3, 4, 20, 3, 2, 11];
+
+#[test]
+fn ways_to_go_on_are_scored_like_the_sentences_they_write() {
+    let file = text();
+    let network = open(&file).unwrap();
+    let ways = network.go_on(&GO_ON).unwrap();
+    assert!(!ways.is_empty() && ways.len() <= 3);
+    assert!(ways.windows(2).all(|pair| pair[0].score >= pair[1].score));
+    for way in &ways {
+        assert!(way.characters.iter().all(|&character| (3..20).contains(&character)), "{way:?}");
+        assert!(way.ended || way.characters.len() == 4, "{way:?}");
+        let written = if way.ended { [&way.characters[..], &[20]].concat() } else { way.characters.clone() };
+        let input = [&[2, 1, written.len() as i32, 2, 11][..], &written].concat();
+        let score = network.score(&input).unwrap()[0];
+        assert!((score - way.score).abs() < 1e-4, "{score} {way:?}");
+    }
+    // The same every time.
+    assert_eq!(network.go_on(&GO_ON).unwrap(), ways);
+}
+
+#[test]
+fn going_on_stops_and_refuses_what_does_not_fit() {
+    let file = text();
+    let network = open(&file).unwrap();
+    network.stop.set(true);
+    assert_eq!(network.go_on(&GO_ON), Err(Error::Stopped));
+    network.stop.set(false);
+    assert!(network.go_on(&GO_ON).is_ok());
+    // A mark or text the network does not know, more places than it has, a cut input.
+    assert_eq!(network.go_on(&[2, 3, 4, KNOWN as i32, 3, 2, 11]), Err(Error::BadInput));
+    assert_eq!(network.go_on(&[2, 3, 4, 20, 3, 2, KNOWN as i32]), Err(Error::BadInput));
+    assert_eq!(network.go_on(&[2, 3, 8, 20, 3, 2, 11]), Err(Error::BadInput));
+    assert_eq!(network.go_on(&GO_ON[..6]), Err(Error::BadInput));
+    let file = reading();
+    assert_eq!(open(&file).unwrap().go_on(&GO_ON), Err(Error::BadInput));
+}

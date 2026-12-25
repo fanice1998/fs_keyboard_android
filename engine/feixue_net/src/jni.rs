@@ -71,6 +71,45 @@ unsafe extern "system" fn score(environment: Environment, _: Object, network: i6
     scored.unwrap_or(BROKEN)
 }
 
+/// Writes the ways the text may go on to `output`, `steps + 3` numbers each: the score, 1 when the mark ended it
+/// or else 0, how many characters it has, then the characters, filled up with 0. How many ways there are, or why not.
+#[export_name = "Java_com_fskeyboard_ime_decoder_FeixueNet_goOn"]
+unsafe extern "system" fn go_on(environment: Environment, _: Object, network: i64, input: Object, size: i32, output: Object) -> i32 {
+    if network == 0 {
+        return BAD_INPUT;
+    }
+    let network = &*(network as *const Network);
+    let found = catch_unwind(AssertUnwindSafe(|| {
+        let (Some((input, bytes)), Some((output, room))) = (direct(environment, input), direct(environment, output)) else {
+            return BAD_INPUT;
+        };
+        let (input, output) = (input as *const i32, output as *mut f32);
+        if size < 3 || size as usize > bytes / 4 || !input.is_aligned() || !output.is_aligned() {
+            return BAD_INPUT;
+        }
+        let numbers = std::slice::from_raw_parts(input, size as usize);
+        let steps = numbers[2].max(0) as usize;
+        match network.go_on(numbers) {
+            Ok(ways) if ways.len() * (steps + 3) <= room / 4 => {
+                for (at, way) in ways.iter().enumerate() {
+                    let row = std::slice::from_raw_parts_mut(output.add(at * (steps + 3)), steps + 3);
+                    row.fill(0.0);
+                    row[0] = way.score;
+                    row[1] = if way.ended { 1.0 } else { 0.0 };
+                    row[2] = way.characters.len() as f32;
+                    for (cell, &character) in row[3..].iter_mut().zip(&way.characters) {
+                        *cell = character as f32;
+                    }
+                }
+                ways.len() as i32
+            }
+            Err(Error::Stopped) => STOPPED,
+            _ => BAD_INPUT,
+        }
+    }));
+    found.unwrap_or(BROKEN)
+}
+
 /// Makes a [`score`] that is running return early. Until it is called with 0, every later one does as well.
 #[export_name = "Java_com_fskeyboard_ime_decoder_FeixueNet_stop"]
 unsafe extern "system" fn stop(_: Environment, _: Object, network: i64, stop: u8) {

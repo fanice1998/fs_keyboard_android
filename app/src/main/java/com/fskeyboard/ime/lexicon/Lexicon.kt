@@ -18,6 +18,11 @@ internal class AssetLexicon(
         return continuations?.following(before).orEmpty()
     }
 
+    /** The same, with up to [limit] words. */
+    fun following(before: String, limit: Int): List<String> {
+        return continuations?.following(before, limit).orEmpty()
+    }
+
     /** No-op when a table was already supplied. [onReady] runs on [post] after a successful open. */
     fun ensureContinuations(stillOpen: () -> Boolean, onReady: () -> Unit) {
         if (continuations != null) return

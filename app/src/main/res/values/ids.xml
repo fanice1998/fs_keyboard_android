@@ -58,6 +58,7 @@
     <item name="full_width_switch" type="id" />
     <item name="zhuyin_computer_layout_switch" type="id" />
     <item name="latin_top_number_row_switch" type="id" />
+    <item name="next_words_context_switch" type="id" />
     <item name="glide_zhuyin_switch" type="id" />
     <item name="glide_english_switch" type="id" />
     <item name="glide_pause_choice" type="id" />

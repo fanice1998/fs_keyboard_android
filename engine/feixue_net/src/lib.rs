@@ -80,6 +80,16 @@ impl Network {
     }
 }
 
+impl Network {
+    /// How the text in front may go on, see [`text::Continuation`]. Only 會意 does this.
+    pub fn go_on(&self, input: &[i32]) -> Result<Vec<text::Way>> {
+        match &self.kind {
+            Kind::Text(network) => network.go_on(&text::Continuation::parse(input)?, &self.stop),
+            Kind::Reading(_) => Err(Error::BadInput),
+        }
+    }
+}
+
 /// Takes slices off the front of an input.
 pub(crate) struct Numbers<'a>(&'a [i32]);
 
