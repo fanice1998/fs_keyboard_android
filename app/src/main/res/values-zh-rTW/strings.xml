@@ -7,7 +7,8 @@
     <string name="summary_separator">，</string>
     <string name="percent">%1$d%%</string>
 
-    <string name="ime_name">FsKeyboard 注音</string>
+    <!-- The name in the system's list of keyboards. The language under it already says 注音. -->
+    <string name="ime_name">飛雪鍵盤</string>
     <string name="subtype_zhuyin">中文（臺灣注音）</string>
     <string name="clipboard_description">剪貼簿，%1$s</string>
     <string name="clipboard_prompt_title">剪貼簿</string>

@@ -11,6 +11,7 @@
     <string name="summary_separator">", "</string>
     <string name="percent">%1$d%%</string>
 
+    <!-- The name in the system's list of keyboards. -->
     <string name="ime_name">FsKeyboard Zhuyin</string>
     <string name="subtype_zhuyin">Chinese (Taiwan Zhuyin)</string>
     <string name="clipboard_description">Clipboard, %1$s</string>

@@ -83,4 +83,4 @@ tools/fetch-feixue.sh
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
-安裝後到系統設定啟用「FsKeyboard 注音」，再在鍵盤清單裡選它。
+安裝後到系統設定啟用「飛雪鍵盤」（英文手機是「FsKeyboard Zhuyin」），再在鍵盤清單裡選它。

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Chinese phones show the name of the main app. -->
+    <!-- Chinese phones show the names of the main app. -->
     <string name="app_name">FsKeyboard Debug</string>
     <string name="ime_name">FsKeyboard Zhuyin Debug</string>
 </resources>
