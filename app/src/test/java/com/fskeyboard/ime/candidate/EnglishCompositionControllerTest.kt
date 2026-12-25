@@ -439,7 +439,8 @@ class EnglishCompositionControllerTest {
         assertEquals(listOf(""), field.committed)
         assertEquals(0, field.deleteCalls)
         assertTrue(controller.backspaceProgress())
-        assertEquals("ab", englishWord(controller))
+        // The word went with the selection. The next letter must not bring it back.
+        assertEquals(null, englishWord(controller))
         assertEquals("", field.text.toString())
     }
 

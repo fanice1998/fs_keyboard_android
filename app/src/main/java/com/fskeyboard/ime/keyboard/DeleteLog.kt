@@ -6,7 +6,7 @@ import java.io.File
  * The delete record: one line per press of the delete key, for finding out why a delete did nothing.
  *
  * It never holds any text from the field. A line has only: time, keyboard mode, computer keys on or off,
- * phase (down / up / repeat), finger travel in dp, the judged direction, whether the finger was still on the
+ * phase (down / up / repeat, or state for [state]), finger travel in dp, the judged direction, whether the finger was still on the
  * key, what was sent (or why nothing was), the English composition state (caret / length), what
  * the editor did, and the package name of the field's app.
  *
@@ -72,6 +72,16 @@ internal class DeleteLog(private val file: File?, val capacity: Int = CAPACITY) 
         val waiting = pending ?: return
         pending = null
         addLine("${waiting.head}|$composition|$result|${packageName.orEmpty().filterNot(::isSeparator)}")
+    }
+
+    /**
+     * The open word of the keyboard and that of the app had come apart, and were brought together again.
+     * [what] is `dropped` when the app ended the word, `mended` when a letter would have been written twice.
+     */
+    @Synchronized
+    fun state(time: Long, mode: String, what: String, packageName: String?) {
+        if (!recording) return
+        addLine("$time|$mode|-|state|0,0|none|-|none|-|$what|${packageName.orEmpty().filterNot(::isSeparator)}")
     }
 
     private fun flushPending() {

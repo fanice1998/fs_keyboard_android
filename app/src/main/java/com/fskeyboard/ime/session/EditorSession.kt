@@ -19,29 +19,146 @@ internal class EditorSession(
 ) {
     fun hasField(): Boolean = connection() != null
 
+    /** What the app has told of our writes, and what is still to come. */
+    val reports = FieldReports()
+
+    /** The composing text as we wrote it last. The app may have ended it since. */
+    private var word = ""
+
+    /** How often a write found that the app had ended the composing text. For the delete record. */
+    var mendedWords = 0
+        private set
+
+    /** Replaces the composing text, also when the app has ended it: the letters are in the field all the same. */
     fun commitText(text: String) {
-        safely(Unit) { it.commitText(text, 1) }
+        val open = openWord()
+        when {
+            open == null -> writeCommit(text)
+            open.tail.isEmpty() && text.startsWith(word) -> batch {
+                // The letters stay as they are. Only what comes behind them is new.
+                val rest = text.substring(word.length)
+                finishComposing()
+                if (rest.isNotEmpty()) writeCommit(rest)
+            }
+            reports.keepsWords == true -> writeCommit(text)
+            else -> batch {
+                takeOut(open)
+                writeCommit(text)
+            }
+        }
     }
 
+    private fun writeCommit(text: String) {
+        safely(Unit) { it.commitText(text, 1) }
+        word = ""
+        reports.wrote(text.length, composing = false)
+    }
+
+    /**
+     * Shows [text] in place of the composing text before it. An app may have ended that one, and the news of it can
+     * be on its way still. The new text would then come behind the old one ("hel" + "hell"). While that is possible
+     * the field is read again, and the old text taken out.
+     */
     fun setComposing(text: String) {
+        val open = openWord()
+        if (open == null) {
+            writeComposing(text)
+            return
+        }
+        val reach = word.length + text.length + READ_CHARS
+        batch {
+            val before = readBefore(reach)
+            writeComposing(text)
+            val after = readBefore(reach)
+            if (before == null || after == null || !before.endsWith(open.head)) return@batch
+            val replaced = before.dropLast(open.head.length) + text
+            if (isEndOf(replaced, after, reach) || !isEndOf(before + text, after, reach)) return@batch
+            mendedWords++
+            reports.wasBehind(open.head.length)
+            finishComposing()
+            deleteAround(open.head.length + text.length, open.tail.length)
+            writeComposing(text)
+        }
+    }
+
+    private fun writeComposing(text: String) {
         safely(Unit) { it.setComposingText(text, 1) }
+        word = text
+        reports.wrote(text.length, composing = true)
+    }
+
+    /** Whether [read], up to [reach] characters in front of the caret, is what [text] ends with. All of it, if it is shorter. */
+    private fun isEndOf(text: String, read: String, reach: Int): Boolean =
+        if (read.length < reach && text.length < reach) read == text else {
+            val length = minOf(read.length, text.length)
+            read.regionMatches(read.length - length, text, text.length - length, length)
+        }
+
+    /** The composing text on both sides of the caret. */
+    private class OpenWord(val head: String, val tail: String)
+
+    /** The composing text, when it cannot be trusted to be one still. */
+    private fun openWord(): OpenWord? {
+        if (word.isEmpty() || !reports.wordInDoubt) return null
+        val place = reports.now ?: return null
+        val at = place.start - place.wordStart
+        if (place.start != place.end || at !in 0..word.length || place.wordEnd - place.wordStart != word.length) return null
+        return OpenWord(word.take(at), word.drop(at))
+    }
+
+    /**
+     * The app reported the caret at [caret] and no composing text, while the word that began at [start] is to stay open.
+     * True when its letters are still there. They are then replaced as text by the next write. False when they are not,
+     * as after a message was sent: writing the word again would bring it back.
+     */
+    fun keepsWord(start: Int, caret: Int): Boolean {
+        val at = caret - start
+        if (word.isEmpty() || at !in 0..word.length) return false
+        val before = readBefore(at + READ_CHARS) ?: return true
+        val after = readAfter(word.length - at + 1) ?: return true
+        if (!before.endsWith(word.take(at)) || !after.startsWith(word.drop(at))) return false
+        reports.keepWord(start, start + word.length)
+        return true
+    }
+
+    /** Takes the letters of [open] out, whether or not they are composing text still. */
+    private fun takeOut(open: OpenWord) {
+        val there = readBefore(open.head.length + READ_CHARS)?.endsWith(open.head) == true
+        if (there) {
+            finishComposing()
+            deleteAround(open.head.length, open.tail.length)
+        } else {
+            writeComposing("")
+        }
+    }
+
+    private fun deleteAround(before: Int, after: Int) {
+        safely(Unit) { it.deleteSurroundingText(before, after) }
+        reports.deleted(before)
     }
 
     fun finishComposing() {
         safely(Unit) { it.finishComposingText() }
+        word = ""
+        reports.finished()
     }
 
     /** Empty underline, both calls on one connection. */
     fun clearUnderline() {
+        val open = openWord()
+        if (open != null && reports.keepsWords != true) {
+            batch { takeOut(open) }
+            return
+        }
         safely(Unit) {
             it.setComposingText("", 1)
             it.finishComposingText()
         }
+        word = ""
+        reports.wrote(0, composing = true)
     }
 
-    fun deleteBefore(n: Int) {
-        safely(Unit) { it.deleteSurroundingText(n, 0) }
-    }
+    fun deleteBefore(n: Int) = deleteAround(n, 0)
 
     /**
      * Deletes one character before the caret, which for an emoji is more than one unit.
@@ -51,6 +168,8 @@ internal class EditorSession(
      * A field that cannot be read keeps the single surrounding delete, of one unit.
      */
     fun deleteOne(): Boolean {
+        // Nothing is being composed for the keyboard, so nothing may be for the app: it deletes in front of that.
+        if (word.isNotEmpty()) finishComposing()
         val before = readBefore()
         val firstOfPress = pressJustBegan
         pressJustBegan = false
@@ -63,7 +182,11 @@ internal class EditorSession(
         }
         if (before.isEmpty()) {
             lastDeleteOutcome = DeleteOutcome.EMPTY
-            return false
+            // No text here, but the key can still mean something to the app: join this paragraph to the one
+            // before it, or take out a name that is not text. Only for a press, so a hold stops here.
+            if (!firstOfPress) return false
+            sendDel()
+            return !readBefore().isNullOrEmpty()
         }
         if (before == stalledBefore) {
             lastDeleteOutcome = DeleteOutcome.STALLED
@@ -88,6 +211,8 @@ internal class EditorSession(
             return true
         }
         skippedAt = null
+        // The delete did not do what was expected of it.
+        reports.unknown()
         sendDel()
         val after = readBefore()
         val changed = after != null && after != before
@@ -121,7 +246,9 @@ internal class EditorSession(
     }
 
     /** A new field: nothing learned about the old one applies. */
-    fun startInput() {
+    fun startInput(start: Int = -1, end: Int = -1) {
+        word = ""
+        reports.startInput(start, end)
         stalledBefore = null
         stalledAfter = null
         skippedAt = null
@@ -171,24 +298,24 @@ internal class EditorSession(
     private var pressJustBegan = false
     private var stalledAfter: String? = null
 
-    private fun readBefore(): String? {
+    private fun readBefore(n: Int = READ_CHARS): String? {
         return try {
-            textBefore(64)?.toString()
+            textBefore(n)?.toString()
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun readAfter(): String? {
+    private fun readAfter(n: Int = READ_CHARS): String? {
         return try {
-            textAfter(64)?.toString()
+            textAfter(n)?.toString()
         } catch (_: Exception) {
             null
         }
     }
 
     private fun deleteAfter(n: Int) {
-        safely(Unit) { it.deleteSurroundingText(0, n) }
+        deleteAround(0, n)
     }
 
     private fun sendDel() {
@@ -202,6 +329,7 @@ internal class EditorSession(
     private fun sendPlain(keyCode: Int) {
         val time = System.currentTimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        reports.unknown()
         safely(Unit) {
             it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, 0, flags))
             it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_UP, keyCode, 0, flags))
@@ -220,7 +348,7 @@ internal class EditorSession(
     }
 
     fun setSelection(start: Int, end: Int): Boolean {
-        return safely(false) { it.setSelection(start, end) }
+        return safely(false) { it.setSelection(start, end) }.also { if (it) reports.selected(start, end) }
     }
 
     /**
@@ -230,6 +358,8 @@ internal class EditorSession(
     fun sendDownUp(keyCode: Int, meta: Int) {
         val time = System.currentTimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        word = ""
+        reports.unknown()
         safely(Unit) {
             it.finishComposingText()
             it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, meta, flags))
@@ -261,6 +391,7 @@ internal class EditorSession(
 
     inline fun batch(block: () -> Unit) {
         val ic = connection()
+        reports.beginBatch()
         try {
             try {
                 ic?.beginBatchEdit()
@@ -274,7 +405,13 @@ internal class EditorSession(
             } catch (_: Throwable) {
                 // The text is already in the field.
             }
+            reports.endBatch()
         }
+    }
+
+    private companion object {
+        /** How much text in front of the caret a look at the field takes. */
+        const val READ_CHARS = 64
     }
 
     private fun softKeyEvent(time: Long, action: Int, keyCode: Int, meta: Int, flags: Int): KeyEvent {

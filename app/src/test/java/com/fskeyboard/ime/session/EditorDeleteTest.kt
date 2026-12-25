@@ -194,6 +194,22 @@ class EditorDeleteTest {
         assertEquals(0, field.deleteKeys)
     }
 
+    /** At the start of a paragraph there is no text to read, and only the app knows what the key does there. */
+    @Test
+    fun aPressWithNoTextBeforeTheCaretStillSendsTheDeleteKeyAndAHoldDoesNot() {
+        val field = LineField("")
+        val session = EditorSession { field.connection() }
+
+        session.beginDeletePress()
+        assertFalse(session.deleteOne())
+        assertEquals(2, field.deleteKeys)
+        assertEquals(0, field.surroundingDeletes)
+
+        assertFalse(session.deleteOne())
+        assertEquals(2, field.deleteKeys)
+        assertEquals(EditorSession.DeleteOutcome.EMPTY, session.lastDeleteOutcome)
+    }
+
     private class LineField(
         start: String,
         private val acceptDeleteKey: Boolean = true,

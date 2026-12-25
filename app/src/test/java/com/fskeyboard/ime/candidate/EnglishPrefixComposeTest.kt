@@ -100,9 +100,8 @@ class EnglishPrefixComposeTest {
 
         assertEquals("hell ", field.text.toString())
         assertEquals("", field.underlined())
-        assertTrue(field.commits.contains("hell "))
-        assertFalse(field.commits.contains("hello "))
-        assertFalse(field.commits.contains("l "))
+        // The letters before the composed one are in the field already and are not written again.
+        assertEquals(listOf("l "), field.commits)
     }
 
     @Test

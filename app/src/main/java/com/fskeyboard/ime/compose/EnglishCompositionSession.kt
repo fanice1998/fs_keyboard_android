@@ -174,8 +174,10 @@ internal class EnglishCompositionSession(
             EnglishSuggest.commit(key, shown.firstOrNull()?.text, takePrediction)
         }
         val trailingChar = if (isEmail && trailing == " ") "" else trailing
-        val committed = word + trailingChar
-        if (extra > 0 && !isEmail) host.deleteBefore(extra)
+        // The letters in front of the composed ones are in the field already. They only change with a prediction.
+        val whole = !isEmail && word != key
+        val committed = (if (whole || isEmail) word else currentTyped) + trailingChar
+        if (extra > 0 && whole) host.deleteBefore(extra)
         host.acceptCommitted(committed)
         if (isEmail) {
             host.recordEmail(word, host.beforeUsername())
@@ -229,7 +231,7 @@ internal class EnglishCompositionSession(
     }
 
     fun moveCaret(next: Int) {
-        caret = next
+        caret = next.coerceIn(0, buffer.length)
     }
 
     /** Commits [candidate] plus a trailing space, or without the space in an email. */
