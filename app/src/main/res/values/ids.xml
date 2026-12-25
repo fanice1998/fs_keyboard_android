@@ -18,7 +18,6 @@
     <item name="page_licence_text" type="id" />
     <item name="privacy_row" type="id" />
     <item name="privacy_mail_row" type="id" />
-    <item name="privacy_contact_row" type="id" />
     <item name="licences_row" type="id" />
     <item name="clear_memory_row" type="id" />
     <item name="clear_words" type="id" />
@@ -104,6 +103,7 @@
     <item name="handwriting_debug_switch" type="id" />
     <item name="key_latency_value" type="id" />
     <item name="key_latency_reset" type="id" />
+    <item name="report_row" type="id" />
     <item name="crash_section" type="id" />
     <item name="crash_body" type="id" />
     <item name="crash_share" type="id" />

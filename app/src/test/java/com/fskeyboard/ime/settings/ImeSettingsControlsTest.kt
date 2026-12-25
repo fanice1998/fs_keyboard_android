@@ -168,10 +168,6 @@ class ImeSettingsControlsTest {
         assertEquals(Intent.ACTION_SENDTO, mail.action)
         assertEquals("mailto", mail.data?.scheme)
         assertEquals(activity.getString(R.string.privacy_mail_address), mail.data?.schemeSpecificPart)
-        tap(R.id.privacy_contact_row)
-        val opened = Shadows.shadowOf(activity).nextStartedActivity
-        assertEquals(Intent.ACTION_VIEW, opened.action)
-        assertEquals(activity.getString(R.string.privacy_contact_url), opened.dataString)
     }
 
     /** People look for the version on the menu itself. */

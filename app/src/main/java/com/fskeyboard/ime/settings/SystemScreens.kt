@@ -37,6 +37,7 @@ internal class AboutScreen(
         view.section(R.string.update_section) { card { version() } }
         view.section(R.string.settings_group_trouble) {
             card {
+                link(R.id.report_row, 0, R.string.report_title) { ProblemReport(activity).start() }.summary = s(R.string.report_row)
                 switch(
                     R.id.handwriting_debug_switch, R.string.handwriting_debug_switch,
                     R.string.handwriting_debug_summary, prefs.handwritingDebugEnabled(),

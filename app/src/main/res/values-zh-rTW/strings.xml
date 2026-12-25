@@ -418,6 +418,19 @@
     <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>
     <string name="key_latency_empty">還沒有資料。先用鍵盤打幾個字，再回來看。</string>
     <string name="update_section">版本</string>
+    <string name="report_title">回報問題</string>
+    <string name="report_row">寫信給開發者。版本和手機型號會先寫好，寄出前都能改。</string>
+    <string name="report_subject">飛雪鍵盤：回報問題</string>
+    <!-- %1$s is the version of the app, %2$s the phone, %3$s the version of Android. -->
+    <string name="report_body">（請在這裡寫下遇到什麼問題，當時在做什麼。）\n\n\n\n----\n飛雪版本：%1$s\n手機：%2$s\nAndroid：%3$s</string>
+    <string name="report_crash_part">上次當機的紀錄：\n%1$s</string>
+    <string name="report_crash_title">要附當機紀錄嗎？</string>
+    <string name="report_crash_ask">這是上次當機留下的，只有時間、錯誤種類和出錯的程式位置，沒有你打過的字。寄出前看得到，也可以刪掉。</string>
+    <string name="report_crash_add">附上</string>
+    <string name="report_crash_skip">不附</string>
+    <string name="report_no_mail_title">找不到可以寄信的 App</string>
+    <string name="report_no_mail">可以先複製內容，再用別的方式寄到 %1$s。</string>
+    <string name="report_copy">複製內容</string>
     <string name="crash_section">上次當機</string>
     <string name="crash_share">分享</string>
     <string name="update_check">檢查更新</string>
@@ -455,7 +468,7 @@
     <string name="menu_language_holds">打字的語言不會變</string>
     <string name="menu_about">關於</string>
     <string name="menu_about_asks">現在哪一版、有沒有問題</string>
-    <string name="menu_about_holds">更新、當機、授權</string>
+    <string name="menu_about_holds">更新、回報問題、授權</string>
     <string name="settings_group_order">候選字的順序</string>
     <string name="settings_group_punctuation">標點</string>
     <string name="settings_group_clipboard">剪貼簿</string>
@@ -652,6 +665,7 @@
     <string name="privacy_ink_note">寫字的筆畫和辨識結果都留在手機上。第一次打開手寫鍵盤時，會從 Google 下載辨識模型。ML Kit 也會把使用統計傳給 Google：手機廠牌和型號、Android 版本、飛雪的版本、安裝識別碼、手寫的語言、辨識花的時間、資料大小和錯誤代碼。鍵盤啟動時就會載入 ML Kit，所以沒在手寫也可能傳。目前沒有開關可以關掉。</string>
     <string name="privacy_update">檢查更新（GitHub）</string>
     <string name="privacy_update_note">正式版打開鍵盤時，會向 GitHub 查有沒有新版本，最多 12 小時一次；按「檢查更新」時也會查。測試版不會查。GitHub 會看到你的 IP 位址、手機型號和 Android 版本，看不到你打的字。按下安裝或更新才會下載。自動檢查目前沒有開關可以關掉。</string>
+    <string name="privacy_report_note">按「關於」的「回報問題」，會打開你的信箱 App，信裡先寫好飛雪的版本、手機型號和 Android 版本。測試版有上次當機的紀錄時，會先問你要不要附上，附上的只有時間、錯誤種類和出錯的程式位置。飛雪不會把你打過的字放進去。整封信寄出前都看得到也能改，你按寄出才會傳給開發者。</string>
     <string name="privacy_stays">留在手機上的</string>
     <string name="privacy_learned">學過的字和詞</string>
     <string name="privacy_learned_note">飛雪會記住你選過的字和詞、打過的英文詞、標點習慣、Email 帳號和最近用過的表情，用來排候選字。在密碼欄位，還有要求不要學習的欄位（例如無痕分頁），打的字和詞都不記。</string>
@@ -662,7 +676,7 @@
     <string name="privacy_touch">觸控紀錄</string>
     <string name="privacy_touch_note">預設開啟，用來改進按鍵修正。它照順序記下按了哪個注音鍵、按在鍵的哪裡，最多 20,000 筆，所以看得出打過的注音。密碼欄位和要求不要學習的欄位不記。在「隱私」可以關掉或清除。</string>
     <string name="privacy_logs">其他紀錄</string>
-    <string name="privacy_logs_note">選字、刪除鍵和筆勢紀錄預設關閉。選字紀錄會記下打的句子和前面最多 20 個字；刪除鍵紀錄會記下是哪個 App，不記文字；筆勢紀錄也不記文字。測試版還會留下最後一次當機的紀錄。這些都不會自動傳出去，你按匯出或分享才會離開 App。</string>
+    <string name="privacy_logs_note">選字、刪除鍵和筆勢紀錄預設關閉。選字紀錄會記下打的句子和前面最多 20 個字；刪除鍵紀錄會記下是哪個 App，不記文字；筆勢紀錄也不記文字。測試版還會留下最後一次當機的紀錄。這些都不會自動傳出去，你自己匯出、分享或附在回報裡，才會離開 App。</string>
     <string name="privacy_photo">自己選的背景照片</string>
     <string name="privacy_photo_note">照片複製一份在 App 裡，不傳出去，也不進備份。</string>
     <string name="privacy_control">你可以做的</string>
@@ -673,8 +687,6 @@
     <string name="privacy_contact">聯絡方式</string>
     <string name="privacy_mail_to">寄 Email</string>
     <string name="privacy_mail_to_note">對隱私有疑問，可以寫信到 %1$s。</string>
-    <string name="privacy_contact_row">到 GitHub 發問</string>
-    <string name="privacy_contact_note">也可以到 GitHub 的問題回報頁發問。要有 GitHub 帳號才能發問，內容所有人都看得到，所以請不要貼上個人資料。</string>
     <string name="privacy_end">功能有改變時，這份說明會跟著新版本更新。</string>
     <string name="clear_memory">清除學過的內容</string>
     <string name="clear_memory_row">字詞、表情歷史和各種紀錄，自己勾選</string>
