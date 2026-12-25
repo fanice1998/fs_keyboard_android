@@ -357,11 +357,20 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     /** Plays the key animation on the key at the tap, if there is one. True when it did. */
     var tapPlaysAnimation: Boolean = false
 
+    /** With this on the keys answer a finger as if they were typed on, but nothing is typed. In place of [onTapTarget]. */
+    var keysAnswer = false
+
+    /** What the scene does when something is sent. */
+    fun showEnter() {
+        keyboard.showEnter()
+    }
+
     private var downX = 0f
     private var downY = 0f
     private var tracking = false
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (keysAnswer) return answer(event)
         val listener = onTapTarget ?: return false
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
@@ -382,6 +391,14 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             MotionEvent.ACTION_CANCEL -> tracking = false
         }
         return true
+    }
+
+    /** The key answers when the finger lands, as on the real keyboard. A finger that lands elsewhere scrolls the page. */
+    private fun answer(event: MotionEvent): Boolean {
+        if (event.actionMasked != MotionEvent.ACTION_DOWN) return true
+        val x = (event.x - stack.translationX) / scale()
+        val y = event.y / scale()
+        return keyboard.showTap(x - content.left - keyboard.left, y - content.top - keyboard.top, aloud = true)
     }
 
     private fun tapAt(x: Float, y: Float, listener: (PreviewTarget, KeyGroup?) -> Unit) {

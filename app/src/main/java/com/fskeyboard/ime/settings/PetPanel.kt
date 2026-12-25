@@ -24,6 +24,7 @@ import com.fskeyboard.ime.pet.PetGrowth
 import com.fskeyboard.ime.pet.PetKeeper
 import com.fskeyboard.ime.pet.PetPicture
 import com.fskeyboard.ime.pet.Pets
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.dp
 import java.text.NumberFormat
 
@@ -71,7 +72,7 @@ internal class PetPanel(
             LinearLayout.LayoutParams(activity.dp(TILE_DP), ViewGroup.LayoutParams.WRAP_CONTENT).apply { marginEnd = activity.dp(12) },
         )
         put(tile(R.id.pet_none, s(R.string.pet_none), "", null, TILE_DP, TILE_HEIGHT_DP, out == null) { choose(null) })
-        for (pet in Pets.all) {
+        for (pet in Pets.all.filter { Paid.isOpen(it.id) }) {
             val portrait = Portrait(pet, PetGrowth.STAGES - 1, keeper.coat(pet))
             put(tile(View.NO_ID, s(pet.title), "", portrait, TILE_DP, TILE_HEIGHT_DP, out === pet) { choose(pet) })
         }
@@ -213,6 +214,7 @@ internal class PetPanel(
 
     private fun choose(pet: KeyboardPet?) {
         if (keeper.pet === pet) return
+        Paid.remember(activity)
         keeper.choose(pet)
         onChanged()
     }

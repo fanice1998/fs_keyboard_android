@@ -230,8 +230,8 @@ private class SoftSpan(private val context: Context) : CharacterStyle() {
  * Children side by side, and on the next line when there is no more room. With [columns] they all
  * have the same width. Nothing is hidden off the side of the screen.
  */
-internal class FlowRow(context: Context, private val columns: Int = 0) : ViewGroup(context) {
-    private val gap = context.dp(8)
+internal class FlowRow(context: Context, private val columns: Int = 0, gapDp: Int = 8) : ViewGroup(context) {
+    private val gap = context.dp(gapDp)
 
     private fun shown(): List<View> = (0 until childCount).map { getChildAt(it) }.filter { it.visibility != GONE }
 
@@ -729,6 +729,11 @@ internal class SettingsPageView(context: Context, id: Int, title: String?, onBac
         val section = SettingsSection(context, name)
         section.build()
         list.addView(section, SettingsKit.fullWidth().apply { topMargin = context.dp(if (first) 2 else SettingsKit.SECTION_GAP_DP) })
+    }
+
+    /** Puts a screen reader on the title, for a page whose content changed under it. */
+    fun readTitle() {
+        titleView?.performAccessibilityAction(AccessibilityNodeInfo.ACTION_ACCESSIBILITY_FOCUS, null)
     }
 
     /** At once, with no scrolling to watch. Again after the layout, which can put an old place back. */

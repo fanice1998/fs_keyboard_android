@@ -109,6 +109,7 @@ import com.fskeyboard.ime.pet.PetKeeper
 import com.fskeyboard.ime.pet.PetView
 import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -242,6 +243,7 @@ class FsKeyboardService : InputMethodService() {
         followLanguage()
         VoiceGrantHub.onGranted = { onVoicePermissionGranted() }
         com.fskeyboard.ime.CrashLog.install(this)
+        Paid.start(this)
         // Warm the in-memory model state used by the synchronous system handwriting check.
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
@@ -1581,6 +1583,8 @@ class FsKeyboardService : InputMethodService() {
         }
         keyboard?.keyPreviewEnabled = preferences.keyPreviewEnabled()
         keyboard?.theme = preferences.keyboardTheme()
+        // A trial ends here, before the theme is read. Some apps restart the field after every commit, and nothing may change while someone types.
+        if (!restarting) Paid.settle(this)
         themeSpec = loadThemeSpecToday()
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)

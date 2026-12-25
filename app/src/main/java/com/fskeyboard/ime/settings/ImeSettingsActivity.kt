@@ -13,6 +13,8 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.language.InterfaceLanguage
+import com.fskeyboard.ime.shop.Goods
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.AppearancePipeline
 
 /**
@@ -26,6 +28,11 @@ class ImeSettingsActivity : Activity() {
     private lateinit var records: RecordsScreen
     private lateinit var editor: ThemeScreen
     private lateinit var licenceText: LicenceTextScreen
+    private var shopItem: ShopItemScreen? = null
+    private var shopPictures: ShopPictures? = null
+
+    /** What was bought can be opened from the shop and from the page of the look, and back goes where it came from. */
+    private var mineFrom = SettingsPage.SHOP
     private val screens = LinkedHashMap<SettingsPage, SettingsScreen>()
 
     /** The menu on the left of the pages that have no preview there. Landscape only. */
@@ -51,6 +58,8 @@ class ImeSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         com.fskeyboard.ime.CrashLog.install(this)
+        Paid.start(this)
+        Paid.settle(this)
         prefs = KeyboardPreferences(this)
         worn = SettingsTone.refresh(this)
         window.setBackgroundDrawable(glass.backdrop)
@@ -70,8 +79,10 @@ class ImeSettingsActivity : Activity() {
             editor.savedState = savedInstanceState.getString(STATE_EDITOR)
             @Suppress("DEPRECATION")
             editor.savedSteps = lastNonConfigurationInstance
+            shopItem?.goods = Paid.goods(savedInstanceState.getString(STATE_GOODS)) ?: Paid.goods.firstOrNull()
+            mineFrom = SettingsPage.values().firstOrNull { it.name == savedInstanceState.getString(STATE_MINE_FROM) } ?: SettingsPage.SHOP
             licenceText.shown = LicenceText.values().firstOrNull { it.name == savedInstanceState.getString(STATE_LICENCE) } ?: LicenceText.APP
-            showPage(saved, entering = false, moving = false)
+            showPage(if (saved in screens) saved else SettingsPage.APPEARANCE, entering = false, moving = false)
         } else {
             showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT, moving = false)
         }
@@ -81,10 +92,13 @@ class ImeSettingsActivity : Activity() {
         val back: () -> Unit = { goBack() }
         val open: (SettingsPage) -> Unit = { showPage(it) }
         summaries = SettingsSummaries(this, prefs)
-        editor = ThemeScreen(this, prefs, back, REQUEST_BACKGROUND)
+        editor = ThemeScreen(this, prefs, back, REQUEST_BACKGROUND) { mine ->
+            if (mine) openMine(SettingsPage.APPEARANCE) else showPage(SettingsPage.SHOP)
+        }
         records = RecordsScreen(this, prefs, back, open)
         screens[SettingsPage.ROOT] = MenuScreen(this, prefs, summaries, open)
         screens[SettingsPage.APPEARANCE] = editor
+        if (Paid.shelf != null) buildShop(back)
         screens[SettingsPage.KEYBOARD] = LayoutScreen(this, prefs, back)
         screens[SettingsPage.FEEL] = editor
         screens[SettingsPage.PICK] = PickScreen(this, prefs, back)
@@ -115,6 +129,24 @@ class ImeSettingsActivity : Activity() {
         }
     }
 
+    private fun buildShop(back: () -> Unit) {
+        val pictures = ShopPictures(this).also { shopPictures = it }
+        val item = ShopItemScreen(this, prefs, back, pictures).also { shopItem = it }
+        val open: (Goods) -> Unit = { goods ->
+            item.goods = goods
+            showPage(SettingsPage.SHOP_ITEM)
+        }
+        screens[SettingsPage.SHOP] = ShopScreen(this, prefs, back, pictures, open) { openMine(SettingsPage.SHOP) }
+        screens[SettingsPage.SHOP_ITEM] = item
+        screens[SettingsPage.SHOP_MINE] = ShopMineScreen(this, prefs, back, pictures, open)
+        Paid.onChange = { (screens[currentPage] as? ShopPage)?.changed() }
+    }
+
+    private fun openMine(from: SettingsPage) {
+        mineFrom = from
+        showPage(SettingsPage.SHOP_MINE)
+    }
+
     /** The stored theme changed: every page takes its colors, and stays where it is. */
     internal fun wearTheme() {
         val tone = SettingsTone.refresh(this)
@@ -141,6 +173,8 @@ class ImeSettingsActivity : Activity() {
         outState.putString(STATE_PAGE, currentPage.name)
         if (inEditor()) outState.putString(STATE_EDITOR, editor.saveState())
         outState.putString(STATE_LICENCE, licenceText.shown.name)
+        outState.putString(STATE_GOODS, shopItem?.goods?.id)
+        outState.putString(STATE_MINE_FROM, mineFrom.name)
     }
 
     /** The undo steps of the theme editor outlive a turn of the phone too. */
@@ -184,7 +218,7 @@ class ImeSettingsActivity : Activity() {
      */
     private fun goBack(): Boolean {
         if (inEditor() && editor.onBack()) return true
-        val up = currentPage.parent ?: return false
+        val up = (if (currentPage == SettingsPage.SHOP_MINE) mineFrom else currentPage.parent) ?: return false
         showPage(up, entering = false)
         return true
     }
@@ -207,7 +241,9 @@ class ImeSettingsActivity : Activity() {
                 it.removeOnScrollChangedListener(onScroll)
             }
         }
+        if (shopItem != null) Paid.onChange = null
         for (screen in screens.values.toSet()) screen.release()
+        shopPictures?.release()
         glass.release()
         super.onDestroy()
     }
@@ -338,6 +374,8 @@ class ImeSettingsActivity : Activity() {
         const val STATE_PAGE = "settings_page"
         const val STATE_EDITOR = "theme_editor"
         const val STATE_LICENCE = "licence"
+        const val STATE_GOODS = "shop_goods"
+        const val STATE_MINE_FROM = "shop_mine_from"
         const val REQUEST_BACKGROUND = 41
         const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
 

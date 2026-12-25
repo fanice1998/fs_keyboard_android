@@ -4,6 +4,15 @@ package com.fskeyboard.ime.settings
 internal enum class SettingsPage {
     ROOT,
     APPEARANCE,
+
+    /** The themes and pets that are sold, opened from [APPEARANCE]. Only in builds that have some. */
+    SHOP,
+
+    /** One of them, picked on [SHOP]. */
+    SHOP_ITEM,
+
+    /** What was bought. */
+    SHOP_MINE,
     KEYBOARD,
     DIRECTIONS,
 

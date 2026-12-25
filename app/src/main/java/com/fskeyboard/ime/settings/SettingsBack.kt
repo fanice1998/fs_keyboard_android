@@ -10,6 +10,8 @@ import androidx.annotation.RequiresApi
 internal val SettingsPage.parent: SettingsPage?
     get() = when (this) {
         SettingsPage.ROOT -> null
+        SettingsPage.SHOP -> SettingsPage.APPEARANCE
+        SettingsPage.SHOP_ITEM, SettingsPage.SHOP_MINE -> SettingsPage.SHOP
         SettingsPage.GESTURES -> SettingsPage.PEN
         SettingsPage.DIRECTIONS -> SettingsPage.QUICK
         SettingsPage.PRIVACY -> SettingsPage.RECORDS

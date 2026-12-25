@@ -116,4 +116,24 @@
     <item name="theme_open_shelf" type="id" />
     <item name="theme_open_quick" type="id" />
     <item name="theme_open_share" type="id" />
+
+    <!-- The shop -->
+    <item name="page_shop" type="id" />
+    <item name="page_shop_item" type="id" />
+    <item name="page_shop_mine" type="id" />
+    <item name="shop_door" type="id" />
+    <item name="shop_trial_button" type="id" />
+    <item name="shop_bundle_button" type="id" />
+    <item name="shop_mine_row" type="id" />
+    <item name="look_mine_row" type="id" />
+    <item name="shop_item_trial_button" type="id" />
+    <item name="shop_main_button" type="id" />
+    <item name="shop_other_button" type="id" />
+    <item name="shop_picture" type="id" />
+    <item name="shop_demo_button" type="id" />
+    <item name="shop_try_box" type="id" />
+    <item name="shop_previous_button" type="id" />
+    <item name="shop_next_button" type="id" />
+    <item name="shop_restore_row" type="id" />
+    <item name="shop_buyer_view" type="id" />
 </resources>

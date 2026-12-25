@@ -18,6 +18,7 @@ import com.fskeyboard.ime.keyboard.SelectionLog
 import com.fskeyboard.ime.keyboard.TouchLog
 import com.fskeyboard.ime.latency.KeyLatency
 import com.fskeyboard.ime.latency.TextModelLatency
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
@@ -52,9 +53,16 @@ internal class AboutScreen(
             }
         }
         crash()
+        testShop()
         view.section(R.string.licences_title) {
             card { link(R.id.licences_row, 0, R.string.licences_title) { openLicences() }.summary = s(R.string.licences_row) }
         }
+    }
+
+    /** The switches of a test build that has things to sell. */
+    private fun testShop() {
+        val tester = Paid.shelf?.counter?.tester ?: return
+        view.section(R.string.shop_title) { card { tester.fill(activity, this) { } } }
     }
 
     override fun onShown() = showLatency()
