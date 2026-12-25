@@ -29,6 +29,7 @@ class PrivacyTextTest {
                 }
             }
             add("## " + context.getString(R.string.privacy_contact))
+            add(context.getString(R.string.privacy_mail_to_note, context.getString(R.string.privacy_mail_address)))
             add(context.getString(R.string.privacy_contact_note))
             add("<" + context.getString(R.string.privacy_contact_url) + ">")
             add(context.getString(R.string.privacy_end))
@@ -39,7 +40,7 @@ class PrivacyTextTest {
     }
 
     @Test
-    fun theDocumentGivesNobodysAddress() {
-        assertFalse(document.contains('@'))
+    fun theContactIsTheOnlyAddress() {
+        assertFalse(document.replace(context.getString(R.string.privacy_mail_address), "").contains('@'))
     }
 }

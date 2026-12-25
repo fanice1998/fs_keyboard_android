@@ -28,18 +28,24 @@ internal class PrivacyScreen(activity: Activity, prefs: KeyboardPreferences, onB
         }
         view.section(R.string.privacy_contact) {
             card {
-                link(R.id.privacy_contact_row, 0, R.string.privacy_contact_row) { openContact() }.summary = s(R.string.privacy_contact_note)
+                val mail = s(R.string.privacy_mail_address)
+                link(R.id.privacy_mail_row, 0, R.string.privacy_mail_to) {
+                    openContact(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", mail, null)), mail)
+                }.summary = s(R.string.privacy_mail_to_note, mail)
+                val page = s(R.string.privacy_contact_url)
+                link(R.id.privacy_contact_row, 0, R.string.privacy_contact_row) {
+                    openContact(Intent(Intent.ACTION_VIEW, Uri.parse(page)), page)
+                }.summary = s(R.string.privacy_contact_note)
             }
         }
         view.section(0) { note(R.string.privacy_end) }
     }
 
-    private fun openContact() {
-        val address = s(R.string.privacy_contact_url)
+    private fun openContact(intent: Intent, address: String) {
         try {
-            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+            activity.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            // No browser: show where it is, so it can be opened elsewhere.
+            // No app for it: show where it is, so it can be opened elsewhere.
             Toast.makeText(activity, address, Toast.LENGTH_LONG).show()
         }
     }
