@@ -7,7 +7,7 @@ import com.fskeyboard.ime.language.InterfaceLanguage
 
 /** The language of the settings and of the text on the keyboard. */
 internal class LanguageScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_language, s(R.string.menu_language), onBack)
+    override val view = pageOf(SettingsCategory.LANGUAGE, R.id.page_language, onBack)
 
     private val rows = LinkedHashMap<AppLanguage?, SettingsPick>()
 

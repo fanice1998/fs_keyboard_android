@@ -6,12 +6,13 @@
     <item name="page_keyboard" type="id" />
     <item name="page_directions" type="id" />
     <item name="page_appearance" type="id" />
-    <item name="page_input" type="id" />
+    <item name="page_pick" type="id" />
+    <item name="page_quick" type="id" />
     <item name="page_pen" type="id" />
     <item name="page_gestures" type="id" />
     <item name="page_language" type="id" />
-    <item name="page_system" type="id" />
-    <item name="page_log" type="id" />
+    <item name="page_about" type="id" />
+    <item name="page_records" type="id" />
     <item name="page_privacy" type="id" />
     <item name="page_licences" type="id" />
     <item name="page_licence_text" type="id" />
@@ -36,12 +37,13 @@
     <item name="menu_appearance" type="id" />
     <item name="menu_keyboard" type="id" />
     <item name="menu_feel" type="id" />
-    <item name="menu_input" type="id" />
+    <item name="menu_pick" type="id" />
+    <item name="menu_quick" type="id" />
     <item name="menu_pen" type="id" />
     <item name="menu_language" type="id" />
     <item name="language_follow" type="id" />
-    <item name="menu_system" type="id" />
-    <item name="menu_log" type="id" />
+    <item name="menu_about" type="id" />
+    <item name="menu_records" type="id" />
     <item name="menu_preview" type="id" />
     <item name="tone_text" type="id" />
     <item name="tone_back" type="id" />
@@ -52,6 +54,8 @@
     <item name="keyboard_preview" type="id" />
     <item name="keyboard_height" type="id" />
     <item name="keyboard_landscape_height" type="id" />
+    <item name="keyboard_side_room" type="id" />
+    <item name="keyboard_bottom_room" type="id" />
     <item name="full_width_switch" type="id" />
     <item name="zhuyin_computer_layout_switch" type="id" />
     <item name="latin_top_number_row_switch" type="id" />

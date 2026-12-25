@@ -81,18 +81,17 @@ class ImeSettingsPlaceTest {
     @Test
     @Suppress("DEPRECATION")
     fun goingBackReturnsToTheSameSpotAndOpeningStartsAtTheTop() {
-        KeyboardPreferences(activity).setComputerKeys(true)
-        tap(R.id.menu_keyboard)
-        val page: ScrollView = activity.findViewById<SettingsPageView>(R.id.page_keyboard).scroll
+        tap(R.id.menu_records)
+        val page: ScrollView = activity.findViewById<SettingsPageView>(R.id.page_records).scroll
         page.scrollTo(0, 200)
         assertEquals(200, page.scrollY)
-        tap(R.id.computer_keys_row)
+        tap(R.id.privacy_row)
         activity.onBackPressed()
         settle()
         assertEquals(200, page.scrollY)
         activity.onBackPressed()
         settle()
-        tap(R.id.menu_keyboard)
+        tap(R.id.menu_records)
         assertEquals(0, page.scrollY)
     }
 
@@ -139,9 +138,9 @@ class ImeSettingsPlaceTest {
     @Suppress("DEPRECATION")
     fun landscapeKeepsTheCategoriesBesideThePage() {
         turn()
-        tap(R.id.menu_input)
-        assertTrue(shown(R.id.page_input))
-        val beside = button(activity.findViewById(R.id.page_input), activity.getString(R.string.menu_pen))
+        tap(R.id.menu_pick)
+        assertTrue(shown(R.id.page_pick))
+        val beside = button(activity.findViewById(R.id.page_pick), activity.getString(R.string.menu_pen))
         assertNotNull(beside)
         beside!!.performClick()
         settle()
@@ -153,7 +152,7 @@ class ImeSettingsPlaceTest {
 
     @Test
     fun turningThePhoneKeepsTheLicenceThatIsOpen() {
-        tap(R.id.menu_system)
+        tap(R.id.menu_about)
         tap(R.id.licences_row)
         tap(R.id.licence_fonts_row)
         turn()

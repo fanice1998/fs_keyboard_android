@@ -9,15 +9,22 @@ internal enum class SettingsPage {
 
     /** The theme editor again, opened on its feel tab. */
     FEEL,
-    INPUT,
+    /** Which words are offered, and how slips are put right. */
+    PICK,
+
+    /** Fewer taps: the clipboard, codes and the swipe shortcuts. */
+    QUICK,
     PEN,
     GESTURES,
     LANGUAGE,
-    SYSTEM,
+    /** What the keyboard remembers, and the records. */
+    RECORDS,
+
+    /** The privacy text, opened from [RECORDS]. */
     PRIVACY,
+    ABOUT,
     LICENCES,
 
     /** One licence in full, picked on [LICENCES]. */
     LICENCE_TEXT,
-    LOG,
 }

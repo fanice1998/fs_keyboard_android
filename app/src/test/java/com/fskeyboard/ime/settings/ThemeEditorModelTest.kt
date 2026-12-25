@@ -219,7 +219,6 @@ class ThemeEditorModelTest {
                 ThemeSection.BACKGROUND_IMAGE,
                 ThemeSection.BACKGROUND_PATTERN,
                 ThemeSection.BACKGROUND_FRAME,
-                ThemeSection.BACKGROUND_SPACING,
             ),
             ThemeEditorRules.sections(ThemeTab.BACKGROUND, paper.shape),
         )

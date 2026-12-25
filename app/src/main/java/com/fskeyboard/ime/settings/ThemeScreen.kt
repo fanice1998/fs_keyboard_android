@@ -15,11 +15,14 @@ internal class ThemeScreen(
     onBack: () -> Unit,
     photoRequestCode: Int,
 ) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_appearance, s(R.string.menu_appearance), onBack)
+    override val view = pageOf(SettingsCategory.LOOK, R.id.page_appearance, onBack)
     private val undo = SettingsKit.iconButton(activity, R.id.theme_undo, R.drawable.settings_ic_undo, s(R.string.theme_undo))
     private val tools = SettingsKit.line(activity)
     private val host = FrameLayout(activity).apply { id = R.id.theme_editor_host }
-    private val editor = ThemeEditorPage(activity, prefs, host, undo, tools, photoRequestCode) { view.title = s(it) }
+    private val editor = ThemeEditorPage(activity, prefs, host, undo, tools, photoRequestCode) { title, asks ->
+        view.title = s(title)
+        view.asks = if (asks == 0) "" else s(asks)
+    }
 
     /** Set before the page shows: true opens it with only the feel rows. */
     var feelOnly = false

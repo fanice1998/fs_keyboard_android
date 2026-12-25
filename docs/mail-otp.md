@@ -1,6 +1,6 @@
 # 從 Gmail 通知讀驗證碼
 
-設定 > 輸入 > 從 Gmail 通知讀驗證碼。預設關閉。
+設定 > 快捷輸入 > 從 Gmail 通知直接填入。預設關閉。
 
 `otp/MailOtpListener.kt` 是通知監聽服務，只看 `com.google.android.gm` 的通知，`otp/MailOtp.kt` 從主旨和信的開頭找驗證碼。只有驗證碼留在記憶體，五分鐘後忘掉，不寫檔、不寫進紀錄、不送出去。
 

@@ -53,7 +53,6 @@ internal enum class ThemeSection(val tab: ThemeTab) {
     BACKGROUND_IMAGE(ThemeTab.BACKGROUND),
     BACKGROUND_PATTERN(ThemeTab.BACKGROUND),
     BACKGROUND_FRAME(ThemeTab.BACKGROUND),
-    BACKGROUND_SPACING(ThemeTab.BACKGROUND),
     KEYS_STYLE(ThemeTab.KEYS),
     KEYS_DEPTH(ThemeTab.KEYS),
     KEYS_COLORS(ThemeTab.KEYS),
@@ -105,8 +104,6 @@ internal enum class ThemeItem {
     FRAME_CORNER,
     FRAME_COLOR,
 
-    SIDE_PADDING,
-    BOTTOM_PADDING,
 
     START_STYLE,
     KEY_LAYOUT,
@@ -207,7 +204,6 @@ internal object ThemeEditorRules {
         ThemeSection.BACKGROUND_IMAGE -> backgroundImage(shape)
         ThemeSection.BACKGROUND_PATTERN -> pattern(shape)
         ThemeSection.BACKGROUND_FRAME -> frame(shape)
-        ThemeSection.BACKGROUND_SPACING -> listOf(ThemeItem.SIDE_PADDING, ThemeItem.BOTTOM_PADDING)
         ThemeSection.KEYS_STYLE -> keyStyle(shape)
         ThemeSection.KEYS_DEPTH -> keyDepth(shape)
         ThemeSection.KEYS_COLORS -> keyColors(shape, group)
