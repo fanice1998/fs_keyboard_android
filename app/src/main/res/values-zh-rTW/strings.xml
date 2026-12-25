@@ -416,7 +416,7 @@
     <string name="menu_group_app">這個 App</string>
     <string name="menu_appearance_asks">看起來怎樣</string>
     <string name="menu_appearance_holds">配色、背景、按鍵</string>
-    <string name="menu_feel_asks">按下去有什麼反應</string>
+    <string name="menu_feel_asks">按下去會怎樣</string>
     <string name="menu_feel_holds">震動、動畫、聲音</string>
     <string name="menu_keyboard_asks">按鍵多大、放在哪裡</string>
     <string name="menu_keyboard_holds">大小、留白、排法</string>

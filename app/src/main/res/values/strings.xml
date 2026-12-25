@@ -422,9 +422,9 @@
     <string name="menu_group_keyboard">Look and feel</string>
     <string name="menu_group_typing">Typing</string>
     <string name="menu_group_app">This app</string>
-    <string name="menu_appearance_asks">How the keyboard looks</string>
+    <string name="menu_appearance_asks">How it looks</string>
     <string name="menu_appearance_holds">Colors, background, keys</string>
-    <string name="menu_feel_asks">What happens when you press a key</string>
+    <string name="menu_feel_asks">How it feels</string>
     <string name="menu_feel_holds">Vibration, animation, sound</string>
     <string name="menu_keyboard_asks">How large the keys are and where they stand</string>
     <string name="menu_keyboard_holds">Size, margins, arrangement</string>
