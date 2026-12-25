@@ -632,9 +632,9 @@
     <string name="licence_words">Feixue (飛雪) word list</string>
     <string name="licence_words_note">CC BY-SA 4.0. Adapted from the word lists of Funmula\'s 靈犀注音 (0c) and of 善解 BopoMola, which include Chinese Wikipedia, CC-CEDICT, 新酷音, McBopomofo, 全字庫 (CNS 11643) and Taiwan government open data. We merged them, removed duplicates, changed the order and converted them to our own format.</string>
     <string name="licence_select">Word choice model</string>
-    <string name="licence_select_note">CC BY-SA 4.0. Based on Funmula\'s 0c-sequence-d512 (MIT), which we trained further on CC0 sentences and sentences from Chinese Wikipedia.</string>
+    <string name="licence_select_note">CC BY-SA 4.0. Based on Funmula\'s 0c-sequence-d512 (MIT), which we trained further on CC0 sentences and sentences from Chinese Wikipedia, and stored in 8 bits.</string>
     <string name="licence_huiyi">Huiyi (會意) model</string>
-    <string name="licence_huiyi_note">CC BY-SA 4.0. From 善解 BopoMola, trained on Chinese Wikipedia, Tatoeba, OpenSubtitles and others. We converted it to ONNX and quantized it again.</string>
+    <string name="licence_huiyi_note">CC BY-SA 4.0. From 善解 BopoMola, trained on Chinese Wikipedia, Tatoeba, OpenSubtitles and others. We changed only the file format.</string>
     <string name="licence_next">Next words, English words, zhuyin table and emoji search</string>
     <string name="licence_next_note">McBopomofo (MIT), Leipzig Corpora Collection (CC BY), 全字庫 (CNS 11643, Taiwan Open Government Data License), character and emoji data from Unicode (Unicode License V3), and the rule table of 善解 BopoMola (CC0). All were edited and converted.</string>
     <string name="licence_share_alike">You may use, change and share the Feixue word list, the word choice model and the Huiyi model, also commercially, if you name the source and share changed versions under CC BY-SA 4.0.</string>
@@ -643,8 +643,6 @@
     <string name="licence_fonts">Fonts on the keys</string>
     <string name="licence_fonts_note">Chiron GoRound TC, Huninn 粉圓, LXGW WenKai TC 霞鶩文楷 and Noto Serif TC, all under the SIL Open Font License 1.1. We kept only the characters the keys need and changed the names.</string>
     <string name="licences_libraries">Libraries</string>
-    <string name="licence_onnx">ONNX Runtime</string>
-    <string name="licence_onnx_note">Microsoft, MIT. Runs the word choice model on the phone.</string>
     <string name="licence_google">Google ML Kit and Google Play services libraries</string>
     <string name="licence_google_note">Recognize handwriting. These libraries come from Google and are used under the ML Kit terms of service and the Android SDK license. They are not open source. The open source code inside them is listed in the full texts.</string>
     <string name="licence_libraries">AndroidX, Kotlin and others</string>
@@ -654,6 +652,5 @@
     <string name="licence_text_apache">Apache License 2.0</string>
     <string name="licence_text_words">Words and models</string>
     <string name="licence_text_fonts">Fonts</string>
-    <string name="licence_text_onnx">ONNX Runtime</string>
     <string name="licence_text_google">Open source code in the Google libraries</string>
 </resources>

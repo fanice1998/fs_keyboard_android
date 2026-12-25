@@ -35,6 +35,8 @@ jobs:
           java-version: 17
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
 
       - uses: android-actions/setup-android@v4
         with:
@@ -44,6 +46,9 @@ jobs:
         run: |
           cargo test --manifest-path engine/fs_lexicon/Cargo.toml
           bash tools/build-lexicon.sh
+
+      - name: Test the network engine
+        run: cargo test --release --manifest-path engine/feixue_net/Cargo.toml
 
       # 飛雪: the word tables, the select model and 會意, 270 MB. See docs/feixue.md.
       - name: Fetch the word tables and models of 飛雪

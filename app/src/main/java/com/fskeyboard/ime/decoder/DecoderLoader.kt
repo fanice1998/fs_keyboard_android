@@ -1,7 +1,5 @@
 package com.fskeyboard.ime.decoder
 
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import java.io.File
 import java.io.FileInputStream
 import java.nio.ByteBuffer
@@ -21,13 +19,17 @@ internal interface DecoderData {
 
     fun vocabulary(): RerankVocabulary
 
-    fun model(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession
+    /** The network of [Reranker], mapped. */
+    fun readingNetwork(): ByteBuffer
 
     /** The characters of 會意. */
     fun textVocabulary(): TextVocabulary
 
-    /** 會意 itself. */
-    fun textModel(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession
+    /** 會意 itself, mapped. */
+    fun textNetwork(): ByteBuffer
+
+    /** What watches over the opening of the network called [name]. */
+    fun guard(name: String): OpeningGuard = OpeningGuard(null)
 
     /** Words to fill short rows with that are not in the pack. */
     fun extraWords(): List<ExtraWord> = emptyList()
@@ -35,10 +37,7 @@ internal interface DecoderData {
 
 /** The files in one [folder], under the names the tools give them. [rules] has the two rule tables. */
 internal class DecoderFolder(private val folder: File, private val rules: File = folder) : DecoderData {
-    override fun pack(): ByteBuffer = FileInputStream(folder.resolve("words.pack")).channel.use {
-        // The mapping outlives the channel.
-        it.map(FileChannel.MapMode.READ_ONLY, 0, it.size())
-    }
+    override fun pack() = mapped("words.pack")
 
     override fun boosts() = rows("word-boost.tsv")
 
@@ -46,14 +45,17 @@ internal class DecoderFolder(private val folder: File, private val rules: File =
 
     override fun vocabulary() = RerankVocabulary.parse(folder.resolve("vocab.json").readText())
 
-    override fun model(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession =
-        environment.createSession(folder.resolve("model.onnx").path, options)
+    override fun readingNetwork() = mapped("reading.net")
 
     override fun textVocabulary() =
         TextVocabulary.parse(folder.resolve("tinylm-chars.txt").readText(), folder.resolve("tinylm.json").readText())
 
-    override fun textModel(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession =
-        environment.createSession(folder.resolve("tinylm.onnx").path, options)
+    override fun textNetwork() = mapped("text.net")
+
+    private fun mapped(name: String): ByteBuffer = FileInputStream(folder.resolve(name)).channel.use {
+        // The mapping outlives the channel.
+        it.map(FileChannel.MapMode.READ_ONLY, 0, it.size())
+    }
 
     private fun rows(name: String) = rules.resolve(name).useLines { WordRule.parse(it) }
 }
@@ -94,18 +96,20 @@ internal class DecoderLoader(
 
     private fun readingRunner() = ModelRunner(
         "fs-rerank",
-        { SeveralInputs(OnnxNetwork(data::model, { it.fill(this) }, RerankInput::perQuestion)) },
+        { SeveralInputs(FeixueNetwork(data.readingNetwork(), RerankInput::numbers, RerankInput::perQuestion)) },
         listOf(RerankInput.WARM_UP),
         post,
+        guard = data.guard("reading"),
         onFailure = onFailure,
     )
 
     private fun textRunner(characters: TextVocabulary) = ModelRunner(
         "fs-text",
-        { SeveralInputs(OnnxNetwork(data::textModel, { it.fill(this) })) },
+        { SeveralInputs(FeixueNetwork(data.textNetwork(), TextInput::numbers)) },
         listOf(characters.input("", listOf("一二三四五六七八"))),
         post,
         priority = TextJudge.PRIORITY,
+        guard = data.guard("text"),
         onFailure = onFailure,
         onRun = onTextRun,
     )

@@ -1,10 +1,9 @@
 package com.fskeyboard.ime.feixue
 
-import ai.onnxruntime.OrtEnvironment
-import ai.onnxruntime.OrtSession
 import android.content.res.AssetManager
 import com.fskeyboard.ime.decoder.DecoderData
 import com.fskeyboard.ime.decoder.ExtraWord
+import com.fskeyboard.ime.decoder.OpeningGuard
 import com.fskeyboard.ime.decoder.RerankVocabulary
 import com.fskeyboard.ime.decoder.TextVocabulary
 import com.fskeyboard.ime.decoder.WordRule
@@ -19,6 +18,7 @@ internal class FeixueAssets(
     private val assets: AssetManager,
     /** Words the user taught an earlier version. */
     private val taught: () -> List<ExtraWord>,
+    private val guardOf: (String) -> OpeningGuard,
 ) : DecoderData {
     override fun pack(): ByteBuffer = mapped("$FOLDER/words.pack")
 
@@ -28,13 +28,13 @@ internal class FeixueAssets(
 
     override fun vocabulary(): RerankVocabulary = RerankVocabulary.parse(text("vocab.json"))
 
-    override fun model(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession =
-        environment.createSession(mapped("$FOLDER/model.onnx"), options)
+    override fun readingNetwork(): ByteBuffer = mapped("$FOLDER/reading.net")
 
     override fun textVocabulary(): TextVocabulary = TextVocabulary.parse(text("tinylm-chars.txt"), text("tinylm.json"))
 
-    override fun textModel(environment: OrtEnvironment, options: OrtSession.SessionOptions): OrtSession =
-        environment.createSession(mapped("$FOLDER/tinylm.onnx"), options)
+    override fun textNetwork(): ByteBuffer = mapped("$FOLDER/text.net")
+
+    override fun guard(name: String): OpeningGuard = guardOf(name)
 
     override fun extraWords(): List<ExtraWord> = taught()
 

@@ -13,7 +13,7 @@ tools/fetch-feixue.sh
 
 CI 會下載資料並跑這個測試，把表格貼在該次執行的摘要頁，也存成 `selection-benchmark` artifact。
 
-`data/eval/baseline.tsv` 記下現在答對的句數。每個資料夾各自加總，任一種打法的總數少 4 句以上，測試就失敗，PR 不會合併。會意是 8 位元量化模型，在不同的處理器上會差一兩句，所以留 3 句的空間。沒有 VNNI 指令的 x86 處理器會截掉太大的乘積，CI 上看過少 5 句，推測就是這個原因，所以放寬到 8 句。測試報告會寫出這次跑在哪種處理器上。改動讓句數變多時，把 `app/build/reports/selection-benchmark/baseline.tsv` 複製過去，一起放進同一個 PR。
+`data/eval/baseline.tsv` 記下現在答對的句數。每個資料夾各自加總，任一種打法的總數少 4 句以上，測試就失敗，PR 不會合併。兩個模型都由 `engine/feixue_net` 計算，在每種處理器上（手機也一樣）算出來的分數完全相同，所以句數變了就是程式或資料變了。改動讓句數變多時，把 `app/build/reports/selection-benchmark/baseline.tsv` 複製過去，一起放進同一個 PR。
 
 量三種打法：
 

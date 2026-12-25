@@ -91,11 +91,5 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_paths" />
         </provider>
-
-        <!-- ONNX Runtime brings this one to report to Microsoft. See feixue/OnnxReports.kt. -->
-        <provider
-            android:name="ai.onnxruntime.TelemetryInitializer"
-            android:authorities="${applicationId}.onnxruntime_telemetry_initializer"
-            tools:node="remove" />
     </application>
 </manifest>

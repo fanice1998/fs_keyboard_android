@@ -106,7 +106,6 @@ internal class LicencesScreen(
         view.section(R.string.licences_fonts) { card { text(R.string.licence_fonts, R.string.licence_fonts_note) } }
         view.section(R.string.licences_libraries) {
             card {
-                text(R.string.licence_onnx, R.string.licence_onnx_note)
                 text(R.string.licence_google, R.string.licence_google_note)
                 text(R.string.licence_libraries, R.string.licence_libraries_note)
             }

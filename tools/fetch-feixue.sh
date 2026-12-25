@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Downloads what 飛雪 needs into data/feixue, which git ignores: the word tables and the select model from
-# this repo's release, and 會意 from BopoMola's release, converted to ONNX. See docs/feixue.md.
+# this repo's release, and 會意 from BopoMola's release. engine/feixue_net then writes the two models the way
+# the keyboard reads them. See docs/feixue.md.
 #
-# Files that are there already with the right SHA-256 are kept. Needs curl, unzip and python3; the
-# conversion installs its packages into a virtual environment of its own.
+# Files that are there already with the right SHA-256 are kept. Needs curl, unzip and cargo.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,15 +33,19 @@ if matches '.*\.gz|model\.onnx|vocab\.json|NOTICE\.txt'; then
 else
   fetch "$DATA_URL" "$DATA_SHA" "$SCRATCH/data.zip"
   unzip -oq "$SCRATCH/data.zip" -d "$OUT"
+  # The notice says what was done to the models, and that has changed since the release.
+  sed -i.old \
+    -e 's/^底模是 Funmula 的 .*$/&放進鍵盤時再壓成 8 位元。/' \
+    -e 's/轉成 ONNX 格式並重新量化。$/換成鍵盤讀的檔案格式，權重沒有改。/' "$OUT/NOTICE.txt"
+  rm "$OUT/NOTICE.txt.old"
 fi
 
-if matches 'tinylm.*'; then
-  echo "have 會意"
+if matches 'reading\.net|text\.net|tinylm.*'; then
+  echo "have the models in the keyboard's format"
 else
   fetch "$HUIYI_URL" "$HUIYI_SHA" "$SCRATCH/tinylm.sjtl"
-  python3 -m venv "$SCRATCH/venv"
-  "$SCRATCH/venv/bin/pip" install --quiet --disable-pip-version-check numpy==2.5.5 onnx==1.24.0 onnxruntime==1.32.0
-  "$SCRATCH/venv/bin/python" "$ROOT/tools/convert-huiyi.py" "$SCRATCH/tinylm.sjtl" "$OUT"
+  cargo run --release --locked --manifest-path "$ROOT/engine/feixue_net/Cargo.toml" --bin pack_models -- \
+    "$OUT/model.onnx" "$SCRATCH/tinylm.sjtl" "$OUT"
 fi
 
 (cd "$OUT" && sha256sum --check --quiet "$SUMS")

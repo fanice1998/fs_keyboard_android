@@ -8,8 +8,8 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Prints [DecoderBenchmark] for the real pack and model, which are not in git: put `words.pack` (made by
- * PackTool), `model.onnx`, `vocab.json` and 會意's three `tinylm` files into `data/feixue`. Without them it is skipped.
+ * Prints [DecoderBenchmark] for the real pack and networks, which are not in git: `tools/fetch-feixue.sh` puts them
+ * into `data/feixue`. Without them it is skipped.
  */
 class FeixueBenchmarkTest {
     @Test

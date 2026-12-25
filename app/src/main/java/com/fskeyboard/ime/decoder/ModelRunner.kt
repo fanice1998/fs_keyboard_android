@@ -23,6 +23,7 @@ internal class ModelRunner<Input>(
     private val post: (Runnable) -> Unit,
     /** Java priority of the thread. Below normal for a model that no key waits for. */
     priority: Int = Thread.NORM_PRIORITY,
+    guard: OpeningGuard = OpeningGuard(null),
     /** The model did not open. From the model's thread. */
     onFailure: (Throwable) -> Unit = {},
     /** How long a finished run took, in nanoseconds. From the model's thread. */
@@ -43,9 +44,9 @@ internal class ModelRunner<Input>(
     init {
         thread.execute {
             try {
-                model = warmedUp(open())
+                model = guard.watch { warmedUp(open()) }
             } catch (error: Throwable) {
-                // No such file, not enough memory: the decoder does without it.
+                // No such file, not enough memory, or the guard is against it: the decoder does without it.
                 onFailure(error)
             }
         }

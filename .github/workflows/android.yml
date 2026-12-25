@@ -25,7 +25,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Phones have other instructions than the machine that builds the APK, so the engine is tested on one like them too.
+  engine:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --release --manifest-path engine/feixue_net/Cargo.toml
+
   apk:
+    needs: engine
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -39,6 +52,8 @@ jobs:
           java-version: 17
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
 
       - uses: android-actions/setup-android@v4
         with:

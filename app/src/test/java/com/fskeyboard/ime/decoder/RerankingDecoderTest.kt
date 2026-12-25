@@ -66,7 +66,7 @@ class RerankingDecoderTest {
     private val goText = LinkedBlockingQueue<Boolean>()
 
     private fun reader(likes: Char, much: Float, waits: Boolean): Fan<List<RerankInput>> {
-        val number = characters.indexOf(likes.toString()) + 8 - RerankVocabulary.FIRST_TARGET
+        val number = characters.indexOf(likes.toString()) + 8
         return Fan(much, { inputs ->
             inputs.map { input -> input.perQuestion(FloatArray(input.answers.size) { if (number in input.answers[it]) 1f else 0f }) }
                 .reduce(FloatArray::plus)
@@ -74,7 +74,7 @@ class RerankingDecoderTest {
     }
 
     private fun textFan(likes: Char, much: Float, waits: Boolean): Fan<List<TextInput>> {
-        val number = characters.indexOf(likes.toString()) + 3L
+        val number = characters.indexOf(likes.toString()) + 3
         return Fan(much, { inputs -> inputs.flatMap { it.sentences }.map { if (number in it) 1f else 0f }.toFloatArray() }, goText.takeIf { waits })
     }
 

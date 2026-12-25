@@ -94,10 +94,13 @@ The keyboard looks phrases up in mcbopomofo.tsv first. fs_zhuyin.dict.yaml adds
 the readings that table lacks, ranked below every table row. Both are compiled
 into app/src/main/assets/lexicon/lexicon.bin at build time.
 
-ONNX Runtime for Android (com.microsoft.onnxruntime:onnxruntime-android) is
-MIT, Copyright (c) Microsoft Corporation. The word engine calls its public Java
-API. Its license and the notices of the software in it are in
-app/src/main/assets/licences/onnxruntime.txt, which ships in the app.
+engine/feixue_net, which runs the word choice models, is original and has no
+dependencies. The library built from it, libfeixue_net.so, contains parts of the
+Rust standard library, Copyright (c) The Rust Project Developers, used under the
+Apache License, Version 2.0 (it is also offered under the MIT license), and of
+LLVM's libunwind and compiler-rt from the Android NDK, under the Apache License,
+Version 2.0 with LLVM Exceptions. The text of the Apache License ships in the
+app as app/src/main/assets/licences/apache-2.0.txt.
 
 Handwriting is read by Google ML Kit Digital Ink Recognition
 (com.google.mlkit:digital-ink-recognition), used under the ML Kit Terms of
@@ -106,7 +109,7 @@ Play services (com.google.android.gms:play-services-base, -basement and -tasks),
 used under the Android Software Development Kit License. These are not open
 source. The notices of the open source software in them are in
 app/src/main/assets/licences/google.txt, which ships in the app.
-tools/library-notices.py writes both files.
+tools/library-notices.py writes that file.
 
 The app also contains these libraries, all under the Apache License, Version
 2.0: AndroidX (The Android Open Source Project), the Kotlin standard library and

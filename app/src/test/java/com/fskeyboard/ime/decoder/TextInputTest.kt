@@ -16,33 +16,34 @@ class TextInputTest {
     @Test
     fun aSentenceIsItsCharacters() {
         val input = vocabulary().input("", listOf("一二", "𠀀龘"))
-        assertArrayEquals(longArrayOf(2), input.before)
-        assertArrayEquals(longArrayOf(3, 4), input.sentences[0])
-        assertArrayEquals(longArrayOf(9, 1), input.sentences[1])
+        assertArrayEquals(intArrayOf(2), input.before)
+        assertArrayEquals(intArrayOf(3, 4), input.sentences[0])
+        assertArrayEquals(intArrayOf(9, 1), input.sentences[1])
+        assertArrayEquals("for the network", intArrayOf(1, 2, 2, 2, 3, 4, 9, 1), input.numbers())
     }
 
     @Test
     fun whateverIsNoCharacterIsOneGapAndNeverInFront() {
-        assertArrayEquals(longArrayOf(2, 3, 4, 90, 5, 1, 8, 90), before("「OK! 一二,abc 123三龘〇。\n"))
+        assertArrayEquals(intArrayOf(2, 3, 4, 90, 5, 1, 8, 90), before("「OK! 一二,abc 123三龘〇。\n"))
     }
 
     @Test
     fun withFewCharactersOnlyThoseAtTheCaretCount() {
-        assertArrayEquals(longArrayOf(2, 4, 5), before("一二三"))
-        assertArrayEquals(longArrayOf(2, 5), before("一二，三"))
-        assertArrayEquals(longArrayOf(2), before("一二三，"))
-        assertArrayEquals(longArrayOf(2, 3, 4, 90, 5, 6), before("一二，三四"))
+        assertArrayEquals(intArrayOf(2, 4, 5), before("一二三"))
+        assertArrayEquals(intArrayOf(2, 5), before("一二，三"))
+        assertArrayEquals(intArrayOf(2), before("一二三，"))
+        assertArrayEquals(intArrayOf(2, 3, 4, 90, 5, 6), before("一二，三四"))
     }
 
     @Test
     fun aLongTextLosesItsStart() {
         val long = "二".repeat(80) + "一"
         assertEquals("the beginning and 62 characters, less the sentence", 62, before(long).size)
-        assertEquals(3L, before(long).last())
+        assertEquals(3, before(long).last())
         // The gap that now stands in front goes too.
-        assertArrayEquals(longArrayOf(2, 3, 4, 5, 6), before("五，一二三四", vocabulary(longest = 8)))
+        assertArrayEquals(intArrayOf(2, 3, 4, 5, 6), before("五，一二三四", vocabulary(longest = 8)))
         // The limit in characters counts marks as well.
-        assertArrayEquals(longArrayOf(2, 3, 4, 5, 6), before("五！！！一二三四", vocabulary(before = 6)))
+        assertArrayEquals(intArrayOf(2, 3, 4, 5, 6), before("五！！！一二三四", vocabulary(before = 6)))
     }
 
     /** Scores with the first character, and calls [during] in every run. */
