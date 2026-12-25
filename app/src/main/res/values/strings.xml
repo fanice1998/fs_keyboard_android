@@ -127,9 +127,10 @@
     <string name="gesture_newline_desc">Between two characters, draw down and then left, like ↵, to start a new line there. It does nothing in a field with a single line.</string>
     <string name="handwriting_debug_switch">List Chinese and English results apart</string>
     <string name="handwriting_debug_summary">Shows what each model read, above the writing area, to see which one got it wrong.</string>
-    <string name="otp_summary">After you copy a code from a message or a mail, a button shows in the suggestion bar for five minutes.</string>
+    <string name="otp_summary">After you copy a code from a message or a mail, a button shows in the suggestion bar for five minutes. Turning this off also stops the one for Gmail.</string>
     <string name="mail_otp_switch">Fill in codes from Gmail notifications</string>
     <string name="mail_otp_summary">A button shows as soon as the mail arrives, with nothing to copy. This needs notification access, which lets FsKeyboard receive every notification on the phone. It only looks at Gmail, only keeps the code, and forgets it after five minutes.</string>
+    <string name="mail_otp_needs_chip">Turn on \"Fill in a copied code with one tap\" first.</string>
     <string name="mail_otp_no_access">Notification access is off, so nothing can be read. Allow FsKeyboard under notification access in the system settings.</string>
     <string name="mail_otp_hidden">Notification access is on, but the system hides codes from FsKeyboard. Reading them takes one command, run with Shizuku or from a computer.</string>
     <string name="mail_otp_ready">All set. It only looks at Gmail notifications, only keeps the code, and forgets it after five minutes.</string>
@@ -170,7 +171,7 @@
     <string name="glide_zhuyin_summary">One glide can be a single character or several words.</string>
     <string name="glide_english_switch">Glide over English keys</string>
     <string name="glide_english_summary">Glide through the space bar between words. A space is added when you go on after lifting.</string>
-    <string name="glide_english_taken">Not available while keys are swiped for shortcuts.</string>
+    <string name="glide_english_taken">Not available while \"Swipe English keys for shortcuts\" is on. It comes back when you turn that off.</string>
     <string name="glide_pause_label">How long a pause splits a glide</string>
     <string name="glide_pause_summary">For Zhuyin. Choose Long if it often splits by mistake.</string>
     <string name="glide_pause_short">Short</string>
@@ -179,7 +180,7 @@
     <string name="glide_trail_switch">Show the trail</string>
     <string name="glide_trail_summary">Its color follows the keyboard colors.</string>
     <string name="latin_computer_keys_switch">Swipe English keys for shortcuts</string>
-    <string name="latin_computer_keys_summary">Swipe a key in one of eight directions to send Ctrl, Alt, F1 and other computer keys.</string>
+    <string name="latin_computer_keys_summary">Swipe a key in one of eight directions to send Ctrl, Alt, F1 and other computer keys. Gliding over English keys stops while this is on.</string>
     <string name="computer_key_editor_hint">A shortcut can only be in one place. Clear the old place first to move it.</string>
     <string name="computer_key_pick_letter">Tap a key first</string>
     <string name="computer_key_letter">Setting up %1$s</string>

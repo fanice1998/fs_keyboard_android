@@ -105,7 +105,7 @@ internal object SettingsKit {
         return text
     }
 
-    /** The switch is the whole row, so a tap anywhere on it counts. */
+    /** The switch is the whole row, so a tap anywhere on it counts. One that cannot be used now is pale, and its note says why. */
     fun switchRow(
         context: Context,
         id: Int,
@@ -118,7 +118,7 @@ internal object SettingsKit {
         text = nameAndNote(context, name, note)
         textSize = NAME_SP
         setLineSpacing(0f, 1.1f)
-        toned(TonePart.TEXT) { setTextColor(it.text) }
+        toned(TonePart.TEXT) { setTextColor(context.shapes(it).words(it.text)) }
         gravity = Gravity.CENTER_VERTICAL
         minHeight = context.dp(ROW_DP)
         setPadding(context.dp(ROW_PAD_DP), context.dp(12), context.dp(ROW_PAD_DP), context.dp(12))
@@ -140,6 +140,8 @@ internal object SettingsKit {
             val shapes = context.shapes(it)
             thumbDrawable = shapes.switchThumb()
             trackDrawable = shapes.switchTrack()
+            // A Switch does not tell new drawables that it is on, so they would show it as off.
+            refreshDrawableState()
         }
     }
 

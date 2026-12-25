@@ -60,22 +60,30 @@ internal class SettingsShapes(private val context: Context, private val tone: Se
     fun iconCap(): Drawable = round(tone.tonal, 14).apply { setStroke(px(1), tone.rimBottom) }
 
     fun switchTrack(): Drawable {
-        fun track(color: Int) = round(color, 16).apply {
-            setSize(px(56), px(32))
+        // The padding is what keeps the thumb off the two ends.
+        fun track(color: Int) = LayerDrawable(arrayOf(round(color, 16).apply { setSize(px(56), px(32)) })).apply {
+            setPadding(px(4), 0, px(4), 0)
         }
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked), track(tone.accent))
-            addState(intArrayOf(), track(tone.switchOff))
+        return switchStates { on, usable ->
+            val color = if (on) tone.accent else tone.switchOff
+            track(if (usable) color else pale(color))
         }
     }
 
     fun switchThumb(): Drawable {
-        // The inset on every side keeps the thumb off the edge of the track.
-        fun thumb(color: Int) = InsetDrawable(oval(color, 24), px(4))
-        return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_checked), thumb(tone.onAccent))
-            addState(intArrayOf(), thumb(Color.WHITE))
-        }
+        // Room above and under it. An InsetDrawable would not do: a Switch makes its track smaller by those insets.
+        fun thumb(color: Int) = LayerDrawable(arrayOf(oval(color, 24))).apply { setLayerInset(0, 0, px(4), 0, px(4)) }
+        return switchStates { on, _ -> thumb(if (on) tone.onAccent else Color.WHITE) }
+    }
+
+    /** One look for on and off, and both again for a switch that cannot be used now. */
+    private fun switchStates(look: (on: Boolean, usable: Boolean) -> Drawable) = StateListDrawable().apply {
+        val on = android.R.attr.state_checked
+        val off = -android.R.attr.state_enabled
+        addState(intArrayOf(off, on), look(true, false))
+        addState(intArrayOf(off), look(false, false))
+        addState(intArrayOf(on), look(true, true))
+        addState(intArrayOf(), look(false, true))
     }
 
     fun seekTrack(): Drawable {
@@ -102,8 +110,10 @@ internal class SettingsShapes(private val context: Context, private val tone: Se
     /** [color], and a paler one while the button is off. */
     fun words(color: Int): ColorStateList = ColorStateList(
         arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf()),
-        intArrayOf((color and 0xFFFFFF) or (0x61 shl 24), color),
+        intArrayOf(pale(color), color),
     )
+
+    private fun pale(color: Int): Int = (color and 0xFFFFFF) or (0x61 shl 24)
 }
 
 internal fun Context.shapes(tone: SettingsTone = SettingsTone.of(this)) = SettingsShapes(this, tone)

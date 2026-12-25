@@ -150,10 +150,10 @@ internal class QuickScreen(
     override fun onResumed() = showMailOtp()
 
     private fun showMailOtp() {
-        val note = if (!prefs.mailOtpEnabled()) {
-            R.string.mail_otp_summary
-        } else {
-            when (MailOtpAccess.of(activity)) {
+        val note = when {
+            !prefs.otpDetectionEnabled() -> R.string.mail_otp_needs_chip
+            !prefs.mailOtpEnabled() -> R.string.mail_otp_summary
+            else -> when (MailOtpAccess.of(activity)) {
                 MailOtpAccess.MISSING -> R.string.mail_otp_no_access
                 MailOtpAccess.HIDDEN -> R.string.mail_otp_hidden
                 MailOtpAccess.READY -> R.string.mail_otp_ready
