@@ -407,6 +407,8 @@
     <string name="key_preview_switch">浮出大字</string>
     <string name="unused_habit_switch">忘掉久沒選的詞</string>
     <string name="unused_habit_summary">同一個詞出現二十次都沒選，就不再優先。</string>
+    <string name="next_words_context_switch">看前文猜下一個詞</string>
+    <string name="next_words_context_summary">打完一段後，建議的詞會照前面寫的內容來猜，出現後可能稍微換一下。</string>
     <string name="key_latency_label">按鍵反應時間</string>
     <string name="key_latency_value">最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，很慢 %4$.0f，最慢 %5$.0f。</string>
     <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>

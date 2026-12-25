@@ -13,6 +13,9 @@ internal object FeixueNet {
 
     external fun score(network: Long, input: ByteBuffer, size: Int, output: ByteBuffer): Int
 
+    /** Only for 會意: writes `steps + 3` numbers per way the text goes on, see `jni.rs`. How many ways, or why not. */
+    external fun goOn(network: Long, input: ByteBuffer, size: Int, output: ByteBuffer): Int
+
     external fun stop(network: Long, stop: Boolean)
 
     external fun close(network: Long)
@@ -38,7 +41,26 @@ internal class FeixueNetwork<Input>(
     private val lock = Any()
 
     override fun score(input: Input): FloatArray {
-        val numbers = numbers(input)
+        val rows = run(numbers(input), FeixueNet::score)
+        check(rows >= 0) { "no scores: $rows" }
+        return read(input, FloatArray(rows).also { output.asFloatBuffer().get(it) })
+    }
+
+    /**
+     * How the text goes on, for 會意 only: [numbers] as `text.rs` reads a continuation, with [steps] characters at
+     * most. Per way, best first, its characters and the base 10 logarithm of its chance.
+     */
+    fun goOn(numbers: IntArray, steps: Int): List<Pair<IntArray, Float>> {
+        val ways = run(numbers, FeixueNet::goOn)
+        check(ways >= 0) { "no ways: $ways" }
+        val all = FloatArray(ways * (steps + 3)).also { output.asFloatBuffer().get(it) }
+        return List(ways) { way ->
+            val row = way * (steps + 3)
+            IntArray(all[row + 2].toInt()) { all[row + 3 + it].toInt() } to all[row]
+        }
+    }
+
+    private fun run(numbers: IntArray, call: (Long, ByteBuffer, Int, ByteBuffer) -> Int): Int {
         if (this.input.capacity() < numbers.size * Int.SIZE_BYTES) this.input = direct(numbers.size)
         this.input.asIntBuffer().put(numbers)
         synchronized(lock) {
@@ -46,13 +68,11 @@ internal class FeixueNetwork<Input>(
             FeixueNet.stop(network, false)
             running = true
         }
-        val rows = try {
-            FeixueNet.score(network, this.input, numbers.size, output)
+        return try {
+            call(network, this.input, numbers.size, output)
         } finally {
             synchronized(lock) { running = false }
         }
-        check(rows >= 0) { "no scores: $rows" }
-        return read(input, FloatArray(rows).also { output.asFloatBuffer().get(it) })
     }
 
     override fun interrupt() {

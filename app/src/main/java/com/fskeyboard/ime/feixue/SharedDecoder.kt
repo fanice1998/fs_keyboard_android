@@ -62,6 +62,10 @@ internal class SharedDecoder(private val open: (onReady: () -> Unit) -> Decoder)
 
         override fun glideWords(): GlideWords? = shared?.glideWords()
 
+        override fun nextWords(context: String, tables: List<String>, answer: (List<String>) -> Unit) {
+            shared?.nextWords(context, tables, answer)
+        }
+
         override fun cancel() {
             shared?.cancel()
         }

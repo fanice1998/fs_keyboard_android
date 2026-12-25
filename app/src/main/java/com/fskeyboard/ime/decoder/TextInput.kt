@@ -29,6 +29,22 @@ internal class TextVocabulary(
         return TextInput(intArrayOf(beginning) + tokens(context, room), answers)
     }
 
+    /** What `text.rs` reads to go on after [context] for [ways] ways of at most [steps] characters. */
+    fun continuation(context: String, ways: Int, steps: Int): IntArray {
+        val before = intArrayOf(beginning) + tokens(context, longest - steps - 1)
+        return numbers(intArrayOf(before.size, ways, steps, gap, FIRST_CHARACTER), before)
+    }
+
+    /** The characters of [ids] as text. Ids that are no character are left out. */
+    fun text(ids: IntArray): String = buildString {
+        for (id in ids) characterOf.getOrNull(id - FIRST_CHARACTER)?.let(::appendCodePoint)
+    }
+
+    /** Whether every character of [text] is one 會意 knows. */
+    fun knows(text: String): Boolean = text.codePoints().allMatch { it in ids }
+
+    private val characterOf = characters.codePoints().toArray()
+
     private fun tokens(context: String, room: Int): IntArray {
         val points = context.codePoints().toArray().takeLast(before)
         val tokens = ArrayList<Int>(points.size)

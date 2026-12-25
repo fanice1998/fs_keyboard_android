@@ -87,7 +87,13 @@ internal class DecoderLoader(
                 val reranker = Reranker(data.vocabulary(), WordProtection(pack, data.protections()))
                 post(Runnable { decoder.rankWith(SentenceRanking(reranker, readingRunner())) })
                 val characters = data.textVocabulary()
-                post(Runnable { decoder.rankAlsoWith(TextJudge(characters, textRunner(characters))) })
+                val following = NextWords(characters, pack.words, ::continuing, post, data.guard("next"))
+                post(
+                    Runnable {
+                        decoder.rankAlsoWith(TextJudge(characters, textRunner(characters)))
+                        decoder.followWith(following)
+                    },
+                )
             } catch (error: Throwable) {
                 onFailure(error)
             }
@@ -102,6 +108,8 @@ internal class DecoderLoader(
         guard = data.guard("reading"),
         onFailure = onFailure,
     )
+
+    private fun continuing(): ContinuingModel = FeixueContinuing(FeixueNetwork(data.textNetwork(), TextInput::numbers))
 
     private fun textRunner(characters: TextVocabulary) = ModelRunner(
         "fs-text",

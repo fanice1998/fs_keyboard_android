@@ -18,6 +18,7 @@ internal class FeixueDecoder : Decoder {
     private var engine: SentenceEngine? = null
     private var ranking: SentenceRanking? = null
     private var closed = false
+    private var following: NextWords? = null
 
     /** Opens the tables once more for the thread that reads glides, because an engine belongs to one thread. */
     private var secondEngine: (() -> SentenceEngine)? = null
@@ -42,6 +43,17 @@ internal class FeixueDecoder : Decoder {
     /** Asks [judge] too, once [rankWith] is done. It belongs to the decoder from here on. */
     fun rankAlsoWith(judge: TextJudge) {
         ranking?.askAlso(judge) ?: judge.runner.close()
+    }
+
+    /** Words after a finished text, see [nextWords]. It belongs to the decoder from here on. */
+    fun followWith(next: NextWords) {
+        following?.close()
+        following = next
+        if (closed) close()
+    }
+
+    override fun nextWords(context: String, tables: List<String>, answer: (List<String>) -> Unit) {
+        following?.ask(context, tables, answer)
     }
 
     override fun decode(query: DecodeQuery, better: (Decoded) -> Unit): Decoded {
@@ -88,11 +100,13 @@ internal class FeixueDecoder : Decoder {
 
     override fun cancel() {
         ranking?.cancel()
+        following?.cancel()
     }
 
     override fun close() {
         closed = true
         ranking?.close()
+        following?.close()
         ranking = null
         engine = null
         secondEngine = null

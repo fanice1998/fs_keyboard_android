@@ -31,6 +31,43 @@ impl<'a> Input<'a> {
     }
 }
 
+/// What the keyboard sends to have text go on, as 32-bit numbers: how many characters are in front, how many
+/// ways to go on are kept, how many characters each may have, the mark that ends one, the first id that is a
+/// character; then the characters in front.
+pub struct Continuation<'a> {
+    before: &'a [i32],
+    ways: usize,
+    steps: usize,
+    mark: usize,
+    first_character: usize,
+}
+
+impl<'a> Continuation<'a> {
+    pub fn parse(numbers: &'a [i32]) -> Result<Self> {
+        let mut numbers = Numbers::new(numbers);
+        let before = numbers.size(1 << 12)?;
+        let ways = numbers.size(MOST_WAYS)?;
+        let steps = numbers.size(MOST_STEPS)?;
+        let mark = numbers.size(1 << 20)?;
+        let first_character = numbers.size(1 << 20)?;
+        let input = Continuation { before: numbers.take(before)?, ways, steps, mark, first_character };
+        numbers.end()?;
+        Ok(input)
+    }
+}
+
+/// One way the text could go on: its characters, the logarithm to base 10 of its chance, and whether the mark
+/// ended it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Way {
+    pub characters: Vec<i32>,
+    pub score: f32,
+    pub ended: bool,
+}
+
+const MOST_WAYS: usize = 32;
+const MOST_STEPS: usize = 16;
+
 pub struct Text {
     width: usize,
     heads: usize,
@@ -151,6 +188,67 @@ impl Text {
             }
         }
         Ok(scores.iter().map(|score| score / std::f32::consts::LN_10).collect())
+    }
+
+    /// The `ways` likeliest ways the text in front goes on, best first: a beam search over the characters, one
+    /// at a time. A way ends at the mark or after `steps` characters. Ids below the first character are never
+    /// written.
+    pub fn go_on(&self, input: &Continuation, stop: &Stop) -> Result<Vec<Way>> {
+        let width = self.width;
+        all_below(input.before, self.known)?;
+        if input.mark >= self.known || input.first_character > self.known {
+            return Err(Error::BadInput);
+        }
+        if input.before.len() + input.steps > self.places.len() / width {
+            return Err(Error::BadInput);
+        }
+        let mut space = Space::default();
+        let mut front = vec![];
+        let x = self.pass(input.before, input.before.len(), None, &mut front, &mut space, stop)?;
+        let mut chances = vec![];
+        self.chances(&x[x.len() - width..], &mut chances, &mut space);
+        let mut next = vec![];
+        self.extend(&chances, &[], 0.0, input, &mut next);
+        let mut live: Vec<(Vec<i32>, f32)> = vec![];
+        let mut ways = vec![];
+        for step in 1..=input.steps {
+            // Equal scores keep the order of the characters, so a run gives the same ways every time.
+            next.sort_by(|a: &(Vec<i32>, f32), b| b.1.total_cmp(&a.1));
+            live.clear();
+            for (characters, score) in next.drain(..) {
+                if characters.last() == Some(&(input.mark as i32)) {
+                    ways.push(Way { characters: characters[..characters.len() - 1].to_vec(), score, ended: true });
+                } else if live.len() < input.ways {
+                    live.push((characters, score));
+                }
+            }
+            if live.is_empty() || step == input.steps {
+                break;
+            }
+            stop.check()?;
+            let all: Vec<i32> = live.iter().flat_map(|(characters, _)| characters.iter().copied()).collect();
+            let x = self.pass(&all, step, Some(input.before.len()), &mut front, &mut space, stop)?;
+            for (at, (characters, score)) in live.iter().enumerate() {
+                self.chances(&x[((at + 1) * step - 1) * width..][..width], &mut chances, &mut space);
+                self.extend(&chances, characters, *score, input, &mut next);
+            }
+        }
+        ways.extend(live.drain(..).map(|(characters, score)| Way { characters, score, ended: false }));
+        ways.sort_by(|a, b| b.score.total_cmp(&a.score));
+        ways.truncate(input.ways);
+        Ok(ways)
+    }
+
+    /// The `ways` likeliest characters after `characters`, from the numbers before the softmax.
+    fn extend(&self, chances: &[f32], characters: &[i32], score: f32, input: &Continuation, into: &mut Vec<(Vec<i32>, f32)>) {
+        let total = log_sum_exp(chances);
+        let mut best: Vec<usize> = (input.first_character..self.known).chain([input.mark]).collect();
+        best.sort_by(|&a, &b| chances[b].total_cmp(&chances[a]).then(a.cmp(&b)));
+        for &character in best.iter().take(input.ways) {
+            let mut longer = characters.to_vec();
+            longer.push(character as i32);
+            into.push((longer, score + (chances[character] - total) / std::f32::consts::LN_10));
+        }
     }
 
     /// Runs the layers over texts of `length` characters each. With `after`, they follow that many characters in

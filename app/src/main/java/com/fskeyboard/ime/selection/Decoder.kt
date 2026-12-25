@@ -37,7 +37,14 @@ internal interface Decoder {
     /** Reads glides beside this decoder, on a thread of the caller's. Null when it has no words to do it with. */
     fun glideWords(): GlideWords? = null
 
-    /** The reading changed or is gone, so a [decode] still running is stale. */
+    /**
+     * The words to offer after [context] once nothing is being typed, best first: [tables] in another order, maybe
+     * with other words. [answer] comes later on the editor's thread, or never when [cancel] or another ask comes
+     * first. A decoder that cannot do better never answers, and [tables] stay.
+     */
+    fun nextWords(context: String, tables: List<String>, answer: (List<String>) -> Unit) {}
+
+    /** The reading changed or is gone, so a [decode] or [nextWords] still running is stale. */
     fun cancel()
 
     /** The keyboard is stopping. */
