@@ -120,8 +120,11 @@ internal class KeyboardView(context: Context) : View(context) {
     /** After a touch-fired key is handled, with that touch's event time. Not for repeat or long press. */
     var onTyped: (eventUptimeMillis: Long) -> Unit = {}
 
-    /** Layer 2: how likely each zhuyin key is next, by label. Null leaves touch sensing as it is. */
+    /** Layer 2: how likely each zhuyin key is next, by label, for what else a touch may have meant. Null counts only the place. */
     var keyPrior: () -> Map<String, Float>? = { null }
+
+    /** The same with the words typed so far, for which key a touch is. Null leaves touch sensing as it is. */
+    var touchPrior: () -> Map<String, Float>? = { null }
 
     /**
      * Layer 3: a zhuyin touch, as the key it was judged to be and its offset from that key's centre
@@ -2472,7 +2475,7 @@ internal class KeyboardView(context: Context) : View(context) {
         if (mode != KeyboardMode.ZHUYIN) return inside
         if (inside != null && inside.spec.action !is KeyAction.Bopomofo) return inside
         val owner = (inside?.spec?.action as? KeyAction.Bopomofo)?.label
-        val label = TouchModel.sense(x, y, zhuyinAreas, owner, keyPrior()) ?: return inside
+        val label = TouchModel.sense(x, y, zhuyinAreas, owner, touchPrior()) ?: return inside
         return boxes.firstOrNull { (it.spec.action as? KeyAction.Bopomofo)?.label == label } ?: inside
     }
 

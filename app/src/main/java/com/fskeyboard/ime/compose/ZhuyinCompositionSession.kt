@@ -120,11 +120,29 @@ internal class ZhuyinCompositionSession(
     val hasComposition: Boolean
         get() = !chain.isEmpty || chosenPrefix.isNotEmpty()
 
-    /**
-     * How likely each zhuyin key is next, from the syllable still open in the chain.
-     * Cached per open syllable, so it is a lookup per touch.
-     */
+    /** How likely each zhuyin key is next, going by the syllable still open. Cached per syllable, so it is a lookup. */
     fun nextKeyPrior(): Map<String, Float>? = keyPrior?.weights(chain.openBody())
+
+    /**
+     * [nextKeyPrior], but the words typed so far have a say too. It decides which key a touch on a border is.
+     * What the finger may have meant besides that key keeps to [nextKeyPrior], because the decoder weighs the
+     * words itself. Kept until the reading changes, since one touch asks more than once.
+     */
+    fun nextTouchPrior(): Map<String, Float>? {
+        val prior = keyPrior ?: return null
+        val reading = chain.readings()
+        val sent = if (reading.isEmpty()) host.recentCommitted() else ""
+        touchPrior?.let { if (it.reading == reading && it.sent == sent) return it.weights }
+        val words = selection.nextGlyphs(reading, sent)
+        val weights = if (words == null) prior.weights(chain.openBody()) else prior.weights(chain.openBody(), words)
+        // Without the words it may only be too early for them.
+        if (words != null) touchPrior = TouchPrior(reading, sent, weights)
+        return weights
+    }
+
+    private class TouchPrior(val reading: List<SyllableReading>, val sent: String, val weights: Map<String, Float>)
+
+    private var touchPrior: TouchPrior? = null
 
     /** Forgets the composition without writing it. */
     fun dropChain() {

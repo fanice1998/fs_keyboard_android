@@ -58,6 +58,17 @@ class KeyPriorTest {
     }
 
     @Test
+    fun wordsDecideBetweenKeysThatBothFitTheSyllable() {
+        val plain = weights("ㄗ")
+        val withWords = prior.weights("ㄗ", mapOf('ㄞ' to 0.9f, 'ㄠ' to 0.1f))
+        assertEquals(1f, withWords.of("ㄞ"), 0f)
+        assertTrue(withWords.of("ㄞ") / withWords.of("ㄨ") > plain.of("ㄞ") / plain.of("ㄨ"))
+        assertTrue("what no word goes on with can still be typed", withWords.of("ㄨ") > withWords.of("ㄆ"))
+        assertTrue(withWords.values.all { it in KeyPrior.UNLIKELY..1f })
+        assertEquals(plain.keys, withWords.keys)
+    }
+
+    @Test
     fun everyWeightStaysInRange() {
         for (open in listOf("", "ㄅ", "ㄍ", "ㄒ", "ㄏㄠ", "ㄋㄧ")) {
             for ((label, value) in weights(open)) {

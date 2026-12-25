@@ -39,6 +39,14 @@ internal class WordTable(
         }
     }
 
+    /** The first syllable of the first reading, or -1. */
+    fun firstSyllable(id: Int): Int {
+        val at = record(id)
+        val readings = at + 2 + 2 * length(at)
+        if (records.get(readings).toInt() == 0 || records.get(readings + 1).toInt() == 0) return -1
+        return records.getShort(readings + 2).toInt() and 0xFFFF
+    }
+
     /** The id of [text], or -1. */
     fun find(text: CharSequence): Int {
         val at = firstNotBefore(text)

@@ -16,6 +16,10 @@ internal class SyllableIndex(marked: List<String>) {
 
     fun marked(id: Int): String = bodies[id] + tones[id].mark
 
+    fun body(id: Int): String = bodies[id]
+
+    fun tone(id: Int): ZhuyinTone = tones[id]
+
     /** The id of exactly this marked syllable, or -1. */
     fun find(marked: String): Int = exact(bodyOf(marked), toneOf(marked))
 

@@ -33,6 +33,7 @@ class SlipSessionTest {
         var row: List<Candidate> = emptyList()
         var sent = ""
         override fun mode() = KeyboardMode.ZHUYIN
+        override fun recentCommitted() = sent
         override fun commit(text: String) {
             sent += text
         }
@@ -54,6 +55,7 @@ class SlipSessionTest {
         val model = ConfusionModel(areas)
         val session = ZhuyinCompositionSession(
             { emptyList() }, host, ZhuyinSelection(decoder, slips = { slips.read(it, model) }), decoder, corrector = ZhuyinCorrector(table),
+            keyPrior = KeyPrior(table),
         )
         for (glyph in keys) {
             val label = glyph.toString()
@@ -85,6 +87,29 @@ class SlipSessionTest {
         session.onEnter()
         assertEquals("今天在哪裡", host.sent)
         assertEquals(false, session.hasComposition)
+    }
+
+    @Test
+    fun aTouchBetweenTwoKeysGoesByTheWordsInFront() {
+        val session = type("ㄐㄧㄣㄊㄧㄢㄗㄞ")
+        assertEquals("在哪, 在哪裡", "ㄋ", between("ㄋ", "ㄊ", session.nextTouchPrior()))
+        assertEquals("the syllable alone says 他 before 哪", "ㄊ", between("ㄋ", "ㄊ", session.nextKeyPrior()))
+        assertEquals("the middle of a key is safe", "ㄊ", at("ㄊ", session.nextTouchPrior()))
+        session.dropChain()
+        host.sent = "今天"
+        assertEquals("with nothing open the text sent before counts", 1f, session.nextTouchPrior()!!.getValue("ㄗ"))
+        host.sent = "哪"
+        assertEquals("nothing was seen after 哪", session.nextKeyPrior(), session.nextTouchPrior())
+    }
+
+    private fun area(label: String) = areas.first { it.label == label }
+
+    private fun at(label: String, prior: Map<String, Float>?) = TouchModel.sense(area(label).centerX, area(label).centerY, areas, prior = prior)
+
+    private fun between(one: String, other: String, prior: Map<String, Float>?): String? {
+        val a = area(one)
+        val b = area(other)
+        return TouchModel.sense((a.centerX + b.centerX) / 2, (a.centerY + b.centerY) / 2, areas, prior = prior)
     }
 
     @Test

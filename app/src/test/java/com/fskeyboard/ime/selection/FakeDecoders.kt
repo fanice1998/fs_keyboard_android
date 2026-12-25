@@ -25,6 +25,7 @@ internal class ScriptedDecoder(private val sentences: (String) -> List<String>) 
     fun improve(vararg order: String) = better(Decoded(order.map { DecodedWord(it, asked.last()) }))
 
     override fun words(reading: List<SyllableReading>, context: String) = sentences(reading.marked())
+    override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? = null
     override fun readingsOf(word: String) = emptyList<String>()
     override fun isSyllable(syllable: SyllableReading) = false
     override fun cancel() {
@@ -61,6 +62,7 @@ internal class WordListDecoder(private val words: PartialLexicon) : Decoder {
     }
 
     override fun words(reading: List<SyllableReading>, context: String) = exact(reading)
+    override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? = null
     override fun readingsOf(word: String) = emptyList<String>()
     override fun isSyllable(syllable: SyllableReading) = false
     override fun cancel() = Unit

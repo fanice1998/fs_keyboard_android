@@ -31,6 +31,7 @@ internal class SentenceEngine(
     private val withRareWords = Lattice(pack, boosted, Lattice.Marks.RARE)
     private val withSlips = Lattice(pack, boosted, Lattice.Marks.SLIPS)
     private val search = SentenceSearch(pack)
+    private val next = NextGlyphs(pack, boosted)
 
     /** [context] must not end in the open reading. */
     fun propose(reading: TypedReading, context: String): Proposal {
@@ -51,6 +52,10 @@ internal class SentenceEngine(
 
     fun words(reading: TypedReading, context: String): List<String> =
         lookup.whole(reading, lookup.wordBefore(context)).filter { !it.supplement }.map { it.text }
+
+    /** How likely each glyph comes next. Null when the words cannot tell. */
+    fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? =
+        next.after(lookup.wordBefore(context), reading)?.let { chances -> NextGlyphs.GLYPHS.indices.associate { NextGlyphs.GLYPHS[it] to chances[it] } }
 
     fun readingsOf(word: String): List<String> {
         val id = pack.words.find(word)

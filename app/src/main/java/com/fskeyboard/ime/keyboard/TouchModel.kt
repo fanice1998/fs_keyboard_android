@@ -47,8 +47,10 @@ internal object TouchModel {
      * the most likely one. That is enough to settle a touch on a border, where both
      * Gaussian scores are close, and too little to beat a touch clearly nearer one key:
      * 0.3 key-widths from a centre the Gaussian already leads the neighbour by about 6x.
-     * It was picked by that arithmetic, not tuned on recorded touches. [CORE] enforces the
-     * guarantee in [sense] regardless of this value.
+     * With the words in front the lowest value is [KeyPrior.UNLIKELY], a 5.7x swing.
+     * Measured on simulated touches, see docs/perf/touch-prior.md: more than this turns more right touches
+     * into wrong ones than the syllable alone did. [CORE] enforces the guarantee in [sense] regardless
+     * of this value.
      */
     const val PRIOR_ALPHA = 0.3
 

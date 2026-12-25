@@ -71,6 +71,9 @@ internal class FeixueDecoder : Decoder {
         return engine.words(engine.reading(reading), context)
     }
 
+    override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? =
+        engine?.nextGlyphs(reading, context)
+
     override fun readingsOf(word: String): List<String> = engine?.readingsOf(word).orEmpty()
 
     override fun isSyllable(syllable: SyllableReading): Boolean = engine?.isSyllable(syllable) == true

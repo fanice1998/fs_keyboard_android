@@ -74,6 +74,33 @@ internal class PairTable(section: ByteBuffer) {
         return found
     }
 
+    /** Calls [seen] with the words seen after [left] and their chance codes, by rising id: the [most] common words of the lexicon among them. */
+    fun forCommonAfter(left: Int, most: Int, seen: (word: Int, code: Byte) -> Unit) {
+        if (left < 0) return
+        val row = data.getInt(left * 4)
+        val rowEnd = data.getInt(left * 4 + 4)
+        if (row == rowEnd) return
+        val blocks = (data.getInt(row) + BLOCK - 1) / BLOCK
+        var room = most
+        for (index in 0 until blocks) {
+            val end = if (index + 1 < blocks) row + blockStart(row, index + 1) else rowEnd
+            var at = row + blockStart(row, index)
+            var id = firstId(row, index)
+            while (true) {
+                if (room-- == 0) return
+                seen(id, data.get(at++))
+                if (at >= end) break
+                var shift = 0
+                var part: Int
+                do {
+                    part = data.get(at++).toInt()
+                    id += (part and 0x7F) shl shift
+                    shift += 7
+                } while (part < 0)
+            }
+        }
+    }
+
     /** The last block from [low] on that starts at or before [id]; [low] - 1 when there is none. */
     private fun blockOf(row: Int, low: Int, blocks: Int, id: Int): Int {
         var from = low

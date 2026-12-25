@@ -81,11 +81,14 @@ internal class ZhuyinSelection(
     /** The row for the reading asked last changed. */
     var onUpdate: (SelectionResult) -> Unit = {}
 
-    private val front: StableFront? = if (holdFront) StableFront() else null
+    private val stable: StableFront? = if (holdFront) StableFront() else null
 
     /** Text before the caret when the last row was asked for. A pick is learned under it. */
     var context = ""
         private set
+
+    /** [context] without the open bopomofo. */
+    private var front = ""
 
     /** The full lookup came due while the finger was still on the delete key. */
     private var owed: (() -> Unit)? = null
@@ -107,10 +110,19 @@ internal class ZhuyinSelection(
                 // A hold is about to start. The full lookup now would only delay its first repeat.
                 if (deleteKeyDown()) owed = again else again()
             }
-        } else if (front != null) {
-            later?.arm(FRONT_PAUSE_MS) { front.settle()?.let { onUpdate(it) } }
+        } else if (stable != null) {
+            later?.arm(FRONT_PAUSE_MS) { stable.settle()?.let { onUpdate(it) } }
         }
         return row
+    }
+
+    /**
+     * How likely each glyph comes after [reading]. It is asked for at a touch, so it does not read the field again:
+     * what was there at the last row still stands in front of the reading. With nothing open, [sent] is what this
+     * keyboard wrote there last.
+     */
+    fun nextGlyphs(reading: List<SyllableReading>, sent: String): Map<Char, Float>? = attempt(null) {
+        decoder?.takeIf { it.ready }?.nextGlyphs(reading, if (reading.isEmpty()) sent else front)
     }
 
     /** The finger left the delete key without holding it long enough to repeat. */
@@ -125,7 +137,7 @@ internal class ZhuyinSelection(
         later?.cancel()
         owed = null
         decoder?.cancel()
-        front?.clear()
+        stable?.clear()
     }
 
     fun close() {
@@ -135,13 +147,14 @@ internal class ZhuyinSelection(
 
     private fun look(request: SelectionRequest): SelectionResult {
         val row = decode(request)
-        return front?.typed(request.reading, row) ?: row
+        return stable?.typed(request.reading, row) ?: row
     }
 
     private fun decode(request: SelectionRequest): SelectionResult {
         val reading = request.reading
         val before = textBefore()
         context = before
+        front = withoutOpenReading(before, reading.map { it.marked })
         val engine = decoder?.takeIf { it.ready } ?: return SelectionResult(listOf(literal(reading)), rankLocked = false)
         val started = if (request.startedNs == 0L) System.nanoTime() else request.startedNs
         val shorter by lazy(LazyThreadSafetyMode.NONE) { frontWords(engine, reading, before) }
@@ -163,7 +176,7 @@ internal class ZhuyinSelection(
     }
 
     private fun improve(row: SelectionResult) {
-        onUpdate(if (front == null) row else front.reordered(row) ?: return)
+        onUpdate(if (stable == null) row else stable.reordered(row) ?: return)
     }
 
     /** A decoder row the user picked. The next [select] for that reading after the same text prefers it. */
