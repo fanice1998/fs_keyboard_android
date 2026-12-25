@@ -58,31 +58,36 @@ internal class KeySoundPlayer(private val context: Context) {
         release()
         val wave = KeyEffects.wave(sound)
         if (wave.isEmpty()) return null
-        val bytes = wave.size * 2
-        val made = AudioTrack.Builder()
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build(),
-            )
-            .setAudioFormat(
-                AudioFormat.Builder()
-                    .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(KeyEffects.SAMPLE_RATE)
-                    .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                    .build(),
-            )
-            .setTransferMode(AudioTrack.MODE_STATIC)
-            .setBufferSizeInBytes(bytes)
-            .build()
-        made.write(wave, 0, wave.size)
+        val made = track(wave)
         track = made
         loaded = sound
         return made
     }
 
-    private companion object {
-        const val TAG = "KeySoundPlayer"
+    companion object {
+        private const val TAG = "KeySoundPlayer"
+
+        /** A track that holds the whole of [wave] and can play it again and again. */
+        fun track(wave: ShortArray): AudioTrack {
+            val made = AudioTrack.Builder()
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build(),
+                )
+                .setAudioFormat(
+                    AudioFormat.Builder()
+                        .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                        .setSampleRate(KeyEffects.SAMPLE_RATE)
+                        .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                        .build(),
+                )
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(wave.size * 2)
+                .build()
+            made.write(wave, 0, wave.size)
+            return made
+        }
     }
 }

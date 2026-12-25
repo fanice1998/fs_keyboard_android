@@ -53,6 +53,7 @@ import com.fskeyboard.ime.ui.LabelBacking
 import com.fskeyboard.ime.ui.QwertyHints
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.KeyKind
+import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.KeyLayout
 import com.fskeyboard.ime.ui.KeyLook
 import com.fskeyboard.ime.ui.OwnDefaults
@@ -72,9 +73,14 @@ import com.fskeyboard.ime.ui.smoothstep
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
+import com.fskeyboard.ime.scene.SceneBoard
+import com.fskeyboard.ime.scene.SceneHost
+import com.fskeyboard.ime.scene.SceneKey
+import com.fskeyboard.ime.scene.SceneKeyKind
+import com.fskeyboard.ime.scene.ScenePainter
 import kotlin.math.hypot
 
-internal class KeyboardView(context: Context) : View(context) {
+internal class KeyboardView(context: Context) : View(context), SceneBoard {
     var onKey: (KeyAction) -> Unit = {}
 
     /** A stylus hovers over the keys with its barrel button held. */
@@ -361,6 +367,11 @@ internal class KeyboardView(context: Context) : View(context) {
     /** One key sound at the theme's volume, ignoring the ringer mode. Used by the editor. */
     fun playSoundSample() {
         val resolved = paintResolved
+        if (resolved.keySound != KeySound.NONE &&
+            SceneHost.of(this)?.playSound(sceneKeys.firstOrNull(), resolved.keySoundVolume, force = true) == true
+        ) {
+            return
+        }
         sounds.play(resolved.keySound, resolved.keySoundVolume, force = true)
     }
 
@@ -398,7 +409,15 @@ internal class KeyboardView(context: Context) : View(context) {
 
     /** The theme's key sound, for something a panel draws itself, like an emoji. */
     fun playKeySound() {
+        playSoundOf(null)
+    }
+
+    /** The sound of [box], or of no key in particular. A scene may have its own; whether there is any sound is the theme's choice. */
+    private fun playSoundOf(box: KeyBox?) {
         val resolved = paintResolved
+        if (resolved.keySound == KeySound.NONE) return
+        val key = sceneKeys.getOrNull(boxes.indexOf(box))
+        if (SceneHost.of(this)?.playSound(key, resolved.keySoundVolume) == true) return
         sounds.play(resolved.keySound, resolved.keySoundVolume)
     }
 
@@ -406,6 +425,10 @@ internal class KeyboardView(context: Context) : View(context) {
     fun playFloating(face: RectF) {
         if (KeyEffects.overlay(paintResolved.animation)) startAnim(face)
     }
+
+    /** The keys as the scene of the theme sees them, by their place in [boxes]. Empty without a scene. */
+    override val sceneKeys = ArrayList<SceneKey>()
+    private val knownSceneKeys = HashMap<Int, SceneKey>()
 
     private var mode = KeyboardMode.ZHUYIN
     private var base = KeyboardMode.ZHUYIN
@@ -824,6 +847,7 @@ internal class KeyboardView(context: Context) : View(context) {
         animFace = null
         fxGroups.clear()
         sounds.release()
+        SceneHost.of(this)?.removeBoard(this)
         AppearanceImageCache.detach(this)
         super.onDetachedFromWindow()
     }
@@ -837,6 +861,12 @@ internal class KeyboardView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        val host = SceneHost.of(this)
+        val scene = host?.painter
+        if (scene != null) {
+            drawScene(canvas, host, scene)
+            return
+        }
         val resolved = paintResolved
         val palette = resolved.palette
         val coloring = resolved.coloring
@@ -848,12 +878,7 @@ internal class KeyboardView(context: Context) : View(context) {
         for (index in boxes.indices) {
             val box = boxes[index]
             val d = draws.getOrNull(index) ?: continue
-            val marked = markedLetter != null && swipeKeyToken(box.spec) == markedLetter
-            val faceKey = (box.spec.action as? KeyAction.Computer)?.key
-            val faceArmed = faceKey != null && faceKey in armedComputerKeys
-            val lockHeld = box.spec.holdKey in lockedComputerKeys ||
-                box.spec.swipes.values.any { it in lockedComputerKeys }
-            val pressed = !trackpad && (box == down || box == glideOver || box.spec.highlighted || marked || faceArmed || lockHeld)
+            val pressed = looksPressed(box)
             val stockFace = when {
                 trackpad -> palette.key
                 pressed -> palette.keyPressed
@@ -948,28 +973,7 @@ internal class KeyboardView(context: Context) : View(context) {
                     drawDiagonalKey(canvas, box.spec.diagonal!!, draw, ink, palette, face)
                 } else if (d.text.isNotEmpty()) {
                     drawMainLabel(canvas, box, d, draw, ink, face, style, density)
-                    val hintText = d.cornerHint
-                    if (hintText != null) {
-                        cornerHintPaint.typeface = null
-                        cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
-                        cornerHintPaint.color = ink
-                        // A label at the top leaves the lower corner free, so the hint goes there.
-                        val hintY = if (paintResolved.text.align == LabelAlign.CENTER) {
-                            draw.top - cornerHintPaint.ascent() + dp(1)
-                        } else {
-                            draw.bottom - cornerHintPaint.descent() - dp(1)
-                        }
-                        canvas.drawText(hintText, draw.right - dp(4), hintY, cornerHintPaint)
-                    }
-                    val secondary = box.spec.secondary
-                    if (secondary is KeyAction.Character) {
-                        secondaryLabel.textAlign = Paint.Align.RIGHT
-                        secondaryLabel.color = palette.hint
-                        secondaryLabel.textSize = sp(10f)
-                        val secX = draw.right - dp(4)
-                        val secY = draw.top - secondaryLabel.ascent() + dp(2)
-                        canvas.drawText(secondary.value.toString(), secX, secY, secondaryLabel)
-                    }
+                    drawSmallLabels(canvas, box, d, ink, palette.hint)
                 }
                 drawSwipeLabels(canvas, box, draw, palette)
             }
@@ -1033,6 +1037,128 @@ internal class KeyboardView(context: Context) : View(context) {
         }
     }
 
+    /** Whether the key is drawn pressed: a finger is on it, or what it switches is on. */
+    private fun looksPressed(box: KeyBox): Boolean {
+        if (trackpad) return false
+        val key = (box.spec.action as? KeyAction.Computer)?.key
+        return box == down || box == glideOver || box.spec.highlighted ||
+            (markedLetter != null && swipeKeyToken(box.spec) == markedLetter) ||
+            (key != null && key in armedComputerKeys) ||
+            box.spec.holdKey in lockedComputerKeys ||
+            box.spec.swipes.values.any { it in lockedComputerKeys }
+    }
+
+    /** The English key in the corner, and what a long press types. */
+    private fun drawSmallLabels(canvas: Canvas, box: KeyBox, d: KeyDraw, ink: Int, hint: Int) {
+        val draw = d.face
+        val hintText = d.cornerHint
+        if (hintText != null) {
+            cornerHintPaint.typeface = null
+            cornerHintPaint.textSize = sp(KeyText.CORNER_HINT_SP)
+            cornerHintPaint.color = ink
+            // A label at the top leaves the lower corner free, so the hint goes there.
+            val hintY = if (paintResolved.text.align == LabelAlign.CENTER) {
+                draw.top - cornerHintPaint.ascent() + dp(1)
+            } else {
+                draw.bottom - cornerHintPaint.descent() - dp(1)
+            }
+            canvas.drawText(hintText, draw.right - dp(4), hintY, cornerHintPaint)
+        }
+        val secondary = box.spec.secondary
+        if (secondary is KeyAction.Character) {
+            secondaryLabel.textAlign = Paint.Align.RIGHT
+            secondaryLabel.color = hint
+            secondaryLabel.textSize = sp(10f)
+            val secX = draw.right - dp(4)
+            val secY = draw.top - secondaryLabel.ascent() + dp(2)
+            canvas.drawText(secondary.value.toString(), secX, secY, secondaryLabel)
+        }
+    }
+
+    /** The faces and what is on them come from [scene]. The small signs are the same as in every other theme. */
+    private fun drawScene(canvas: Canvas, host: SceneHost, scene: ScenePainter) {
+        host.addBoard(this)
+        syncSceneKeys(host)
+        prepareAnim()
+        var moves = false
+        host.inStage(canvas, this) {
+            for (key in sceneKeys) {
+                if (key.held != (key.press == 1f)) moves = true
+                scene.drawKey(canvas, key)
+            }
+        }
+        if (!trackpad) {
+            for (index in boxes.indices) {
+                val box = boxes[index]
+                val d = draws.getOrNull(index) ?: continue
+                val ink = scene.hintInk(sceneKeys[index])
+                val palette = paintResolved.palette.copy(hint = ink)
+                val chosen = box == down && swipeDirection != null &&
+                    (box.spec.swipes.isNotEmpty() || box.spec.extraSwipes.isNotEmpty())
+                if (chosen) {
+                    stroke.color = swipeInk()
+                    stroke.strokeWidth = dp(2).toFloat()
+                    drawShape(canvas, d.face, d.radius, d.facePath, stroke)
+                }
+                if (d.icon == null && box.spec.diagonal != null) {
+                    label.typeface = d.typeface
+                    label.isFakeBoldText = d.fakeBold
+                    drawDiagonalKey(canvas, box.spec.diagonal!!, d.face, ink, palette, palette.key)
+                } else if (d.icon == null && d.text.isNotEmpty()) {
+                    drawSmallLabels(canvas, box, d, ink, ink)
+                }
+                drawSwipeLabels(canvas, box, d.face, palette)
+            }
+        }
+        drawOverlay(canvas)
+        if (moves) host.wake()
+    }
+
+    /** Brings [sceneKeys] up to date with [boxes]. A key that stays keeps its object, and how far down it is. */
+    private fun syncSceneKeys(host: SceneHost) {
+        val density = resources.displayMetrics.density
+        val left = host.leftOf(this)
+        val top = host.topOf(this)
+        sceneKeys.clear()
+        var row = -1
+        var rowTop = Float.NaN
+        for (index in boxes.indices) {
+            val box = boxes[index]
+            val d = draws.getOrNull(index) ?: continue
+            if (box.face.top != rowTop) {
+                rowTop = box.face.top
+                row++
+            }
+            val id = (if (placed != null) KeyboardMode.values().size else mode.ordinal) * SCENE_IDS_PER_MODE + index
+            val key = knownSceneKeys.getOrPut(id) { SceneKey(id) }
+            key.x = (left + d.face.left) / density
+            key.y = (top + d.face.top) / density
+            key.w = d.face.width() / density
+            key.h = d.face.height() / density
+            key.row = row
+            key.kind = when (d.kind) {
+                KeyKind.TONE -> SceneKeyKind.TONE
+                KeyKind.SPACE -> SceneKeyKind.SPACE
+                KeyKind.ENTER -> SceneKeyKind.ENTER
+                KeyKind.FUNCTION -> SceneKeyKind.FUNCTION
+                else -> SceneKeyKind.LETTER
+            }
+            val blank = trackpad || box.spec.diagonal != null
+            key.text = if (blank) "" else d.text
+            key.icon = if (blank) null else d.icon
+            key.held = looksPressed(box)
+            sceneKeys += key
+        }
+    }
+
+    /** Tells the scene that a finger came down on [box]. */
+    private fun pressInScene(box: KeyBox?) {
+        val host = SceneHost.of(this) ?: return
+        if (host.painter == null || box == null) return
+        if (sceneKeys.size != boxes.size) syncSceneKeys(host)
+        host.press(sceneKeys.getOrNull(boxes.indexOf(box)) ?: return)
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             if (writing()) return false
@@ -1050,10 +1176,7 @@ internal class KeyboardView(context: Context) : View(context) {
                 val buzzed = onKey && vibrationEnabled
                 if (buzzed) buzz()
                 // Only a new touch sounds. A held delete repeating does not come through here.
-                if (onKey) {
-                    val resolved = paintResolved
-                    sounds.play(resolved.keySound, resolved.keySoundVolume)
-                }
+                if (onKey) playSoundOf(boxes.firstOrNull { it.rect.contains(x, y) })
                 // A finger landing before the held one lifts commits the held key first,
                 // so fast two-thumb rollover keeps both keys in order.
                 commitHeld(event.eventTime)
@@ -1155,6 +1278,7 @@ internal class KeyboardView(context: Context) : View(context) {
         val spec = down?.spec
         invalidate()
         if (onLetterPick != null) return
+        pressInScene(down)
         // Feedback on touch, not on release. The key itself still fires on release.
         // The floating label waits until this frame is submitted.
         if (spec != null && vibrationEnabled && !buzzed) buzz()
@@ -2711,6 +2835,9 @@ internal class KeyboardView(context: Context) : View(context) {
         /** Icon size as a share of the key's short side, and the most an icon may take. */
         const val ICON_SCALE = 0.48f
         const val ICON_SCALE_MAX = 0.9f
+
+        /** More than any keyboard has keys. */
+        const val SCENE_IDS_PER_MODE = 100
 
         /** A theme's round keys would cut deep into the corners of an area this large. */
         const val MAX_WRITING_CORNER_DP = 18f

@@ -17,6 +17,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.scene.KeyboardScene
+import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BuiltinTheme
 import com.fskeyboard.ime.ui.ColorSet
@@ -111,6 +113,9 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     /** The sets of colors, each shown on the keyboard as it is now. A tap changes the colors and nothing else. */
     fun addColorSets(list: LinearLayout) = addLine(list, "colors", ColorSet.values().map { colorSet(it) })
 
+    /** The themes that draw the whole keyboard and move. Most builds have none. */
+    fun addScenes(list: LinearLayout) = addLine(list, "scenes", Scenes.all.map { scene(it) })
+
     private fun addLine(list: LinearLayout, key: String, tiles: List<Tile>) {
         val row = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -165,6 +170,18 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             photoDir = null,
             hasPhoto = false,
             onTap = { applyPlain(spec, s(colorSetName(set))) },
+            onMenu = null,
+        )
+    }
+
+    private fun scene(scene: KeyboardScene): Tile {
+        val spec = scene.apply(host.spec())
+        return Tile(
+            name = s(scene.title),
+            spec = spec,
+            photoDir = null,
+            hasPhoto = false,
+            onTap = { applyPlain(spec, s(scene.title)) },
             onMenu = null,
         )
     }
@@ -412,7 +429,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         list.addView(
             ThemeViews.colorRow(activity, name, start) {
                 ThemeColorPicker.show(activity, name, start, host.themeColors()) { picked ->
-                    host.edit { host.legible(ThemeEdits.quickColor(it, picked)) }
+                    host.edit { host.legible(ThemeEdits.quickColor(it, picked).copy(scene = null)) }
                 }
             },
         )
@@ -438,7 +455,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             if (color == null) {
                 toast(s(R.string.theme_quick_picture_fail))
             } else {
-                host.edit { host.legible(ThemeEdits.quickColor(it, color)) }
+                host.edit { host.legible(ThemeEdits.quickColor(it, color).copy(scene = null)) }
             }
         }
     }
@@ -452,7 +469,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     fun addRandom(list: LinearLayout) {
         list.addView(
             ThemeViews.button(activity, s(R.string.theme_quick_random)) {
-                host.edit { host.legible(ThemeEdits.randomTheme(it, Random(System.nanoTime()))) }
+                host.edit { host.legible(ThemeEdits.randomTheme(it, Random(System.nanoTime())).copy(scene = null)) }
             },
             ThemeViews.inset(activity),
         )

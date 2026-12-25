@@ -199,6 +199,21 @@ if (bundleFeixue) {
     }
 }
 
+// Themes that draw the whole keyboard live in a folder outside this project. -PextraScenes=<folder> compiles
+// them into the app; without it the app has none. See docs/scenes.md.
+(findProperty("extraScenes") as? String)?.takeIf { it.isNotBlank() }?.let { path ->
+    val scenes = rootProject.file(path)
+    if (!scenes.resolve("kotlin").isDirectory) error("extraScenes: no folder kotlin in $scenes")
+    android.sourceSets.named("main") {
+        kotlin.directories.add(scenes.resolve("kotlin").path)
+        assets.directories.add(scenes.resolve("assets").path)
+        res.directories.add(scenes.resolve("res").path)
+    }
+    android.sourceSets.named("test") {
+        kotlin.directories.add(scenes.resolve("test").path)
+    }
+}
+
 // The licence page of the settings shows this file, so it goes into the APK as it is here.
 val licenceAssets = tasks.register<LicenceAssetsTask>("licenceAssets") {
     notice.set(rootProject.layout.projectDirectory.file("NOTICE.md"))

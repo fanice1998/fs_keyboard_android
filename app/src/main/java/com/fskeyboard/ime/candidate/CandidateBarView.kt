@@ -114,6 +114,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         strip.onClipboardHold = { clipboardPrompt.show() }
         strip.onCandidateHold = { candidate -> onCandidateHold(strip, candidate) }
         scroll.isHorizontalScrollBarEnabled = false
+        scroll.setOnScrollChangeListener { _, _, _, _, _ -> strip.scrolled() }
         scroll.addView(strip, FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT))
         addView(scroll, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
 

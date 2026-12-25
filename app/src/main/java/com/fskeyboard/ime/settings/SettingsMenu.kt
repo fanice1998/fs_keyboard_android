@@ -9,6 +9,7 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.BuiltinTheme
+import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.ColorSet
 import com.fskeyboard.ime.ui.ColorSets
 import com.fskeyboard.ime.ui.KeySound
@@ -140,6 +141,7 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
 
     /** The name of the colors or the theme, as it was picked. After a change of its own, the kind of background. */
     private fun look(spec: ThemeSpec): String {
+        Scenes.of(spec.scene)?.let { return s(it.title) }
         ColorSet.values().firstOrNull { ColorSets.isOn(spec, it) }?.let { return s(colorSetName(it)) }
         BuiltinTheme.values().firstOrNull { it.spec() == spec }?.let { return s(builtinThemeName(it)) }
         return s(

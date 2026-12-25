@@ -25,6 +25,9 @@ import com.fskeyboard.ime.ui.CandidateChrome
 import com.fskeyboard.ime.ui.candidateFaceFill
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.drawHaloText
+import com.fskeyboard.ime.scene.SceneChip
+import com.fskeyboard.ime.scene.SceneHost
+import com.fskeyboard.ime.scene.SceneRow
 import kotlin.concurrent.thread
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -35,7 +38,7 @@ import kotlin.math.ceil
  * walks the whole keyboard before the frame can show the new row.
  * [HOST] is the strip itself; each chip is a virtual accessibility child.
  */
-internal class CandidateStrip(context: Context) : View(context) {
+internal class CandidateStrip(context: Context) : View(context), SceneRow {
     var onCandidate: (Candidate) -> Unit = {}
 
     /** Long-press on the clipboard chip. A tap still pastes. */
@@ -56,6 +59,9 @@ internal class CandidateStrip(context: Context) : View(context) {
     private val labels = ArrayList<String>()
     private val slots = ArrayList<RectF>()
     private var contentWidth = 0
+
+    /** The candidates as the scene of the theme sees them. Empty without a scene. */
+    override val sceneChips = ArrayList<SceneChip>()
     private var chipHeight = 0f
     private var corner = 0f
     private var laidOutHeight = 0
@@ -104,13 +110,28 @@ internal class CandidateStrip(context: Context) : View(context) {
             if (accessFocus >= candidates.size) accessFocus = HOST
             requestPreview(next.singleOrNull()?.clipboardImageUri)
             layoutChips()
+            SceneHost.of(this)?.chipsChanged()
         }
         invalidate()
     }
 
+    /** Another scene has other text and other room around it. */
+    override fun sceneChanged() {
+        layoutChips()
+        requestLayout()
+        invalidate()
+    }
+
+    /** The row was scrolled, so the chips are somewhere else on the keyboard. */
+    fun scrolled() {
+        if (sceneChips.isEmpty()) return
+        invalidate()
+        SceneHost.of(this)?.wake()
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (h > 0 && h != oldh && preview != null) layoutChips()
+        if (h > 0 && h != oldh && (preview != null || sceneChips.isNotEmpty())) layoutChips()
     }
 
     override fun onDetachedFromWindow() {
@@ -176,11 +197,19 @@ internal class CandidateStrip(context: Context) : View(context) {
         val look = chrome.look
         val stroke = 1.5f * resources.displayMetrics.density
         val accent = accentIndex(candidates, openSyllables)
+        val host = SceneHost.of(this)
+        val scene = host?.painter
+        if (scene != null) placeSceneChips(host, accent)
         for (index in slots.indices) {
-            applyTextStyle(index)
-            val rect = chipRect(index)
             val candidate = candidates.getOrNull(index)
             val clipboard = candidate?.source == CandidateSource.CLIPBOARD
+            if (scene != null && !clipboard) {
+                val chip = sceneChips.getOrNull(index) ?: continue
+                host.inStage(canvas, this) { scene.drawChip(canvas, chip) }
+                continue
+            }
+            applyTextStyle(index)
+            val rect = chipRect(index)
             val face = candidateFaceFill(
                 chrome,
                 completion = candidate?.completion == true,
@@ -278,6 +307,7 @@ internal class CandidateStrip(context: Context) : View(context) {
                     invalidate()
                 }
                 if (!holdConsumed && index != NONE && hit(event.x, event.y) == index) {
+                    sceneChips.getOrNull(index)?.let { SceneHost.of(this)?.pick(it) }
                     candidates.getOrNull(index)?.let(onCandidate)
                 }
             }
@@ -321,6 +351,11 @@ internal class CandidateStrip(context: Context) : View(context) {
     private fun layoutChips() {
         labels.clear()
         slots.clear()
+        sceneChips.clear()
+        val host = SceneHost.of(this)
+        host?.setRow(this)
+        val scene = host?.painter
+        val density = resources.displayMetrics.density
         val look = chrome.look
         // The row is as tall as its largest text, so a big first candidate is not cut off.
         textPaint.textSize = sp(look.largestSp)
@@ -329,13 +364,22 @@ internal class CandidateStrip(context: Context) : View(context) {
         val margin = dp(4).toFloat()
         val textChip = textPaint.descent() - textPaint.ascent() + dp(8)
         val showingImage = preview != null && candidates.any { it.clipboardImageUri != null }
-        chipHeight = if (showingImage && height > 0) height.toFloat() else textChip
+        // A scene gets the whole height of the row, and stays inside it by itself.
+        chipHeight = if ((showingImage || scene != null) && height > 0) height.toFloat() else textChip
         corner = dp(look.cornerDp).toFloat()
         var x = 0f
         for ((index, candidate) in candidates.withIndex()) {
             val label = candidate.visibleLabel()
             labels += label
             applyTextStyle(index)
+            if (scene != null && candidate.source != CandidateSource.CLIPBOARD) {
+                val from = if (index == 0) 0f else x + scene.chipGap * density
+                val to = from + (scene.chipWidth(label) + scene.chipPad * 2f) * density
+                sceneChips += SceneChip(label, index)
+                slots += RectF(from, 0f, to, chipHeight)
+                x = to
+                continue
+            }
             val left = x + margin
             val right = left + chipContentWidth(candidate, label) + padH * 2f
             slots += RectF(left, 0f, right, chipHeight)
@@ -349,6 +393,19 @@ internal class CandidateStrip(context: Context) : View(context) {
             contentWidth = width
             laidOutHeight = high
             requestLayout()
+        }
+    }
+
+    /** Where the chips are on the whole keyboard, which only is known once everything has its place. */
+    private fun placeSceneChips(host: SceneHost, accent: Int) {
+        val density = resources.displayMetrics.density
+        val left = host.leftOf(this)
+        for (chip in sceneChips) {
+            val slot = slots.getOrNull(chip.index) ?: continue
+            chip.x = (left + slot.left) / density
+            chip.w = slot.width() / density
+            chip.pressed = chip.index == pressed
+            chip.chosen = chip.index == accent
         }
     }
 
