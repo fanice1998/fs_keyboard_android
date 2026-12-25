@@ -3,12 +3,13 @@ package com.fskeyboard.ime.decoder
 /** 會意 with its characters. It runs on a thread of its own at low priority, because no key waits for it. */
 internal class TextJudge(private val vocabulary: TextVocabulary, val runner: ModelRunner<List<TextInput>>) {
     /**
-     * Null for one syllable, where a character more or less says nothing. Sentences with a neighbouring key are
+     * Null for one syllable, where a character more or less says nothing. Sentences with slips are
      * apart, so the order of the typed ones is the same with and without them.
      */
     fun input(job: Reranker.Job, context: String): List<TextInput>? {
         if (job.syllables < 2) return null
-        return listOf(job.typed, job.swapped).filter { it.isNotEmpty() }.map { some -> vocabulary.input(context, some.map { it.text }) }
+        val alike = listOf(job.typed) + job.slipped.groupBy { it.text.codePointCount(0, it.text.length) }.values
+        return alike.filter { it.isNotEmpty() }.map { some -> vocabulary.input(context, some.map { it.text }) }
     }
 
     companion object {
@@ -24,7 +25,7 @@ internal class TextJudge(private val vocabulary: TextVocabulary, val runner: Mod
  * So the first answer has the tables' or the reranker's order and there is at most one more, when every
  * model that is there has answered. All methods are for the editor's thread.
  */
-internal class SentenceRanking(private val reranker: Reranker, private val reading: ModelRunner<RerankInput>) {
+internal class SentenceRanking(private val reranker: Reranker, private val reading: ModelRunner<List<RerankInput>>) {
     private var text: TextJudge? = null
 
     /** An order to show. [note] says who made it. */

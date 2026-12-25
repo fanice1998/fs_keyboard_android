@@ -48,7 +48,7 @@ class StableFrontSessionTest {
     private lateinit var selection: ZhuyinSelection
 
     private fun session(holdFront: Boolean = true): ZhuyinCompositionSession {
-        selection = ZhuyinSelection(decoder, neighbours = { null }, later = pause.later, holdFront = holdFront)
+        selection = ZhuyinSelection(decoder, slips = { null }, later = pause.later, holdFront = holdFront)
         return ZhuyinCompositionSession({ emptyList() }, host, selection, decoder)
     }
 

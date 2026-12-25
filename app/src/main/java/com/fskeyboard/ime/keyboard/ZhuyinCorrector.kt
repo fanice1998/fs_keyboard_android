@@ -42,7 +42,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
             }
             if (!last && unit.tone == ZhuyinTone.NONE && mayJoin(units, index)) {
                 val next = units[index + 1]
-                val joined = join(unit, next)
+                val joined = unit.joined(next)
                 val best = rank(joined).firstOrNull()
                 if (best != null) {
                     out += joined.withBody(best.body)
@@ -116,7 +116,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
                 current.tone == ZhuyinTone.NONE &&
                 !table.isLegal(current.body, current.tone)
             ) {
-                val joined = join(current, readings[index + 1])
+                val joined = current.joined(readings[index + 1])
                 if (!table.isLegal(joined.body, joined.tone)) break
                 current = joined
                 index++
@@ -125,18 +125,6 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
             index++
         }
         return out
-    }
-
-    private fun join(first: SyllableReading, second: SyllableReading): SyllableReading {
-        return SyllableReading(
-            body = first.body + second.body,
-            tone = second.tone,
-            nearby = padded(first) + padded(second),
-        )
-    }
-
-    private fun padded(reading: SyllableReading): List<List<NearbyKey>> {
-        return List(reading.body.length) { reading.nearby.getOrNull(it) ?: emptyList() }
     }
 
     companion object {

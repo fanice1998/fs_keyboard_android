@@ -52,6 +52,9 @@ internal class SharedDecoder(private val open: (onReady: () -> Unit) -> Decoder)
         override fun words(reading: List<SyllableReading>, context: String): List<String> =
             shared?.words(reading, context).orEmpty()
 
+        override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? =
+            shared?.nextGlyphs(reading, context)
+
         override fun readingsOf(word: String): List<String> = shared?.readingsOf(word).orEmpty()
 
         override fun isSyllable(syllable: SyllableReading): Boolean = shared?.isSyllable(syllable) == true

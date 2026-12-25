@@ -442,6 +442,14 @@ class FsKeyboardService : InputMethodService() {
                     else -> controller.nextKeyPrior()
                 }
             }
+            touchPrior = {
+                val search = emojiFinder?.open
+                when {
+                    !preferences.senseByContextEnabled() -> null
+                    search != null -> search.nextTouchPrior()
+                    else -> controller.nextTouchPrior()
+                }
+            }
             onTouchSample = { label, dx, dy -> if (!pending.emojiSearch) touchLog?.record(label, dx, dy) }
             wireHeldKeys(this)
             onKey = { action ->

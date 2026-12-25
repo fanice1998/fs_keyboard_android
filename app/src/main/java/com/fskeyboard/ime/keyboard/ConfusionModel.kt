@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.keyboard
 
-import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.candidate.SyllableReading
+import com.fskeyboard.ime.selection.KeyReadings
 import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -73,69 +74,7 @@ internal class ConfusionModel(areas: List<KeyArea>, samples: Collection<TouchSam
     }
 }
 
-/**
- * A replacement whose log confusion score is at or below this is not tried.
- *
- * Measured Dec 16 2026 (full lexicon + model, JVM; 225 typo sentences with tone):
- * 3 per syllable / -2.0 rescued 83 (111 ms avg, 266 p95); 6 / -2.0 rescued 94;
- * 6 / -4.0 rescued 120 (141 ms avg, 328 p95); all 12 neighbours / -9.0 rescued 124
- * (210 ms avg, 517 p95). The 804 correct sentences are unchanged (672 / 570).
- */
-internal const val ALT_MIN_LOG = -4.0
-
-/**
- * Readings a neighbouring key would make: per syllable, up to [SyllableAlt] [MAX_PER_SYLLABLE]
- * with one glyph swapped for a key the touch may have meant, kept only when the result is a
- * legal syllable and its confusion score is above [ALT_MIN_LOG].
- */
-internal class ReadingAlternatives(
-    private val table: SyllableTable,
-    private val model: () -> ConfusionModel?,
-) {
-    fun build(readings: List<com.fskeyboard.ime.candidate.SyllableReading>): List<List<SyllableAlt>>? {
-        val confusion = model() ?: return null
-        var any = false
-        val out = readings.map { reading ->
-            val found = alternativesFor(reading, confusion)
-            if (found.isNotEmpty()) any = true
-            found
-        }
-        return if (any) out else null
-    }
-
-    private fun alternativesFor(
-        reading: com.fskeyboard.ime.candidate.SyllableReading,
-        confusion: ConfusionModel,
-    ): List<SyllableAlt> {
-        val body = reading.body
-        val found = LinkedHashMap<String, Double>()
-        for (index in body.indices) {
-            val typed = body[index]
-            for (near in reading.nearby.getOrNull(index).orEmpty()) {
-                val label = near.label
-                if (label.length != 1 || label[0] == typed) continue
-                if (ZhuyinPhonology.classify(label[0]) == null || ZhuyinPhonology.classify(label[0]) == ZhuyinClass.TONE) continue
-                val swapped = body.substring(0, index) + label + body.substring(index + 1)
-                if (!table.isLegal(swapped, reading.tone)) continue
-                val score = confusion.logScore(label, typed.toString())
-                if (score <= ALT_MIN_LOG) continue
-                val syllable = swapped + reading.tone.mark
-                val old = found[syllable]
-                if (old == null || score > old) found[syllable] = score
-            }
-        }
-        return found.entries.sortedByDescending { it.value }
-            .take(MAX_PER_SYLLABLE)
-            .map { SyllableAlt(it.key, it.value) }
-    }
-
-    companion object {
-        /** Most replacements kept per syllable. */
-        const val MAX_PER_SYLLABLE = 6
-    }
-}
-
-/** Builds and caches the [ConfusionModel], and hands out [ReadingAlternatives] for the selection engine. */
+/** Builds and caches the [ConfusionModel], and hands out what the pressed keys may have meant. */
 internal class TouchLearning(
     val log: TouchLog,
     table: SyllableTable?,
@@ -146,11 +85,12 @@ internal class TouchLearning(
     private var cachedVersion = 0
     private var cachedEpoch = -1
     private var cachedAreas: List<KeyArea>? = null
-    private val alternatives = table?.let { ReadingAlternatives(it) { currentModel() } }
+    private val slips = table?.let { KeySlips(it) }
 
-    fun alternatives(readings: List<com.fskeyboard.ime.candidate.SyllableReading>): List<List<SyllableAlt>>? {
+    /** What the keys behind [readings] stand for when some were slips. Null when the switch is off or nothing is known. */
+    fun slips(readings: List<SyllableReading>): KeyReadings? {
         if (!enabled()) return null
-        return alternatives?.build(readings)
+        return slips?.read(readings, currentModel() ?: return null)
     }
 
     @Synchronized

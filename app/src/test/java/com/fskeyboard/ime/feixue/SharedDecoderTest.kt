@@ -23,6 +23,7 @@ class SharedDecoderTest {
 
         override fun decode(query: DecodeQuery, better: (Decoded) -> Unit) = Decoded(listOf(DecodedWord("好", "ㄏㄠˇ")))
         override fun words(reading: List<SyllableReading>, context: String) = listOf("好")
+        override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? = null
         override fun readingsOf(word: String) = listOf("ㄏㄠˇ")
         override fun isSyllable(syllable: SyllableReading) = true
         override fun cancel() {

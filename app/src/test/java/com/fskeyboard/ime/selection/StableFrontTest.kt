@@ -163,4 +163,14 @@ class StableFrontTest {
         assertEquals("𠮷二三四", type("甲 乙 丙 丁", "九二三四")[0])
         assertTrue(front.settle()!!.candidates[1].text == "𠮷二三四")
     }
+
+    @Test
+    fun aSentenceWithAnotherNumberOfCharactersIsShownAsItIs() {
+        type("ㄊㄚ ㄗㄞ", "他在")
+        type("ㄊㄚ ㄗㄞ ㄍㄨㄥ", "他在公")
+        // The engine takes ㄛ for a key too many.
+        assertEquals(listOf("它在公", "他在公喔"), type("ㄊㄚ ㄗㄞ ㄍㄨㄥ ㄛ", "它在公", "他在公喔"))
+        assertNull(front.settle())
+        assertEquals("它在公喔園", type("ㄊㄚ ㄗㄞ ㄍㄨㄥ ㄛ ㄩㄢ", "它在公喔園")[0])
+    }
 }

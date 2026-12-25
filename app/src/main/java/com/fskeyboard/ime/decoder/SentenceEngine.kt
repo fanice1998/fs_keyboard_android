@@ -1,15 +1,15 @@
 package com.fskeyboard.ime.decoder
 
 import com.fskeyboard.ime.candidate.SyllableReading
-import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.KeyReadings
 
 /** What the word tables say about one reading, before a model or the user's picks change the order. */
 internal class Proposal(
     val reading: TypedReading,
     /** Sentences for what was typed, best first; those with rare words last. */
     val typed: List<Sentence>,
-    /** Sentences that need a neighbouring key, best first. */
-    val swapped: List<Sentence>,
+    /** Sentences for the same keys with slips, best first. */
+    val slipped: List<Sentence>,
     /** Words that cover the whole reading, supplement last. */
     val whole: List<FoundWord>,
 )
@@ -27,29 +27,35 @@ internal class SentenceEngine(
     private val extra = ExtraWords(extra, pack.syllables)
     private val boosted = WordBoosts(pack, boosts)
     private val lookup = WordLookup(pack, boosted, this.extra)
-    private val lattice = Lattice(pack, boosted, Lattice.Marks.SWAPS)
+    private val lattice = Lattice(pack, boosted, Lattice.Marks.NONE)
     private val withRareWords = Lattice(pack, boosted, Lattice.Marks.RARE)
+    private val withSlips = Lattice(pack, boosted, Lattice.Marks.SLIPS)
     private val search = SentenceSearch(pack)
+    private val next = NextGlyphs(pack, boosted)
 
     /** [context] must not end in the open reading. */
     fun propose(reading: TypedReading, context: String): Proposal {
         val before = lookup.wordBefore(context)
-        val columns = lattice.build(reading, before)
-        val common = ordered(search.best(columns, Column.PLAIN, SENTENCES))
+        val common = ordered(search.best(lattice.build(reading.typed, before), Column.PLAIN, SENTENCES))
         val typed = if (common.size < SENTENCES && !reading.abbreviated) {
-            common + ordered(search.best(withRareWords.build(reading, before), Column.MARKED, SENTENCES - common.size))
+            common + ordered(search.best(withRareWords.build(reading.typed, before), Column.MARKED, SENTENCES - common.size))
         } else {
             common
         }
-        val swapped = if (reading.hasSwaps) ordered(search.best(columns, Column.MARKED, SENTENCES)) else emptyList()
-        return Proposal(reading, typed.distinctBy { it.text }, swapped, lookup.whole(reading, before))
+        val slipped = reading.slipped?.let { search.best(withSlips.build(it, before), Column.MARKED, SENTENCES) }.orEmpty()
+            .map { if (it.syllables.size < reading.syllables.size) it.scored(it.score - LOST_SYLLABLE) else it }
+        return Proposal(reading, typed.distinctBy { it.text }, ordered(slipped), lookup.whole(reading, before))
     }
 
-    fun reading(syllables: List<SyllableReading>, neighbours: List<List<SyllableAlt>>? = null): TypedReading =
-        TypedReading(syllables, neighbours, pack.syllables)
+    fun reading(syllables: List<SyllableReading>, slips: KeyReadings? = null): TypedReading =
+        TypedReading(syllables, slips, pack.syllables)
 
     fun words(reading: TypedReading, context: String): List<String> =
         lookup.whole(reading, lookup.wordBefore(context)).filter { !it.supplement }.map { it.text }
+
+    /** How likely each glyph comes next. Null when the words cannot tell. */
+    fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? =
+        next.after(lookup.wordBefore(context), reading)?.let { chances -> NextGlyphs.GLYPHS.indices.associate { NextGlyphs.GLYPHS[it] to chances[it] } }
 
     fun readingsOf(word: String): List<String> {
         val id = pack.words.find(word)
@@ -65,5 +71,8 @@ internal class SentenceEngine(
     companion object {
         /** Sentences found, and as many as a model orders again. */
         const val SENTENCES = 8
+
+        /** ln cost of a syllable that was only a key too many: often it was a short word like 欸 or 一. */
+        private const val LOST_SYLLABLE = 3f
     }
 }

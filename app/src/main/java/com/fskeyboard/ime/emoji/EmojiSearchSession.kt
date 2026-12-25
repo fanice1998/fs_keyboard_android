@@ -105,6 +105,8 @@ internal class EmojiSearchSession(
 
     fun nextKeyPrior(): Map<String, Float>? = if (letters == KeyboardMode.ZHUYIN) zhuyin.nextKeyPrior() else null
 
+    fun nextTouchPrior(): Map<String, Float>? = if (letters == KeyboardMode.ZHUYIN) zhuyin.nextTouchPrior() else null
+
     /** Whether delete still has something to take, so a held key knows when to stop. */
     fun canDelete(): Boolean = zhuyin.hasComposition || text.isNotEmpty()
 

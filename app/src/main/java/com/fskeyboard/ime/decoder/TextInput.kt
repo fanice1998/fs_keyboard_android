@@ -73,28 +73,3 @@ internal class TextInput(val before: LongArray, val sentences: List<LongArray>) 
         tensors.rows("cand", sentences)
     }
 }
-
-/**
- * 會意 over a few inputs, one run each, with all scores in a row. The network is quantized while it runs, so what
- * else is in a run changes a score a little. Sentences whose order must not depend on others go
- * into an input of their own.
- */
-internal class TextModel(private val network: SentenceModel<TextInput>) : SentenceModel<List<TextInput>> {
-    @Volatile
-    private var stopped = false
-
-    override fun score(input: List<TextInput>): FloatArray {
-        stopped = false
-        return input.map { one ->
-            check(!stopped) { "stopped" }
-            network.score(one)
-        }.fold(FloatArray(0), FloatArray::plus)
-    }
-
-    override fun interrupt() {
-        stopped = true
-        network.interrupt()
-    }
-
-    override fun close() = network.close()
-}

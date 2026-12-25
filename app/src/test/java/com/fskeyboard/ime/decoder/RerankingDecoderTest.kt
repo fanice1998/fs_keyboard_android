@@ -4,7 +4,8 @@ import com.fskeyboard.ime.selection.DecodeQuery
 import com.fskeyboard.ime.selection.Decoded
 import com.fskeyboard.ime.selection.DecoderContract.Word
 import com.fskeyboard.ime.selection.DecoderContract.Words
-import com.fskeyboard.ime.selection.SyllableAlt
+import com.fskeyboard.ime.selection.slip
+import com.fskeyboard.ime.selection.slipsPerSyllable
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import java.util.concurrent.LinkedBlockingQueue
@@ -64,9 +65,12 @@ class RerankingDecoderTest {
     private val goReading = LinkedBlockingQueue<Boolean>()
     private val goText = LinkedBlockingQueue<Boolean>()
 
-    private fun reader(likes: Char, much: Float, waits: Boolean): Fan<RerankInput> {
+    private fun reader(likes: Char, much: Float, waits: Boolean): Fan<List<RerankInput>> {
         val number = characters.indexOf(likes.toString()) + 8 - RerankVocabulary.FIRST_TARGET
-        return Fan(much, { input -> input.perQuestion(FloatArray(input.answers.size) { if (number in input.answers[it]) 1f else 0f }) }, goReading.takeIf { waits })
+        return Fan(much, { inputs ->
+            inputs.map { input -> input.perQuestion(FloatArray(input.answers.size) { if (number in input.answers[it]) 1f else 0f }) }
+                .reduce(FloatArray::plus)
+        }, goReading.takeIf { waits })
     }
 
     private fun textFan(likes: Char, much: Float, waits: Boolean): Fan<List<TextInput>> {
@@ -74,7 +78,7 @@ class RerankingDecoderTest {
         return Fan(much, { inputs -> inputs.flatMap { it.sentences }.map { if (number in it) 1f else 0f }.toFloatArray() }, goText.takeIf { waits })
     }
 
-    private lateinit var reading: Fan<RerankInput>
+    private lateinit var reading: Fan<List<RerankInput>>
     private lateinit var text: Fan<List<TextInput>>
 
     private fun decoder(
@@ -91,7 +95,7 @@ class RerankingDecoderTest {
         reading = reader(likes, much, waits)
         val opened = FeixueDecoder()
         opened.open(SentenceEngine(pack))
-        opened.rankWith(SentenceRanking(reranker, ModelRunner("test-rerank", { reading }, RerankInput.WARM_UP, { editor += it })))
+        opened.rankWith(SentenceRanking(reranker, ModelRunner("test-rerank", { reading }, listOf(RerankInput.WARM_UP), { editor += it })))
         if (textLikes != null) {
             text = textFan(textLikes, textMuch, textWaits)
             val vocabulary = TextVocabulary(characters.joinToString(""), beginning = 2, unknown = 1, gap = 99, longest = 64, before = 62, fewCharacters = 4)
@@ -177,9 +181,9 @@ class RerankingDecoderTest {
     }
 
     @Test
-    fun aNeighbouringKeyLeadsWhenTablesAndModelTogetherAreSure() {
-        val swap = listOf(listOf(SyllableAlt("ㄍㄨㄟˋ", -1.0)))
-        fun first(much: Float) = decoder('貴', much).decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "好", neighbours = swap)) {}.texts().first()
+    fun aSlipLeadsWhenTablesAndModelTogetherAreSure() {
+        val slips = slipsPerSyllable(listOf(listOf(slip("ㄍㄨㄟˋ", -1.0))))
+        fun first(much: Float) = decoder('貴', much).decode(DecodeQuery(typed("ㄏㄨㄟˋ"), "好", slips = slips)) {}.texts().first()
         assertEquals("會", first(4f))
         assertEquals("貴", first(6f))
     }
@@ -263,12 +267,12 @@ class RerankingDecoderTest {
     }
 
     @Test
-    fun aNeighbouringKeyNeedsMuchMoreWithTheTextModel() {
-        val swap = listOf(listOf(SyllableAlt("ㄍㄨㄟˋ", -1.0)), emptyList())
+    fun aSlipNeedsMuchMoreWithTheTextModel() {
+        val slips = slipsPerSyllable(listOf(listOf(slip("ㄍㄨㄟˋ", -1.0)), emptyList()))
         fun first(much: Float) = decoder('泉', textLikes = '貴', textMuch = much)
-            .decode(DecodeQuery(typed("ㄏㄨㄟˋ ㄒㄧㄢˋ"), "", neighbours = swap)) {}.sentences.first()
-        assertEquals("ㄏㄨㄟˋㄒㄧㄢˋ", first(8f).reading)
-        assertEquals("ㄍㄨㄟˋㄒㄧㄢˋ", first(12f).reading)
+            .decode(DecodeQuery(typed("ㄏㄨㄟˋ ㄒㄧㄢˋ"), "", slips = slips)) {}.sentences.first()
+        assertEquals("ㄏㄨㄟˋㄒㄧㄢˋ", first(5f).reading)
+        assertEquals("ㄍㄨㄟˋㄒㄧㄢˋ", first(8f).reading)
     }
 
     @Test

@@ -41,9 +41,9 @@ internal class FeixueDecoder : Decoder {
         cancel()
         val engine = engine ?: return Decoded(emptyList())
         val context = withoutOpenReading(query.context, query.reading.map { it.marked })
-        // With a pick of the user's own there is nothing for a neighbouring key or a model to correct.
+        // With a pick of the user's own there is nothing for a slip or a model to correct.
         val picked = query.learned != null
-        val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.neighbours), context)
+        val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.slips), context)
 
         fun answer(order: SentenceRanking.Ranking) =
             Decoded(CandidateRow.of(proposal, order.sentences, query.learned), order.note)
@@ -70,6 +70,9 @@ internal class FeixueDecoder : Decoder {
         val engine = engine ?: return emptyList()
         return engine.words(engine.reading(reading), context)
     }
+
+    override fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>? =
+        engine?.nextGlyphs(reading, context)
 
     override fun readingsOf(word: String): List<String> = engine?.readingsOf(word).orEmpty()
 

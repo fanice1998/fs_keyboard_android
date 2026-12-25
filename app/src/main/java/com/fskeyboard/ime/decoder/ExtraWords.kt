@@ -18,9 +18,9 @@ internal class ExtraWords(words: List<ExtraWord>, private val index: SyllableInd
         .groupBy { it.syllables.size }
 
     /** The words read exactly like [reading], each with ln P(reading | word) and the cost of its untyped glyphs. */
-    fun matching(reading: TypedReading): List<Pair<String, Float>> = rows[reading.slots.size].orEmpty().mapNotNull { row ->
+    fun matching(reading: TypedReading): List<Pair<String, Float>> = rows[reading.patterns.size].orEmpty().mapNotNull { row ->
         var own = ln(row.word.chance).toFloat()
-        row.syllables.forEachIndexed { at, syllable -> own += index.cost(syllable, reading.slots[at].typed) ?: return@mapNotNull null }
+        row.syllables.forEachIndexed { at, syllable -> own += index.cost(syllable, reading.patterns[at]) ?: return@mapNotNull null }
         row.word.text to own
     }
 
