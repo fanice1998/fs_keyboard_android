@@ -6,6 +6,7 @@ import android.os.Looper
 import android.util.Log
 import com.fskeyboard.ime.decoder.DecoderLoader
 import com.fskeyboard.ime.decoder.FeixueDecoder
+import com.fskeyboard.ime.decoder.OpeningGuard
 import com.fskeyboard.ime.latency.TextModelLatency
 import com.fskeyboard.ime.selection.Decoder
 import java.io.File
@@ -39,10 +40,12 @@ internal object Feixue {
         val decoder = FeixueDecoder()
         // Not enough memory, or a build without the files: typing goes on without Hanzi, or without the models.
         val failed = { error: Throwable -> Log.w(TAG, "feixue did not open", error); Unit }
-        val files = FeixueAssets(app.assets) {
-            runCatching { TaughtWords.read(app.filesDir) }.onFailure(failed).getOrDefault(emptyList())
-        }
-        runCatching { OnnxReports.turnOff() }.onFailure(failed)
+        val installed = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0)
+        val files = FeixueAssets(
+            app.assets,
+            taught = { runCatching { TaughtWords.read(app.filesDir) }.onFailure(failed).getOrDefault(emptyList()) },
+            guardOf = { name -> OpeningGuard(File(app.noBackupFilesDir, "$name-network-opening"), installed) },
+        )
         DecoderLoader(files, { main.post(it) }, failed, TextModelLatency.stats::add).load(decoder, onReady)
         return decoder
     }

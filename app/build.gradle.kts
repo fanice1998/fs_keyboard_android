@@ -4,9 +4,12 @@ import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.TaskAction
@@ -96,7 +99,7 @@ android {
 
     androidResources {
         // Read where they are in the APK, without unpacking.
-        noCompress += listOf("pack", "onnx")
+        noCompress += listOf("pack", "net")
         // Only the languages the app has. The libraries bring dozens more for a few words of their own, and
         // the system would then pick one of those and show the rest in English. "zh" is made further down.
         localeFilters += languageFolders + listOf("en", "zh")
@@ -115,24 +118,16 @@ kotlin {
 
 dependencies {
     implementation("androidx.core:core:1.17.0")
-    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.31.0")
     // On-device handwriting. Models download on first use through RemoteModelManager.
     implementation("com.google.mlkit:digital-ink-recognition:18.1.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.16")
-    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.31.0")
     // android.jar has only empty org.json classes outside Robolectric, and the engine reads its models' JSON.
     testImplementation("org.json:json:20250517")
     androidTestImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")
-}
-
-configurations.configureEach {
-    if (name.contains("UnitTest", ignoreCase = true) && name.endsWith("RuntimeClasspath")) {
-        exclude(group = "com.microsoft.onnxruntime", module = "onnxruntime-android")
-    }
 }
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
@@ -175,13 +170,32 @@ if (bundleFeixue) {
     val feixueAssets = tasks.register<FeixueAssetsTask>("feixueAssets") {
         files.from(packWords.flatMap { it.pack })
         files.from(
-            listOf("model.onnx", "vocab.json", "tinylm.onnx", "tinylm.json", "tinylm-chars.txt", "NOTICE.txt")
+            listOf("reading.net", "vocab.json", "text.net", "tinylm.json", "tinylm-chars.txt", "NOTICE.txt")
                 .map { feixue.file(it) },
         )
         outputDirectory.set(layout.buildDirectory.dir("generated/feixueAssets"))
     }
     androidComponents.onVariants { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(feixueAssets, FeixueAssetsTask::outputDirectory)
+    }
+
+    // What works the networks out: once for phones, and once for this computer, where the tests run it.
+    val netForPhones = tasks.register<FeixueNetTask>("feixueNet") {
+        source(rootProject.layout.projectDirectory.dir("engine/feixue_net"))
+        sdk.set(androidComponents.sdkComponents.sdkDirectory)
+        apiLevel.set(android.defaultConfig.minSdk)
+        outputDirectory.set(layout.buildDirectory.dir("generated/feixueNet"))
+    }
+    androidComponents.onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(netForPhones, FeixueNetTask::outputDirectory)
+    }
+    val netForTests = tasks.register<FeixueNetTask>("feixueNetForTests") {
+        source(rootProject.layout.projectDirectory.dir("engine/feixue_net"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/feixueNetForTests"))
+    }
+    tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+        dependsOn(netForTests)
+        systemProperty("java.library.path", netForTests.get().outputDirectory.get().asFile.absolutePath)
     }
 }
 
@@ -263,6 +277,68 @@ abstract class PackWordsTask : FeixueTask() {
             args(folder.get().asFile.absolutePath, pack.get().asFile.absolutePath)
             jvmArgs("-Xmx3g")
         }
+    }
+}
+
+/** Builds engine/feixue_net with cargo: for 64-bit ARM phones when there is an [sdk], otherwise for this computer. */
+abstract class FeixueNetTask : DefaultTask() {
+    @get:InputFiles
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Internal
+    abstract val crate: DirectoryProperty
+
+    /** The Android SDK. Its NDK links the library; cargo needs the target aarch64-linux-android as well. */
+    @get:Internal
+    abstract val sdk: DirectoryProperty
+
+    /** The oldest Android it has to run on. */
+    @get:Input
+    @get:Optional
+    abstract val apiLevel: Property<Int>
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    fun source(folder: org.gradle.api.file.Directory) {
+        crate.set(folder)
+        sources.from(folder.dir("src"), folder.file("Cargo.toml"), folder.file("Cargo.lock"))
+    }
+
+    @TaskAction
+    fun build() {
+        val target = if (sdk.isPresent) "aarch64-linux-android" else null
+        // A folder of its own, so that a build by hand and this one do not wait for each other.
+        val built = temporaryDir.resolve("target")
+        execOperations.exec {
+            workingDir = crate.get().asFile
+            commandLine(listOf("cargo", "build", "--release", "--lib", "--locked", "--target-dir", built.path) + listOfNotNull(target).flatMap { listOf("--target", it) })
+            if (target != null) {
+                environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER", linker().path)
+                // Phones with memory pages of 16 KB load only libraries laid out for them.
+                environment("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS", "-Clink-arg=-Wl,-z,max-page-size=16384")
+            }
+        }
+        val folder = outputDirectory.get().asFile
+        folder.deleteRecursively()
+        val name = System.mapLibraryName("feixue_net").let { if (target != null) "libfeixue_net.so" else it }
+        built.resolve(listOfNotNull(target, "release", name).joinToString("/"))
+            .copyTo(if (target != null) folder.resolve("arm64-v8a/$name") else folder.resolve(name))
+    }
+
+    /** The C compiler of the newest NDK, for [apiLevel]. */
+    private fun linker(): File {
+        val ndks = sdk.get().asFile.resolve("ndk").listFiles().orEmpty()
+        val ndk = System.getenv("ANDROID_NDK_HOME")?.let(::File)?.takeIf { it.isDirectory }
+            ?: ndks.maxByOrNull { folder -> folder.name.substringBefore('.').toIntOrNull() ?: 0 }
+            ?: error("No Android NDK. Install one with sdkmanager, or build with -PbundleFeixue=false.")
+        val name = "aarch64-linux-android${apiLevel.get()}-clang"
+        return ndk.resolve("toolchains/llvm/prebuilt").listFiles().orEmpty()
+            .firstNotNullOfOrNull { host -> listOf(name, "$name.cmd").map { host.resolve("bin/$it") }.firstOrNull { it.isFile } }
+            ?: error("No $name in $ndk")
     }
 }
 

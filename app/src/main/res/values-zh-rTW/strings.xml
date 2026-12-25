@@ -660,9 +660,9 @@
     <string name="licence_words">飛雪詞庫</string>
     <string name="licence_words_note">CC BY-SA 4.0。改作自 Funmula 的靈犀注音（0c）詞庫和善解 BopoMola 的詞庫，裡面有中文維基百科、CC-CEDICT、新酷音、小麥注音、全字庫和政府開放資料。我們合併、去掉重複、調整順序，再轉成自己的格式。</string>
     <string name="licence_select">選字模型</string>
-    <string name="licence_select_note">CC BY-SA 4.0。底模是 Funmula 的 0c-sequence-d512（MIT），我們用 CC0 句子和中文維基百科的句子再訓練過。</string>
+    <string name="licence_select_note">CC BY-SA 4.0。底模是 Funmula 的 0c-sequence-d512（MIT），我們用 CC0 句子和中文維基百科的句子再訓練過，並壓成 8 位元。</string>
     <string name="licence_huiyi">會意模型</string>
-    <string name="licence_huiyi_note">CC BY-SA 4.0。來自善解 BopoMola，訓練資料有中文維基百科、Tatoeba 和 OpenSubtitles 等。我們轉成 ONNX 格式，並重新量化。</string>
+    <string name="licence_huiyi_note">CC BY-SA 4.0。來自善解 BopoMola，訓練資料有中文維基百科、Tatoeba 和 OpenSubtitles 等。我們只換了檔案格式。</string>
     <string name="licence_next">下一個詞、英文詞、注音表和表情搜尋</string>
     <string name="licence_next_note">小麥注音（MIT）、萊比錫語料庫 Leipzig Corpora Collection（CC BY）、全字庫（政府資料開放授權）、Unicode 的字和表情資料（Unicode License V3），以及善解 BopoMola 的規則表（CC0）。都整理和轉換過。</string>
     <string name="licence_share_alike">飛雪詞庫、選字模型和會意可以自由使用、修改和分享，商業用途也可以，條件是標示來源，改過的版本也用 CC BY-SA 4.0 分享。</string>
@@ -671,8 +671,6 @@
     <string name="licence_fonts">按鍵上的字型</string>
     <string name="licence_fonts_note">Chiron GoRound TC、粉圓 Huninn、霞鶩文楷 LXGW WenKai TC、Noto Serif TC，都是 SIL Open Font License 1.1。我們只留按鍵用到的字，並改了名字。</string>
     <string name="licences_libraries">程式庫</string>
-    <string name="licence_onnx">ONNX Runtime</string>
-    <string name="licence_onnx_note">Microsoft，MIT。用來在手機上執行選字模型。</string>
     <string name="licence_google">Google ML Kit 和 Google Play 服務程式庫</string>
     <string name="licence_google_note">用來辨識手寫。這是 Google 提供的程式庫，依 ML Kit 服務條款和 Android SDK 授權使用，不是開源軟體。它們裡面用到的開源程式列在完整條文。</string>
     <string name="licence_libraries">AndroidX、Kotlin 和其他</string>
@@ -682,6 +680,5 @@
     <string name="licence_text_apache">Apache License 2.0</string>
     <string name="licence_text_words">詞庫和模型</string>
     <string name="licence_text_fonts">字型</string>
-    <string name="licence_text_onnx">ONNX Runtime</string>
     <string name="licence_text_google">Google 程式庫裡的開源程式</string>
 </resources>

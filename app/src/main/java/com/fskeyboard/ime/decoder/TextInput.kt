@@ -8,9 +8,9 @@ import org.json.JSONObject
  */
 internal class TextVocabulary(
     characters: String,
-    private val beginning: Long,
-    private val unknown: Long,
-    private val gap: Long,
+    private val beginning: Int,
+    private val unknown: Int,
+    private val gap: Int,
     /** Tokens of the text before and a sentence together. */
     private val longest: Int,
     /** Characters of the text before that are read. */
@@ -18,34 +18,34 @@ internal class TextVocabulary(
     /** With fewer 漢字 than this in front, only those right at the caret count. */
     private val fewCharacters: Int,
 ) {
-    private val ids = HashMap<Int, Long>(characters.length * 2).also { ids ->
+    private val ids = HashMap<Int, Int>(characters.length * 2).also { ids ->
         characters.codePoints().toArray().forEachIndexed { at, character -> ids[character] = at + FIRST_CHARACTER }
     }
 
     /** [sentences] have the same number of characters. [context] must not end in the open reading. */
     fun input(context: String, sentences: List<String>): TextInput {
-        val answers = sentences.map { sentence -> sentence.codePoints().toArray().map(::id).toLongArray() }
+        val answers = sentences.map { sentence -> sentence.codePoints().toArray().map(::id).toIntArray() }
         val room = longest - answers.maxOf { it.size } - 1
-        return TextInput(longArrayOf(beginning) + tokens(context, room), answers)
+        return TextInput(intArrayOf(beginning) + tokens(context, room), answers)
     }
 
-    private fun tokens(context: String, room: Int): LongArray {
+    private fun tokens(context: String, room: Int): IntArray {
         val points = context.codePoints().toArray().takeLast(before)
-        val tokens = ArrayList<Long>(points.size)
+        val tokens = ArrayList<Int>(points.size)
         for (point in points) {
             val token = if (Character.isIdeographic(point)) id(point) else gap
             // Marks, letters and digits in a row are one gap.
             if (token != gap || tokens.isNotEmpty() && tokens.last() != gap) tokens += token
         }
         val kept = tokens.takeLast(maxOf(0, room)).dropWhile { it == gap }
-        if (kept.count { it != gap } >= fewCharacters) return kept.toLongArray()
-        return kept.takeLastWhile { it != gap }.takeLast(CHARACTERS_AT_CARET).toLongArray()
+        if (kept.count { it != gap } >= fewCharacters) return kept.toIntArray()
+        return kept.takeLastWhile { it != gap }.takeLast(CHARACTERS_AT_CARET).toIntArray()
     }
 
-    private fun id(character: Int): Long = ids[character] ?: unknown
+    private fun id(character: Int): Int = ids[character] ?: unknown
 
     companion object {
-        private const val FIRST_CHARACTER = 3L
+        private const val FIRST_CHARACTER = 3
         private const val CHARACTERS_AT_CARET = 2
         private const val FORMAT = 2
 
@@ -55,9 +55,9 @@ internal class TextVocabulary(
             require(values.getInt("format") == FORMAT) { "tinylm format ${values.getInt("format")}, expected $FORMAT" }
             return TextVocabulary(
                 characters,
-                beginning = values.getLong("bos"),
-                unknown = values.getLong("unk"),
-                gap = values.getLong("sep_id"),
+                beginning = values.getInt("bos"),
+                unknown = values.getInt("unk"),
+                gap = values.getInt("sep_id"),
                 longest = values.getInt("ctx"),
                 before = values.getInt("left_len"),
                 fewCharacters = values.getInt("boundary_k"),
@@ -67,9 +67,8 @@ internal class TextVocabulary(
 }
 
 /** [before] is read once for all [sentences]. */
-internal class TextInput(val before: LongArray, val sentences: List<LongArray>) {
-    fun fill(tensors: OnnxNetwork.Tensors) {
-        tensors.longs("pre", before, 1, before.size)
-        tensors.rows("cand", sentences)
-    }
+internal class TextInput(val before: IntArray, val sentences: List<IntArray>) {
+    /** This as the network reads it, see `engine/feixue_net/src/text.rs`. */
+    fun numbers(): IntArray =
+        numbers(intArrayOf(before.size, sentences.size, sentences[0].size), before, *sentences.toTypedArray())
 }

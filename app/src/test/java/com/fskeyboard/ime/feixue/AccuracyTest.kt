@@ -98,7 +98,7 @@ class AccuracyTest {
 
     private fun worse(rows: List<Row>, before: List<Row>): List<Pair<String, Mode>> {
         val now = totals(rows)
-        return totals(before).filter { (key, first) -> (now[key] ?: 0) < first - rounding }.keys.toList()
+        return totals(before).filter { (key, first) -> (now[key] ?: 0) < first - SLACK }.keys.toList()
     }
 
     private fun report(rows: List<Row>, before: List<Row>): String = buildString {
@@ -109,7 +109,7 @@ class AccuracyTest {
         }
         val now = totals(rows)
         val worse = worse(rows, before)
-        append("\n處理器：$processor，容許少 $rounding 句\n\n")
+        append("\n容許少 $SLACK 句\n\n")
         for ((key, first) in totals(before)) {
             append("- ${key.first}，${NAMES[key.second]}：$first → ${now[key] ?: 0}${if (key in worse) "，變差了" else ""}\n")
         }
@@ -119,14 +119,8 @@ class AccuracyTest {
         const val HEADER = "file\tmode\tsentences\tfirst"
         const val ENGINES = 3
 
-        private val cpu = File("/proc/cpuinfo").takeIf { it.isFile }?.readLines().orEmpty()
-        val processor = cpu.firstOrNull { it.startsWith("model name") }?.substringAfter(':')?.trim() ?: "不明"
-
-        /**
-         * 會意 is quantized. An x86 processor with VNNI multiplies its 8 bit numbers exactly, as a phone does, and the
-         * baseline comes from one. Others cut off large products, which costs a few sentences more.
-         */
-        val rounding = if (cpu.none { it.startsWith("flags") } || cpu.any { "vnni" in it }) 3 else 8
+        /** For a change that is worth a few sentences. The same code gives the same scores on every processor. */
+        const val SLACK = 3
 
         /** Every tone typed, and the way a phone does it for someone who types no tones. */
         val TYPED_RIGHT = listOf(Mode.TONED, Mode.OPEN_NEIGHBOURS)

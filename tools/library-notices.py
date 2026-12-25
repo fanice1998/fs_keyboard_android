@@ -1,13 +1,12 @@
 #!/usr/bin/env python3
-"""Writes the notices of the closed or compiled libraries in the app into app/src/main/assets/licences.
+"""Writes the notices of Google's closed libraries in the app into app/src/main/assets/licences.
 
   python3 tools/library-notices.py
 
-google.txt       what Google's own libraries (ML Kit and what it needs) say about the open source in them,
-                 from the third_party_licenses files inside the AARs. A text that several share is there once.
-onnxruntime.txt  ONNX Runtime's licence and its ThirdPartyNotices.txt.
+google.txt is what those libraries (ML Kit and what it needs) say about the open source in them, from the
+third_party_licenses files inside the AARs. A text that several share is there once.
 
-Run it again after changing either library's version in app/build.gradle.kts. LicenceTextsTest compares the
+Run it again after changing the version of ML Kit in app/build.gradle.kts. LicenceTextsTest compares the
 version in the first line with the one the build uses.
 """
 import io
@@ -68,15 +67,8 @@ def google() -> str:
     return f"digital-ink-recognition {number}\n\n" + RULE.lstrip().join([""] + [p + "\n\n" for p in parts]).strip() + "\n"
 
 
-def onnxruntime() -> str:
-    number = version("com.microsoft.onnxruntime:onnxruntime-android")
-    raw = f"https://raw.githubusercontent.com/microsoft/onnxruntime/v{number}"
-    texts = [get(f"{raw}/{name}").decode("utf-8-sig").replace("\r\n", "\n").strip() for name in ("LICENSE", "ThirdPartyNotices.txt")]
-    return f"onnxruntime-android {number}\n\n" + RULE.join(texts) + "\n"
-
-
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, text in (("google.txt", google()), ("onnxruntime.txt", onnxruntime())):
-        (OUT / name).write_text(text, encoding="utf-8")
-        print(name, len(text))
+    text = google()
+    (OUT / "google.txt").write_text(text, encoding="utf-8")
+    print("google.txt", len(text))

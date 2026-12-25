@@ -2,6 +2,3 @@
 -keepclasseswithmembernames class * {
     native <methods>;
 }
-
-# ONNX Runtime
--keep class ai.onnxruntime.** { *; }

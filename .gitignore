@@ -41,3 +41,4 @@ keystore.properties
 
 
 __pycache__/
+/engine/feixue_net/target/

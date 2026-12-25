@@ -28,14 +28,12 @@ class LicenceTextsTest {
         assertTrue(LicenceText.APACHE.read(assets).any { it.contains("TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION") })
     }
 
-    /** Fails after an update of one of the two libraries. tools/library-notices.py writes the files again. */
+    /** Fails after an update of the library. tools/library-notices.py writes the file again. */
     @Test
-    fun theLibraryTextsAreOfTheVersionsInTheApp() {
+    fun theLibraryTextIsOfTheVersionInTheApp() {
         val build = File("build.gradle.kts").readText()
-        for (text in listOf(LicenceText.ONNX, LicenceText.GOOGLE)) {
-            val (name, version) = text.read(assets).first().split(' ')
-            assertTrue("$name $version is not what the app is built with", build.contains(":$name:$version\""))
-        }
+        val (name, version) = LicenceText.GOOGLE.read(assets).first().split(' ')
+        assertTrue("$name $version is not what the app is built with", build.contains(":$name:$version\""))
     }
 
     @Test

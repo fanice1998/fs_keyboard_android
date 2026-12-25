@@ -10,7 +10,6 @@ internal enum class LicenceText(val row: Int, val title: Int, val asset: String)
     APACHE(R.id.licence_apache_row, R.string.licence_text_apache, "licences/apache-2.0.txt"),
     WORDS(R.id.licence_words_row, R.string.licence_text_words, "feixue/NOTICE.txt"),
     FONTS(R.id.licence_fonts_row, R.string.licence_text_fonts, "fonts/OFL.txt"),
-    ONNX(R.id.licence_onnx_row, R.string.licence_text_onnx, "licences/onnxruntime.txt"),
     GOOGLE(R.id.licence_google_row, R.string.licence_text_google, "licences/google.txt"),
     ;
 

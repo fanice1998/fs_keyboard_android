@@ -1,0 +1,17 @@
+[package]
+name = "feixue_net"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Runs the two small networks of the 飛雪 keyboard on one CPU core"
+
+# No dependencies, on purpose: this is all the native code of the keyboard's word engine.
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+strip = true
