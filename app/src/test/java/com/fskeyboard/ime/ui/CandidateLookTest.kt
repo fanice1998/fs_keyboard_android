@@ -229,14 +229,14 @@ class CandidateLookTest {
     fun aCaretInALongReadingKeepsThePartAroundIt() {
         val long = "ㄨㄛˇㄕˋㄒㄩㄝˊㄕㄥ"
         for (caret in 0..long.length) {
-            val (cut, at) = CandidateRules.readingForBar(long, caret)
+            val (cut, at) = CandidateRules.readingAroundCaret(long, caret)
             assertEquals(CandidateRules.READING_MAX_CHARS, cut.length)
             if (at!! > 0 && cut[at - 1] != '…') assertEquals(long[caret - 1], cut[at - 1])
             if (at < cut.length && cut[at] != '…') assertEquals(long[caret], cut[at])
         }
-        assertEquals("…ㄕˋㄒㄩㄝˊ…" to 4, CandidateRules.readingForBar(long, 6))
-        assertEquals("ㄋㄧˇ" to 1, CandidateRules.readingForBar("ㄋㄧˇ", 1))
-        assertEquals(CandidateRules.readingForBar(long) to null, CandidateRules.readingForBar(long, null))
+        assertEquals("…ㄕˋㄒㄩㄝˊ…" to 4, CandidateRules.readingAroundCaret(long, 6))
+        assertEquals("ㄋㄧˇ" to 1, CandidateRules.readingAroundCaret("ㄋㄧˇ", 1))
+        assertEquals(CandidateRules.readingForBar(long) to null, CandidateRules.readingAroundCaret(long, null))
     }
 
     @Test

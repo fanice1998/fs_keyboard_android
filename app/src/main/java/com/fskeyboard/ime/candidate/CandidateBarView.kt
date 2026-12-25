@@ -149,7 +149,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         // From the unfiltered list: the microphone comes and goes while typing, and the height must not.
         val wantedMin = dp(CandidateRules.barMinDp(chrome.look, hasTools = idle.isNotEmpty()))
         if (minimumHeight != wantedMin) minimumHeight = wantedMin
-        val (barReading, barCaret) = CandidateRules.readingForBar(readingText, caret)
+        val (barReading, barCaret) = CandidateRules.readingAroundCaret(readingText, caret)
         val readingOn = CandidateRules.barReadingShown(place, barReading) && state.message.isEmpty()
         reading.text = ReadingCaret.mark(barReading, barCaret)
         reading.setTextColor(chrome.text)

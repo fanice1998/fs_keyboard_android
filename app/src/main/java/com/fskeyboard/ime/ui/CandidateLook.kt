@@ -135,7 +135,7 @@ internal object CandidateRules {
     }
 
     /** The same with a [caret] inside: the part around it, and where it stands there. Null stays at the end. */
-    fun readingForBar(reading: String, caret: Int?, max: Int = READING_MAX_CHARS): Pair<String, Int?> {
+    fun readingAroundCaret(reading: String, caret: Int?, max: Int = READING_MAX_CHARS): Pair<String, Int?> {
         if (caret == null || reading.length <= max || max < 3) return readingForBar(reading, max) to caret
         val from = (caret - max / 2).coerceIn(0, reading.length - max)
         val until = from + max
