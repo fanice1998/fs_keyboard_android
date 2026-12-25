@@ -67,7 +67,7 @@ class ImeSettingsContractTest {
     @Test
     fun settingsPageIsTheThemeEditor() {
         val screen = screens()
-        val strings = readProjectFile("src/main/res/values/strings.xml")
+        val strings = readProjectFile("src/main/res/values-zh-rTW/strings.xml")
         val activity = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ImeSettingsActivity.kt")
         val editor = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemeEditorPage.kt")
         val position = readProjectFile("src/main/java/com/fskeyboard/ime/settings/ThemeImagePositionScreen.kt")

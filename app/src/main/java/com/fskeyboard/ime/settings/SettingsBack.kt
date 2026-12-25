@@ -19,6 +19,7 @@ internal val SettingsPage.parent: SettingsPage?
         SettingsPage.FEEL,
         SettingsPage.INPUT,
         SettingsPage.PEN,
+        SettingsPage.LANGUAGE,
         SettingsPage.SYSTEM,
         SettingsPage.LOG,
         -> SettingsPage.ROOT

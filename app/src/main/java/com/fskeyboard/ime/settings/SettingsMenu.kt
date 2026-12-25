@@ -6,6 +6,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeySound
 import com.fskeyboard.ime.ui.appearanceDir
@@ -39,6 +40,7 @@ internal enum class SettingsCategory(val page: SettingsPage, val id: Int, val ic
     FEEL(SettingsPage.FEEL, R.id.menu_feel, R.drawable.settings_ic_feel, R.string.menu_feel, 0),
     TYPING(SettingsPage.INPUT, R.id.menu_input, R.drawable.settings_ic_typing, R.string.menu_input, 1),
     PEN(SettingsPage.PEN, R.id.menu_pen, R.drawable.settings_ic_pen, R.string.menu_pen, 1),
+    LANGUAGE(SettingsPage.LANGUAGE, R.id.menu_language, R.drawable.settings_ic_language, R.string.menu_language, 2),
     SYSTEM(SettingsPage.SYSTEM, R.id.menu_system, R.drawable.settings_ic_book, R.string.menu_system, 2),
     LOG(SettingsPage.LOG, R.id.menu_log, R.drawable.settings_ic_log, R.string.menu_log, 2),
 }
@@ -82,6 +84,10 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
                 else -> R.string.summary_all_off
             },
         )
+        SettingsCategory.LANGUAGE -> {
+            val shown = s(InterfaceLanguage.shown(activity).title)
+            if (InterfaceLanguage.chosen(activity) == null) s(R.string.summary_language_follow, shown) else shown
+        }
         SettingsCategory.SYSTEM -> s(R.string.summary_version, AppUpdater(activity).installedVersion())
         SettingsCategory.LOG -> {
             val on = listOf(

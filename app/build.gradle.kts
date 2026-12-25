@@ -17,6 +17,11 @@ plugins {
     id("com.android.application")
 }
 
+/** The part after "values-" of every folder with a translation in it. */
+val languageFolders: List<String> = file("src/main/res").listFiles().orEmpty()
+    .filter { it.name.startsWith("values-") && File(it, "strings.xml").isFile }
+    .map { it.name.removePrefix("values-") }
+
 android {
     namespace = "com.fskeyboard.ime"
     compileSdk = 36
@@ -92,6 +97,9 @@ android {
     androidResources {
         // Read where they are in the APK, without unpacking.
         noCompress += listOf("pack", "onnx")
+        // Only the languages the app has. The libraries bring dozens more for a few words of their own, and
+        // the system would then pick one of those and show the rest in English. "zh" is made further down.
+        localeFilters += languageFolders + listOf("en", "zh")
     }
 
     testOptions {
@@ -133,6 +141,16 @@ tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
         exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
         showStandardStreams = true
     }
+}
+
+// Phones in Simplified Chinese get the Traditional text, as they always have. Android does not match the two
+// scripts by itself, so the same file goes in a second folder. A translation of its own replaces this.
+val chineseForAll = tasks.register<ChineseForAllTask>("chineseForAll") {
+    text.set(layout.projectDirectory.file("src/main/res/values-zh-rTW/strings.xml"))
+    outputDirectory.set(layout.buildDirectory.dir("generated/chineseForAll"))
+}
+androidComponents.onVariants { variant ->
+    variant.sources.res?.addGeneratedSourceDirectory(chineseForAll, ChineseForAllTask::outputDirectory)
 }
 
 // 飛雪, the word engine's tables and models. tools/fetch-feixue.sh puts them into data/feixue, and an APK
@@ -188,6 +206,20 @@ abstract class LicenceAssetsTask : DefaultTask() {
     fun copy() {
         val from = notice.get().asFile
         from.copyTo(outputDirectory.get().asFile.resolve("licences/${from.name}"), overwrite = true)
+    }
+}
+
+/** Copies the Chinese text into the folder for every other kind of Chinese. */
+abstract class ChineseForAllTask : DefaultTask() {
+    @get:InputFile
+    abstract val text: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDirectory: DirectoryProperty
+
+    @TaskAction
+    fun copy() {
+        text.get().asFile.copyTo(outputDirectory.get().asFile.resolve("values-zh/strings.xml"), overwrite = true)
     }
 }
 

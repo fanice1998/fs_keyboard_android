@@ -94,7 +94,7 @@ internal object ThemeViews {
 
     /** A pill that can be selected. The selected state is real state, so a screen reader says it. */
     fun chip(context: Context, text: String, selected: Boolean, idle: Int = R.color.settings_fill, onClick: () -> Unit): TextView =
-        TextView(context).apply {
+        WordFitTextView(context).apply {
             this.text = text
             textSize = 15f
             gravity = Gravity.CENTER
@@ -154,7 +154,7 @@ internal object ThemeViews {
             background = plainFill(context, R.color.settings_fill, 16)
         }
         labels.forEachIndexed { index, label ->
-            val part = TextView(context).apply {
+            val part = WordFitTextView(context).apply {
                 text = label
                 textSize = 15f
                 gravity = Gravity.CENTER
@@ -217,7 +217,7 @@ internal object ThemeViews {
             }
             cell.addView(KeyLayoutThumb(context, layout, side), LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, context.dp(60)))
             cell.addView(
-                TextView(context).apply {
+                WordFitTextView(context).apply {
                     text = names[index]
                     textSize = 13f
                     setTextColor(pageText(context))
@@ -327,13 +327,13 @@ internal object ThemeViews {
                     // One line in a fixed height, so the cards are the same whatever room a font asks for.
                     setSingleLine(true)
                     includeFontPadding = false
-                    height = context.dp(32)
+                    height = (context.dp(32) * context.resources.configuration.fontScale.coerceAtLeast(1f)).toInt()
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
             )
             cell.addView(
-                TextView(context).apply {
+                WordFitTextView(context).apply {
                     text = name
                     textSize = 13f
                     setTextColor(pageText(context))

@@ -6,7 +6,7 @@ import org.junit.Test
 import java.io.File
 
 /**
- * What a person reads is in res/values/strings.xml, so a language is one more file. This fails when
+ * What a person reads is in res/values/strings.xml and its translations, so a language is one more file. This fails when
  * new text is written in the code.
  */
 class InterfaceTextTest {
@@ -55,7 +55,7 @@ class InterfaceTextTest {
                 }
             }
         }
-        assertEquals("Put these in res/values/strings.xml:\n${found.joinToString("\n")}\n", emptyList<String>(), found)
+        assertEquals("Put these in every res/values*/strings.xml, see docs/translation.md:\n${found.joinToString("\n")}\n", emptyList<String>(), found)
         assertEquals("No longer needed in the list above", emptySet<Any>(), data.keys + signs - used)
     }
 
@@ -73,7 +73,7 @@ class InterfaceTextTest {
         }
         // The hand-drawn sample on the pen help page, for a gesture that only works on Latin text.
         found.removeAll { it.startsWith("settings/GestureCatalog.kt:") && it.endsWith("\"Fly Snow\"") }
-        assertEquals("Put these in res/values/strings.xml:\n${found.joinToString("\n")}\n", emptyList<String>(), found)
+        assertEquals("Put these in every res/values*/strings.xml, see docs/translation.md:\n${found.joinToString("\n")}\n", emptyList<String>(), found)
     }
 
     /** "Delete" + "the model" is not a sentence in every language. One string with %1$s is. */

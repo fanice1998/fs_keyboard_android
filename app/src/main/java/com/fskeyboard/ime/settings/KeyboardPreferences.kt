@@ -94,6 +94,14 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putString(KEY_COMPUTER_KEY_MAP, map.encode()).apply()
     }
 
+    /** The picked interface language as a tag, or null for the phone's. Read before Android 13 only. */
+    fun interfaceLanguage(): String? = prefs.getString(KEY_INTERFACE_LANGUAGE, null)
+
+    /** Written at once, as the screen is built again right after. */
+    fun setInterfaceLanguage(tag: String?) {
+        prefs.edit().putString(KEY_INTERFACE_LANGUAGE, tag).commit()
+    }
+
     /** Whether key presses produce haptic vibration feedback. */
     fun vibrationEnabled(): Boolean = prefs.getBoolean(KEY_VIBRATION, true)
 
@@ -534,6 +542,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_CANDIDATE_BAR = "candidate_bar_color"
         const val KEY_CANDIDATE_SELECTED = "candidate_selected_color"
         const val KEY_CANDIDATE_UNSELECTED = "candidate_unselected_color"
+        const val KEY_INTERFACE_LANGUAGE = "interface_language"
         const val KEY_CANDIDATE_TEXT = "candidate_text_color"
 
         val APPEARANCE_COLOR_KEYS = setOf(

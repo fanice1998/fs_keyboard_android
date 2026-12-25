@@ -12,6 +12,7 @@ internal enum class SettingsPage {
     INPUT,
     PEN,
     GESTURES,
+    LANGUAGE,
     SYSTEM,
     PRIVACY,
     LICENCES,
