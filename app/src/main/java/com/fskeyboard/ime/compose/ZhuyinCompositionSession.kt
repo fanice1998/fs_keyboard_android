@@ -311,7 +311,7 @@ internal class ZhuyinCompositionSession(
     }
 
     /**
-     * Delete with the caret inside. Behind the first glyph is chosen Hanzi or the field's own text: the Hanzi
+     * Delete with the caret inside. In front of the first glyph is chosen Hanzi or the field's own text: the Hanzi
      * goes back to its bopomofo as it does for a delete at the end, and the field is left alone.
      */
     private fun deleteAt(at: Int, repeat: Boolean) {
