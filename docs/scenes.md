@@ -22,6 +22,7 @@
 ## 一套 scene 要做什麼
 
 - `KeyboardScene`：代號、名稱，和 `apply`。`apply` 用 `sceneSpec` 給一組顏色，讓 scene 沒有畫的地方（表情、手寫、語音、選單）配得起來。別人的 App 沒有這套 scene 時，整個鍵盤就用這組顏色。
+- `looks`：同一套有好幾種顏色時才需要。每種顏色是一個 `KeyboardScene`，代號各自不同；設定裡只佔一格，選了以後下面會出現顏色。
 - `ScenePainter`：每一格怎麼畫。長度都是 dp，原點在整個鍵盤的左上角。
 
 `SceneHost` 管時間。有鍵按下去才開始一格一格畫，`step` 回傳 `false` 而且每個鍵都彈回來以後就停，停著的時候不耗電。所以 `step` 一定要有停下來的時候。
