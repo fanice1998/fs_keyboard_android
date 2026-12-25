@@ -24,64 +24,20 @@ jobs:
           curl -fsSL --retry 5 -o $W/d.zip "$DATA_URL" && echo "$DATA_SHA  $W/d.zip" | sha256sum -c
           unzip -oq $W/d.zip model.onnx vocab.json -d $W/data
           curl -fsSL --retry 5 -o $W/dl/sjtl/tinylm.sjtl "$HUIYI_URL" && echo "$HUIYI_SHA  $W/dl/sjtl/tinylm.sjtl" | sha256sum -c
-          python3 -m venv $W/v && $W/v/bin/pip -q install numpy onnx onnxruntime==1.32.0 MNN==3.6.2
+          python3 -m venv $W/v && $W/v/bin/pip -q install numpy onnx onnxruntime==1.32.0
           $W/v/bin/python tools/convert-huiyi.py $W/dl/sjtl/tinylm.sjtl $W/data
-          cat > $W/bench/full.py <<'P'
-          import importlib.util, onnx
-          s = importlib.util.spec_from_file_location("c", "tools/convert-huiyi.py"); c = importlib.util.module_from_spec(s); s.loader.exec_module(c)
-          onnx.save(c.build(c.Weights(open("/tmp/w/dl/sjtl/tinylm.sjtl", "rb").read())), "/tmp/w/data/tinylm-f32.onnx")
-          P
-          $W/v/bin/python $W/bench/full.py
-          $W/v/bin/python -I $W/bench/quant.py int8
-          for k in f32 i8; do $W/v/bin/python -I $W/bench/towown.py $k $W/own/model.$k; done
-          for m in model tinylm-f32; do $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/$m.onnx --MNNModel $W/mnn/$m.mnn --bizCode fs | tail -1; done
-          $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/model.onnx --MNNModel $W/mnn/model-i8.mnn --weightQuantBits 8 --bizCode fs | tail -1
-          $W/v/bin/mnnconvert -f ONNX --modelFile $W/data/tinylm-f32.onnx --MNNModel $W/mnn/tinylm-i8.mnn --weightQuantBits 8 --bizCode fs | tail -1
-      - name: Build
-        working-directory: experiment/nn
+      - name: Measure our engine beside ONNX Runtime
         run: |
-          cargo build --release --features rten --bin rten-run
-          cargo build --release --features own --bin own-run
-          ls -la target/release/*-run
-      - name: ExecuTorch
-        continue-on-error: true
-        run: |
-          python3 -m venv $W/et-v && $W/et-v/bin/pip -q install executorch onnx numpy
-          $W/v/bin/python -I $W/bench/ref.py $W/data $W/set write r
-          $W/et-v/bin/python $W/bench/et.py 2>&1 | tail -3
-      - name: Measure
-        run: |
-          T=experiment/nn/target/release; O=$GITHUB_STEP_SUMMARY; P=$W/v/bin/python
+          (cd engine/feixue_net && cargo test --release 2>&1 | grep "test result" && cargo build --release)
+          (cd experiment/chk && cargo build --release)
+          mkdir -p $W/net && engine/feixue_net/target/release/pack_models $W/data/model.onnx $W/dl/sjtl/tinylm.sjtl $W/net && sha256sum $W/net/*.net
+          T=experiment/chk/target/release/chk; O=$GITHUB_STEP_SUMMARY; P=$W/v/bin/python
+          for b in 128 512; do for n in reading text; do $P -c "import sys,struct;d=bytearray(open('$W/net/$n.net','rb').read());struct.pack_into('<I',d,12,$b);open('$W/net/$n$b.net','wb').write(d)"; done; done
           lscpu | grep -E "Model name|Flags" | tee -a $O
           $P -I $W/bench/ref.py $W/data $W/set write r; $P -I $W/bench/ref.py $W/data $W/set write t
-          {
           for turn in 1 2; do
             taskset -c 1 $P -I $W/bench/ref.py $W/data $W/set time r; taskset -c 1 $P -I $W/bench/ref.py $W/data $W/set time t
-            taskset -c 1 $T/own-run bench $W/own/model.f32 $W/set r
-            for b in 64 128 9999; do echo block $b; BLOCK=$b taskset -c 1 $T/own-run bench $W/own/model.i8 $W/set r; BLOCK=$b taskset -c 1 $T/own-run bench $W/dl/sjtl/tinylm.sjtl $W/set t; done
-            BLOCK=64 NOI8MM=1 taskset -c 1 $T/own-run bench $W/own/model.i8 $W/set r
-            taskset -c 1 $T/rten-run bench $W/data/model.onnx $W/set r; taskset -c 1 $T/rten-run bench $W/data/tinylm.onnx $W/set t
-            echo one core; timeout 200 taskset -c 1 $W/et-v/bin/python $W/bench/etb.py $W/et/select.pte $W/set || true
-          done
-          } 2>&1 | tee -a $O
-          ls -la $W/mnn $W/own $W/et | tee -a $O
-  size:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-      - name: Sizes for Android
-        run: |
-          B=$(ls -d ${ANDROID_NDK_LATEST_HOME:-$ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin)
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=$B/aarch64-linux-android26-clang CC_aarch64_linux_android=$B/aarch64-linux-android26-clang AR_aarch64_linux_android=$B/llvm-ar
-          cd experiment/nn
-          for e in own rten; do cargo build --release --target aarch64-linux-android --features $e --bin $e-run; done
-          ls -la target/aarch64-linux-android/release/*-run | tee -a $GITHUB_STEP_SUMMARY
-          mkdir a; cd a
-          for u in org/pytorch/executorch-android/1.7.0/executorch-android-1.7.0 com/microsoft/onnxruntime/onnxruntime-android/1.31.0/onnxruntime-android-1.31.0; do
-            curl -sSfL -o x.aar https://repo1.maven.org/maven2/$u.aar && unzip -lv x.aar | grep arm64 | tee -a $GITHUB_STEP_SUMMARY || true
-            unzip -qo x.aar -d x && for s in $(find x -path '*arm64*' -name '*.so'); do strings -n 8 $s | grep -oE 'https?://[a-zA-Z0-9./_-]+' | sort -u | head -20; done | tee -a $GITHUB_STEP_SUMMARY; rm -rf x x.aar
-          done
+            for b in "" 128 512; do echo "block $b"; taskset -c 1 $T bench $W/net/reading$b.net $W/set r;  taskset -c 1 $T bench $W/net/text$b.net $W/set t; done
+          done 2>&1 | tee -a $O
+          HASH=1 $T bench $W/net/reading.net $W/set r 2>&1 | grep -v peak | tail -1; HASH=1 $T bench $W/net/text.net $W/set t 2>&1 | grep -v peak | tail -1
+          sudo apt-get install -y -q linux-tools-common linux-tools-$(uname -r) >/dev/null 2>&1 || true

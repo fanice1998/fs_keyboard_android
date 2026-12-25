@@ -1,0 +1,10 @@
+[package]
+name="chk"
+version="0.1.0"
+edition="2021"
+[dependencies]
+feixue_net={path="../../engine/feixue_net"}
+nn={path="../nn"}
+[profile.release]
+lto=true
+codegen-units=1
