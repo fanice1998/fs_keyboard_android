@@ -32,22 +32,18 @@ internal class PrivacyScreen(activity: Activity, prefs: KeyboardPreferences, onB
             card {
                 val mail = s(R.string.privacy_mail_address)
                 link(R.id.privacy_mail_row, 0, R.string.privacy_mail_to) {
-                    openContact(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", mail, null)), mail)
+                    writeTo(mail)
                 }.summary = s(R.string.privacy_mail_to_note, mail)
-                val page = s(R.string.privacy_contact_url)
-                link(R.id.privacy_contact_row, 0, R.string.privacy_contact_row) {
-                    openContact(Intent(Intent.ACTION_VIEW, Uri.parse(page)), page)
-                }.summary = s(R.string.privacy_contact_note)
             }
         }
         view.section(0) { note(R.string.privacy_end) }
     }
 
-    private fun openContact(intent: Intent, address: String) {
+    private fun writeTo(address: String) {
         try {
-            activity.startActivity(intent)
+            activity.startActivity(Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null)))
         } catch (_: ActivityNotFoundException) {
-            // No app for it: show where it is, so it can be opened elsewhere.
+            // No mail app: show the address, so it can be used elsewhere.
             Toast.makeText(activity, address, Toast.LENGTH_LONG).show()
         }
     }
@@ -65,6 +61,7 @@ internal object PrivacyText {
                 R.string.privacy_voice to R.string.privacy_voice_note,
                 R.string.privacy_ink to R.string.privacy_ink_note,
                 R.string.privacy_update to R.string.privacy_update_note,
+                R.string.report_title to R.string.privacy_report_note,
             ),
         ),
         Group(

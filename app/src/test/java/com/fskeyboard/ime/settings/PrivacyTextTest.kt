@@ -30,8 +30,6 @@ class PrivacyTextTest {
             }
             add("## " + context.getString(R.string.privacy_contact))
             add(context.getString(R.string.privacy_mail_to_note, context.getString(R.string.privacy_mail_address)))
-            add(context.getString(R.string.privacy_contact_note))
-            add("<" + context.getString(R.string.privacy_contact_url) + ">")
             add(context.getString(R.string.privacy_end))
         }
         val paragraphs = document.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
