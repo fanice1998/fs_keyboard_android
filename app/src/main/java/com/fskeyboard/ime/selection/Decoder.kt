@@ -15,7 +15,7 @@ internal interface Decoder {
     /**
      * The words for [query]. A decoder that needs longer than [DecodeQuery.deadlineNs] answers with
      * what it has and calls [better] later, on the editor's thread. A new [decode] or [cancel] drops
-     * the one still running, and [better] is not called when it would repeat the first answer.
+     * the one still running, and [better] is not called when it would repeat the first answer, scores included.
      */
     fun decode(query: DecodeQuery, better: (Decoded) -> Unit): Decoded
 
@@ -75,8 +75,12 @@ internal class Decoded(
     val note: String = "skip",
 )
 
-/** [reading] is what [text] is learned under. It differs from the typed one after a neighbour key. */
-internal data class DecodedWord(val text: String, val reading: String)
+/**
+ * [reading] is what [text] is learned under. It differs from the typed one after a neighbour key.
+ * [score] is how good the decoder thinks it is, in ln, to compare with the others of the same answer. Null when
+ * something else decided its place, as a pick of the user's own does.
+ */
+internal data class DecodedWord(val text: String, val reading: String, val score: Float? = null)
 
 /**
  * Other syllables the pressed keys can stand for. The keys are numbered from 0 through the whole reading,

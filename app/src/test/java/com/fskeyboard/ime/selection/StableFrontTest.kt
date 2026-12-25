@@ -28,12 +28,72 @@ class StableFrontTest {
         return front.typed(next, row(next.size, *texts)).candidates.map { it.text }
     }
 
+    /** A row with scores, best first. Only [visible] of them are on screen. */
+    private fun scored(syllables: String, vararg sentences: Pair<String, Float>, visible: Int = 3): SelectionResult {
+        val next = reading(syllables)
+        val all = sentences.map { DecodedWord(it.first, "engine", it.second) }
+        return row(next.size, *all.take(visible).map { it.text }.toTypedArray()).copy(decoded = all)
+    }
+
+    private fun typeScored(syllables: String, vararg sentences: Pair<String, Float>, visible: Int = 3): List<String> =
+        front.typed(reading(syllables), scored(syllables, *sentences, visible = visible)).candidates.map { it.text }
+
     @Test
-    fun oneOrTwoSyllablesAreNeverTouched() {
+    fun withoutScoresTwoSyllablesFollowTheEngine() {
         val one = row(1, "他")
         assertSame(one, front.typed(reading("ㄊㄚ"), one))
         val two = row(2, "塌在", "他在")
         assertSame(two, front.typed(reading("ㄊㄚ ㄗㄞ"), two))
+    }
+
+    @Test
+    fun aFinishedCharacterChangesOnlyForAClearlyBetterSentence() {
+        typeScored("ㄅㄢ", "班" to -5f, "半" to -6f)
+        assertEquals(listOf("班一", "辦一"), typeScored("ㄅㄢ ㄧ", "辦一" to -9f, "班一" to -12.9f))
+        assertEquals("半夜", typeScored("ㄅㄢ ㄧㄝ", "半夜" to -9f, "班夜" to -13f)[0])
+    }
+
+    @Test
+    fun theCharacterStillTypedFollowsTheEngine() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        assertEquals("班一", typeScored("ㄅㄢ ㄧ", "班一" to -9f, "班醫" to -9.1f)[0])
+        assertEquals("班夜", typeScored("ㄅㄢ ㄧㄝ", "班夜" to -9f)[0])
+    }
+
+    @Test
+    fun aSentenceThatKeepsTheTailIsFoundBehindTheRow() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        val rows = typeScored("ㄅㄢ ㄧ", "辦一" to -9f, "半一" to -9.5f, "班醫" to -10f, visible = 2)
+        assertEquals(listOf("班醫", "辦一"), rows)
+    }
+
+    @Test
+    fun aSentenceTheEngineNoLongerHasGivesWay() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        assertEquals("半夜", typeScored("ㄅㄢ ㄧㄝ", "半夜" to -9f, "辦夜" to -9.5f)[0])
+    }
+
+    @Test
+    fun aBackgroundReorderNeedsTheSameMarginAndThePauseDoesNot() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        typeScored("ㄅㄢ ㄧ", "班一" to -9f, "辦一" to -9.5f)
+        assertNull(front.reordered(scored("ㄅㄢ ㄧ", "辦一" to -20f, "班一" to -21f)))
+        assertEquals("辦一", front.settle()!!.candidates[0].text)
+        assertNull(front.settle())
+    }
+
+    @Test
+    fun aBackgroundReorderThatIsSureChangesTheTail() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        typeScored("ㄅㄢ ㄧ", "班一" to -9f, "辦一" to -9.5f)
+        assertEquals("辦一", front.reordered(scored("ㄅㄢ ㄧ", "辦一" to -20f, "班一" to -26f))!!.candidates[0].text)
+    }
+
+    @Test
+    fun aPickOfTheUsersOwnHasNoScoreAndLeads() {
+        typeScored("ㄅㄢ", "班" to -5f)
+        val picked = row(2, "辦一", "班一").copy(decoded = listOf(DecodedWord("辦一", "engine"), DecodedWord("班一", "engine")))
+        assertSame(picked, front.typed(reading("ㄅㄢ ㄧ"), picked))
     }
 
     @Test

@@ -50,6 +50,8 @@ internal data class SelectionResult(
     val candidates: List<Candidate>,
     val rankLocked: Boolean,
     val reorder: String? = null,
+    /** Everything the decoder found, with scores. [candidates] may show fewer. */
+    val decoded: List<DecodedWord> = emptyList(),
 )
 
 /**
@@ -125,6 +127,11 @@ internal class ZhuyinSelection(
      */
     fun nextGlyphs(reading: List<SyllableReading>, sent: String): Map<Char, Float>? = attempt(null) {
         decoder?.takeIf { it.ready }?.nextGlyphs(reading, if (reading.isEmpty()) sent else front)
+    }
+
+    /** The first sentence is about to be sent, so it is the decoder's own from here on. */
+    fun settle() {
+        stable?.settle()?.let { onUpdate(it) }
     }
 
     /** The finger left the delete key without holding it long enough to repeat. */
@@ -218,6 +225,7 @@ internal class ZhuyinSelection(
                 literal(reading),
             rankLocked = true,
             reorder = decoded.note,
+            decoded = decoded.sentences,
         )
     }
 
