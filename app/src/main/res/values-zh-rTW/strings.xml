@@ -137,7 +137,7 @@
     <string name="touch_log_switch">觸控紀錄</string>
     <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
     <string name="selection_log_switch">選字紀錄</string>
-    <string name="selection_log_summary">打字時選了哪個字，用來改進選字。密碼、驗證碼、Email、網址和無痕欄位不記。最多 5,000 筆。</string>
+    <string name="selection_log_summary">打字時選了哪個字，用來改進選字。密碼、驗證碼、Email、網址和無痕欄位不記。最多 20,000 筆。</string>
     <string name="delete_log_switch">刪除鍵紀錄</string>
     <string name="delete_log_summary">刪除鍵的手勢和結果，不記文字。密碼和驗證碼欄位不記。最多 500 筆。</string>
     <string name="gesture_log_switch">筆勢紀錄</string>

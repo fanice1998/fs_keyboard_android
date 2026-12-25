@@ -136,7 +136,8 @@ internal class SelectionLog(private val file: File?, val capacity: Int = CAPACIT
     }
 
     companion object {
-        const val CAPACITY = 5000
+        /** About 1.3 MB of text at the length people type. */
+        const val CAPACITY = 20_000
         const val CONTEXT_CHARS = 20
         const val FILE_NAME = "selection-log.txt"
 

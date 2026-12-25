@@ -145,7 +145,7 @@
     <string name="touch_log_switch">Touch record</string>
     <string name="touch_log_summary">Where on a key your finger lands, to improve corrections. Never in password fields. Up to 20,000 entries.</string>
     <string name="selection_log_switch">Suggestion record</string>
-    <string name="selection_log_summary">Which suggestion you pick while typing, to improve the order. Never in password, code, email, web address or private fields. Up to 5,000 entries.</string>
+    <string name="selection_log_summary">Which suggestion you pick while typing, to improve the order. Never in password, code, email, web address or private fields. Up to 20,000 entries.</string>
     <string name="delete_log_switch">Delete key record</string>
     <string name="delete_log_summary">How the delete key was pressed and what it did, with no text. Never in password or code fields. Up to 500 entries.</string>
     <string name="gesture_log_switch">Pen gesture record</string>
