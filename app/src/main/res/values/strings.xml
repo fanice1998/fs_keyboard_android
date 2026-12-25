@@ -425,6 +425,19 @@
     <string name="text_model_latency_value">Sentence checks in the background: %1$d. Typical %2$.0f ms, slow %3$.0f, slowest %4$.0f.</string>
     <string name="key_latency_empty">Nothing yet. Type a little with the keyboard, then come back.</string>
     <string name="update_section">Version</string>
+    <string name="report_title">Report a problem</string>
+    <string name="report_row">Opens a mail to the developer with the version and phone model filled in. You can change it before you send it.</string>
+    <string name="report_subject">FsKeyboard: problem report</string>
+    <!-- %1$s is the version of the app, %2$s the phone, %3$s the version of Android. -->
+    <string name="report_body">(Write here what went wrong and what you were doing.)\n\n\n\n----\nFsKeyboard version: %1$s\nPhone: %2$s\nAndroid: %3$s</string>
+    <string name="report_crash_part">Record of the last crash:\n%1$s</string>
+    <string name="report_crash_title">Add the record of the last crash?</string>
+    <string name="report_crash_ask">It only has the time, the kind of error and the places in the code, and nothing you typed. You can see it and delete it before you send the mail.</string>
+    <string name="report_crash_add">Add it</string>
+    <string name="report_crash_skip">Leave it out</string>
+    <string name="report_no_mail_title">No app for sending mail</string>
+    <string name="report_no_mail">You can copy the text and send it to %1$s some other way.</string>
+    <string name="report_copy">Copy the text</string>
     <string name="crash_section">Last crash</string>
     <string name="crash_share">Share</string>
     <string name="update_check">Check for updates</string>
@@ -462,7 +475,7 @@
     <string name="menu_language_holds">What you can type stays the same</string>
     <string name="menu_about">About</string>
     <string name="menu_about_asks">Which version this is, and whether all is well</string>
-    <string name="menu_about_holds">Updates, crashes, licenses</string>
+    <string name="menu_about_holds">Updates, problem reports, licenses</string>
     <string name="settings_group_order">Order of suggestions</string>
     <string name="settings_group_punctuation">Punctuation</string>
     <string name="settings_group_clipboard">Clipboard</string>
@@ -663,6 +676,7 @@
     <string name="privacy_ink_note">Your strokes and the results stay on the phone. The first time you open the handwriting keyboard, the recognition models are downloaded from Google. ML Kit also sends usage statistics to Google: the make and model of the phone, the Android version, the version of this keyboard, an installation ID, the handwriting language, how long recognition took, data sizes and error codes. ML Kit loads when the keyboard starts, so it may send these even when you don\'t write by hand. There is no switch for this yet.</string>
     <string name="privacy_update">Update checks (GitHub)</string>
     <string name="privacy_update_note">When the release version of the keyboard opens, it asks GitHub if there is a new version, at most once every 12 hours. It also asks when you tap “Check for updates”. A test build never asks. GitHub sees your IP address, phone model and Android version, but not what you type. Nothing is downloaded until you tap install or update. There is no switch for the automatic check yet.</string>
+    <string name="privacy_report_note">“Report a problem” under “About” opens your mail app with the version of the keyboard, the phone model and the Android version already filled in. If a test version has a record of the last crash, it asks first whether to add it, and adds only the time, the kind of error and the places in the code. The keyboard puts in nothing you typed. You can read and change the whole mail, and it only goes to the developer when you tap send.</string>
     <string name="privacy_stays">What stays on the phone</string>
     <string name="privacy_learned">Learned characters and words</string>
     <string name="privacy_learned_note">The keyboard remembers the characters and words you picked, English words you typed, your punctuation habits, email accounts and recent emoji, and uses them to order suggestions. In password fields, and in fields that ask not to learn (such as private tabs), it remembers none of what you type.</string>
@@ -673,7 +687,7 @@
     <string name="privacy_touch">Touch record</string>
     <string name="privacy_touch_note">On by default, to improve the correction of missed keys. It records in order which zhuyin key was pressed and where on the key, up to 20,000 entries, so the zhuyin you typed can be read from it. Password fields and fields that ask not to learn are left out. You can turn it off or clear it under “Privacy”.</string>
     <string name="privacy_logs">Other records</string>
-    <string name="privacy_logs_note">The suggestion, delete key and pen gesture records are off by default. The suggestion record keeps the sentence you typed and up to 20 characters before it. The delete key record keeps which app it was in, but no text. The pen gesture record keeps no text either. Test versions also keep a record of the last crash. None of these are sent by themselves. They only leave the app when you tap export or share.</string>
+    <string name="privacy_logs_note">The suggestion, delete key and pen gesture records are off by default. The suggestion record keeps the sentence you typed and up to 20 characters before it. The delete key record keeps which app it was in, but no text. The pen gesture record keeps no text either. Test versions also keep a record of the last crash. None of these are sent by themselves. They only leave the app when you export them, share them or add them to a problem report.</string>
     <string name="privacy_photo">Your own background photo</string>
     <string name="privacy_photo_note">A copy of the photo is kept in the app. It is not sent anywhere and is not in the backup.</string>
     <string name="privacy_control">What you can do</string>
@@ -685,9 +699,6 @@
     <string name="privacy_mail_to">Send an email</string>
     <string name="privacy_mail_to_note">If you have a question about privacy, write to %1$s.</string>
     <string name="privacy_mail_address" translatable="false">fanice0721@gmail.com</string>
-    <string name="privacy_contact_row">Ask on GitHub</string>
-    <string name="privacy_contact_note">You can also ask on the issues page on GitHub. You need a GitHub account, and everyone can read what you write, so please leave out personal details.</string>
-    <string name="privacy_contact_url" translatable="false">https://github.com/fanice1998/fs_keyboard_android/issues</string>
     <string name="privacy_end">When features change, this text is updated with the new version.</string>
     <string name="clear_memory">Clear what it learned</string>
     <string name="clear_memory_row">Words, recent emoji and records. You choose which.</string>
