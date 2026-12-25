@@ -91,7 +91,7 @@ internal class ThemeImagePositionScreen(
         preview.landscapeRowDp = host.landscapeRowDp()
 
         val previewBox = FrameLayout(activity).apply {
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
             clipToOutline = true
         }
         previewBox.addView(preview, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
@@ -110,7 +110,7 @@ internal class ThemeImagePositionScreen(
         val column = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, activity.dp(12))
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
         }
         val controls = ScrollView(activity).apply {
             val holder = FrameLayout(activity).apply {

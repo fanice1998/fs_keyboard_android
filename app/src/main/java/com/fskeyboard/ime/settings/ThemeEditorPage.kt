@@ -146,7 +146,7 @@ internal class ThemeEditorPage(
     init {
         legibilityText.apply {
             textSize = 15f
-            setTextColor(activity.getColor(R.color.settings_text))
+            toned(TonePart.TEXT) { setTextColor(it.text) }
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
         }
         legibilityFix = ThemeViews.button(activity, activity.getString(R.string.theme_legibility_fix)) { fixLegibility() }
@@ -174,7 +174,7 @@ internal class ThemeEditorPage(
         preview.onTapTarget = { target, group -> onPreviewTapped(target, group) }
 
         previewBox.apply {
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
             clipToOutline = true
             addView(preview, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
@@ -190,7 +190,7 @@ internal class ThemeEditorPage(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = activity.dp(SettingsKit.ROW_DP)
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
             setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(12), activity.dp(8))
             addView(legibilityText, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             addView(
@@ -342,8 +342,14 @@ internal class ThemeEditorPage(
     // Editing
     // ---------------------------------------------------------------
 
+    /** The settings pages wear the colors of the stored theme too. */
+    private fun onStored() {
+        (activity as? ImeSettingsActivity)?.wearTheme()
+    }
+
     private fun persist(flush: Boolean) {
         prefs.setThemeSpec(current, flush)
+        if (flush) onStored()
     }
 
     /** One change, one undo step. */
@@ -392,6 +398,7 @@ internal class ThemeEditorPage(
         prefs.setKeyboardTheme(KeyboardTheme.paper())
         prefs.resetThemeSpec(flush = true)
         current = prefs.themeSpec()
+        onStored()
         undo.clear()
         refreshAll()
     }
@@ -667,7 +674,7 @@ internal class ThemeEditorPage(
                 textSize = SettingsKit.NAME_SP
                 minimumHeight = activity.dp(56)
                 setPadding(activity.dp(SettingsKit.ROW_PAD_DP), 0, activity.dp(SettingsKit.ROW_PAD_DP), 0)
-                setBackgroundResource(R.drawable.settings_row)
+                SettingsKit.rowBack(this)
                 setOnClickListener { confirmReset() }
             }
             addView(reset, SettingsKit.fullWidth())
@@ -1537,7 +1544,7 @@ internal class ThemeEditorPage(
             text = s(R.string.theme_preset_own)
             textSize = 14f
             gravity = Gravity.CENTER
-            setTextColor(activity.getColor(R.color.settings_text))
+            toned(TonePart.TEXT) { setTextColor(it.text) }
             background = ThemeViews.selectedFill(activity, chosen == null)
             ThemeViews.markSelected(this, chosen == null)
             isClickable = true
@@ -1684,6 +1691,7 @@ internal class ThemeEditorPage(
         undo.record(before, after)
         current = after
         night = appliedNight
+        onStored()
         refreshAll()
         if (active) openPosition()
     }

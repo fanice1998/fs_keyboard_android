@@ -2,7 +2,6 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@drawable/settings_card"
     android:orientation="vertical"
     android:padding="12dp">
 
@@ -16,7 +15,6 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="8dp"
-        android:textColor="@color/gesture_text_primary"
         android:textSize="15sp"
         android:textStyle="bold" />
 
@@ -25,6 +23,5 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingTop="4dp"
-        android:textColor="@color/gesture_text_secondary"
         android:textSize="13sp" />
 </LinearLayout>
