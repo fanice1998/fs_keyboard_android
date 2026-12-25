@@ -150,7 +150,7 @@ internal class MenuScreen(
     init {
         val hero = FrameLayout(activity).apply {
             id = R.id.menu_preview
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
             clipToOutline = true
             addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
             isClickable = true

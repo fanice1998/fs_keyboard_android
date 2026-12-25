@@ -47,7 +47,7 @@ internal class LayoutScreen(
     init {
         view.aside(
             FrameLayout(activity).apply {
-                setBackgroundResource(R.drawable.settings_card)
+                SettingsGlass.pane(this)
                 clipToOutline = true
                 addView(preview)
             },
@@ -165,7 +165,7 @@ internal class DirectionsScreen(activity: Activity, prefs: KeyboardPreferences, 
             refresh()
         }
         val board = ScrollThroughLayout(activity).apply {
-            setBackgroundResource(R.drawable.settings_card)
+            SettingsGlass.pane(this)
             clipToOutline = true
             addView(keyboard, SettingsKit.fullWidth())
         }
@@ -200,8 +200,8 @@ internal class DirectionsScreen(activity: Activity, prefs: KeyboardPreferences, 
 
     private fun padButton(direction: SwipeDirection): Button =
         SettingsKit.tonalButton(activity, View.NO_ID, "").apply {
-            setBackgroundResource(R.drawable.settings_button_card)
-            setTextColor(activity.getColor(R.color.settings_text))
+            toned(TonePart.BACK) { background = context.shapes(it).glassButton() }
+            toned(TonePart.TEXT) { setTextColor(it.text) }
             minHeight = activity.dp(PAD_DP)
             setPadding(activity.dp(4), activity.dp(4), activity.dp(4), activity.dp(4))
             setOnClickListener { choose(direction) }

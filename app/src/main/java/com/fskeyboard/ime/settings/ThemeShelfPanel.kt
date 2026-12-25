@@ -223,7 +223,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         val label = TextView(activity).apply {
             text = tile.name
             textSize = 14f
-            setTextColor(activity.getColor(R.color.settings_text))
+            toned(TonePart.TEXT) { setTextColor(it.text) }
             if (current) typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = if (onMenu == null) Gravity.CENTER else Gravity.CENTER_VERTICAL
             minHeight = activity.dp(MIN_TARGET_DP)
@@ -501,7 +501,7 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
         }
         val error = TextView(activity).apply {
             textSize = 14f
-            setTextColor(activity.getColor(R.color.settings_danger))
+            toned(TonePart.TEXT) { setTextColor(it.danger) }
             setPadding(activity.dp(SettingsKit.ROW_PAD_DP), activity.dp(8), activity.dp(SettingsKit.ROW_PAD_DP), 0)
             visibility = View.GONE
             accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
