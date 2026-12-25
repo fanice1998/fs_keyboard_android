@@ -603,6 +603,10 @@
     <string name="privacy_erase_note">Touch and hold a suggestion to delete one learned word. “Clear memory” under “Version and updates” clears what was learned, the recent emoji and all records at once, and keeps your settings. Two things are not cleared: files you exported, and the backup in your account. The backup is only replaced at the next automatic backup of the phone, or you can delete it in that account yourself. Uninstalling the app deletes everything on the phone, including the settings.</string>
     <string name="privacy_permissions">Permissions</string>
     <string name="privacy_permissions_note">The network is used for the downloads, update checks and usage statistics listed above. The microphone is only used for voice typing. The permission to install apps is only used to install a new version. You can see them all in the system settings, and you can take back the microphone and install permissions. Starting with the phone and seeing the network state come with the handwriting library.</string>
+    <string name="privacy_contact">Contact</string>
+    <string name="privacy_contact_row">Ask on GitHub</string>
+    <string name="privacy_contact_note">If you have a question about privacy, ask it on the issues page on GitHub. You need a GitHub account, and everyone can read what you write, so please leave out personal details.</string>
+    <string name="privacy_contact_url" translatable="false">https://github.com/fanice1998/fs_keyboard_android/issues</string>
     <string name="privacy_end">When features change, this text is updated with the new version.</string>
     <string name="clear_memory">Clear memory</string>
     <string name="clear_memory_row">Learned words, recent emoji and all records</string>

@@ -1,11 +1,15 @@
 package com.fskeyboard.ime.settings
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.TextView
+import android.widget.Toast
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
 import java.io.IOException
@@ -22,7 +26,22 @@ internal class PrivacyScreen(activity: Activity, prefs: KeyboardPreferences, onB
         for (group in PrivacyText.GROUPS) {
             view.section(group.title) { card { for ((name, note) in group.rows) text(name, note) } }
         }
+        view.section(R.string.privacy_contact) {
+            card {
+                link(R.id.privacy_contact_row, 0, R.string.privacy_contact_row) { openContact() }.summary = s(R.string.privacy_contact_note)
+            }
+        }
         view.section(0) { note(R.string.privacy_end) }
+    }
+
+    private fun openContact() {
+        val address = s(R.string.privacy_contact_url)
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+        } catch (_: ActivityNotFoundException) {
+            // No browser: show where it is, so it can be opened elsewhere.
+            Toast.makeText(activity, address, Toast.LENGTH_LONG).show()
+        }
     }
 }
 

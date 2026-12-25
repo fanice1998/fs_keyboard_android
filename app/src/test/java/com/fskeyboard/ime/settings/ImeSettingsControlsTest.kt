@@ -3,6 +3,7 @@ package com.fskeyboard.ime.settings
 import android.app.AlertDialog
 import android.content.Context
 import android.content.DialogInterface
+import android.content.Intent
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -152,6 +153,16 @@ class ImeSettingsControlsTest {
         ask().getButton(DialogInterface.BUTTON_POSITIVE).performClick()
         settle()
         assertFalse(words.exists())
+    }
+
+    @Test
+    fun thePrivacyPageLeadsToThePlaceToAsk() {
+        tap(R.id.menu_system)
+        tap(R.id.privacy_row)
+        tap(R.id.privacy_contact_row)
+        val opened = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals(activity.getString(R.string.privacy_contact_url), opened.dataString)
     }
 
     /** People look for the version on the menu itself. */

@@ -593,6 +593,9 @@
     <string name="privacy_erase_note">長按候選字可以刪掉一個學過的詞。「版本與更新」的「清除記憶」可以一次清掉學過的內容、表情歷史和各種紀錄，設定會留著。清除不會動到兩樣東西：你匯出的檔案，還有帳號裡的備份。備份要等手機下一次自動備份才會換成新的，也可以自己到那個帳號刪。移除 App 會把手機上的全部刪掉，連設定也是。</string>
     <string name="privacy_permissions">權限</string>
     <string name="privacy_permissions_note">網路用在上面列的下載、檢查更新和使用統計。麥克風只用在語音輸入。安裝 App 的權限只用在安裝新版本。都可以在系統設定裡看到，麥克風和安裝可以收回。開機啟動、查看網路狀態這幾個權限是手寫辨識的程式庫帶進來的。</string>
+    <string name="privacy_contact">聯絡方式</string>
+    <string name="privacy_contact_row">到 GitHub 發問</string>
+    <string name="privacy_contact_note">對隱私有疑問，可以到 GitHub 的問題回報頁發問。要有 GitHub 帳號才能發問，內容所有人都看得到，所以請不要貼上個人資料。</string>
     <string name="privacy_end">功能有改變時，這份說明會跟著新版本更新。</string>
     <string name="clear_memory">清除記憶</string>
     <string name="clear_memory_row">學過的字詞、表情歷史和各種紀錄</string>
