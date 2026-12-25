@@ -22,5 +22,9 @@ internal object Scenes {
     val all: List<KeyboardScene> get() = forTests ?: packed
 
     /** Null for a theme without a scene, and for a scene this build does not have. */
-    fun of(id: String?): KeyboardScene? = if (id == null) null else all.firstOrNull { it.id == id }
+    fun of(id: String?): KeyboardScene? = if (id == null) null else all.firstNotNullOfOrNull { scene -> look(scene, id) }
+
+    /** [scene] in the look with this id, or null when it has none of that id. */
+    fun look(scene: KeyboardScene, id: String?): KeyboardScene? =
+        if (scene.id == id) scene else scene.looks.firstOrNull { it.scene.id == id }?.scene
 }

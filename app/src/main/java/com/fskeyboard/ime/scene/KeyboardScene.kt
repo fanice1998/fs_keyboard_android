@@ -28,7 +28,16 @@ internal interface KeyboardScene {
     fun apply(current: ThemeSpec): ThemeSpec
 
     fun painter(stage: SceneStage): ScenePainter
+
+    /**
+     * This scene in each of the colors it comes in, itself first. Empty when there is only the one.
+     * Every look has an id of its own, and the settings show them all as one theme.
+     */
+    val looks: List<SceneLook> get() = emptyList()
 }
+
+/** [name] is what the settings call the color; the title of [scene] is that of the whole theme. */
+internal class SceneLook(val name: Int, val scene: KeyboardScene)
 
 /** What a scene can see of the keyboard. Every length is in dp, from the top left of the keyboard. */
 internal interface SceneStage {

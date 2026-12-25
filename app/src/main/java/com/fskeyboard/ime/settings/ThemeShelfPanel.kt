@@ -114,7 +114,24 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     fun addColorSets(list: LinearLayout) = addLine(list, "colors", ColorSet.values().map { colorSet(it) })
 
     /** The themes that draw the whole keyboard and move. Most builds have none. */
-    fun addScenes(list: LinearLayout) = addLine(list, "scenes", Scenes.all.map { scene(it) })
+    fun addScenes(list: LinearLayout) {
+        val on = host.spec().scene
+        addLine(list, "scenes", Scenes.all.map { scene(Scenes.look(it, on) ?: it) })
+        addLooks(list, Scenes.all.firstOrNull { Scenes.look(it, on) != null } ?: return)
+    }
+
+    /** The colors of the scene that is on, under the tiles. */
+    private fun addLooks(list: LinearLayout, scene: KeyboardScene) {
+        val looks = scene.looks.ifEmpty { return }
+        list.addView(ThemeViews.heading(activity, activity.getString(R.string.theme_scene_looks, s(scene.title))))
+        list.addView(
+            ThemeViews.chipStrip(activity, looks.map { s(it.name) }, looks.indexOfFirst { it.scene.id == host.spec().scene }) { index ->
+                val look = looks[index]
+                applyPlain(look.scene.apply(host.spec()), s(look.name))
+            },
+            SettingsKit.fullWidth().apply { bottomMargin = activity.dp(8) },
+        )
+    }
 
     private fun addLine(list: LinearLayout, key: String, tiles: List<Tile>) {
         val row = LinearLayout(activity).apply {
