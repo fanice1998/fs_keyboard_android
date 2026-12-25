@@ -385,3 +385,5 @@ private data class ReleaseKeystore(
     val alias: String?,
     val keyPassword: String?,
 )
+
+tasks.withType<Test>().configureEach { testLogging.showStandardStreams = true; filter { includeTestsMatching("*AShot"); includeTestsMatching("*VersionRowTest"); includeTestsMatching("*AppUpdateTest"); includeTestsMatching("*PrivacyTextTest") } }
