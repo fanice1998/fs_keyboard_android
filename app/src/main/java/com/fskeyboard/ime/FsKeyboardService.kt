@@ -892,10 +892,12 @@ class FsKeyboardService : InputMethodService() {
         onTrackpadStart = { controller.beginCursor() }
         onCursorGlide = { dx, dy -> controller.moveCursor(dx, dy) }
         onTrackpadActive = { active ->
-            val faded = if (active) 0.35f else 1f
+            // A glide inside the bopomofo is watched there, so that stays clear.
+            val fade = active && !controller.glidesInReading()
+            val faded = if (fade) 0.35f else 1f
             candidateBar?.alpha = faded
             centerCandidates?.alpha = faded
-            compositionPreview?.faded = active
+            compositionPreview?.faded = fade
             emojiView?.faded = active
             if (!active) controller.endCursor()
         }
@@ -1681,6 +1683,7 @@ class FsKeyboardService : InputMethodService() {
                         else -> state.preview
                     },
                     candidateChrome,
+                    caret = state.previewCaret,
                 )
             } else {
                 centerCandidates?.visibility = View.GONE
@@ -1691,6 +1694,7 @@ class FsKeyboardService : InputMethodService() {
                     candidateChrome,
                     place = place,
                     readingText = state.preview,
+                    caret = state.previewCaret,
                     idle = idleToolsNow(),
                     // No tools and no microphone beside the search. The bar keeps the height they give it.
                     composing = state.hasUnconfirmedText || state.emojiSearch,
@@ -1705,7 +1709,7 @@ class FsKeyboardService : InputMethodService() {
                 when {
                     state.emojiSearch ->
                         compositionPreview?.show(searching, KeyIcon.SEARCH, hint = state.preview.isEmpty())
-                    place == ReadingPlace.BUBBLE -> compositionPreview?.show(state.preview)
+                    place == ReadingPlace.BUBBLE -> compositionPreview?.show(state.preview, caret = state.previewCaret)
                     else -> compositionPreview?.hide()
                 }
             }

@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.ui
 
+import com.fskeyboard.ime.candidate.ReadingCaret
 import com.fskeyboard.ime.settings.ThemeEditorRules
 import com.fskeyboard.ime.settings.ThemeEdits
 import com.fskeyboard.ime.settings.ThemeItem
@@ -222,6 +223,28 @@ class CandidateLookTest {
         assertEquals(5, cut.length)
         assertTrue(cut.startsWith("…"))
         assertTrue(long.endsWith(cut.drop(1)))
+    }
+
+    @Test
+    fun aCaretInALongReadingKeepsThePartAroundIt() {
+        val long = "ㄨㄛˇㄕˋㄒㄩㄝˊㄕㄥ"
+        for (caret in 0..long.length) {
+            val (cut, at) = CandidateRules.readingAroundCaret(long, caret)
+            assertEquals(CandidateRules.READING_MAX_CHARS, cut.length)
+            if (at!! > 0 && cut[at - 1] != '…') assertEquals(long[caret - 1], cut[at - 1])
+            if (at < cut.length && cut[at] != '…') assertEquals(long[caret], cut[at])
+        }
+        assertEquals("…ㄕˋㄒㄩㄝˊ…" to 4, CandidateRules.readingAroundCaret(long, 6))
+        assertEquals("ㄋㄧˇ" to 1, CandidateRules.readingAroundCaret("ㄋㄧˇ", 1))
+        assertEquals(CandidateRules.readingForBar(long) to null, CandidateRules.readingAroundCaret(long, null))
+    }
+
+    @Test
+    fun aLongReadingMovesSoTheCaretIsSeen() {
+        assertEquals(0f, ReadingCaret.shift(80f, 100f, 80f))
+        assertEquals(0f, ReadingCaret.shift(200f, 100f, 0f))
+        assertEquals(100f, ReadingCaret.shift(200f, 100f, 190f))
+        assertEquals(60f, ReadingCaret.shift(200f, 100f, 120f), 0.01f)
     }
 
     @Test

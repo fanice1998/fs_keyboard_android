@@ -10,11 +10,13 @@ import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.compose.CompositionCaret
 import com.fskeyboard.ime.compose.EnglishCompositionSession
 import com.fskeyboard.ime.compose.EnglishHost
 import com.fskeyboard.ime.compose.ZhuyinCompositionSession
 import com.fskeyboard.ime.keyboard.SyllableTable
 import com.fskeyboard.ime.keyboard.ZhuyinCorrector
+import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.ComputerKey
@@ -94,6 +96,8 @@ internal class CandidateController(
     holdSentenceFront: Boolean = false,
     /** What a chip says, in the language of the interface now. The second value goes into the text. */
     private val words: (Int, String) -> String = { id, part -> context.getString(id, part) },
+    /** Width of a text under a glide. Null measures with a Paint, which unit tests do not have. */
+    private val glideWidth: ((String) -> Float)? = null,
 ) {
     /** Ctrl, Alt, Fn, and Meta chosen from an English swipe, until the next key. */
     var onComputerModifiers: (Set<ComputerKey>) -> Unit = {}
@@ -172,7 +176,9 @@ internal class CandidateController(
         slips = touchLearning?.let { learning -> { readings -> learning.slips(readings) } },
         textBefore = {
             try {
-                editor.textBefore(64)?.toString().orEmpty()
+                val text = editor.textBefore(64)?.toString().orEmpty()
+                // The bopomofo is cut at the caret there, so it would not be known as the open reading.
+                if (zhuyinCaretInside()) text.trimEnd { ZhuyinPhonology.classify(it) != null } else text
             } catch (_: Exception) {
                 ""
             }
@@ -197,7 +203,11 @@ internal class CandidateController(
     } catch (_: Exception) {
         null
     }
-    private val zhuyin = ZhuyinCompositionSession(
+
+    /** [selection] is made before the session it asks about. */
+    private fun zhuyinCaretInside(): Boolean = zhuyin.caretInside
+
+    private val zhuyin: ZhuyinCompositionSession = ZhuyinCompositionSession(
         following = lexiconStore::following,
         selection = selection,
         decoder = decoder,
@@ -206,6 +216,7 @@ internal class CandidateController(
         keyPrior = syllableTable?.let { com.fskeyboard.ime.keyboard.KeyPrior(it) },
         touchLog = touchLearning?.log,
         selectionLog = selectionLog,
+        edits = ReadingEdit(syllableTable),
         host = object : ZhuyinHost {
             override fun mode(): KeyboardMode = this@CandidateController.mode
             override fun commit(text: String) = this@CandidateController.commit(text)
@@ -639,7 +650,7 @@ internal class CandidateController(
     fun beginCursor(): Boolean {
         spaceUndo = null
         if (!canMoveCursor()) return false
-        english.caretTarget()?.let { target ->
+        composingCaret()?.let { target ->
             glideText = target.text
             glideOrigin = target.caret.coerceIn(0, glideText.length)
             glideVisualOffset = target.visualOffset
@@ -650,7 +661,7 @@ internal class CandidateController(
             return true
         }
         if (zhuyin.hasComposition) {
-            // Open bopomofo has no caret of its own. The glide is taken and moves nothing.
+            // Only chosen Hanzi, which has no caret of its own. The glide is taken and moves nothing.
             glideText = ""
             glideOrigin = 0
             glideVisualOffset = 0
@@ -694,6 +705,9 @@ internal class CandidateController(
         session.cursor = absolute
         return true
     }
+
+    /** The glide moves inside the bopomofo, so the keyboard keeps showing it clearly. */
+    fun glidesInReading(): Boolean = composingGlide && !english.active && zhuyin.hasComposition
 
     fun endCursor() {
         cursorSession = null
@@ -1154,7 +1168,11 @@ internal class CandidateController(
         }
         when (stateFor(mode).handle(KeyAction.Backspace)) {
             KeyFate.Consumed -> {
-                backspaceMoved = if (english.consumedBackspace) english.backspaceMoved() else true
+                backspaceMoved = when {
+                    english.consumedBackspace -> english.backspaceMoved()
+                    mode == KeyboardMode.ZHUYIN -> zhuyin.deleteMoved
+                    else -> true
+                }
                 deleteResult = "composition"
             }
             KeyFate.Continue -> backspaceMoved = deleteFieldBeforeCaret()
@@ -1348,13 +1366,14 @@ internal class CandidateController(
 
     /** Caret inside the underlined text. The end means setComposingText already placed it. */
     private fun visualCaret(inline: String): Int {
-        val target = english.caretTarget()
-        return if (target != null && target.text == inline) {
-            target.caret.coerceIn(0, inline.length)
-        } else {
-            inline.length.coerceIn(0, inline.length)
-        }
+        val target = composingCaret() ?: return inline.length
+        if (target.length != inline.length || !inline.endsWith(target.text)) return inline.length
+        return (target.visualOffset + target.caret).coerceIn(0, inline.length)
     }
+
+    /** The open word a caret can move in: an English word, or bopomofo. */
+    private fun composingCaret(): CompositionCaret? =
+        english.caretTarget() ?: if (mode == KeyboardMode.ZHUYIN) zhuyin.caretTarget() else null
 
     /**
      * setComposingText leaves the caret at the end of [text]. A caret in the middle
@@ -1379,9 +1398,9 @@ internal class CandidateController(
 
     private fun moveComposingCaret(dxPx: Float, dyPx: Float): Boolean {
         val next = CursorMotion.nearest(glideText, glideOrigin, dxPx, dyPx, ::textWidth, lineHeight())
-        val target = english.caretTarget() ?: return false
+        val target = composingCaret() ?: return false
         if (next == target.caret) return false
-        english.moveCaret(next)
+        if (english.active) english.moveCaret(next) else zhuyin.moveCaret(next)
         val anchor = glideBase
         if (anchor >= 0) {
             try {
@@ -1390,6 +1409,8 @@ internal class CandidateController(
                 // The next key rewrites the composing text and places the caret.
             }
         }
+        // The bubble shows the caret in the bopomofo.
+        if (!english.active) presenter.publish(null, mode, base)
         return true
     }
 
@@ -1404,9 +1425,9 @@ internal class CandidateController(
         ownedCaretSpan = if (start < 0) null else start..(start + length)
     }
 
-    private fun textWidth(text: String): Float = caretPaint.measureText(text)
+    private fun textWidth(text: String): Float = glideWidth?.invoke(text) ?: caretPaint.measureText(text)
 
-    private fun lineHeight(): Float = caretPaint.fontSpacing.coerceAtLeast(1f)
+    private fun lineHeight(): Float = if (glideWidth != null) 1f else caretPaint.fontSpacing.coerceAtLeast(1f)
 
     private fun commit(text: String) {
         hideClipboard()
@@ -1553,6 +1574,7 @@ internal class CandidateController(
             } else {
                 ""
             },
+            previewCaret = if (mode == KeyboardMode.ZHUYIN) zhuyin.previewCaret else null,
         )
     }
 
