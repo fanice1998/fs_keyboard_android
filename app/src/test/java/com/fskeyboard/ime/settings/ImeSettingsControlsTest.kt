@@ -159,6 +159,11 @@ class ImeSettingsControlsTest {
     fun thePrivacyPageLeadsToThePlaceToAsk() {
         tap(R.id.menu_system)
         tap(R.id.privacy_row)
+        tap(R.id.privacy_mail_row)
+        val mail = Shadows.shadowOf(activity).nextStartedActivity
+        assertEquals(Intent.ACTION_SENDTO, mail.action)
+        assertEquals("mailto", mail.data?.scheme)
+        assertEquals(activity.getString(R.string.privacy_mail_address), mail.data?.schemeSpecificPart)
         tap(R.id.privacy_contact_row)
         val opened = Shadows.shadowOf(activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, opened.action)
