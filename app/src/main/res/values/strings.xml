@@ -467,7 +467,7 @@
     <string name="summary_pen_both">Keyboard and pen on</string>
     <string name="summary_pen_board">Handwriting keyboard only</string>
     <string name="summary_pen_only">Pen only</string>
-    <string name="summary_version">Version %1$s, privacy and licences</string>
+    <string name="summary_version">Version %1$s, privacy and licenses</string>
     <plurals name="summary_logging">
         <item quantity="one">%1$d record turned on</item>
         <item quantity="other">%1$d records turned on</item>
@@ -609,7 +609,7 @@
     <string name="clear_logs">Other records</string>
     <string name="clear_logs_note">Suggestion, delete key, pen gesture and crash records</string>
     <string name="clear_memory_done">Cleared</string>
-    <string name="licences_title">Licences</string>
+    <string name="licences_title">Licenses</string>
     <string name="licences_row">Where the code, words, models and fonts come from</string>
     <string name="licences_app">Keyboard</string>
     <string name="licence_code">The code of FsKeyboard</string>
@@ -632,7 +632,7 @@
     <string name="licence_onnx">ONNX Runtime</string>
     <string name="licence_onnx_note">Microsoft, MIT. Runs the word choice model on the phone.</string>
     <string name="licence_google">Google ML Kit and Google Play services libraries</string>
-    <string name="licence_google_note">Recognize handwriting. These libraries come from Google and are used under the ML Kit terms of service and the Android SDK licence. They are not open source. The open source code inside them is listed in the full texts.</string>
+    <string name="licence_google_note">Recognize handwriting. These libraries come from Google and are used under the ML Kit terms of service and the Android SDK license. They are not open source. The open source code inside them is listed in the full texts.</string>
     <string name="licence_libraries">AndroidX, Kotlin and others</string>
     <string name="licence_libraries_note">AndroidX, Kotlin, kotlinx.coroutines, Google DataTransport, Firebase components, OkHttp, Okio, JSpecify and javax.inject, all under the Apache License 2.0.</string>
     <string name="licences_full">Full texts</string>
