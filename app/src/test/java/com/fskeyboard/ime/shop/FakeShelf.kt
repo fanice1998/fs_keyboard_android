@@ -15,7 +15,7 @@ import com.fskeyboard.ime.scene.sceneSpec
 import com.fskeyboard.ime.ui.ThemeSpec
 
 /** Two themes to sell and one that is not for sale, with a store and a server that answer what the test says. */
-internal class FakeShelf : ShopShelf, KeyRing, ShopCounter, PayStore, KeyServer {
+internal class FakeShelf(pet: String? = null) : ShopShelf, KeyRing, ShopCounter, PayStore, KeyServer {
     class Plain(override val id: String) : KeyboardScene {
         override val title = R.string.theme_home_scenes
         override fun apply(current: ThemeSpec): ThemeSpec {
@@ -53,7 +53,7 @@ internal class FakeShelf : ShopShelf, KeyRing, ShopCounter, PayStore, KeyServer 
         Paid.stopForTests()
     }
 
-    override val goods = listOf(goods("sea", GoodsKind.ANIMAL), goods("wood", GoodsKind.VIEW))
+    override val goods = listOfNotNull(goods("sea", GoodsKind.ANIMAL), goods("wood", GoodsKind.VIEW), pet?.let { goods(it, GoodsKind.PET) })
     override val bundles = listOf(Bundle("all", R.string.shop_buy_all, setOf("sea", "wood")))
     override val keys: KeyRing get() = this
     override val counter: ShopCounter get() = this

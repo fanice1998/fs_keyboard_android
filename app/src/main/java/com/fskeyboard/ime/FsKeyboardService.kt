@@ -655,8 +655,6 @@ class FsKeyboardService : InputMethodService() {
         )
         inputRoot = root
         navigationSpacer = spacer
-        // A trial ends here, before anything is drawn, and never while someone types.
-        Paid.settle(this)
         themeSpec = loadThemeSpecToday()
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
@@ -1585,6 +1583,8 @@ class FsKeyboardService : InputMethodService() {
         }
         keyboard?.keyPreviewEnabled = preferences.keyPreviewEnabled()
         keyboard?.theme = preferences.keyboardTheme()
+        // A trial ends here, before the theme is read. Some apps restart the field after every commit, and nothing may change while someone types.
+        if (!restarting) Paid.settle(this)
         themeSpec = loadThemeSpecToday()
         applyResolvedAppearance(decodeImage = true)
         AppearancePipeline.scheduleRecovery(this)
