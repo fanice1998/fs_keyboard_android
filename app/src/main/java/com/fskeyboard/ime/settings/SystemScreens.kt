@@ -112,7 +112,7 @@ internal class AboutScreen(
             }
         }
     }
-    /** Debug builds only. A bad log stays off screen. */
+    /** The full record, which only debug builds keep. A bad log stays off screen. */
     private fun crash() {
         val text = try {
             val debuggable = activity.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0

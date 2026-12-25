@@ -13,9 +13,7 @@ class CrashLogTest {
     fun theRecorderWritesTheStackAndThenCallsThePreviousHandler() {
         val dir = Files.createTempDirectory("crash-log").toFile()
         var chained: Throwable? = null
-        val recorder = CrashLog.Recorder(dir, Thread.UncaughtExceptionHandler { _, error ->
-            chained = error
-        }) { 1_700_000_000_000L }
+        val recorder = CrashLog.Recorder(dir, Thread.UncaughtExceptionHandler { _, error -> chained = error }, true, { "0.1.7" }) { 1_700_000_000_000L }
         val boom = IllegalStateException("field closed")
         recorder.uncaughtException(Thread.currentThread(), boom)
         val text = CrashLog.read(dir)!!
@@ -24,6 +22,30 @@ class CrashLogTest {
         assertTrue(text.contains("field closed"))
         assertEquals(boom, chained)
         assertFalse(File(dir, "crash/last-crash.txt.partial").exists())
+    }
+
+    /** Release builds, where nothing may hold what was typed. */
+    @Test
+    fun withoutMessagesOnlyTheSummaryIsWritten() {
+        val dir = Files.createTempDirectory("crash-release").toFile()
+        var chained: Throwable? = null
+        val recorder = CrashLog.Recorder(dir, Thread.UncaughtExceptionHandler { _, error -> chained = error }, false, { "0.1.7" })
+        recorder.uncaughtException(Thread.currentThread(), IllegalStateException("first secret"))
+        val boom = IllegalArgumentException("打過的字")
+        recorder.uncaughtException(Thread.currentThread(), boom)
+        assertEquals(boom, chained)
+        val files = dir.walkTopDown().filter { it.isFile }.toList()
+        assertEquals(listOf(CrashSummary.file(dir)), files)
+        val text = files.single().readText()
+        assertTrue(text.contains(" 0.1.7\njava.lang.IllegalArgumentException\n"))
+        assertFalse(text.contains("打過的字") || text.contains("secret"))
+    }
+
+    @Test
+    fun theFullRecordIsWrittenWhenTheSummaryFails() {
+        val dir = Files.createTempDirectory("crash-version").toFile()
+        CrashLog.Recorder(dir, null, true, { error("no version") }).uncaughtException(Thread.currentThread(), IllegalStateException("x"))
+        assertTrue(CrashLog.read(dir)!!.contains("IllegalStateException"))
     }
 
     @Test
@@ -58,9 +80,7 @@ class CrashLogTest {
     fun theRecorderSurvivesAFailingWriteAndStillCallsThePreviousHandler() {
         val notADirectory = Files.createTempFile("crash-not-dir", ".bin").toFile()
         var chained: Throwable? = null
-        val recorder = CrashLog.Recorder(notADirectory, Thread.UncaughtExceptionHandler { _, error ->
-            chained = error
-        })
+        val recorder = CrashLog.Recorder(notADirectory, Thread.UncaughtExceptionHandler { _, error -> chained = error }, true, { "0.1.7" })
         val boom = IllegalStateException("field closed")
         recorder.uncaughtException(Thread.currentThread(), boom)
         assertEquals(boom, chained)
