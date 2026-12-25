@@ -11,7 +11,10 @@ internal class PetKeeper(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(KeyboardPreferences.NAME, Context.MODE_PRIVATE)
 
     /** The pet on the keyboard, or null for none. */
-    val pet: KeyboardPet? get() = Pets.of(prefs.getString(KEY_PET, null))
+    val pet: KeyboardPet? get() = Pets.of(chosenId)
+
+    /** The id of the pet that was chosen, also when it may not be used now. */
+    val chosenId: String? get() = prefs.getString(KEY_PET, null)
 
     fun choose(pet: KeyboardPet?) {
         val editor = prefs.edit()

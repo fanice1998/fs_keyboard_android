@@ -3,6 +3,7 @@ package com.fskeyboard.ime.ui
 import android.content.Context
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.settings.KeyboardPreferences
+import com.fskeyboard.ime.shop.Paid
 import java.io.File
 
 /** Where the saved themes live. Not in the cloud backup: the backup rules only name other paths. */
@@ -57,7 +58,8 @@ internal object ThemeShelfActions {
             }
             saved = store.list()
         }
-        val mine = saved.map { Choice(it.name, it.spec, it) }
+        // A theme that has to be bought first would only show its colors.
+        val mine = saved.filter { !Paid.isLocked(it.spec.scene) }.map { Choice(it.name, it.spec, it) }
         val choices = if (mine.size >= 2) mine else mine + builtin
         val at = here?.let { h -> choices.indexOfFirst { it.saved?.id == h.id } } ?: choices.indexOfFirst { it.spec == current }
         val next = ThemeShelfRules.nextOf(at, choices.size) { i -> choices[i].spec == current && choices[i].saved?.hasPhoto != true }

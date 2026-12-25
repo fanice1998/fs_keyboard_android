@@ -21,6 +21,7 @@ import android.widget.Toast
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.BackgroundPattern
@@ -81,6 +82,8 @@ internal class ThemeEditorPage(
     private val photoRequestCode: Int,
     /** The title, and the question under it or 0. */
     private val onTitle: (Int, Int) -> Unit = { _, _ -> },
+    /** Opens the shop, or with true what was bought in it. */
+    private val openShop: (Boolean) -> Unit = {},
 ) : ThemePositionHost {
     private var current: ThemeSpec = loadThemeSpec(activity)
     private var night: Boolean = activity.isNightMode()
@@ -140,6 +143,9 @@ internal class ThemeEditorPage(
         refreshPreview()
         preview.greetPet()
     }
+
+    private val shopPictures = ShopPictures(activity)
+    private val shop = ShopViews(activity, shopPictures)
 
     // Own photo import
     private var progressDialog: AlertDialog? = null
@@ -341,6 +347,7 @@ internal class ThemeEditorPage(
         closePosition()
         shelf.release()
         pets.release()
+        shopPictures.release()
         preview.release()
         if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
         if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
@@ -676,11 +683,17 @@ internal class ThemeEditorPage(
             ThemeViews.chipStrip(activity, panels.map { s(it.second) }, panels.indexOfFirst { it.first == panelChoice }) { showPanel(it) },
             SettingsKit.fullWidth().apply { bottomMargin = activity.dp(14) },
         )
+        val edge = activity.dp(SettingsKit.EDGE_DP)
+        fun put(part: View?) {
+            if (part != null) page.addView(part, SettingsKit.fullWidth().apply { setMargins(edge, 0, edge, activity.dp(14)) })
+        }
+        if (Paid.hasShop) put(shop.news({ openShop(false) }) { rebuildList() })
         if (Scenes.all.isNotEmpty()) {
             addName(R.string.theme_home_scenes, gap = 0)
             shelf.addScenes(page)
+            if (Paid.hasShop) put(shop.door { openShop(false) })
         }
-        if (Pets.all.isNotEmpty()) {
+        if (Pets.all.any { Paid.isOpen(it.id) }) {
             addName(R.string.pet_home, gap = if (Scenes.all.isEmpty()) 0 else 8)
             pets.add(page)
         }
@@ -715,6 +728,11 @@ internal class ThemeEditorPage(
                 setOnClickListener { confirmReset() }
             }
             addView(reset, SettingsKit.fullWidth())
+        }
+        if (Paid.hasShop && Paid.mine.isNotEmpty()) {
+            addGroup(R.string.shop_mine_section, gap = SettingsKit.SECTION_GAP_DP) {
+                link(R.id.look_mine_row, 0, R.string.shop_mine) { openShop(true) }.summary = s(R.string.shop_mine_note)
+            }
         }
     }
 

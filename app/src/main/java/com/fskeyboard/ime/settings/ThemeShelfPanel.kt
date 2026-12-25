@@ -19,6 +19,7 @@ import android.widget.Toast
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.scene.KeyboardScene
 import com.fskeyboard.ime.scene.Scenes
+import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.ui.BackdropSource
 import com.fskeyboard.ime.ui.BuiltinTheme
 import com.fskeyboard.ime.ui.ColorSet
@@ -116,8 +117,10 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     /** The themes that draw the whole keyboard and move. Most builds have none. */
     fun addScenes(list: LinearLayout) {
         val on = host.spec().scene
-        addLine(list, "scenes", Scenes.all.map { scene(Scenes.look(it, on) ?: it) })
-        addLooks(list, Scenes.all.firstOrNull { Scenes.look(it, on) != null } ?: return)
+        val open = Scenes.all.filter { Paid.isOpen(it.id) }
+        if (open.isEmpty()) return
+        addLine(list, "scenes", open.map { scene(Scenes.look(it, on) ?: it) })
+        addLooks(list, open.firstOrNull { Scenes.look(it, on) != null } ?: return)
     }
 
     /** The colors of the scene that is on, under the tiles. */
@@ -202,7 +205,10 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
             spec = spec,
             photoDir = null,
             hasPhoto = false,
-            onTap = { applyPlain(spec, s(scene.title)) },
+            onTap = {
+                Paid.remember(activity)
+                applyPlain(spec, s(scene.title))
+            },
             onMenu = null,
         )
     }

@@ -1,5 +1,7 @@
 package com.fskeyboard.ime.pet
 
+import com.fskeyboard.ime.shop.Paid
+
 /**
  * The pets this build has. The project itself has none: they come from the folder given to the build
  * with -PextraScenes, see docs/pets.md. Without them neither the settings nor the keyboard change.
@@ -21,6 +23,6 @@ internal object Pets {
 
     val all: List<KeyboardPet> get() = forTests ?: packed
 
-    /** Null for no pet, and for a pet this build does not have. */
-    fun of(id: String?): KeyboardPet? = if (id == null) null else all.firstOrNull { it.id == id }
+    /** Null for no pet, for a pet this build does not have, and for one that has to be bought first. */
+    fun of(id: String?): KeyboardPet? = if (id == null) null else all.firstOrNull { it.id == id }?.takeIf { Paid.isOpen(it.id) }
 }

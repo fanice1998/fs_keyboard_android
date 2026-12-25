@@ -204,8 +204,26 @@ if (bundleFeixue) {
 (findProperty("extraScenes") as? String)?.takeIf { it.isNotBlank() }?.let { path ->
     val scenes = rootProject.file(path)
     if (!scenes.resolve("kotlin").isDirectory) error("extraScenes: no folder kotlin in $scenes")
+    // A folder with things to sell takes their numbers out of its sources first, and locks them. See docs/shop.md.
+    val prepares = scenes.resolve("tools/Prepare.java").isFile
+    if (prepares) {
+        val keys = (findProperty("themeKeys") as? String)?.takeIf { it.isNotBlank() }?.let { rootProject.file(it) }
+        androidComponents.onVariants { variant ->
+            val prepared = tasks.register<PrepareScenesTask>("prepareScenes${variant.name.replaceFirstChar { it.uppercase() }}") {
+                home.set(scenes)
+                sources.from(listOf("kotlin", "kotlin-debug", "tools/Prepare.java").map { scenes.resolve(it) })
+                buildType.set(variant.buildType)
+                keysFile.set(keys?.path.orEmpty())
+                if (keys != null) sources.from(keys)
+                kotlinDirectory.set(layout.buildDirectory.dir("generated/scenes/${variant.name}/kotlin"))
+                assetsDirectory.set(layout.buildDirectory.dir("generated/scenes/${variant.name}/assets"))
+            }
+            variant.sources.kotlin?.addGeneratedSourceDirectory(prepared, PrepareScenesTask::kotlinDirectory)
+            variant.sources.assets?.addGeneratedSourceDirectory(prepared, PrepareScenesTask::assetsDirectory)
+        }
+    }
     android.sourceSets.named("main") {
-        kotlin.directories.add(scenes.resolve("kotlin").path)
+        if (!prepares) kotlin.directories.add(scenes.resolve("kotlin").path)
         assets.directories.add(scenes.resolve("assets").path)
         res.directories.add(scenes.resolve("res").path)
     }
@@ -221,6 +239,44 @@ val licenceAssets = tasks.register<LicenceAssetsTask>("licenceAssets") {
 }
 androidComponents.onVariants { variant ->
     variant.sources.assets?.addGeneratedSourceDirectory(licenceAssets, LicenceAssetsTask::outputDirectory)
+}
+
+/** Runs the folder's own tools/Prepare.java, which writes the sources and assets that are built. */
+abstract class PrepareScenesTask : DefaultTask() {
+    @get:Internal
+    abstract val home: DirectoryProperty
+
+    @get:InputFiles
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val buildType: Property<String>
+
+    /** Outside every repository. Empty for a debug build, which needs none. */
+    @get:Input
+    abstract val keysFile: Property<String>
+
+    @get:OutputDirectory
+    abstract val kotlinDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val assetsDirectory: DirectoryProperty
+
+    @get:Inject
+    abstract val execOperations: ExecOperations
+
+    @TaskAction
+    fun prepare() {
+        // Nothing of an earlier build may stay, as it could be a theme that is no longer locked.
+        for (folder in listOf(kotlinDirectory, assetsDirectory)) folder.get().asFile.let { it.deleteRecursively(); it.mkdirs() }
+        execOperations.exec {
+            executable = File(System.getProperty("java.home"), "bin/java").path
+            args(
+                "-Dprepare.home=${home.get().asFile}", home.get().file("tools/Prepare.java").asFile.path,
+                buildType.get(), kotlinDirectory.get().asFile.path, assetsDirectory.get().asFile.path, keysFile.get(),
+            )
+        }
+    }
 }
 
 /** Puts [notice] into the folder `licences` of the APK's assets. */

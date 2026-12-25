@@ -8,3 +8,6 @@
 
 # The same for pets. See docs/pets.md.
 -keep class com.fskeyboard.ime.pet.ExtraPets { public static ** INSTANCE; }
+
+# And for what is sold of them. See docs/shop.md.
+-keep class com.fskeyboard.ime.shop.ExtraShop { public static ** INSTANCE; }

@@ -19,7 +19,7 @@
 | `assets/` | 字型等檔案 |
 | `test/` | 測試，和 App 的測試一起跑 |
 
-同一個資料夾也可以放鍵盤寵物，見 `docs/pets.md`。
+同一個資料夾也可以放鍵盤寵物，見 `docs/pets.md`；要賣的話見 `docs/shop.md`。
 
 ## 一套 scene 要做什麼
 

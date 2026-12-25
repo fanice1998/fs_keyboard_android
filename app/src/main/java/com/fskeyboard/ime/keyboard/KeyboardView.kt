@@ -395,6 +395,30 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
     }
 
     /**
+     * Shows a short press of the key at [x], [y], with the theme's own sound when [aloud]. It types nothing. For a
+     * keyboard that is only there to be looked at. False when no key is there.
+     */
+    fun showTap(x: Float, y: Float, aloud: Boolean): Boolean = showTap(boxes.firstOrNull { it.face.contains(x, y) }, aloud)
+
+    /** The same for the enter key, on which every scene does the most. */
+    fun showEnter(): Boolean = showTap(boxes.indices.firstOrNull { draws.getOrNull(it)?.kind == KeyKind.ENTER }?.let { boxes[it] }, aloud = false)
+
+    private fun showTap(box: KeyBox?, aloud: Boolean): Boolean {
+        if (box == null) return false
+        down = box
+        pressInScene(box)
+        if (aloud) playSoundOf(box)
+        startAnim(RectF(box.face))
+        invalidate()
+        postDelayed({
+            if (down === box) down = null
+            SceneHost.of(this)?.wake()
+            invalidate()
+        }, SHOWN_TAP_MS)
+        return true
+    }
+
+    /**
      * Keys a panel puts where it wants, in place of the rows. The emoji and voice panels lay a view
      * like this over themselves, so their keys are drawn, pressed and heard the same way as every
      * other key and no theme option has to be repeated there. A finger beside the keys goes through
@@ -2901,6 +2925,7 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
         const val ICON_SCALE_MAX = 0.9f
 
         /** More than any keyboard has keys. */
+        const val SHOWN_TAP_MS = 110L
         const val SCENE_IDS_PER_MODE = 100
 
         /** A theme's round keys would cut deep into the corners of an area this large. */

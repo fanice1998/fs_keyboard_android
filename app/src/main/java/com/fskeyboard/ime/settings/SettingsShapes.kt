@@ -47,6 +47,11 @@ internal class SettingsShapes(private val context: Context, private val tone: Se
 
     fun tonalButton(): Drawable = ripple(round(tone.tonal, 14), null)
 
+    /** The one thing a page is for. */
+    fun mainButton(): Drawable = ripple(round(tone.accent, 25), null)
+
+    fun otherButton(): Drawable = ripple(round(tone.tonal, 25), null)
+
     fun glassButton(): Drawable = ripple(glassPill(), null)
 
     fun divider(): Drawable = InsetDrawable(
