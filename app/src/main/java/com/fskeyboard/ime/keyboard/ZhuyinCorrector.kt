@@ -6,7 +6,7 @@ import kotlin.math.log10
 /**
  * Layer 1 of mistyped-key repair: a closed syllable that does not exist is retried with
  * one key swapped for a neighbouring key, and kept only when the swap is a legal syllable.
- * A legal reading is never touched.
+ * A legal reading is never touched. The result is only for looking words up: the user keeps seeing the typed keys.
  *
  * A syllable is closed once it has a tone, once another syllable follows it, or when the
  * caller converts ([correct] with `closeLast`). An illegal syllable that is followed by
@@ -40,7 +40,7 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
                 index++
                 continue
             }
-            if (!last && unit.tone == ZhuyinTone.NONE && mayJoin(units, index)) {
+            if (!last && unit.tone == ZhuyinTone.NONE && mayJoin(out, units, index)) {
                 val next = units[index + 1]
                 val joined = unit.joined(next)
                 val best = rank(joined).firstOrNull()
@@ -71,14 +71,15 @@ internal class ZhuyinCorrector(private val table: SyllableTable) {
     /**
      * Whether [units] at [index] and the one after it may be one syllable with a wrong key.
      * ㄅ | ㄩ is always tried: no syllable starts that way. ㄋ | ㄗ is either ㄋㄧ mistyped or two words
-     * typed by their 聲母, so it is joined only when everything else on the row is a finished syllable.
+     * typed by their 聲母, so it is joined only when what is [before] them and the one behind them are finished
+     * syllables. What comes later has no say, or a word already read would fall apart while the rest is typed.
      */
-    private fun mayJoin(units: List<SyllableReading>, index: Int): Boolean {
+    private fun mayJoin(before: List<SyllableReading>, units: List<SyllableReading>, index: Int): Boolean {
         if (!isLone(units[index])) return true
         val next = units[index + 1]
         if (ZhuyinPhonology.classify(next.body[0]) != ZhuyinClass.INITIAL) return true
         if (units.size == 2 && !next.tone.chosen) return false
-        return units.indices.all { it == index || it == index + 1 || table.isLegal(units[it].body, units[it].tone) }
+        return (before + listOfNotNull(units.getOrNull(index + 2))).all { table.isLegal(it.body, it.tone) }
     }
 
     /** Every legal one-key swap of [reading], best first. */

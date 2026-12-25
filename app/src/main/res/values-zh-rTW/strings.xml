@@ -147,7 +147,7 @@
     <string name="zhuyin_sense_switch">猜下一個鍵</string>
     <string name="zhuyin_sense_summary">按在兩個鍵中間時，選比較可能的那一個。鍵的大小看起來不變。</string>
     <string name="zhuyin_correction_switch">按錯鍵自動修正</string>
-    <string name="zhuyin_correction_summary">打出不存在的注音時，換成旁邊的鍵。馬上按退格就還原。</string>
+    <string name="zhuyin_correction_summary">打出不存在的注音時，候選字詞會照旁邊的鍵去猜。你打的注音不會被改掉。</string>
     <string name="otp_chip_label">驗證碼 %1$s</string>
     <string name="full_width_switch">中文標點用全形</string>
     <string name="full_width_summary">從注音鍵盤打開的符號頁打出「，。？！」。關掉就是半形。</string>

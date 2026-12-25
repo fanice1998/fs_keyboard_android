@@ -155,7 +155,7 @@
     <string name="zhuyin_sense_switch">Guess the next key</string>
     <string name="zhuyin_sense_summary">A tap between two keys counts for the likelier one. The keys look the same size.</string>
     <string name="zhuyin_correction_switch">Fix wrong keys</string>
-    <string name="zhuyin_correction_summary">When the Zhuyin you typed doesn\'t exist, a neighboring key is used instead. Press delete right away to undo it.</string>
+    <string name="zhuyin_correction_summary">When the Zhuyin you typed doesn\'t exist, words are guessed from the neighboring keys. What you typed stays as it is.</string>
     <string name="otp_chip_label">Code %1$s</string>
     <string name="full_width_switch">Full-width Chinese punctuation</string>
     <string name="full_width_summary">The symbol page of the Zhuyin keyboard types ，。？！. Off types the half-width ones.</string>
