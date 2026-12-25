@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- The name under the icon on the home screen. -->
+    <string name="app_name">飛雪鍵盤</string>
     <!-- Between the items of a list, and between the parts of a summary. -->
     <string name="list_separator">、</string>
     <string name="summary_separator">，</string>

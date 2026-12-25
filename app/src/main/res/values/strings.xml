@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">FsKeyboard</string>
+    <!-- The name under the icon on the home screen. -->
+    <string name="app_name">FsKeyboard</string>
     <!-- A language is named in itself, so whoever reads it finds it. -->
     <string name="language_zh_tw" translatable="false">繁體中文</string>
     <string name="language_en" translatable="false">English</string>

@@ -40,6 +40,13 @@ class InterfaceLanguageTest {
         for (tag in listOf("en-US", "en-GB", "ja-JP", "de-DE", "ar-EG")) assertEquals(tag, "App language", title(inLanguages(tag)))
     }
 
+    /** The debug build has an English name of its own, which must not reach a phone in Chinese. */
+    @Test
+    fun theHomeScreenShowsTheChineseNameOnAPhoneInChinese() {
+        for (tag in listOf("zh-TW", "zh-HK", "zh-CN")) assertEquals(tag, "飛雪鍵盤", inLanguages(tag).getString(R.string.app_name))
+        assertTrue(inLanguages("en-US").getString(R.string.app_name).startsWith("FsKeyboard"))
+    }
+
     /** The libraries must not bring words in Japanese, or the system would stop there and show English. */
     @Test
     fun theNextLanguageOfThePhoneIsUsedWhenTheFirstHasNoText() {
