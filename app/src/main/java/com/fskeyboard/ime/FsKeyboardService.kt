@@ -477,7 +477,8 @@ class FsKeyboardService : InputMethodService() {
             onTouchSample = { label, dx, dy -> if (!pending.emojiSearch) touchLog?.record(label, dx, dy) }
             wireHeldKeys(this)
             val glideZhuyin = preferences.glideZhuyin()
-            val glideEnglish = preferences.glideEnglish()
+            // With the shortcuts on, a swipe over an English key already means something.
+            val glideEnglish = preferences.glideEnglish() && !preferences.computerKeys()
             glideAllowed = { !pending.emojiSearch && controller.canGlideType(glideZhuyin, glideEnglish) }
             onGlide = { stroke, ended -> controller.onGlide(stroke, ended) }
             onGlideDropped = { controller.onGlideDropped() }

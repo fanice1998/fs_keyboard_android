@@ -69,13 +69,15 @@ internal class GlideTrail : Drawable() {
             way += kotlin.math.hypot(track.x(first) - track.x(first - 1), track.y(first) - track.y(first - 1))
             first--
         }
-        line.alpha = (OPACITY * strength).toInt()
+        // Drawn solid and made see-through as a whole, or every step would show as a bead where two overlap.
+        val whole = canvas.saveLayerAlpha(null, (OPACITY * strength).toInt())
         var gone = 0f
         for (at in first + 1..last) {
             gone += kotlin.math.hypot(track.x(at) - track.x(at - 1), track.y(at) - track.y(at - 1))
             line.strokeWidth = unit * (THIN + (THICK - THIN) * (gone / way))
             canvas.drawLine(track.x(at - 1), track.y(at - 1), track.x(at), track.y(at), line)
         }
+        canvas.restoreToCount(whole)
         dot.alpha = (255 * strength).toInt()
         for (mark in track.marks) if (mark >= first) canvas.drawCircle(track.x(mark), track.y(mark), unit * DOT, dot)
     }
@@ -92,7 +94,7 @@ internal class GlideTrail : Drawable() {
         const val THIN = 0.07f
         const val THICK = 0.27f
         const val DOT = 0.2f
-        const val OPACITY = 200
+        const val OPACITY = 150
         const val FADE_MS = 160L
     }
 }

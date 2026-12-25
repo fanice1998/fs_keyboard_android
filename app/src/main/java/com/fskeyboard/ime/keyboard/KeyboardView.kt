@@ -1302,7 +1302,7 @@ internal class KeyboardView(context: Context) : View(context) {
         glideGuessedAt = time
         if (glideTrailShown) {
             glideTrail.setBounds(0, 0, width, height)
-            glideTrail.follow(track, glideUnit, effectInk())
+            glideTrail.follow(track, glideUnit, defaultEffect)
             overlay.remove(glideTrail)
             overlay.add(glideTrail)
         }
