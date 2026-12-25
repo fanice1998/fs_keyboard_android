@@ -145,7 +145,7 @@
     <string name="touch_log_switch">Touch record</string>
     <string name="touch_log_summary">Where on a key your finger lands, to improve corrections. Never in password fields. Up to 20,000 entries.</string>
     <string name="selection_log_switch">Suggestion record</string>
-    <string name="selection_log_summary">Which suggestion you pick while typing, to improve the order. Never in password, code, email, web address or private fields. Up to 5,000 entries.</string>
+    <string name="selection_log_summary">Which suggestion you pick while typing, to improve the order. Never in password, code, email, web address or private fields. Up to 20,000 entries.</string>
     <string name="delete_log_switch">Delete key record</string>
     <string name="delete_log_summary">How the delete key was pressed and what it did, with no text. Never in password or code fields. Up to 500 entries.</string>
     <string name="gesture_log_switch">Pen gesture record</string>
@@ -155,7 +155,7 @@
     <string name="zhuyin_sense_switch">Guess the next key</string>
     <string name="zhuyin_sense_summary">A tap between two keys counts for the likelier one. The keys look the same size.</string>
     <string name="zhuyin_correction_switch">Fix wrong keys</string>
-    <string name="zhuyin_correction_summary">When the Zhuyin you typed doesn\'t exist, a neighboring key is used instead. Press delete right away to undo it.</string>
+    <string name="zhuyin_correction_summary">When the Zhuyin you typed doesn\'t exist, words are guessed from the neighboring keys. What you typed stays as it is.</string>
     <string name="otp_chip_label">Code %1$s</string>
     <string name="full_width_switch">Full-width Chinese punctuation</string>
     <string name="full_width_summary">The symbol page of the Zhuyin keyboard types ，。？！. Off types the half-width ones.</string>
@@ -603,6 +603,10 @@
     <string name="privacy_erase_note">Touch and hold a suggestion to delete one learned word. “Clear memory” under “Version and updates” clears what was learned, the recent emoji and all records at once, and keeps your settings. Two things are not cleared: files you exported, and the backup in your account. The backup is only replaced at the next automatic backup of the phone, or you can delete it in that account yourself. Uninstalling the app deletes everything on the phone, including the settings.</string>
     <string name="privacy_permissions">Permissions</string>
     <string name="privacy_permissions_note">The network is used for the downloads, update checks and usage statistics listed above. The microphone is only used for voice typing. The permission to install apps is only used to install a new version. You can see them all in the system settings, and you can take back the microphone and install permissions. Starting with the phone and seeing the network state come with the handwriting library.</string>
+    <string name="privacy_contact">Contact</string>
+    <string name="privacy_contact_row">Ask on GitHub</string>
+    <string name="privacy_contact_note">If you have a question about privacy, ask it on the issues page on GitHub. You need a GitHub account, and everyone can read what you write, so please leave out personal details.</string>
+    <string name="privacy_contact_url" translatable="false">https://github.com/fanice1998/fs_keyboard_android/issues</string>
     <string name="privacy_end">When features change, this text is updated with the new version.</string>
     <string name="clear_memory">Clear memory</string>
     <string name="clear_memory_row">Learned words, recent emoji and all records</string>

@@ -112,7 +112,7 @@ internal class ReadingEdit(
     private fun extends(reading: SyllableReading, key: PressedKey): Boolean =
         divide(spelled(reading).filterNot { isTone(it) } + key).size == 1
 
-    /** What the user sees of [reading], as keys. A repaired glyph counts as pressed, since they left it in place. */
+    /** What the user sees of [reading], as keys. */
     private fun spelled(reading: SyllableReading): List<PressedKey> {
         val touches = reading.padded()
         val glyphs = reading.body.mapIndexed { index, glyph -> PressedKey(glyph, touches[index]) }
