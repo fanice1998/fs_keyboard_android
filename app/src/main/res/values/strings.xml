@@ -186,6 +186,16 @@
     <string name="appearance_animation_sink">Sink</string>
     <string name="appearance_animation_snow">Snow</string>
     <string name="appearance_animation_glow">Glow</string>
+    <string name="appearance_animation_flying">Flying pieces</string>
+    <string name="appearance_animation_petal">Petals</string>
+    <string name="appearance_animation_leaf">Leaves</string>
+    <string name="appearance_animation_dandelion">Dandelion</string>
+    <string name="appearance_animation_bubble">Bubbles</string>
+    <string name="appearance_animation_splash">Splash</string>
+    <string name="appearance_animation_star">Stars</string>
+    <string name="appearance_animation_firework">Fireworks</string>
+    <string name="appearance_animation_confetti">Confetti</string>
+    <string name="appearance_animation_system_off">Animations are turned off in the phone\'s settings, so only the snow plays here.</string>
     <string name="theme_effect_color">Animation color</string>
     <string name="theme_effect_speed">Animation speed</string>
     <string name="theme_key_sound">Key sound</string>

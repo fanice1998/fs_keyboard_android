@@ -178,6 +178,16 @@
     <string name="appearance_animation_sink">下沉</string>
     <string name="appearance_animation_snow">飄雪</string>
     <string name="appearance_animation_glow">光暈</string>
+    <string name="appearance_animation_flying">飄散的動畫</string>
+    <string name="appearance_animation_petal">花瓣</string>
+    <string name="appearance_animation_leaf">落葉</string>
+    <string name="appearance_animation_dandelion">蒲公英</string>
+    <string name="appearance_animation_bubble">泡泡</string>
+    <string name="appearance_animation_splash">水花</string>
+    <string name="appearance_animation_star">星光</string>
+    <string name="appearance_animation_firework">煙火</string>
+    <string name="appearance_animation_confetti">紙花</string>
+    <string name="appearance_animation_system_off">手機的設定關掉了動畫，所以這裡只有飄雪會播。</string>
     <string name="theme_effect_color">動畫顏色</string>
     <string name="theme_effect_speed">動畫速度</string>
     <string name="theme_key_sound">按鍵聲</string>

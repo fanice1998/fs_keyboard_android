@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.settings
 
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
@@ -1185,34 +1186,34 @@ internal class ThemeEditorPage(
                 }
             }
             ThemeItem.KEY_ANIMATION -> {
-                val animations = listOf(
-                    KeyAnimation.NONE,
-                    KeyAnimation.POP,
-                    KeyAnimation.RIPPLE,
-                    KeyAnimation.FLASH,
-                    KeyAnimation.SINK,
-                    KeyAnimation.SNOW,
-                    KeyAnimation.GLOW,
+                addAnimations(
+                    R.string.appearance_animation_label,
+                    listOf(
+                        KeyAnimation.NONE to R.string.appearance_animation_none,
+                        KeyAnimation.POP to R.string.appearance_animation_pop,
+                        KeyAnimation.RIPPLE to R.string.appearance_animation_ripple,
+                        KeyAnimation.FLASH to R.string.appearance_animation_flash,
+                        KeyAnimation.SINK to R.string.appearance_animation_sink,
+                        KeyAnimation.GLOW to R.string.appearance_animation_glow,
+                    ),
                 )
-                list.addView(ThemeViews.heading(activity, s(R.string.appearance_animation_label)))
-                list.addView(
-                    ThemeViews.chipRow(
-                        activity,
-                        listOf(
-                            s(R.string.appearance_animation_none),
-                            s(R.string.appearance_animation_pop),
-                            s(R.string.appearance_animation_ripple),
-                            s(R.string.appearance_animation_flash),
-                            s(R.string.appearance_animation_sink),
-                            s(R.string.appearance_animation_snow),
-                            s(R.string.appearance_animation_glow),
-                        ),
-                        animations.indexOf(shape.animation),
-                    ) { index ->
-                        edit { ThemeEdits.animation(it, animations[index]) }
-                        preview.post { preview.playAnimationSample() }
-                    },
+                addAnimations(
+                    R.string.appearance_animation_flying,
+                    listOf(
+                        KeyAnimation.SNOW to R.string.appearance_animation_snow,
+                        KeyAnimation.PETAL to R.string.appearance_animation_petal,
+                        KeyAnimation.LEAF to R.string.appearance_animation_leaf,
+                        KeyAnimation.DANDELION to R.string.appearance_animation_dandelion,
+                        KeyAnimation.BUBBLE to R.string.appearance_animation_bubble,
+                        KeyAnimation.SPLASH to R.string.appearance_animation_splash,
+                        KeyAnimation.STAR to R.string.appearance_animation_star,
+                        KeyAnimation.FIREWORK to R.string.appearance_animation_firework,
+                        KeyAnimation.CONFETTI to R.string.appearance_animation_confetti,
+                    ),
                 )
+                if (!ValueAnimator.areAnimatorsEnabled()) {
+                    list.addView(ThemeViews.note(activity, s(R.string.appearance_animation_system_off)))
+                }
             }
             ThemeItem.EFFECT_COLOR -> {
                 val name = s(R.string.theme_effect_color)
@@ -1388,6 +1389,21 @@ internal class ThemeEditorPage(
             side.candidateSelected,
             side.candidateUnselected,
             side.candidateText,
+        )
+    }
+
+    /** One group of animations under its own [title]. The chosen one is marked in the group that has it. */
+    private fun addAnimations(title: Int, choices: List<Pair<KeyAnimation, Int>>) {
+        list.addView(ThemeViews.heading(activity, activity.getString(title)))
+        list.addView(
+            ThemeViews.chipRow(
+                activity,
+                choices.map { activity.getString(it.second) },
+                choices.indexOfFirst { it.first == current.shape.animation },
+            ) { index ->
+                edit { ThemeEdits.animation(it, choices[index].first) }
+                preview.post { preview.playAnimationSample() }
+            },
         )
     }
 

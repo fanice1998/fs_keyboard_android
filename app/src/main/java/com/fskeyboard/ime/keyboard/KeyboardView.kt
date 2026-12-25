@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.keyboard
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -26,8 +27,11 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
 import com.fskeyboard.ime.ui.BackgroundSpacing
+import com.fskeyboard.ime.ui.EffectGroups
 import com.fskeyboard.ime.ui.KeyAnimation
 import com.fskeyboard.ime.ui.KeyEffects
+import com.fskeyboard.ime.ui.KeyParticles
+import com.fskeyboard.ime.ui.ParticleMotion
 import com.fskeyboard.ime.ui.VisibleInk
 import com.fskeyboard.ime.ui.KeyBorderStyle
 import com.fskeyboard.ime.ui.CornerKind
@@ -322,9 +326,14 @@ internal class KeyboardView(context: Context) : View(context) {
         invalidate()
     }
 
-    /** Plays [paintResolved]'s animation on the first labeled letter key. Not used by the editor. */
+    /** Plays [paintResolved]'s animation on a letter key. One in the middle leaves room for pieces that fly. */
     fun playAnimationSample() {
-        val box = boxes.firstOrNull { sampleKey(it.spec) } ?: return
+        val letters = boxes.filter { sampleKey(it.spec) }
+        val box = if (KeyEffects.overlay(paintResolved.animation)) {
+            letters.minByOrNull { hypot(it.face.centerX() - width / 2f, it.face.centerY() - height / 2f) }
+        } else {
+            letters.firstOrNull()
+        } ?: return
         val copy = RectF(box.face)
         post { startAnim(copy) }
     }
@@ -373,7 +382,7 @@ internal class KeyboardView(context: Context) : View(context) {
         sounds.play(resolved.keySound, resolved.keySoundVolume)
     }
 
-    /** Snow or glow over [face]. The other animations move or cover a key face, which an emoji has not. */
+    /** An effect that floats over [face]. The other animations move or cover a key face, which an emoji has not. */
     fun playFloating(face: RectF) {
         if (KeyEffects.overlay(paintResolved.animation)) startAnim(face)
     }
@@ -472,11 +481,10 @@ internal class KeyboardView(context: Context) : View(context) {
     private var animStart = 0L
     private var animT = 1f
 
-    /** Snow and glow groups. They are drawn above every key and may overlap, up to [KeyEffects.MAX_GROUPS]. */
-    private val fxFaces = Array(KeyEffects.MAX_GROUPS) { RectF() }
-    private val fxStarts = LongArray(KeyEffects.MAX_GROUPS)
-    private var fxCount = 0
+    /** The effects drawn above every key. They may overlap. */
+    private val fxGroups = EffectGroups()
     private var fxKind = KeyAnimation.NONE
+    private val particles = KeyParticles()
     private val fxDirty = RectF()
     /** The theme's accent, strong enough to be seen on the keys and between them. */
     private var defaultEffect = 0
@@ -781,7 +789,7 @@ internal class KeyboardView(context: Context) : View(context) {
         previewFramePosted = false
         endPreview(linger = false)
         animFace = null
-        fxCount = 0
+        fxGroups.clear()
         sounds.release()
         AppearanceImageCache.detach(this)
         super.onDetachedFromWindow()
@@ -2272,34 +2280,17 @@ internal class KeyboardView(context: Context) : View(context) {
 
     private fun overlayMs(): Int = KeyEffects.durationMs(fxKind, paintResolved.effectSpeedPercent)
 
-    /** Adds a group. The oldest is retired when there are already three. */
+    /** Adds a group. The oldest makes room when there are already three. */
     private fun startOverlay(kind: KeyAnimation, face: RectF) {
-        val now = SystemClock.uptimeMillis()
-        if (fxKind != kind) fxCount = 0
+        val particle = ParticleMotion.count(kind) > 0
+        // Read each time. The phone's setting can change while the keyboard is open.
+        if (particle && !ValueAnimator.areAnimatorsEnabled()) return
+        if (fxKind != kind) fxGroups.clear()
         fxKind = kind
-        // Drop the finished groups, keeping the order.
-        val ms = overlayMs()
-        var kept = 0
-        for (i in 0 until fxCount) {
-            if (now - fxStarts[i] < ms) {
-                if (kept != i) {
-                    fxFaces[kept].set(fxFaces[i])
-                    fxStarts[kept] = fxStarts[i]
-                }
-                kept++
-            }
-        }
-        fxCount = kept
-        if (fxCount == KeyEffects.MAX_GROUPS) {
-            for (i in 1 until fxCount) {
-                fxFaces[i - 1].set(fxFaces[i])
-                fxStarts[i - 1] = fxStarts[i]
-            }
-            fxCount--
-        }
-        fxFaces[fxCount].set(face)
-        fxStarts[fxCount] = now
-        fxCount++
+        fxGroups.add(
+            face.left, face.top, face.right, face.bottom,
+            SystemClock.uptimeMillis(), overlayMs(), if (particle) EffectGroups.LEAVE_MS else 0,
+        )
         invalidate()
     }
 
@@ -2310,50 +2301,29 @@ internal class KeyboardView(context: Context) : View(context) {
 
     /** Draws every live group above all the keys. Nothing is allocated here. */
     private fun drawOverlay(canvas: Canvas) {
-        if (fxCount == 0) return
+        if (fxGroups.count == 0) return
         val now = SystemClock.uptimeMillis()
         val ms = overlayMs()
-        val ink = effectInk() and 0x00FFFFFF
-        val density = resources.displayMetrics.density
-        animPaint.style = Paint.Style.FILL
-        var live = 0
-        for (i in 0 until fxCount) {
-            val t = KeyEffects.progress(fxStarts[i], now, ms)
-            if (t >= 1f) continue
-            live++
-            val face = fxFaces[i]
-            if (fxKind == KeyAnimation.GLOW) {
-                val span = maxOf(face.width(), face.height())
-                for (layer in 0..1) {
-                    val alpha = (255f * KeyEffects.glowAlpha(layer, t)).toInt().coerceIn(0, 255)
-                    animPaint.color = ink or (alpha shl 24)
-                    canvas.drawCircle(face.centerX(), face.centerY(), span * KeyEffects.glowRadius(layer, t), animPaint)
-                }
-            } else {
-                val unit = face.height()
-                val alpha = (255f * KeyEffects.snowAlpha(t)).toInt().coerceIn(0, 255)
-                flakePaint.color = ink or (alpha shl 24)
-                for (n in KeyEffects.SNOW.indices) {
-                    val flake = KeyEffects.SNOW[n]
-                    val size = flake.sizeDp * density * (1f - 0.4f * t)
-                    canvas.save()
-                    canvas.translate(
-                        face.centerX() + KeyEffects.flakeX(flake, t) * unit,
-                        face.centerY() + KeyEffects.flakeY(flake, t) * unit,
-                    )
-                    canvas.scale(size, size)
-                    canvas.rotate(flake.dx * 90f * t)
-                    canvas.drawPath(flakePath, flakePaint)
-                    canvas.restore()
-                }
+        fxGroups.dropFinished(now, ms)
+        val ink = effectInk()
+        for (i in 0 until fxGroups.count) {
+            fxDirty.set(fxGroups.left(i), fxGroups.top(i), fxGroups.right(i), fxGroups.bottom(i))
+            val t = fxGroups.progress(i, now, ms)
+            when (fxKind) {
+                KeyAnimation.GLOW -> drawGlow(canvas, fxDirty, t, ink)
+                KeyAnimation.SNOW -> drawSnow(canvas, fxDirty, t, ink)
+                else -> particles.draw(
+                    canvas, fxKind, t, fxDirty.centerX(), fxDirty.centerY(), fxDirty.height(),
+                    resources.displayMetrics.density, ink, paintResolved.palette.key, fxGroups.strength(i, now),
+                )
             }
             // Only the area this group can reach is drawn again.
             val reach = if (fxKind == KeyAnimation.GLOW) {
-                maxOf(face.width(), face.height()) * 1.2f
+                maxOf(fxDirty.width(), fxDirty.height()) * 1.2f
             } else {
-                face.height() * 2.6f + dp(8)
+                fxDirty.height() * KeyEffects.REACH + dp(12)
             }
-            fxDirty.set(face.left - reach, face.top - reach, face.right + reach, face.bottom + reach)
+            fxDirty.inset(-reach, -reach)
             postInvalidateOnAnimation(
                 fxDirty.left.toInt(),
                 fxDirty.top.toInt(),
@@ -2361,7 +2331,36 @@ internal class KeyboardView(context: Context) : View(context) {
                 fxDirty.bottom.toInt() + 1,
             )
         }
-        if (live == 0) fxCount = 0
+    }
+
+    private fun drawGlow(canvas: Canvas, face: RectF, t: Float, ink: Int) {
+        animPaint.style = Paint.Style.FILL
+        val span = maxOf(face.width(), face.height())
+        for (layer in 0..1) {
+            val alpha = (255f * KeyEffects.glowAlpha(layer, t)).toInt().coerceIn(0, 255)
+            animPaint.color = (ink and 0x00FFFFFF) or (alpha shl 24)
+            canvas.drawCircle(face.centerX(), face.centerY(), span * KeyEffects.glowRadius(layer, t), animPaint)
+        }
+    }
+
+    private fun drawSnow(canvas: Canvas, face: RectF, t: Float, ink: Int) {
+        val density = resources.displayMetrics.density
+        val unit = face.height()
+        val alpha = (255f * KeyEffects.snowAlpha(t)).toInt().coerceIn(0, 255)
+        flakePaint.color = (ink and 0x00FFFFFF) or (alpha shl 24)
+        for (n in KeyEffects.SNOW.indices) {
+            val flake = KeyEffects.SNOW[n]
+            val size = flake.sizeDp * density * (1f - 0.4f * t)
+            canvas.save()
+            canvas.translate(
+                face.centerX() + KeyEffects.flakeX(flake, t) * unit,
+                face.centerY() + KeyEffects.flakeY(flake, t) * unit,
+            )
+            canvas.scale(size, size)
+            canvas.rotate(flake.dx * 90f * t)
+            canvas.drawPath(flakePath, flakePaint)
+            canvas.restore()
+        }
     }
 
     /** Taken before release() clears [down]. The posted runnable keeps this copy and does not read [down]. */

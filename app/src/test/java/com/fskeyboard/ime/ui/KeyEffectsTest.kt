@@ -40,15 +40,6 @@ class KeyEffectsTest {
     }
 
     @Test
-    fun atMostThreeGroupsAlive() {
-        var starts = emptyList<Long>()
-        for (i in 0 until 6) starts = KeyEffects.admit(starts, 100L + i, 800)
-        assertEquals(listOf(103L, 104L, 105L), starts)
-        // Finished groups leave first.
-        assertEquals(listOf(5000L), KeyEffects.admit(listOf(100L, 200L), 5000L, 800))
-    }
-
-    @Test
     fun wavesAreShortAndQuietAtTheEdges() {
         val expected = mapOf(KeySound.WOOD to 50, KeySound.DROP to 120, KeySound.TYPEWRITER to 30)
         for ((sound, ms) in expected) {
@@ -74,7 +65,7 @@ class KeyEffectsTest {
     fun newAnimationsStoreAndOldReadersFallBack() {
         assertEquals(KeyAnimation.SNOW, KeyAnimation.of(KeyAnimation.SNOW.stored()))
         assertEquals(KeyAnimation.GLOW, KeyAnimation.of(KeyAnimation.GLOW.stored()))
-        assertEquals(KeyAnimation.NONE, KeyAnimation.of("confetti"))
+        assertEquals(KeyAnimation.NONE, KeyAnimation.of("tornado"))
         assertEquals(KeySound.NONE, KeySound.of("gong"))
     }
 
