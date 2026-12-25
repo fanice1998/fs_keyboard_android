@@ -397,6 +397,7 @@ internal class ZhuyinCompositionSession(
     private fun commitComposition() {
         if (chain.close()) showHeld()
         refreshAfterHold()
+        selection.settle()
         val reading = chain.text
         if (reading.isNotEmpty() && selection.ready) {
             val target = shownCandidates.firstOrNull { it.coversOpenSyllables(chain.size) }

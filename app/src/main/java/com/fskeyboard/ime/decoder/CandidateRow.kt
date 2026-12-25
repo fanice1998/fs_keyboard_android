@@ -52,11 +52,12 @@ internal object CandidateRow {
         val typed = ranked.typed
         val reading = proposal.reading
         val rows = LinkedHashMap<String, DecodedWord>()
-        fun add(text: String, under: String = reading.marked) {
-            if (text !in rows) rows[text] = DecodedWord(text, under)
+        fun add(text: String, under: String = reading.marked, score: Float? = null) {
+            // A pick of the user's own leads whatever the scores say.
+            if (text !in rows) rows[text] = DecodedWord(text, under, score.takeIf { learned == null })
         }
-        fun add(sentence: Sentence) = add(sentence.text)
-        fun addSlipped(sentence: Sentence) = add(sentence.text, sentence.syllables.joinToString("") { it.marked })
+        fun add(sentence: Sentence) = add(sentence.text, score = sentence.score)
+        fun addSlipped(sentence: Sentence) = add(sentence.text, sentence.syllables.joinToString("") { it.marked }, sentence.score)
 
         val best = typed.firstOrNull()
         val bestScore = typed.maxOfOrNull { it.score } ?: 0f

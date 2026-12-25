@@ -116,6 +116,15 @@ class StableFrontSessionTest {
     }
 
     @Test
+    fun enterBeforeThePauseSendsTheEnginesSentence() {
+        val session = session()
+        session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")
+        assertEquals("他在公園", host.shown[0])
+        session.onEnter()
+        assertEquals(listOf("它在公園"), host.commits)
+    }
+
+    @Test
     fun deletingKeepsTheFrontAndTheRedoShowsTheEngineRow() {
         val session = session()
         session.type("ㄊㄚㄗㄞㄍㄨㄥㄩㄢ")

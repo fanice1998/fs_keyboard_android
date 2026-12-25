@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -134,11 +135,21 @@ class RerankingDecoderTest {
     }
 
     @Test
-    fun aLateModelThatAgreesSaysNothing() {
+    fun aLateModelThatAgreesBringsItsScores() {
         val decoder = decoder('權', waits = true)
-        decoder.decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", deadlineNs = System.nanoTime())) { error("the same row") }
+        val better = ArrayList<Decoded>()
+        val first = decoder.decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", deadlineNs = System.nanoTime())) { better += it }
         goReading += true
         nextJob().run()
+        assertEquals(first.texts(), better.single().texts())
+        assertNotEquals(first.sentences[0].score, better.single().sentences[0].score)
+    }
+
+    @Test
+    fun aPickOfTheUsersOwnComesWithoutScores() {
+        val found = decoder('權').decode(DecodeQuery(typed("ㄑㄩㄢˊ ㄒㄧㄢˋ"), "", learned = "泉線")) {}
+        assertEquals("泉線", found.texts().first())
+        assertTrue(found.sentences.all { it.score == null })
     }
 
     @Test
