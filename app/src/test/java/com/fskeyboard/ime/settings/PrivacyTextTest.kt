@@ -28,11 +28,14 @@ class PrivacyTextTest {
                     add(context.getString(note))
                 }
             }
+            add("## " + context.getString(R.string.privacy_contact))
+            add(context.getString(R.string.privacy_contact_note))
+            add("<" + context.getString(R.string.privacy_contact_url) + ">")
             add(context.getString(R.string.privacy_end))
         }
         val paragraphs = document.split("\n\n").map { it.trim() }.filter { it.isNotEmpty() }
-        // The document also has its own title, a line on this rule, and the heading and place for a contact.
-        assertEquals(page, paragraphs.drop(2).dropLast(2).filter { it != "## 變更" })
+        // The document also has its own title, a line on this rule, and a heading over the last line.
+        assertEquals(page, paragraphs.drop(2).filter { it != "## 變更" })
     }
 
     @Test
