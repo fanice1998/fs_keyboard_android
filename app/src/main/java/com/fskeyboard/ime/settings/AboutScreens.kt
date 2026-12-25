@@ -131,11 +131,13 @@ internal class LicenceTextScreen(activity: Activity, prefs: KeyboardPreferences,
             val lines = try {
                 text.read(assets)
             } catch (_: IOException) {
-                emptyList()
+                null
             }
             activity.runOnUiThread {
                 if (activity.isDestroyed || loaded != text) return@runOnUiThread
-                paragraphs.lines = lines
+                // Could not be read: the next time the page is shown tries again.
+                if (lines == null) loaded = null
+                paragraphs.lines = lines.orEmpty()
                 list.setSelection(0)
             }
         }, "fskeyboard-licence").start()
