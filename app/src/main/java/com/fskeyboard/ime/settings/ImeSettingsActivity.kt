@@ -16,14 +16,14 @@ import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.ui.AppearancePipeline
 
 /**
- * The settings: a menu of categories, and a page for each. This class moves between the pages and
+ * The settings: a menu of categories in three groups, and a page for each. This class moves between the pages and
  * keeps them clear of the system bars. What a page holds is in its own [SettingsScreen].
  */
 class ImeSettingsActivity : Activity() {
     private lateinit var prefs: KeyboardPreferences
     private lateinit var settingsRoot: FrameLayout
     private lateinit var summaries: SettingsSummaries
-    private lateinit var logs: LogScreen
+    private lateinit var records: RecordsScreen
     private lateinit var editor: ThemeScreen
     private lateinit var licenceText: LicenceTextScreen
     private val screens = LinkedHashMap<SettingsPage, SettingsScreen>()
@@ -82,25 +82,26 @@ class ImeSettingsActivity : Activity() {
         val open: (SettingsPage) -> Unit = { showPage(it) }
         summaries = SettingsSummaries(this, prefs)
         editor = ThemeScreen(this, prefs, back, REQUEST_BACKGROUND)
-        logs = LogScreen(this, prefs, back)
+        records = RecordsScreen(this, prefs, back, open)
         screens[SettingsPage.ROOT] = MenuScreen(this, prefs, summaries, open)
         screens[SettingsPage.APPEARANCE] = editor
-        screens[SettingsPage.KEYBOARD] = LayoutScreen(this, prefs, back) { showPage(SettingsPage.DIRECTIONS) }
-        screens[SettingsPage.DIRECTIONS] = DirectionsScreen(this, prefs, back)
+        screens[SettingsPage.KEYBOARD] = LayoutScreen(this, prefs, back)
         screens[SettingsPage.FEEL] = editor
-        screens[SettingsPage.INPUT] = TypingScreen(this, prefs, back)
+        screens[SettingsPage.PICK] = PickScreen(this, prefs, back)
+        screens[SettingsPage.QUICK] = QuickScreen(this, prefs, back) { showPage(SettingsPage.DIRECTIONS) }
+        screens[SettingsPage.DIRECTIONS] = DirectionsScreen(this, prefs, back)
         screens[SettingsPage.PEN] = PenScreen(this, prefs, back) { showPage(SettingsPage.GESTURES) }
         screens[SettingsPage.GESTURES] = GesturesScreen(this, prefs, back)
         screens[SettingsPage.LANGUAGE] = LanguageScreen(this, prefs, back)
-        screens[SettingsPage.SYSTEM] = SystemScreen(this, prefs, back, open)
+        screens[SettingsPage.RECORDS] = records
         screens[SettingsPage.PRIVACY] = PrivacyScreen(this, prefs, back)
+        screens[SettingsPage.ABOUT] = AboutScreen(this, prefs, back) { showPage(SettingsPage.LICENCES) }
         licenceText = LicenceTextScreen(this, prefs, back)
         screens[SettingsPage.LICENCES] = LicencesScreen(this, prefs, back) { text ->
             licenceText.shown = text
             showPage(SettingsPage.LICENCE_TEXT)
         }
         screens[SettingsPage.LICENCE_TEXT] = licenceText
-        screens[SettingsPage.LOG] = logs
         if (SettingsKit.isLandscape(this)) {
             for (page in WITH_SIDE_MENU) {
                 val menu = SettingsMenu(this, summaries, named = false, open = open)
@@ -230,7 +231,7 @@ class ImeSettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK || isFinishing) return
-        if (logs.onPlacePicked(requestCode, uri)) return
+        if (records.onPlacePicked(requestCode, uri)) return
         if (requestCode == REQUEST_BACKGROUND) editor.onPhotoPicked(uri)
     }
 
@@ -342,8 +343,8 @@ class ImeSettingsActivity : Activity() {
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
-            SettingsPage.INPUT, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.LANGUAGE, SettingsPage.SYSTEM,
-            SettingsPage.PRIVACY, SettingsPage.LICENCES, SettingsPage.LOG,
+            SettingsPage.PICK, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.LANGUAGE,
+            SettingsPage.RECORDS, SettingsPage.PRIVACY, SettingsPage.ABOUT, SettingsPage.LICENCES,
         )
     }
 }

@@ -23,7 +23,6 @@ import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.BackgroundPattern
 import com.fskeyboard.ime.ui.BackgroundPatterns
-import com.fskeyboard.ime.ui.BackgroundSpacing
 import com.fskeyboard.ime.ui.GradientAngle
 import com.fskeyboard.ime.ui.CandidateLook
 import com.fskeyboard.ime.ui.CandidateRules
@@ -78,7 +77,8 @@ internal class ThemeEditorPage(
     /** The end of the page's header, for the choices that belong to the preview. */
     private val tools: LinearLayout,
     private val photoRequestCode: Int,
-    private val onTitle: (Int) -> Unit = {},
+    /** The title, and the question under it or 0. */
+    private val onTitle: (Int, Int) -> Unit = { _, _ -> },
 ) : ThemePositionHost {
     private var current: ThemeSpec = loadThemeSpec(activity)
     private var night: Boolean = activity.isNightMode()
@@ -488,6 +488,12 @@ internal class ThemeEditorPage(
                 nav.tab == ThemeTab.THEME -> sectionName(nav.section(current.shape) ?: ThemeSection.THEME_SHELF)
                 else -> tabName(nav.tab)
             },
+            when {
+                positionScreen != null -> 0
+                nav.home -> R.string.menu_appearance_asks
+                nav.tab == ThemeTab.FEEL -> R.string.menu_feel_asks
+                else -> 0
+            },
         )
         tools.removeAllViews()
         // Placing a picture is about one side only, and has its own way to see portrait and landscape.
@@ -544,7 +550,6 @@ internal class ThemeEditorPage(
         ThemeSection.BACKGROUND_IMAGE -> R.string.theme_section_image
         ThemeSection.BACKGROUND_PATTERN -> R.string.theme_section_pattern
         ThemeSection.BACKGROUND_FRAME -> R.string.theme_section_frame
-        ThemeSection.BACKGROUND_SPACING -> R.string.theme_section_spacing
         ThemeSection.KEYS_STYLE -> R.string.theme_section_key_style
         ThemeSection.KEYS_DEPTH -> R.string.theme_section_key_depth
         ThemeSection.KEYS_COLORS -> R.string.theme_section_key_colors
@@ -839,20 +844,6 @@ internal class ThemeEditorPage(
                 shape.patternSizeDp,
                 " dp",
             ) { spec, v -> ThemeEdits.patternSize(spec, v) }
-            ThemeItem.SIDE_PADDING -> addSlider(
-                R.string.theme_side_padding,
-                0,
-                BackgroundSpacing.MAX_SIDE_DP,
-                shape.sidePaddingDp,
-                " dp",
-            ) { spec, v -> ThemeEdits.sidePadding(spec, v) }
-            ThemeItem.BOTTOM_PADDING -> addSlider(
-                R.string.theme_bottom_padding,
-                0,
-                BackgroundSpacing.MAX_BOTTOM_DP,
-                shape.bottomPaddingDp,
-                " dp",
-            ) { spec, v -> ThemeEdits.bottomPadding(spec, v) }
             ThemeItem.DIM -> addSlider(R.string.theme_dim, 0, 80, shape.dimPercent, "%") { spec, v ->
                 ThemeEdits.withShape(spec) { it.copy(dimPercent = v) }
             }

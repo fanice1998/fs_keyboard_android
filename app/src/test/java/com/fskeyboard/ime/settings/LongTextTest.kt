@@ -25,8 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 class LongTextTest {
     private val pages = mapOf(
         R.id.menu_appearance to R.id.page_appearance, R.id.menu_keyboard to R.id.page_keyboard, R.id.menu_feel to R.id.page_appearance,
-        R.id.menu_input to R.id.page_input, R.id.menu_pen to R.id.page_pen, R.id.menu_language to R.id.page_language,
-        R.id.menu_system to R.id.page_system, R.id.menu_log to R.id.page_log,
+        R.id.menu_pick to R.id.page_pick, R.id.menu_quick to R.id.page_quick, R.id.menu_pen to R.id.page_pen, R.id.menu_language to R.id.page_language,
+        R.id.menu_about to R.id.page_about, R.id.menu_records to R.id.page_records,
     )
 
     private val innerPages = listOf(
@@ -38,7 +38,7 @@ class LongTextTest {
     private val editorPages = listOf(
         listOf(R.string.theme_section_shelf), listOf(R.string.theme_section_quick), listOf(R.string.theme_section_share),
         listOf(R.string.theme_tab_background), listOf(R.string.theme_tab_background, R.string.theme_section_pattern),
-        listOf(R.string.theme_tab_background, R.string.theme_section_frame), listOf(R.string.theme_tab_background, R.string.theme_section_spacing),
+        listOf(R.string.theme_tab_background, R.string.theme_section_frame),
         listOf(R.string.theme_tab_keys), listOf(R.string.theme_tab_keys, R.string.theme_section_key_depth),
         listOf(R.string.theme_tab_keys, R.string.theme_section_key_colors), listOf(R.string.theme_tab_keys, R.string.theme_section_key_border),
         listOf(R.string.theme_tab_text), listOf(R.string.theme_tab_text, R.string.theme_section_size),

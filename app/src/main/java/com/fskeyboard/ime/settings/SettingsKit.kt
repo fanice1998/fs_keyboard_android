@@ -391,6 +391,7 @@ internal class SettingsCard(context: Context) : LinearLayout(context) {
 /** A row that leads to another page. */
 internal class SettingsLink(context: Context, id: Int, icon: Int, val name: String, onClick: () -> Unit) : LinearLayout(context) {
     private val note = SettingsKit.note(context)
+    private val now = SettingsKit.note(context).apply { toned(TonePart.TEXT) { setTextColor(it.accent) } }
 
     init {
         this.id = id
@@ -404,9 +405,10 @@ internal class SettingsLink(context: Context, id: Int, icon: Int, val name: Stri
         setOnClickListener { onClick() }
         if (icon != 0) addView(SettingsKit.iconCap(context, icon), SettingsKit.iconCapSize(context))
         val words = SettingsKit.column(context)
-        words.addView(SettingsKit.name(context, name))
+        words.addView(NameAndValue(context, SettingsKit.name(context, name), now), SettingsKit.fullWidth())
         words.addView(note)
         note.visibility = GONE
+        now.visibility = GONE
         addView(words, LayoutParams(0, WRAP_CONTENT, 1f))
         addView(SettingsKit.chevron(context), LayoutParams(context.dp(20), context.dp(20)).apply { marginStart = context.dp(8) })
     }
@@ -417,6 +419,51 @@ internal class SettingsLink(context: Context, id: Int, icon: Int, val name: Stri
             note.text = value
             note.visibility = if (value.isEmpty()) GONE else VISIBLE
         }
+
+    /** How it stands now, at the end of the line with the name. */
+    var value: String
+        get() = now.text.toString()
+        set(value) {
+            now.text = value
+            now.visibility = if (value.isEmpty()) GONE else VISIBLE
+        }
+}
+
+/** [name], and [value] at the end of the same line. When there is no room for both, the value goes under the name. */
+internal class NameAndValue(context: Context, private val name: TextView, private val value: TextView) : ViewGroup(context) {
+    private val gap = context.dp(12)
+
+    init {
+        addView(name)
+        addView(value)
+    }
+
+    private fun beside(width: Int): Boolean = name.measuredWidth + gap + value.measuredWidth <= width
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val width = MeasureSpec.getSize(widthMeasureSpec)
+        val across = MeasureSpec.makeMeasureSpec(width, MeasureSpec.AT_MOST)
+        val down = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+        name.measure(across, down)
+        if (value.visibility == GONE) return setMeasuredDimension(width, name.measuredHeight)
+        value.measure(across, down)
+        val height = if (beside(width)) maxOf(name.measuredHeight, valueTop() + value.measuredHeight) else name.measuredHeight + value.measuredHeight
+        setMeasuredDimension(width, height)
+    }
+
+    /** The two stand on one line of writing, though the value is smaller. */
+    private fun valueTop(): Int = (name.baseline - value.baseline).coerceAtLeast(0)
+
+    override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
+        val rtl = layoutDirection == LAYOUT_DIRECTION_RTL
+        fun put(view: View, atEnd: Boolean, top: Int) {
+            val left = if (atEnd != rtl) width - view.measuredWidth else 0
+            view.layout(left, top, left + view.measuredWidth, top + view.measuredHeight)
+        }
+        put(name, atEnd = false, top = 0)
+        if (value.visibility == GONE) return
+        if (beside(width)) put(value, atEnd = true, top = valueTop()) else put(value, atEnd = false, top = name.measuredHeight)
+    }
 }
 
 /** A row with a check mark while it is the chosen one. A screen reader says it as a radio button. */
@@ -602,6 +649,15 @@ internal class SettingsPageView(context: Context, id: Int, title: String?, onBac
     private val body = LinearLayout(context)
     private val landscape = SettingsKit.isLandscape(context)
     private var titleView: TextView? = null
+    private val askView = SettingsKit.note(context).apply { visibility = GONE }
+
+    /** The question this page answers, under the title. */
+    var asks: String
+        get() = askView.text.toString()
+        set(value) {
+            askView.text = value
+            askView.visibility = if (value.isEmpty()) GONE else VISIBLE
+        }
 
     var title: String
         get() = titleView?.text?.toString().orEmpty()
@@ -622,8 +678,12 @@ internal class SettingsPageView(context: Context, id: Int, title: String?, onBac
             }
             val name = SettingsKit.title(context, title, 20f)
             name.setPadding(context.dp(if (onBack == null) 0 else 6), 0, 0, 0)
+            askView.setPadding(name.paddingLeft, 0, 0, 0)
             titleView = name
-            header.addView(name, LayoutParams(0, WRAP_CONTENT, 1f))
+            val words = SettingsKit.column(context)
+            words.addView(name, SettingsKit.fullWidth())
+            words.addView(askView, SettingsKit.fullWidth())
+            header.addView(words, LayoutParams(0, WRAP_CONTENT, 1f))
             addView(header, SettingsKit.fullWidth())
         }
         val edge = context.dp(SettingsKit.EDGE_DP)

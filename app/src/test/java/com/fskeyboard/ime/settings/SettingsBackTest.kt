@@ -26,7 +26,9 @@ class SettingsBackTest {
     fun everyPageLeadsToTheMenuOneLevelAtATime() {
         assertNull(SettingsPage.ROOT.parent)
         assertEquals(SettingsPage.PEN, SettingsPage.GESTURES.parent)
-        assertEquals(SettingsPage.KEYBOARD, SettingsPage.DIRECTIONS.parent)
+        assertEquals(SettingsPage.QUICK, SettingsPage.DIRECTIONS.parent)
+        assertEquals(SettingsPage.RECORDS, SettingsPage.PRIVACY.parent)
+        assertEquals(SettingsPage.ABOUT, SettingsPage.LICENCES.parent)
         assertEquals(SettingsPage.LICENCES, SettingsPage.LICENCE_TEXT.parent)
         for (page in SettingsPage.values()) {
             var at: SettingsPage = page

@@ -22,7 +22,7 @@ Android 不會自動把繁體給簡體手機用，所以建置時 `chineseForAll
 
 1. 把 `values/strings.xml` 複製成 `values-ja/strings.xml`，翻譯每一句，拿掉 `translatable="false"` 的幾行，`language_tag` 寫 `ja`。複數要寫那個語言用到的每一種。
 2. 在 `values/strings.xml` 加 `language_ja`，寫這個語言自己的名字「日本語」。
-3. 在 `AppLanguage` 加一行。設定的「語言」頁就會多一個選項。
+3. 在 `AppLanguage` 加一行。設定的「介面語言」頁就會多一個選項。
 4. 在 `res/xml/locales_config.xml` 加一行，Android 13 以上的系統設定也會列出來。
 
 少翻一句、多一句、`%1$s` 對不上，或漏了第 3、4 步，`TranslationTest` 會失敗。
@@ -38,4 +38,4 @@ Android 不會自動把繁體給簡體手機用，所以建置時 `chineseForAll
 
 ## 怎麼決定用哪種語言
 
-設定的「語言」可以選「跟手機一樣」或指定一種，設定頁和鍵盤一起換，打字的語言不變。Android 13 以上由系統記住，和系統設定裡這個 App 的語言是同一個設定。更舊的手機由 `KeyboardPreferences` 記住，`InterfaceLanguage` 把它套到設定頁和鍵盤。
+設定的「介面語言」可以選「跟手機一樣」或指定一種，設定頁和鍵盤一起換，打字的語言不變。Android 13 以上由系統記住，和系統設定裡這個 App 的語言是同一個設定。更舊的手機由 `KeyboardPreferences` 記住，`InterfaceLanguage` 把它套到設定頁和鍵盤。
