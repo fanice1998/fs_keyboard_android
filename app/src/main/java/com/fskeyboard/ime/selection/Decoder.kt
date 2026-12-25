@@ -34,6 +34,9 @@ internal interface Decoder {
     /** Whether the lexicon has a word that is this one syllable. */
     fun isSyllable(syllable: SyllableReading): Boolean
 
+    /** Reads glides beside this decoder, on a thread of the caller's. Null when it has no words to do it with. */
+    fun glideWords(): GlideWords? = null
+
     /** The reading changed or is gone, so a [decode] still running is stale. */
     fun cancel()
 
@@ -49,6 +52,12 @@ internal class DecodeQuery(
     val learned: String? = null,
     /** What the same keys could mean when some of them were slips. Null looks up the typed reading only. */
     val slips: KeyReadings? = null,
+    /**
+     * What the glides in the reading can stand for, or null when it was all typed. The syllables of a glide in
+     * [reading] are only the first guess, so the others count as much as their cost says. A syllable that no span
+     * covers was typed.
+     */
+    val glide: KeyReadings? = null,
     val deadlineNs: Long = Long.MAX_VALUE,
 )
 
@@ -73,6 +82,18 @@ internal data class KeySpan(val from: Int, val until: Int, val syllables: List<S
 
 /** One syllable some keys can stand for, and how unlikely the slips are that it takes: ln, below 0. */
 internal data class SyllableAlt(val syllable: SyllableReading, val log: Double)
+
+/** Finds the words of a glide while the finger still moves. One instance belongs to one thread, which need not be the editor's. */
+internal interface GlideWords {
+    /**
+     * Sentences for the syllables [front], which are open and stay as they are, and a glide behind them, best first.
+     * The spans of [glide] count their places from its start.
+     */
+    fun read(front: List<SyllableReading>, glide: KeyReadings, context: String): List<GlideSentence>
+}
+
+/** [text] is the whole sentence, [syllables] what the glide alone was read as. */
+internal class GlideSentence(val text: String, val syllables: List<SyllableReading>)
 
 /**
  * Drops the open bopomofo from the end of the editor text. The cursor sits inside

@@ -37,6 +37,8 @@ internal class SelectionRequest(
     val cause: Cause = Cause.TYPE,
     /** When the key went down, on [System.nanoTime]. 0 starts the budget now. */
     val startedNs: Long = 0L,
+    /** What the glides in [reading] can stand for, see [DecodeQuery.glide]. */
+    val glide: KeyReadings? = null,
 )
 
 /**
@@ -106,7 +108,7 @@ internal class ZhuyinSelection(
         val row = look(request)
         if (request.cause == Cause.DELETE && slips != null) {
             later?.arm(DELETE_SETTLE_MS) {
-                val again = { onUpdate(look(SelectionRequest(request.reading))) }
+                val again = { onUpdate(look(SelectionRequest(request.reading, glide = request.glide))) }
                 // A hold is about to start. The full lookup now would only delay its first repeat.
                 if (deleteKeyDown()) owed = again else again()
             }
@@ -147,6 +149,11 @@ internal class ZhuyinSelection(
 
     private fun look(request: SelectionRequest): SelectionResult {
         val row = decode(request)
+        if (request.glide != null) {
+            // Many syllables come at once, and they are only guesses. There is no front to keep still.
+            stable?.clear()
+            return row
+        }
         return stable?.typed(request.reading, row) ?: row
     }
 
@@ -164,15 +171,16 @@ internal class ZhuyinSelection(
                     reading = reading,
                     context = before,
                     learned = picks.recall(reading.joinToString("") { it.marked }, before),
-                    slips = if (request.cause == Cause.DELETE) null else attempt(null) { slips?.invoke(reading) },
+                    slips = if (request.cause == Cause.DELETE || request.glide != null) null else attempt(null) { slips?.invoke(reading) },
+                    glide = request.glide,
                     deadlineNs = started + keyBudgetNs,
                 ),
-            ) { better -> improve(row(reading, better, shorter)) }
+            ) { better -> improve(row(request, better, shorter)) }
         }
         if (decoded.sentences.isEmpty()) {
             return SelectionResult(listOf(literal(reading)), rankLocked = true, reorder = decoded.note)
         }
-        return row(reading, decoded, shorter)
+        return row(request, decoded, shorter)
     }
 
     private fun improve(row: SelectionResult) {
@@ -199,8 +207,10 @@ internal class ZhuyinSelection(
         return removed
     }
 
-    private fun row(reading: List<SyllableReading>, decoded: Decoded, shorter: List<Candidate>): SelectionResult {
-        val long = reading.size >= LONG_READING_SYLLABLES && !isAbbreviated(reading.map { it.body })
+    private fun row(request: SelectionRequest, decoded: Decoded, shorter: List<Candidate>): SelectionResult {
+        val reading = request.reading
+        // Behind a glide the sentences differ in what was meant, which no word for the front could put right.
+        val long = request.glide == null && reading.size >= LONG_READING_SYLLABLES && !isAbbreviated(reading.map { it.body })
         val sentences = if (long) decoded.sentences.take(LONG_SENTENCE_LIMIT) else decoded.sentences
         return SelectionResult(
             candidates = sentences.map { word(it.text, it.reading, reading.size) } +

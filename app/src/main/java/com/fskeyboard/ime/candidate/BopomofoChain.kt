@@ -129,8 +129,11 @@ internal class BopomofoChain {
         }
     }
 
-    /** [nearby] is the touch model for this key; empty when the key did not come from a touch. */
-    fun append(ch: Char, nearby: List<NearbyKey> = emptyList()): Boolean {
+    /**
+     * [nearby] is the touch model for this key; empty when the key did not come from a touch.
+     * [apart] says that the last syllable is finished without a tone, so only a tone still goes to it.
+     */
+    fun append(ch: Char, nearby: List<NearbyKey> = emptyList(), apart: Boolean = false): Boolean {
         val kind = ZhuyinPhonology.classify(ch) ?: return false
         if (kind == ZhuyinClass.TONE) {
             if (syllables.isEmpty() || syllables.last().isEmpty()) return false
@@ -138,7 +141,7 @@ internal class BopomofoChain {
             presses.last() += PressedKey(ch, nearby)
             return true
         }
-        if (syllables.isNotEmpty() && tones.last() == ZhuyinTone.NONE && canExtend(syllables.last(), ch)) {
+        if (!apart && syllables.isNotEmpty() && tones.last() == ZhuyinTone.NONE && canExtend(syllables.last(), ch)) {
             syllables.last().append(ch)
             touches.last().add(nearby)
             presses.last() += PressedKey(ch, nearby)

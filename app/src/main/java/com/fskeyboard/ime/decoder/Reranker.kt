@@ -29,7 +29,7 @@ internal class Reranker(private val vocabulary: RerankVocabulary, private val pr
         if (syllables > LONGEST || syllables == 1 && context.isEmpty()) return null
         val typed = proposal.typed
         if (typed.any { it.text.length() != syllables }) return null
-        val slipped = proposal.slipped.take(SLIPS)
+        val slipped = proposal.slipped.take(if (reading.glided == null) SLIPS else SentenceEngine.SENTENCES)
             .filter { RerankInput.canAsk(vocabulary, it.text, it.text.length()) }
             .groupBy { it.text.length() }
             .toSortedMap(compareBy({ it != syllables }, { it }))

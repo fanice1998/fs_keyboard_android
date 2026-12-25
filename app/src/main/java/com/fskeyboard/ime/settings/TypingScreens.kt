@@ -10,6 +10,7 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
 import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
+import com.fskeyboard.ime.glide.GlidePause
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
 import com.fskeyboard.ime.keyboard.ComputerKeyMap
@@ -61,6 +62,7 @@ internal class QuickScreen(
     override val view = pageOf(SettingsCategory.QUICK, R.id.page_quick, onBack)
     private lateinit var mailOtp: Switch
     private lateinit var directions: SettingsLink
+    private lateinit var glideEnglish: Switch
 
     init {
         view.section(R.string.settings_group_clipboard) {
@@ -85,6 +87,24 @@ internal class QuickScreen(
                 }
             }
         }
+        view.section(R.string.settings_group_glide) {
+            card {
+                switch(R.id.glide_zhuyin_switch, R.string.glide_zhuyin_switch, R.string.glide_zhuyin_summary, prefs.glideZhuyin()) {
+                    prefs.setGlideZhuyin(it)
+                }
+                glideEnglish = switch(R.id.glide_english_switch, R.string.glide_english_switch, 0, prefs.glideEnglish()) {
+                    prefs.setGlideEnglish(it)
+                }
+                choice(
+                    R.id.glide_pause_choice, R.string.glide_pause_label, R.string.glide_pause_summary,
+                    listOf(R.string.glide_pause_short, R.string.glide_pause_middle, R.string.glide_pause_long).map(::s),
+                    prefs.glidePause().ordinal,
+                ) { prefs.setGlidePause(GlidePause.entries[it]) }
+                switch(R.id.glide_trail_switch, R.string.glide_trail_switch, R.string.glide_trail_summary, prefs.glideTrail()) {
+                    prefs.setGlideTrail(it)
+                }
+            }
+        }
         view.section(R.string.settings_group_shortcuts) {
             card {
                 switch(
@@ -93,6 +113,7 @@ internal class QuickScreen(
                 ) {
                     prefs.setComputerKeys(it)
                     showDirections()
+                    showGlideEnglish()
                 }
                 directions = link(R.id.computer_keys_row, 0, R.string.computer_keys_row) { openDirections() }
             }
@@ -103,6 +124,15 @@ internal class QuickScreen(
     override fun onShown() {
         showMailOtp()
         showDirections()
+        showGlideEnglish()
+    }
+
+    /** With the shortcuts on, a swipe over an English key sends one of them. */
+    private fun showGlideEnglish() {
+        val taken = prefs.computerKeys()
+        val note = if (taken) R.string.glide_english_taken else R.string.glide_english_summary
+        glideEnglish.text = SettingsKit.nameAndNote(activity, s(R.string.glide_english_switch), s(note))
+        glideEnglish.isEnabled = !taken
     }
 
     private fun showDirections() {

@@ -4,6 +4,7 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.selection.DecodeQuery
 import com.fskeyboard.ime.selection.Decoded
 import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.GlideWords
 
 /**
  * One decoder for the whole process. Android ends the keyboard's service whenever the user switches to
@@ -58,6 +59,8 @@ internal class SharedDecoder(private val open: (onReady: () -> Unit) -> Decoder)
         override fun readingsOf(word: String): List<String> = shared?.readingsOf(word).orEmpty()
 
         override fun isSyllable(syllable: SyllableReading): Boolean = shared?.isSyllable(syllable) == true
+
+        override fun glideWords(): GlideWords? = shared?.glideWords()
 
         override fun cancel() {
             shared?.cancel()

@@ -58,6 +58,10 @@
     <item name="full_width_switch" type="id" />
     <item name="zhuyin_computer_layout_switch" type="id" />
     <item name="latin_top_number_row_switch" type="id" />
+    <item name="glide_zhuyin_switch" type="id" />
+    <item name="glide_english_switch" type="id" />
+    <item name="glide_pause_choice" type="id" />
+    <item name="glide_trail_switch" type="id" />
     <item name="latin_computer_keys_switch" type="id" />
     <item name="computer_keys_row" type="id" />
     <item name="computer_key_pad" type="id" />

@@ -19,6 +19,9 @@ import com.fskeyboard.ime.keyboard.ZhuyinCorrector
 import com.fskeyboard.ime.keyboard.ZhuyinPhonology
 import com.fskeyboard.ime.compose.ZhuyinHost
 import com.fskeyboard.ime.engine.EngineSnapshot
+import com.fskeyboard.ime.glide.GlideHost
+import com.fskeyboard.ime.glide.GlideStroke
+import com.fskeyboard.ime.glide.GlideTyping
 import com.fskeyboard.ime.keyboard.ComputerKey
 import com.fskeyboard.ime.keyboard.ComputerModifiers
 import com.fskeyboard.ime.keyboard.CursorMotion
@@ -49,8 +52,10 @@ import com.fskeyboard.ime.otp.otpHint
 import com.fskeyboard.ime.otp.takesLetters
 import com.fskeyboard.ime.selection.Decoder
 import com.fskeyboard.ime.selection.DelayedJob
+import com.fskeyboard.ime.selection.KeyReadings
 import com.fskeyboard.ime.selection.PickMemory
 import com.fskeyboard.ime.selection.ZhuyinSelection
+import com.fskeyboard.ime.selection.withoutOpenReading
 import com.fskeyboard.ime.session.EditorSession
 import com.fskeyboard.ime.session.lastCharacterLength
 import com.fskeyboard.ime.settings.KeyboardPreferences
@@ -96,6 +101,10 @@ internal class CandidateController(
     holdSentenceFront: Boolean = false,
     /** What a chip says, in the language of the interface now. The second value goes into the text. */
     private val words: (Int, String) -> String = { id, part -> context.getString(id, part) },
+    /** Opens a packaged file. Unit tests have no assets. */
+    private val openAsset: (String) -> java.io.InputStream = { context.assets.open(it) },
+    /** Where glides over the letter keys are read. Null is a thread of their own. */
+    glideRunner: ((Runnable) -> Unit)? = null,
     /** Width of a text under a glide. Null measures with a Paint, which unit tests do not have. */
     private val glideWidth: ((String) -> Float)? = null,
 ) {
@@ -199,7 +208,7 @@ internal class CandidateController(
         onPresented = { onUi(ui(it)) },
     )
     private val syllableTable: SyllableTable? = try {
-        context.assets.open(SyllableTable.ASSET).use { SyllableTable.read(it) }
+        openAsset(SyllableTable.ASSET).use { SyllableTable.read(it) }
     } catch (_: Exception) {
         null
     }
@@ -305,6 +314,30 @@ internal class CandidateController(
         home == KeyboardMode.LATIN && EnglishInputPolicy.shouldCompose(editorInfo())
     }
     private val numberState = NumberStateController { commit(it) }
+    /** Reads glides over the letter keys. Its thread starts with the first one. */
+    private val glideWorker = lazy {
+        Executors.newSingleThreadExecutor { job -> Thread(job, "fskeyboard-glide").apply { isDaemon = true } }
+    }
+    private val glideTyping = GlideTyping(
+        host = object : GlideHost {
+            override fun isZhuyin(): Boolean = mode == KeyboardMode.ZHUYIN
+            override fun open() = zhuyin.beforeGlide()
+            override fun context(): String = withoutOpenReading(textBeforeCursor(), zhuyin.beforeGlide())
+            override fun glideWords() = decoder?.glideWords()
+            override fun syllables(): Collection<String> = syllableTable?.tonelessSyllables.orEmpty()
+            override fun englishWords() = readAssetLines(ENGLISH_ASSET).orEmpty().mapNotNull(EnglishLexicon::countedWord)
+            override fun ownWords() = englishLexicon.userEntries().filter { it.second >= EnglishLexicon.USER_MIN_COUNT }.map { it.first }
+            override fun showGuesses(texts: List<String>) {
+                presenter.show(texts.map { Candidate(text = it, source = CandidateSource.SUGGESTION, span = 0) })
+                presenter.publish(null, mode, base)
+            }
+            override fun typeZhuyin(syllables: List<SyllableReading>, ways: KeyReadings) = zhuyin.onGlide(syllables, ways)
+            override fun typeEnglish(words: List<String>) = english.glide(words)
+            override fun typedNothing() = reloadCandidates()
+        },
+        inBackground = glideRunner ?: { job -> glideWorker.value.execute(job) },
+        post = post,
+    )
     private val userEnglishFile by lazy { File(context.filesDir, LearnedFiles.ENGLISH) }
     private val symbolFile by lazy { File(context.filesDir, LearnedFiles.SYMBOLS) }
     private val emailHistoryFile by lazy { File(context.filesDir, LearnedFiles.EMAILS) }
@@ -531,6 +564,8 @@ internal class CandidateController(
     fun close() {
         closed = true
         clipChipTime.cancel()
+        glideTyping.forget()
+        if (glideWorker.isInitialized()) glideWorker.value.shutdown()
         selection.close()
         endCursor()
         if (startupFilesQueued && !startupApplied) {
@@ -542,6 +577,7 @@ internal class CandidateController(
     }
 
     fun onStartInput(restarting: Boolean) {
+        glideTyping.forget()
         dropDeletePress()
         editor.startInput()
         zhuyin.dropFixable()
@@ -623,6 +659,8 @@ internal class CandidateController(
     }
 
     fun onFinishInput() {
+        glideTyping.settle()
+        glideTyping.forget()
         dropDeletePress()
         clipChipTime.cancel()
         zhuyin.dropFixable()
@@ -648,6 +686,7 @@ internal class CandidateController(
      * does not read the field. False when there is nothing to move; the space bar then stays a tap.
      */
     fun beginCursor(): Boolean {
+        glideTyping.settle()
         spaceUndo = null
         if (!canMoveCursor()) return false
         composingCaret()?.let { target ->
@@ -770,7 +809,35 @@ internal class CandidateController(
         ""
     }
 
+    /** Whether a finger that goes on from a letter key draws words in this field. Asked for every touch, so it reads nothing. */
+    fun canGlideType(zhuyinOn: Boolean, englishOn: Boolean): Boolean = when {
+        closed || modifiers.isActive() -> false
+        mode == KeyboardMode.ZHUYIN -> zhuyinOn && !inPassword() && selection.ready
+        mode == KeyboardMode.LATIN ->
+            englishOn && EnglishInputPolicy.shouldCompose(editorInfo()) && !emailSuggest.isEmailField(editorInfo())
+        else -> false
+    }
+
+    /** A finger draws over the letter keys. [ended] when the glide is over, or a word of it. */
+    fun onGlide(stroke: GlideStroke, ended: Boolean) {
+        if (closed || !mode.isLetters) return
+        spaceUndo = null
+        zhuyin.dropFixable()
+        if (!ended) {
+            glideTyping.moving(stroke)
+            return
+        }
+        hideClipboard()
+        glideTyping.ended(stroke)
+    }
+
+    /** The glide was broken off, or the finger went back to the key it came from. */
+    fun onGlideDropped() {
+        if (!closed) glideTyping.dropped()
+    }
+
     fun onKey(action: KeyAction) {
+        glideTyping.settle()
         spaceUndo = null
         if (action !is KeyAction.Backspace && deleteHeld) {
             deleteHeld = false
@@ -957,6 +1024,7 @@ internal class CandidateController(
      * A suggestion, offered with nothing typed, is committed as it is.
      */
     fun onCandidate(candidate: Candidate) {
+        glideTyping.settle()
         // Only what was written. The clipboard and code chips show here too and go their own way.
         if (mode == KeyboardMode.HANDWRITING && candidate.source == CandidateSource.SUGGESTION) {
             hideClipboard()
@@ -1028,6 +1096,7 @@ internal class CandidateController(
      * [modeLeave] is not asked about the digit pad or a switch onto the same mode.
      */
     private fun setMode(next: KeyboardMode) {
+        glideTyping.settle()
         if (next == KeyboardMode.NUMBER || mode == KeyboardMode.NUMBER) return
         if (next == mode) return
         if (next == KeyboardMode.HANDWRITING && inPassword()) return
@@ -1101,6 +1170,7 @@ internal class CandidateController(
 
     /** A new press of the delete key, not a repeat of a hold. */
     fun beginDeletePress() {
+        glideTyping.settle()
         deleteDown = true
         editor.beginDeletePress()
     }
@@ -1707,7 +1777,7 @@ internal class CandidateController(
 
     private fun readAssetLines(name: String): List<String>? {
         return try {
-            context.assets.open(name).bufferedReader().use { it.readLines() }
+            openAsset(name).bufferedReader().use { it.readLines() }
         } catch (_: Exception) {
             null
         }
@@ -1875,6 +1945,7 @@ internal class CandidateController(
     fun commitVoice(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || closed) return
+        glideTyping.settle()
         if (english.active) english.finish(trailing = " ", takePrediction = false)
         if (mode == KeyboardMode.ZHUYIN && zhuyin.hasComposition) {
             zhuyin.finish()

@@ -14,6 +14,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.LearnedPart
+import com.fskeyboard.ime.glide.GlidePause
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.SelectionLog
 import com.fskeyboard.ime.ui.ColorSet
@@ -218,6 +219,9 @@ class ImeSettingsControlsTest {
             R.id.zhuyin_computer_layout_switch to prefs::zhuyinComputerLayout,
             R.id.latin_top_number_row_switch to prefs::latinTopNumberRow,
             R.id.full_width_switch to prefs::fullWidthSymbols,
+            R.id.glide_zhuyin_switch to prefs::glideZhuyin,
+            R.id.glide_english_switch to prefs::glideEnglish,
+            R.id.glide_trail_switch to prefs::glideTrail,
             R.id.latin_computer_keys_switch to prefs::computerKeys,
             R.id.unused_habit_switch to prefs::forgetUnusedPredictions,
             R.id.zhuyin_correction_switch to prefs::zhuyinCorrectionEnabled,
@@ -260,6 +264,26 @@ class ImeSettingsControlsTest {
             assertEquals(listOf(index), chosen())
             assertEquals(millis, prefs.clipShowMillis())
         }
+        settle()
+    }
+
+    @Test
+    fun glidingIsOffUntilSwitchedOnAndEnglishGivesWayToTheShortcuts() {
+        val prefs = KeyboardPreferences(activity)
+        assertEquals(false, prefs.glideZhuyin())
+        assertEquals(false, prefs.glideEnglish())
+        assertEquals(GlidePause.MIDDLE, prefs.glidePause())
+        val pause = activity.findViewById<ViewGroup>(R.id.glide_pause_choice)
+        pause.getChildAt(2).performClick()
+        assertEquals(GlidePause.LONG, prefs.glidePause())
+        val english = activity.findViewById<android.widget.Switch>(R.id.glide_english_switch)
+        val shortcuts = activity.findViewById<android.widget.Switch>(R.id.latin_computer_keys_switch)
+        assertTrue(english.isEnabled)
+        shortcuts.performClick()
+        assertFalse(english.isEnabled)
+        assertTrue(activity.getString(R.string.glide_english_taken) in english.text)
+        shortcuts.performClick()
+        assertTrue(english.isEnabled)
         settle()
     }
 

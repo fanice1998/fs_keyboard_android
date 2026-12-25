@@ -8,7 +8,7 @@ internal class Proposal(
     val reading: TypedReading,
     /** Sentences for what was typed, best first; those with rare words last. */
     val typed: List<Sentence>,
-    /** Sentences for the same keys with slips, best first. */
+    /** Sentences for the same keys with slips, best first. With a glide in the reading all of them are here. */
     val slipped: List<Sentence>,
     /** Words that cover the whole reading, supplement last. */
     val whole: List<FoundWord>,
@@ -30,12 +30,15 @@ internal class SentenceEngine(
     private val lattice = Lattice(pack, boosted, Lattice.Marks.NONE)
     private val withRareWords = Lattice(pack, boosted, Lattice.Marks.RARE)
     private val withSlips = Lattice(pack, boosted, Lattice.Marks.SLIPS)
+    private val withGlides = Lattice(pack, boosted, Lattice.Marks.SLIPS)
     private val search = SentenceSearch(pack)
     private val next = NextGlyphs(pack, boosted)
 
     /** [context] must not end in the open reading. */
     fun propose(reading: TypedReading, context: String): Proposal {
         val before = lookup.wordBefore(context)
+        val glided = glided(reading, before)
+        if (glided.isNotEmpty()) return Proposal(reading, emptyList(), glided, lookup.whole(reading, before))
         val common = ordered(search.best(lattice.build(reading.typed, before), Column.PLAIN, SENTENCES))
         val typed = if (common.size < SENTENCES && !reading.abbreviated) {
             common + ordered(search.best(withRareWords.build(reading.typed, before), Column.MARKED, SENTENCES - common.size))
@@ -47,8 +50,14 @@ internal class SentenceEngine(
         return Proposal(reading, typed.distinctBy { it.text }, ordered(slipped), lookup.whole(reading, before))
     }
 
-    fun reading(syllables: List<SyllableReading>, slips: KeyReadings? = null): TypedReading =
-        TypedReading(syllables, slips, pack.syllables)
+    /** Sentences for a reading with a glide in it, best first. Empty when there is none or no words fit. */
+    fun glided(reading: TypedReading, context: String): List<Sentence> = glided(reading, lookup.wordBefore(context))
+
+    private fun glided(reading: TypedReading, before: Int): List<Sentence> =
+        reading.glided?.let { ordered(search.best(withGlides.build(it, before), Column.MARKED, SENTENCES)) }.orEmpty()
+
+    fun reading(syllables: List<SyllableReading>, slips: KeyReadings? = null, glide: KeyReadings? = null): TypedReading =
+        TypedReading(syllables, slips, pack.syllables, glide)
 
     fun words(reading: TypedReading, context: String): List<String> =
         lookup.whole(reading, lookup.wordBefore(context)).filter { !it.supplement }.map { it.text }

@@ -6,7 +6,12 @@ import com.fskeyboard.ime.keyboard.isLoneInitial
 import com.fskeyboard.ime.selection.KeyReadings
 
 /** A typed reading the way the lattices need it: what its syllables stand for, and its keys when some were slips. */
-internal class TypedReading(val syllables: List<SyllableReading>, slips: KeyReadings?, index: SyllableIndex) {
+internal class TypedReading(
+    val syllables: List<SyllableReading>,
+    slips: KeyReadings?,
+    index: SyllableIndex,
+    glide: KeyReadings? = null,
+) {
     /** Some words were typed by their 聲母 only. */
     val abbreviated: Boolean = syllables.any { isLoneInitial(it.body) }
 
@@ -41,6 +46,24 @@ internal class TypedReading(val syllables: List<SyllableReading>, slips: KeyRead
             into[keys.ends[at] - 1].merge(from, listOf(choice)) { others, typed -> typed + others.filter { it.syllable != choice.syllable } }
         }
         Steps(into.map { steps -> steps.map { Step(it.key, it.value) }.sortedBy { it.from } }, abbreviated)
+    }
+
+    /**
+     * The places of the glides, one place for each typed syllable in between. Null without a glide. Then slips are
+     * not looked for: a glide leaves enough open. Every syllable of a glide counts as a slip, also the one shown.
+     */
+    val glided: Steps? = glide?.let { ways ->
+        val into = Array(maxOf(ways.ends.lastOrNull() ?: 0, ways.spans.maxOfOrNull { it.until } ?: 0)) { ArrayList<Step>() }
+        for (span in ways.spans) {
+            into[span.until - 1] += Step(span.from, span.syllables.map { way ->
+                Choice(way.syllable, index.pattern(way.syllable, initialOnly = false), way.log.toFloat(), slip = true)
+            })
+        }
+        choices.forEachIndexed { at, choice ->
+            val from = if (at == 0) 0 else ways.ends[at - 1]
+            if (ways.spans.none { it.from == from && it.until == ways.ends[at] }) into[ways.ends[at] - 1] += Step(from, listOf(choice))
+        }
+        Steps(into.toList(), abbreviated)
     }
 
     /** As typed: glyphs and tone marks. */

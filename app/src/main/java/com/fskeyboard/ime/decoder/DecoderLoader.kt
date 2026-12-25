@@ -81,7 +81,7 @@ internal class DecoderLoader(
                 val pack = WordPack(data.pack())
                 val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
                 post(Runnable {
-                    decoder.open(engine)
+                    decoder.open(engine) { SentenceEngine(WordPack(data.pack()), data.boosts(), data.extraWords()) }
                     if (decoder.ready) onReady()
                 })
                 val reranker = Reranker(data.vocabulary(), WordProtection(pack, data.protections()))

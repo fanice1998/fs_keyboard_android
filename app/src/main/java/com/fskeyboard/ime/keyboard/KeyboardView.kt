@@ -23,6 +23,11 @@ import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.usesCenterCandidates
+import com.fskeyboard.ime.glide.GlidePause
+import com.fskeyboard.ime.glide.GlideStroke
+import com.fskeyboard.ime.glide.GlideTracker
+import com.fskeyboard.ime.glide.GlideTrail
+import com.fskeyboard.ime.glide.Spot
 import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.traced
 import com.fskeyboard.ime.ui.AppearanceImageCache
@@ -153,6 +158,21 @@ internal class KeyboardView(context: Context) : View(context) {
      * Returns whether the snapped caret moved.
      */
     var onCursorGlide: (dxPx: Float, dyPx: Float) -> Boolean = { _, _ -> false }
+
+    /** Whether a finger that goes on from a letter key draws words. Asked at every touch on a letter. */
+    var glideAllowed: () -> Boolean = { false }
+
+    /** A finger draws words. True when it lifted, or passed the space bar behind a word. */
+    var onGlide: (GlideStroke, ended: Boolean) -> Unit = { _, _ -> }
+
+    /** A glide was broken off. */
+    var onGlideDropped: () -> Unit = {}
+
+    /** How long a resting finger ends a syllable. */
+    var glidePauseMs: Long = GlidePause.DEFAULT.millis
+
+    /** Whether a line follows the gliding finger. */
+    var glideTrailShown: Boolean = true
 
     /** The keys are blank and the candidate bar should fade while this is true. */
     var onTrackpadActive: (Boolean) -> Unit = {}
@@ -412,6 +432,16 @@ internal class KeyboardView(context: Context) : View(context) {
     private var voiceArmed = false
     private var swipe: KeySwipe? = null
     private var swipeDirection: SwipeDirection? = null
+    /** The finger on a letter key, as long as it may still draw words, and the key it is over when it does. */
+    private var glide: GlideTracker? = null
+    private var glideOver: KeyBox? = null
+    private var glideKeys: Map<Char, Spot> = emptyMap()
+    private var glideUnit = 0f
+    private var glideShift = ShiftMode.OFF
+    private var glideGuessedAt = 0L
+    private val glideTrail = GlideTrail()
+    private val glideRest = Runnable { restGlide() }
+
     private var backspaceSent = false
 
     /** [onDeletePress] or [onDeleteHold] ran and [onDeleteRelease] has not yet. */
@@ -786,6 +816,9 @@ internal class KeyboardView(context: Context) : View(context) {
     override fun onDetachedFromWindow() {
         releaseAllHolds()
         stopRepeat()
+        glide = null
+        removeCallbacks(glideRest)
+        glideTrail.clear()
         previewFramePosted = false
         endPreview(linger = false)
         animFace = null
@@ -820,7 +853,7 @@ internal class KeyboardView(context: Context) : View(context) {
             val faceArmed = faceKey != null && faceKey in armedComputerKeys
             val lockHeld = box.spec.holdKey in lockedComputerKeys ||
                 box.spec.swipes.values.any { it in lockedComputerKeys }
-            val pressed = !trackpad && (box == down || box.spec.highlighted || marked || faceArmed || lockHeld)
+            val pressed = !trackpad && (box == down || box == glideOver || box.spec.highlighted || marked || faceArmed || lockHeld)
             val stockFace = when {
                 trackpad -> palette.key
                 pressed -> palette.keyPressed
@@ -1029,6 +1062,7 @@ internal class KeyboardView(context: Context) : View(context) {
             MotionEvent.ACTION_MOVE -> {
                 if (moveSpace(event)) return true
                 if (moveSwipe(event)) return true
+                if (moveGlide(event)) return true
                 val box = down ?: return true
                 val index = event.findPointerIndex(downPointer)
                 if (index >= 0 && heldBox(box, event.getX(index), event.getY(index)) != box) {
@@ -1045,6 +1079,10 @@ internal class KeyboardView(context: Context) : View(context) {
                     return true
                 }
                 if (pointer != downPointer) return true
+                if (glide?.gliding == true) {
+                    endGlide(event.getX(index), event.getY(index), event.eventTime)
+                    return true
+                }
                 if (onLetterPick != null) {
                     val box = down
                     val token = box?.spec?.let { swipeKeyToken(it) }
@@ -1054,7 +1092,10 @@ internal class KeyboardView(context: Context) : View(context) {
                     return true
                 }
                 val box = down
-                val released = if (box == null) {
+                val released = if (glide != null) {
+                    // It went too short a way to draw anything, so it is still the tap it began as.
+                    box
+                } else if (box == null) {
                     hit(event.getX(index), event.getY(index))
                 } else {
                     heldBox(box, event.getX(index), event.getY(index))
@@ -1128,6 +1169,7 @@ internal class KeyboardView(context: Context) : View(context) {
             onDeletePress()
         }
         if (spec?.action != KeyAction.Space) lastSpaceTapAt = VoiceGesture.NONE
+        if (!hasSwipes) startGlide(x, y, eventTime)
         when {
             spec?.action == KeyAction.Space -> {
                 voiceArmed = VoiceGesture.armed(lastSpaceTapAt, eventTime)
@@ -1196,6 +1238,136 @@ internal class KeyboardView(context: Context) : View(context) {
         endPreview(linger = false)
         onTrackpadActive(true)
         invalidate()
+    }
+
+    /** Watches a finger that went down on a letter key, in case it draws words. */
+    private fun startGlide(x: Float, y: Float, eventTime: Long) {
+        val letter = glideLetter(down?.spec ?: return) ?: return
+        if (letter !in glideKeys || !glideAllowed()) return
+        glideShift = shiftLock.mode
+        glide = if (mode == KeyboardMode.ZHUYIN) {
+            GlideTracker(glideUnit, x, y, eventTime, pauseMs = glidePauseMs)
+        } else {
+            GlideTracker(glideUnit, x, y, eventTime, onSpaceBar = ::onSpaceBar)
+        }
+    }
+
+    /** The glyph or lowercase letter of a key that can be part of a word. A tone is marked by a tap. */
+    private fun glideLetter(spec: KeySpec): Char? = when (val action = spec.action) {
+        is KeyAction.Bopomofo -> action.label.singleOrNull()?.takeIf { ZhuyinPhonology.classify(it).let { kind -> kind != null && kind != ZhuyinClass.TONE } }
+        is KeyAction.Character -> action.value.lowercaseChar().takeIf { mode == KeyboardMode.LATIN && it in 'a'..'z' }
+        else -> null
+    }
+
+    /** Letters end close above the space bar, so its upper edge does not count. */
+    private fun onSpaceBar(x: Float, y: Float): Boolean = boxes.any { box ->
+        box.spec.action == KeyAction.Space && x >= box.rect.left && x < box.rect.right &&
+            y >= box.rect.top + box.rect.height() * SPACE_BAR_EDGE
+    }
+
+    /** True while this finger may draw words, so leaving the key does not cancel it. */
+    private fun moveGlide(event: MotionEvent): Boolean {
+        val track = glide ?: return false
+        val index = event.findPointerIndex(downPointer)
+        if (index < 0) return false
+        for (at in 0 until event.historySize) {
+            glideTo(track, event.getHistoricalX(index, at), event.getHistoricalY(index, at), event.getHistoricalEventTime(at))
+        }
+        glideTo(track, event.getX(index), event.getY(index), event.eventTime)
+        if (!track.gliding) return true
+        if (glideTrailShown) glideTrail.moved()
+        overKey(boxes.firstOrNull { it.rect.contains(event.getX(index), event.getY(index)) })
+        waitForRest(track)
+        if (event.eventTime - glideGuessedAt >= GUESS_EVERY_MS) {
+            glideGuessedAt = event.eventTime
+            strokeOf(track, toSpace = false)?.let { onGlide(it, false) }
+        }
+        return true
+    }
+
+    private fun glideTo(track: GlideTracker, x: Float, y: Float, time: Long) {
+        val began = !track.gliding
+        track.move(x, y, time, leftKey = down?.rect?.contains(x, y) != true)
+        if (began && track.gliding) beginGlide(track, time)
+        track.finishedWord?.let { word ->
+            tick()
+            glideWord(word)
+        }
+    }
+
+    private fun beginGlide(track: GlideTracker, time: Long) {
+        stopRepeat()
+        endPreview(linger = false)
+        down = null
+        glideGuessedAt = time
+        if (glideTrailShown) {
+            glideTrail.setBounds(0, 0, width, height)
+            glideTrail.follow(track, glideUnit, trailInk())
+            overlay.remove(glideTrail)
+            overlay.add(glideTrail)
+        }
+        invalidate()
+    }
+
+    /** The theme's accent, whatever color its key effects have. Worked out here because a plain theme has no effect color. */
+    private fun trailInk(): Int = paintResolved.palette.run { VisibleInk.of(accent, listOf(key, background)) }
+
+    /** The key under a gliding finger is drawn pressed. */
+    private fun overKey(box: KeyBox?) {
+        val next = box?.takeIf { glideLetter(it.spec) != null }
+        if (glideOver == next) return
+        glideOver = next
+        invalidate()
+    }
+
+    private fun waitForRest(track: GlideTracker) {
+        removeCallbacks(glideRest)
+        val due = track.restDue() ?: return
+        postDelayed(glideRest, maxOf(0L, due - SystemClock.uptimeMillis()))
+    }
+
+    /** The finger stopped moving, so no event says that it rests. */
+    private fun restGlide() {
+        val track = glide ?: return
+        if (!track.rest(SystemClock.uptimeMillis())) return
+        tick()
+        if (glideTrailShown) glideTrail.moved()
+        strokeOf(track, toSpace = false)?.let { onGlide(it, false) }
+    }
+
+    private fun strokeOf(track: GlideTracker, toSpace: Boolean): GlideStroke? {
+        if (mode == KeyboardMode.ZHUYIN) return GlideStroke(track.path(), glideKeys)
+        return track.word(toSpace)?.let { GlideStroke(it.path, glideKeys, it.fromSpace, it.toSpace, glideShift) }
+    }
+
+    /** A word is done. The next one is only a capital with caps lock. */
+    private fun glideWord(word: GlideTracker.Word) {
+        onGlide(GlideStroke(word.path, glideKeys, word.fromSpace, word.toSpace, glideShift), true)
+        if (glideShift == ShiftMode.ONCE) glideShift = ShiftMode.OFF
+    }
+
+    /** The finger lifted, or another one came down, which ends the glide just the same. */
+    private fun endGlide(x: Float, y: Float, eventTime: Long) {
+        val track = glide ?: return
+        glideTo(track, x, y, eventTime)
+        val last = strokeOf(track, toSpace = false)
+        val shifted = shiftLock.mode == ShiftMode.ONCE && glideShift == ShiftMode.OFF || last?.shift == ShiftMode.ONCE
+        glide = null
+        release()
+        if (last != null) onGlide(last, true) else onGlideDropped()
+        if (shifted && shiftLock.releaseOnce()) rebuild()
+    }
+
+    private fun clearGlide() {
+        val dropped = glide?.gliding == true
+        glide = null
+        removeCallbacks(glideRest)
+        if (glideOver != null) {
+            glideOver = null
+            invalidate()
+        }
+        glideTrail.fadeOut { overlay.remove(glideTrail) }
+        if (dropped) onGlideDropped()
     }
 
     /**
@@ -1298,6 +1470,10 @@ internal class KeyboardView(context: Context) : View(context) {
      * A modifier that is already held stays down. A key the hold timer already sent is not sent again.
      */
     private fun commitHeld(eventTime: Long) {
+        glide?.takeIf { it.gliding }?.let { track ->
+            endGlide(track.x(track.count - 1), track.y(track.count - 1), eventTime)
+            return
+        }
         if (trackpad) {
             release()
             return
@@ -1393,6 +1569,7 @@ internal class KeyboardView(context: Context) : View(context) {
         burstShift = false
         releaseHold(downPointer)
         stopRepeat()
+        clearGlide()
         voiceArmed = false
         removeCallbacks(holdTrackpad)
         val wasTracking = trackpad
@@ -1785,6 +1962,11 @@ internal class KeyboardView(context: Context) : View(context) {
             val action = box.spec.action as? KeyAction.Bopomofo ?: return@mapNotNull null
             val face = box.touch
             KeyArea(action.label, face.centerX(), face.centerY(), face.width(), face.height())
+        }
+        val letters = boxes.mapNotNull { box -> glideLetter(box.spec)?.let { it to box.face } }
+        glideUnit = letters.firstOrNull()?.second?.width() ?: 0f
+        glideKeys = if (glideUnit <= 0f) emptyMap() else letters.associate { (letter, face) ->
+            letter to Spot(face.centerX() / glideUnit, face.centerY() / glideUnit)
         }
         rebuildDraws()
     }
@@ -2519,6 +2701,10 @@ internal class KeyboardView(context: Context) : View(context) {
     private companion object {
         const val TAG = "FsKeyboard"
         const val NO_POINTER = -1
+        /** How often a gliding finger asks for a new guess, and how much of the space bar's height is still a letter. */
+        const val GUESS_EVERY_MS = 90L
+        const val SPACE_BAR_EDGE = 0.25f
+
         /** Fraction of a full click. The slider's 60% mark. */
         const val DEFAULT_TAP_SCALE = 0.6f
 
