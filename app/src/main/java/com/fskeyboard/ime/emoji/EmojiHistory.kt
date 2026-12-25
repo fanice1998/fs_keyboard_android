@@ -35,6 +35,10 @@ internal class EmojiHistory(context: Context) {
         if (list.remove(emoji)) save(list)
     }
 
+    fun clear() {
+        prefs.edit().clear().apply()
+    }
+
     private fun save(list: List<String>) {
         val arr = JSONArray()
         list.forEach { arr.put(it) }

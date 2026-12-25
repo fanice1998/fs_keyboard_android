@@ -16,6 +16,12 @@
     <item name="page_licence_text" type="id" />
     <item name="privacy_row" type="id" />
     <item name="licences_row" type="id" />
+    <item name="clear_memory_row" type="id" />
+    <item name="clear_words" type="id" />
+    <item name="clear_typing" type="id" />
+    <item name="clear_emoji" type="id" />
+    <item name="clear_touches" type="id" />
+    <item name="clear_logs" type="id" />
     <item name="licence_text_list" type="id" />
     <item name="licence_app_row" type="id" />
     <item name="licence_apache_row" type="id" />

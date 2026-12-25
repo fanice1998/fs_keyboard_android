@@ -37,6 +37,7 @@ internal class SystemScreen(
         view.section(R.string.about_section) {
             card {
                 link(R.id.privacy_row, 0, R.string.privacy_title) { open(SettingsPage.PRIVACY) }.summary = s(R.string.privacy_row)
+                link(R.id.clear_memory_row, 0, R.string.clear_memory) { ClearMemory.ask(activity) }.summary = s(R.string.clear_memory_row)
                 link(R.id.licences_row, 0, R.string.licences_title) { open(SettingsPage.LICENCES) }.summary = s(R.string.licences_row)
             }
         }

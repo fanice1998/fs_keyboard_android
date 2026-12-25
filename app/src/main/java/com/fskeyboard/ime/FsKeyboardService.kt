@@ -49,6 +49,7 @@ import com.fskeyboard.ime.candidate.CenterCandidateView
 import com.fskeyboard.ime.candidate.usesCenterCandidates
 import com.fskeyboard.ime.candidate.CandidateWeightMenu
 import com.fskeyboard.ime.candidate.ImeUiState
+import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.candidate.clearSystemClipboard
 import com.fskeyboard.ime.emoji.EmojiHistory
 import com.fskeyboard.ime.emoji.EmojiKeyboardView
@@ -117,10 +118,11 @@ class FsKeyboardService : InputMethodService() {
     private var touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null
     private var selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null
     private var deleteLog: com.fskeyboard.ime.keyboard.DeleteLog? = null
-    private var seenDeleteClear = -1
-    private var seenGestureClear = -1
-    private var seenSelectionClear = -1
-    private var seenTouchClear = -1
+    private var seenDeleteClear = 0
+    private var seenGestureClear = 0
+    private var seenSelectionClear = 0
+    private var seenTouchClear = 0
+    private val seenLearnedClears = HashMap<LearnedPart, Int>()
     private val updater by lazy { com.fskeyboard.ime.update.AppUpdater(this) }
     private lateinit var controller: CandidateController
     private var keyboard: KeyboardView? = null
@@ -212,6 +214,14 @@ class FsKeyboardService : InputMethodService() {
         com.fskeyboard.ime.ink.InkModels.isDownloaded(com.fskeyboard.ime.ink.InkLanguage.CHINESE) {}
         notePreviousExit()
         configureWindow()
+        // Before anything is read, so that a clear from here on is seen as new.
+        KeyboardPreferences(this).let { preferences ->
+            seenTouchClear = preferences.touchLogClearCount()
+            seenSelectionClear = preferences.selectionLogClearCount()
+            seenDeleteClear = preferences.deleteLogClearCount()
+            seenGestureClear = preferences.gestureLogClearCount()
+            for (part in LearnedPart.entries) seenLearnedClears[part] = preferences.learnedClearCount(part)
+        }
         // Layer 3: the touch record stays in this app's private files and is never sent anywhere.
         val touchLog = com.fskeyboard.ime.keyboard.TouchLog(
             java.io.File(filesDir, com.fskeyboard.ime.keyboard.TouchLog.FILE_NAME),
@@ -1430,11 +1440,15 @@ class FsKeyboardService : InputMethodService() {
         logMemory()
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)
+        for (part in LearnedPart.entries) {
+            val cleared = preferences.learnedClearCount(part)
+            if (seenLearnedClears.put(part, cleared) != cleared) controller.forgetLearned(part)
+        }
         touchLog?.let { log ->
             // Settings clears the record by bumping this counter and deleting the file.
             val cleared = preferences.touchLogClearCount()
             if (seenTouchClear != cleared) {
-                if (seenTouchClear >= 0) log.clear()
+                log.clear()
                 seenTouchClear = cleared
             }
             log.recording = com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
@@ -1446,7 +1460,7 @@ class FsKeyboardService : InputMethodService() {
         selectionLog?.let { log ->
             val cleared = preferences.selectionLogClearCount()
             if (seenSelectionClear != cleared) {
-                if (seenSelectionClear >= 0) log.clear()
+                log.clear()
                 seenSelectionClear = cleared
             }
             log.recording = com.fskeyboard.ime.keyboard.SelectionLog.shouldRecord(
@@ -1459,7 +1473,7 @@ class FsKeyboardService : InputMethodService() {
         gestureLog().let { log ->
             val cleared = preferences.gestureLogClearCount()
             if (seenGestureClear != cleared) {
-                if (seenGestureClear >= 0) log.clear()
+                log.clear()
                 seenGestureClear = cleared
             }
             log.recording = preferences.gestureLogEnabled() &&
@@ -1469,7 +1483,7 @@ class FsKeyboardService : InputMethodService() {
         deleteLog?.let { log ->
             val cleared = preferences.deleteLogClearCount()
             if (seenDeleteClear != cleared) {
-                if (seenDeleteClear >= 0) log.clear()
+                log.clear()
                 seenDeleteClear = cleared
             }
             log.recording = com.fskeyboard.ime.keyboard.DeleteLog.shouldRecord(

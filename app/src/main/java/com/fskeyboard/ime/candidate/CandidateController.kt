@@ -141,7 +141,7 @@ internal class CandidateController(
 
     private val englishLexicon = EnglishLexicon()
     private val preference = CandidatePreference()
-    private val preferenceFile by lazy { File(context.filesDir, CANDIDATE_PREF_FILE) }
+    private val preferenceFile by lazy { File(context.filesDir, LearnedFiles.PREFERENCE) }
     private var spaceUndo: SpaceUndo? = null
     private val symbolFrequency = SymbolFrequency()
     private val emailSuggest = EmailSuggest()
@@ -184,7 +184,7 @@ internal class CandidateController(
         holdFront = holdSentenceFront,
         deleteKeyDown = { deleteDown },
     )
-    private val pickMemoryFile by lazy { File(context.filesDir, PICK_MEMORY_FILE) }
+    private val pickMemoryFile by lazy { File(context.filesDir, LearnedFiles.PICKS) }
     private val presenter = CandidatePresenter(
         preference = preference,
         closed = { closed },
@@ -294,9 +294,9 @@ internal class CandidateController(
         home == KeyboardMode.LATIN && EnglishInputPolicy.shouldCompose(editorInfo())
     }
     private val numberState = NumberStateController { commit(it) }
-    private val userEnglishFile by lazy { File(context.filesDir, USER_ENGLISH_FILE) }
-    private val symbolFile by lazy { File(context.filesDir, SYMBOL_FILE) }
-    private val emailHistoryFile by lazy { File(context.filesDir, EMAIL_DOMAINS_FILE) }
+    private val userEnglishFile by lazy { File(context.filesDir, LearnedFiles.ENGLISH) }
+    private val symbolFile by lazy { File(context.filesDir, LearnedFiles.SYMBOLS) }
+    private val emailHistoryFile by lazy { File(context.filesDir, LearnedFiles.EMAILS) }
     @Volatile private var englishLoaded = false
     @Volatile private var preferenceLoaded = false
     @Volatile private var symbolsLoaded = false
@@ -308,6 +308,7 @@ internal class CandidateController(
      * wipe the file the snapshot has not read yet.
      */
     @Volatile private var startupApplied = false
+    private val forgetAfterStartup = LinkedHashSet<LearnedPart>()
     @Volatile private var preferenceDirty = false
     @Volatile private var symbolsDirty = false
     @Volatile private var englishDirty = false
@@ -473,6 +474,8 @@ internal class CandidateController(
                     startupApplied = true
                     // A failed read must not flush the session-only table over the files.
                     if (merged) flushDeferredSaves()
+                    forgetAfterStartup.toList().forEach(::forgetLearned)
+                    forgetAfterStartup.clear()
                     if (closed && shutdownAfterStartup) englishWorker.shutdown()
                 }
             }
@@ -484,6 +487,33 @@ internal class CandidateController(
             loadSymbolFrequency()
             startupApplied = true
             flushDeferredSaves()
+        }
+    }
+
+    /** Settings cleared [part]: drops the copy in memory too, and what a save queued before this one wrote back. */
+    fun forgetLearned(part: LearnedPart) {
+        if (startupFilesQueued && !startupApplied) {
+            // The worker may have read the files already.
+            forgetAfterStartup += part
+            return
+        }
+        when (part) {
+            LearnedPart.WORDS -> {
+                picks.clear()
+                preference.load(emptyList())
+            }
+            LearnedPart.TYPING -> {
+                englishLexicon.forgetUser()
+                symbolFrequency.load(emptyList())
+                emailSuggest.forgetHistory()
+            }
+            // Nothing of these is kept here.
+            LearnedPart.EMOJI, LearnedPart.TOUCHES, LearnedPart.LOGS -> return
+        }
+        try {
+            englishWorker.execute { runCatching { part.deleteFiles(context.filesDir) } }
+        } catch (_: Exception) {
+            // The worker is closed, so no save is waiting either.
         }
     }
 
@@ -1633,7 +1663,7 @@ internal class CandidateController(
     /** File bytes only. Safe on the startup thread. Null lists mean "nothing to apply". */
     private fun readStartupSnapshot(): StartupSnapshot {
         // Not only after the update: an old backup can bring the file back.
-        runCatching { File(context.filesDir, OLD_SYMBOL_FILE).delete() }
+        runCatching { File(context.filesDir, LearnedFiles.OLD_SYMBOLS).delete() }
         val english = readAssetLines(ENGLISH_ASSET)
         return StartupSnapshot(
             english = english,
@@ -1945,14 +1975,6 @@ internal class CandidateController(
         const val MAX_EXTRACT = 20_000
         const val ENGLISH_CANDIDATES = 8
         const val ENGLISH_ASSET = "lexicon/english.tsv"
-        const val USER_ENGLISH_FILE = "lexicon/user_english.tsv"
-        const val CANDIDATE_PREF_FILE = "lexicon/candidate_pref.tsv"
-        const val PICK_MEMORY_FILE = "lexicon/pick_memory.tsv"
-        const val SYMBOL_FILE = "lexicon/symbols.tsv"
-
-        /** Before #229 the text of a password field got into this file too, and nothing tells the two apart. */
-        const val OLD_SYMBOL_FILE = "lexicon/symbol_freq.tsv"
-        const val EMAIL_DOMAINS_FILE = "lexicon/email_domains.tsv"
         const val FS_LEXICON_FILE = FsLexicon.FILE_NAME
 
         /** An assembled phrase has no lexicon score. Rank steps stay on [CandidatePreference]. */

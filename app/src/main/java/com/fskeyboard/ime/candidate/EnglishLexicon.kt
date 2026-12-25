@@ -86,6 +86,12 @@ internal class EnglishLexicon {
         return userWords.remove(key) != null
     }
 
+    /** Removes every learned word. */
+    fun forgetUser() {
+        userWords.clear()
+        userForms.clear()
+    }
+
     fun userEntries(): List<Pair<String, Int>> =
         userWords.entries
             .sortedByDescending { it.value }
