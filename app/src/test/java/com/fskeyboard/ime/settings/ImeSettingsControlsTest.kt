@@ -16,6 +16,9 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.keyboard.KeyboardHeight
 import com.fskeyboard.ime.keyboard.SelectionLog
+import com.fskeyboard.ime.ui.ColorSet
+import com.fskeyboard.ime.ui.ColorSets
+import com.fskeyboard.ime.ui.loadThemeSpec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -86,11 +89,11 @@ class ImeSettingsControlsTest {
         val file = File(activity.filesDir, SelectionLog.FILE_NAME)
         val clear = activity.findViewById<View>(R.id.selection_log_clear)
         file.delete()
-        tap(R.id.menu_log)
+        tap(R.id.menu_records)
         waitUntil("nothing to clear") { !clear.isEnabled }
-        activity.findViewById<View>(R.id.page_log).findViewById<View>(R.id.page_back).performClick()
+        activity.findViewById<View>(R.id.page_records).findViewById<View>(R.id.page_back).performClick()
         file.writeText("one\ntwo\n")
-        tap(R.id.menu_log)
+        tap(R.id.menu_records)
         waitUntil("two lines") { clear.isEnabled }
         val count = activity.findViewById<TextView>(R.id.selection_log_count)
         assertEquals(activity.resources.getQuantityString(R.plurals.log_count, 2, 2), count.text.toString())
@@ -126,7 +129,7 @@ class ImeSettingsControlsTest {
         }
         val all = listOf(R.id.clear_words, R.id.clear_typing, R.id.clear_emoji, R.id.clear_touches, R.id.clear_logs)
         assertEquals("a part nobody can choose", LearnedPart.entries.size, all.size)
-        tap(R.id.menu_system)
+        tap(R.id.menu_records)
 
         ask().getButton(DialogInterface.BUTTON_NEGATIVE).performClick()
         settle()
@@ -157,7 +160,7 @@ class ImeSettingsControlsTest {
 
     @Test
     fun thePrivacyPageLeadsToThePlaceToAsk() {
-        tap(R.id.menu_system)
+        tap(R.id.menu_records)
         tap(R.id.privacy_row)
         tap(R.id.privacy_mail_row)
         val mail = Shadows.shadowOf(activity).nextStartedActivity
@@ -175,8 +178,36 @@ class ImeSettingsControlsTest {
     fun theVersionIsOnTheMenu() {
         val version = activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
         assertNotEquals("", version)
-        val row = activity.findViewById<SettingsLink>(R.id.menu_system)
-        assertEquals(activity.getString(R.string.summary_version, version), row.summary)
+        val row = activity.findViewById<SettingsLink>(R.id.menu_about)
+        assertEquals(version, row.value)
+    }
+
+    /** The room beside and under the keys is in the theme. The sliders change that and nothing else. */
+    @Test
+    fun theMarginSlidersChangeTheThemeInUse() {
+        val before = loadThemeSpec(activity)
+        tap(R.id.menu_keyboard)
+        val side = activity.findViewById<SeekBar>(R.id.keyboard_side_room)
+        assertEquals(before.shape.sidePaddingDp, side.progress)
+        val listener = Shadows.shadowOf(side).onSeekBarChangeListener
+        side.progress = 7
+        listener.onProgressChanged(side, 7, true)
+        val bottom = activity.findViewById<SeekBar>(R.id.keyboard_bottom_room)
+        bottom.progress = 12
+        Shadows.shadowOf(bottom).onSeekBarChangeListener.onProgressChanged(bottom, 12, true)
+        assertEquals(before.copy(shape = before.shape.copy(sidePaddingDp = 7, bottomPaddingDp = 12)), loadThemeSpec(activity))
+    }
+
+    /** The end of the row says what is chosen, by the name it was picked by. */
+    @Test
+    fun theMenuNamesTheColorsInUse() {
+        val row = activity.findViewById<SettingsLink>(R.id.menu_appearance)
+        assertEquals("紙色", row.value)
+        KeyboardPreferences(activity).setThemeSpec(ColorSets.apply(loadThemeSpec(activity), ColorSet.BERRY), flush = true)
+        tap(R.id.menu_keyboard)
+        activity.findViewById<View>(R.id.page_keyboard).findViewById<View>(R.id.page_back).performClick()
+        settle()
+        assertEquals(activity.getString(R.string.color_set_berry), row.value)
     }
 
     /** Every switch and slider shows what is stored, and a change is stored at once. */

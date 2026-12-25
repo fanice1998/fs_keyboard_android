@@ -35,34 +35,34 @@ class InterfaceLanguageTest {
     @Test
     fun everyKindOfChineseReadsChineseAndTheRestEnglish() {
         for (tag in listOf("zh-TW", "zh-Hant-HK", "zh-HK", "zh-MO", "zh-CN", "zh-Hans-SG", "zh")) {
-            assertEquals(tag, "語言", title(inLanguages(tag)))
+            assertEquals(tag, "介面語言", title(inLanguages(tag)))
         }
-        for (tag in listOf("en-US", "en-GB", "ja-JP", "de-DE", "ar-EG")) assertEquals(tag, "Language", title(inLanguages(tag)))
+        for (tag in listOf("en-US", "en-GB", "ja-JP", "de-DE", "ar-EG")) assertEquals(tag, "App language", title(inLanguages(tag)))
     }
 
     /** The libraries must not bring words in Japanese, or the system would stop there and show English. */
     @Test
     fun theNextLanguageOfThePhoneIsUsedWhenTheFirstHasNoText() {
-        assertEquals("語言", title(inLanguages("ja-JP", "zh-TW")))
-        assertEquals("Language", title(inLanguages("ja-JP", "en-US", "zh-TW")))
+        assertEquals("介面語言", title(inLanguages("ja-JP", "zh-TW")))
+        assertEquals("App language", title(inLanguages("ja-JP", "en-US", "zh-TW")))
     }
 
     @Test
     fun aPickChangesTheSettingsAndFollowingThePhoneBringsItBack() {
         assertNull(InterfaceLanguage.chosen(app))
         fun open() = Robolectric.buildActivity(ImeSettingsActivity::class.java).setup().get()
-        assertEquals("語言", title(open()))
+        assertEquals("介面語言", title(open()))
 
         assertTrue(InterfaceLanguage.choose(app, AppLanguage.ENGLISH))
         val english = open()
-        assertEquals("Language", title(english))
-        assertEquals("English", english.findViewById<SettingsLink>(R.id.menu_language).summary)
+        assertEquals("App language", title(english))
+        assertEquals("English", english.findViewById<SettingsLink>(R.id.menu_language).value)
         // Only the language is another one.
         assertEquals(app.resources.configuration.fontScale, english.resources.configuration.fontScale, 0f)
         assertEquals(app.resources.configuration.screenWidthDp, english.resources.configuration.screenWidthDp)
 
         InterfaceLanguage.choose(app, null)
-        assertEquals("跟手機一樣，繁體中文", open().findViewById<SettingsLink>(R.id.menu_language).summary)
+        assertEquals("跟手機一樣", open().findViewById<SettingsLink>(R.id.menu_language).value)
     }
 
     @Test

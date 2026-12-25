@@ -12,24 +12,17 @@ import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
 import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
+import com.fskeyboard.ime.keyboard.ComputerKeyMap
 import com.fskeyboard.ime.otp.MailOtpAccess
 import com.fskeyboard.ime.otp.MailOtpListener
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
 
-/** How characters are picked and mistakes put right. */
-internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_input, s(R.string.menu_input), onBack)
-    private lateinit var mailOtp: Switch
+/** Whether the right word is offered. */
+internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+    override val view = pageOf(SettingsCategory.PICK, R.id.page_pick, onBack)
 
     init {
-        view.section(R.string.settings_group_pick) {
-            card {
-                switch(
-                    R.id.unused_habit_switch, R.string.unused_habit_switch, R.string.unused_habit_summary, prefs.forgetUnusedPredictions(),
-                ) { prefs.setForgetUnusedPredictions(it) }
-            }
-        }
         view.section(R.string.settings_group_correct) {
             card {
                 switch(
@@ -41,7 +34,44 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
                 ) { prefs.setSenseByContextEnabled(it) }
             }
         }
-        view.section(R.string.settings_group_help) {
+        view.section(R.string.settings_group_order) {
+            card {
+                switch(
+                    R.id.unused_habit_switch, R.string.unused_habit_switch, R.string.unused_habit_summary, prefs.forgetUnusedPredictions(),
+                ) { prefs.setForgetUnusedPredictions(it) }
+            }
+        }
+        view.section(R.string.settings_group_punctuation) {
+            card {
+                switch(R.id.full_width_switch, R.string.full_width_switch, R.string.full_width_summary, prefs.fullWidthSymbols()) {
+                    prefs.setFullWidthSymbols(it)
+                }
+            }
+        }
+    }
+}
+
+/** What saves a few taps: the clipboard, codes, and the shortcuts on the English keys. */
+internal class QuickScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    openDirections: () -> Unit,
+) : SettingsScreen(activity, prefs) {
+    override val view = pageOf(SettingsCategory.QUICK, R.id.page_quick, onBack)
+    private lateinit var mailOtp: Switch
+    private lateinit var directions: SettingsLink
+
+    init {
+        view.section(R.string.settings_group_clipboard) {
+            card {
+                choice(
+                    R.id.clip_show_choice, R.string.clip_show_label, R.string.clip_show_summary,
+                    CLIP_SHOW_CHOICES.map(::clipTime), CLIP_SHOW_CHOICES.indexOf(prefs.clipShowSeconds()),
+                ) { prefs.setClipShowSeconds(CLIP_SHOW_CHOICES[it]) }
+            }
+        }
+        view.section(R.string.settings_group_codes) {
             card {
                 switch(R.id.otp_switch, R.string.otp_switch, R.string.otp_summary, prefs.otpDetectionEnabled()) {
                     prefs.setOtpDetectionEnabled(it)
@@ -53,16 +83,34 @@ internal class TypingScreen(activity: Activity, prefs: KeyboardPreferences, onBa
                     showMailOtp()
                     if (on && MailOtpAccess.of(activity) == MailOtpAccess.MISSING) openNotificationAccess()
                 }
-                choice(
-                    R.id.clip_show_choice, R.string.clip_show_label, R.string.clip_show_summary,
-                    CLIP_SHOW_CHOICES.map(::clipTime), CLIP_SHOW_CHOICES.indexOf(prefs.clipShowSeconds()),
-                ) { prefs.setClipShowSeconds(CLIP_SHOW_CHOICES[it]) }
             }
         }
-        showMailOtp()
+        view.section(R.string.settings_group_shortcuts) {
+            card {
+                switch(
+                    R.id.latin_computer_keys_switch, R.string.latin_computer_keys_switch,
+                    R.string.latin_computer_keys_summary, prefs.computerKeys(),
+                ) {
+                    prefs.setComputerKeys(it)
+                    showDirections()
+                }
+                directions = link(R.id.computer_keys_row, 0, R.string.computer_keys_row) { openDirections() }
+            }
+        }
+        onShown()
     }
 
-    override fun onShown() = showMailOtp()
+    override fun onShown() {
+        showMailOtp()
+        showDirections()
+    }
+
+    private fun showDirections() {
+        directions.visibility = if (prefs.computerKeys()) View.VISIBLE else View.GONE
+        directions.summary = s(
+            if (prefs.computerKeyMap().encode() == ComputerKeyMap.DEFAULT.encode()) R.string.computer_keys_row_default else R.string.computer_keys_row_own,
+        )
+    }
 
     /** Access is given on a system page, so it is read again on the way back. */
     override fun onResumed() = showMailOtp()
@@ -103,10 +151,10 @@ internal class PenScreen(
     onBack: () -> Unit,
     openGestures: () -> Unit,
 ) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_pen, s(R.string.menu_pen), onBack)
+    override val view = pageOf(SettingsCategory.PEN, R.id.page_pen, onBack)
 
     init {
-        view.section(0) {
+        view.section(R.string.settings_group_where) {
             card {
                 switch(R.id.handwriting_switch, R.string.handwriting_switch, R.string.handwriting_summary, prefs.handwritingEnabled()) { on ->
                     prefs.setHandwritingEnabled(on)
@@ -116,6 +164,10 @@ internal class PenScreen(
                 switch(R.id.pen_writing_switch, R.string.pen_writing_switch, R.string.pen_writing_summary, prefs.penWritingEnabled()) {
                     prefs.setPenWritingEnabled(it)
                 }
+            }
+        }
+        view.section(R.string.settings_group_gestures) {
+            card {
                 link(R.id.handwriting_gestures_row, 0, R.string.gestures_title) { openGestures() }.summary = GestureCatalog.summary(activity)
             }
         }

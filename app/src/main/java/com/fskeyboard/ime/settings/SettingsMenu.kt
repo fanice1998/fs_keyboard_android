@@ -8,8 +8,14 @@ import android.widget.LinearLayout
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BuiltinTheme
+import com.fskeyboard.ime.ui.ColorSet
+import com.fskeyboard.ime.ui.ColorSets
 import com.fskeyboard.ime.ui.KeySound
+import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.appearanceDir
+import com.fskeyboard.ime.ui.builtinThemeName
+import com.fskeyboard.ime.ui.colorSetName
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.loadThemeSpec
@@ -31,51 +37,88 @@ internal abstract class SettingsScreen(protected val activity: Activity, protect
     open fun release() = Unit
 
     protected fun s(id: Int, vararg args: Any): String = activity.getString(id, *args)
+
+    /** The page of [category], with its name and its question on top. */
+    protected fun pageOf(category: SettingsCategory, id: Int, onBack: () -> Unit): SettingsPageView =
+        SettingsPageView(activity, id, s(category.title), onBack).apply { asks = s(category.asks) }
 }
 
-/** The categories, in the order they are listed. */
-internal enum class SettingsCategory(val page: SettingsPage, val id: Int, val icon: Int, val title: Int, val card: Int) {
-    LOOK(SettingsPage.APPEARANCE, R.id.menu_appearance, R.drawable.settings_ic_theme, R.string.menu_appearance, 0),
-    KEYBOARD(SettingsPage.KEYBOARD, R.id.menu_keyboard, R.drawable.settings_ic_keyboard, R.string.menu_keyboard, 0),
-    FEEL(SettingsPage.FEEL, R.id.menu_feel, R.drawable.settings_ic_feel, R.string.menu_feel, 0),
-    TYPING(SettingsPage.INPUT, R.id.menu_input, R.drawable.settings_ic_typing, R.string.menu_input, 1),
-    PEN(SettingsPage.PEN, R.id.menu_pen, R.drawable.settings_ic_pen, R.string.menu_pen, 1),
-    LANGUAGE(SettingsPage.LANGUAGE, R.id.menu_language, R.drawable.settings_ic_language, R.string.menu_language, 2),
-    SYSTEM(SettingsPage.SYSTEM, R.id.menu_system, R.drawable.settings_ic_book, R.string.menu_system, 2),
-    LOG(SettingsPage.LOG, R.id.menu_log, R.drawable.settings_ic_log, R.string.menu_log, 2),
+/**
+ * The groups on the menu. What a setting changes decides where it goes: the look and touch of the
+ * keyboard, the typing, or the app itself.
+ */
+internal enum class SettingsGroup(val title: Int) {
+    KEYBOARD(R.string.menu_group_keyboard),
+    TYPING(R.string.menu_group_typing),
+    APP(R.string.menu_group_app),
 }
 
-/** What each category says about itself on the menu, so most answers are there without opening a page. */
+/**
+ * The categories, in the order they are listed. Each answers one question, [asks], which its page
+ * shows under the title. A new setting goes to the category whose question it answers. When two
+ * fit, it goes where the user would notice the change. [holds] names what is on the page.
+ */
+internal enum class SettingsCategory(
+    val group: SettingsGroup,
+    val page: SettingsPage,
+    val id: Int,
+    val icon: Int,
+    val title: Int,
+    val asks: Int,
+    val holds: Int,
+) {
+    LOOK(
+        SettingsGroup.KEYBOARD, SettingsPage.APPEARANCE, R.id.menu_appearance, R.drawable.settings_ic_theme,
+        R.string.menu_appearance, R.string.menu_appearance_asks, R.string.menu_appearance_holds,
+    ),
+    FEEL(
+        SettingsGroup.KEYBOARD, SettingsPage.FEEL, R.id.menu_feel, R.drawable.settings_ic_feel,
+        R.string.menu_feel, R.string.menu_feel_asks, R.string.menu_feel_holds,
+    ),
+    LAYOUT(
+        SettingsGroup.TYPING, SettingsPage.KEYBOARD, R.id.menu_keyboard, R.drawable.settings_ic_keyboard,
+        R.string.menu_keyboard, R.string.menu_keyboard_asks, R.string.menu_keyboard_holds,
+    ),
+    PICK(
+        SettingsGroup.TYPING, SettingsPage.PICK, R.id.menu_pick, R.drawable.settings_ic_typing,
+        R.string.menu_pick, R.string.menu_pick_asks, R.string.menu_pick_holds,
+    ),
+    QUICK(
+        SettingsGroup.TYPING, SettingsPage.QUICK, R.id.menu_quick, R.drawable.settings_ic_quick,
+        R.string.menu_quick, R.string.menu_quick_asks, R.string.menu_quick_holds,
+    ),
+    PEN(
+        SettingsGroup.TYPING, SettingsPage.PEN, R.id.menu_pen, R.drawable.settings_ic_pen,
+        R.string.menu_pen, R.string.menu_pen_asks, R.string.menu_pen_holds,
+    ),
+    RECORDS(
+        SettingsGroup.APP, SettingsPage.RECORDS, R.id.menu_records, R.drawable.settings_ic_shield,
+        R.string.menu_records, R.string.menu_records_asks, R.string.menu_records_holds,
+    ),
+    LANGUAGE(
+        SettingsGroup.APP, SettingsPage.LANGUAGE, R.id.menu_language, R.drawable.settings_ic_language,
+        R.string.menu_language, R.string.menu_language_asks, R.string.menu_language_holds,
+    ),
+    ABOUT(
+        SettingsGroup.APP, SettingsPage.ABOUT, R.id.menu_about, R.drawable.settings_ic_about,
+        R.string.menu_about, R.string.menu_about_asks, R.string.menu_about_holds,
+    ),
+}
+
+/** How each category stands now, in a word or two at the end of its row. Empty when a word would not say it. */
 internal class SettingsSummaries(private val activity: Activity, private val prefs: KeyboardPreferences) {
     private fun s(id: Int, vararg args: Any): String = activity.getString(id, *args)
 
-    private fun join(parts: List<String>): String = parts.joinToString(s(R.string.summary_separator))
-
     fun of(category: SettingsCategory): String = when (category) {
-        SettingsCategory.LOOK -> s(
-            when (loadThemeSpec(activity).shape.backgroundKind) {
-                BackgroundKind.IMAGE -> R.string.summary_look_image
-                BackgroundKind.SOLID -> R.string.summary_look_solid
-                BackgroundKind.GRADIENT -> R.string.summary_look_gradient
-            },
-        )
-        SettingsCategory.KEYBOARD -> join(
-            listOf(
-                s(R.string.summary_height, KeyboardHeight.percentOfDefault(prefs.rowHeightDp())),
-                s(if (prefs.zhuyinComputerLayout()) R.string.summary_layout_computer else R.string.summary_layout_standard),
-            ),
-        )
-        SettingsCategory.FEEL -> join(
-            listOfNotNull(
-                if (prefs.vibrationEnabled()) s(R.string.summary_vibration, prefs.vibrationScale()) else s(R.string.summary_vibration_off),
-                if (loadThemeSpec(activity).shape.keySound != KeySound.NONE) s(R.string.summary_sound) else null,
-            ),
-        )
-        SettingsCategory.TYPING -> join(
-            listOfNotNull(
-                if (prefs.zhuyinCorrectionEnabled()) s(R.string.summary_correction) else null,
-            ),
-        ).ifEmpty { s(R.string.summary_all_off) }
+        SettingsCategory.LOOK -> look(loadThemeSpec(activity))
+        SettingsCategory.FEEL -> when {
+            prefs.vibrationEnabled() -> s(R.string.summary_vibration, prefs.vibrationScale())
+            loadThemeSpec(activity).shape.keySound != KeySound.NONE -> s(R.string.summary_sound)
+            else -> s(R.string.summary_vibration_off)
+        }
+        SettingsCategory.LAYOUT -> s(R.string.summary_height, KeyboardHeight.percentOfDefault(prefs.rowHeightDp()))
+        SettingsCategory.PICK -> s(if (prefs.zhuyinCorrectionEnabled()) R.string.summary_correction else R.string.summary_correction_off)
+        SettingsCategory.QUICK -> ""
         SettingsCategory.PEN -> s(
             when {
                 prefs.handwritingEnabled() && prefs.penWritingEnabled() -> R.string.summary_pen_both
@@ -84,17 +127,28 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
                 else -> R.string.summary_all_off
             },
         )
-        SettingsCategory.LANGUAGE -> {
-            val shown = s(InterfaceLanguage.shown(activity).title)
-            if (InterfaceLanguage.chosen(activity) == null) s(R.string.summary_language_follow, shown) else shown
-        }
-        SettingsCategory.SYSTEM -> s(R.string.summary_version, AppUpdater(activity).installedVersion())
-        SettingsCategory.LOG -> {
+        SettingsCategory.RECORDS -> {
             val on = listOf(
                 prefs.touchLogEnabled(), prefs.selectionLogEnabled(), prefs.deleteLogEnabled(), prefs.gestureLogEnabled(),
             ).count { it }
             if (on == 0) s(R.string.summary_not_logging) else activity.resources.getQuantityString(R.plurals.summary_logging, on, on)
         }
+        SettingsCategory.LANGUAGE ->
+            if (InterfaceLanguage.chosen(activity) == null) s(R.string.language_follow) else s(InterfaceLanguage.shown(activity).title)
+        SettingsCategory.ABOUT -> AppUpdater(activity).installedVersion()
+    }
+
+    /** The name of the colors or the theme, as it was picked. After a change of its own, the kind of background. */
+    private fun look(spec: ThemeSpec): String {
+        ColorSet.values().firstOrNull { ColorSets.isOn(spec, it) }?.let { return s(colorSetName(it)) }
+        BuiltinTheme.values().firstOrNull { it.spec() == spec }?.let { return s(builtinThemeName(it)) }
+        return s(
+            when (spec.shape.backgroundKind) {
+                BackgroundKind.IMAGE -> R.string.summary_look_image
+                BackgroundKind.SOLID -> R.string.summary_look_solid
+                BackgroundKind.GRADIENT -> R.string.summary_look_gradient
+            },
+        )
     }
 }
 
@@ -110,18 +164,22 @@ internal class SettingsMenu(
     val view: LinearLayout = SettingsKit.column(activity)
 
     init {
-        for ((index, group) in SettingsCategory.values().groupBy { it.card }.values.withIndex()) {
-            val card = SettingsCard(activity)
-            for (category in group) {
-                rows[category] = card.link(if (named) category.id else View.NO_ID, category.icon, category.title) { open(category.page) }
+        for (group in SettingsGroup.values()) {
+            val section = SettingsSection(activity, group.title)
+            section.card {
+                for (category in SettingsCategory.values().filter { it.group == group }) {
+                    rows[category] = link(if (named) category.id else View.NO_ID, category.icon, category.title) { open(category.page) }.apply {
+                        summary = activity.getString(category.holds)
+                    }
+                }
             }
-            view.addView(card, SettingsKit.fullWidth().apply { topMargin = if (index == 0) 0 else activity.dp(SettingsKit.CARD_GAP_DP) })
+            view.addView(section, SettingsKit.fullWidth().apply { topMargin = if (group.ordinal == 0) 0 else activity.dp(SettingsKit.SECTION_GAP_DP) })
         }
     }
 
     fun refresh(chosen: SettingsPage?) {
         for ((category, row) in rows) {
-            row.summary = summaries.of(category)
+            row.value = summaries.of(category)
             row.isSelected = category.page == chosen
             // The list can be longer than the screen. The chosen row is brought into view.
             if (row.isSelected) row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, 0, row.width, row.height), true) }

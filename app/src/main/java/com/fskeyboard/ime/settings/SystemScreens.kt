@@ -23,24 +23,51 @@ import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.update.CheckResult
 import java.io.File
 
-/** The version, the check for a newer one, and what the app says about itself. */
-internal class SystemScreen(
+/** Which version this is, what is known about its speed and crashes, and who made what is in it. */
+internal class AboutScreen(
     activity: Activity,
     prefs: KeyboardPreferences,
     onBack: () -> Unit,
-    open: (SettingsPage) -> Unit,
+    openLicences: () -> Unit,
 ) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_system, s(R.string.menu_system), onBack)
+    override val view = pageOf(SettingsCategory.ABOUT, R.id.page_about, onBack)
+    private lateinit var latency: TextView
 
     init {
         view.section(R.string.update_section) { card { version() } }
-        view.section(R.string.about_section) {
+        view.section(R.string.settings_group_trouble) {
             card {
-                link(R.id.privacy_row, 0, R.string.privacy_title) { open(SettingsPage.PRIVACY) }.summary = s(R.string.privacy_row)
-                link(R.id.clear_memory_row, 0, R.string.clear_memory) { ClearMemory.ask(activity) }.summary = s(R.string.clear_memory_row)
-                link(R.id.licences_row, 0, R.string.licences_title) { open(SettingsPage.LICENCES) }.summary = s(R.string.licences_row)
+                switch(
+                    R.id.handwriting_debug_switch, R.string.handwriting_debug_switch,
+                    R.string.handwriting_debug_summary, prefs.handwritingDebugEnabled(),
+                ) { prefs.setHandwritingDebugEnabled(it) }
+                val reset = SettingsKit.textButton(activity, R.id.key_latency_reset, s(R.string.log_clear), danger = true)
+                latency = action(R.string.key_latency_label, R.id.key_latency_value, reset)
+                reset.setOnClickListener {
+                    KeyLatency.stats.clear()
+                    TextModelLatency.stats.clear()
+                    showLatency()
+                }
             }
         }
+        crash()
+        view.section(R.string.licences_title) {
+            card { link(R.id.licences_row, 0, R.string.licences_title) { openLicences() }.summary = s(R.string.licences_row) }
+        }
+    }
+
+    override fun onShown() = showLatency()
+
+    override fun onResumed() = showLatency()
+
+    private fun showLatency() {
+        val keys = KeyLatency.stats.summary()?.let {
+            s(R.string.key_latency_value, it.count, it.p50Millis, it.p95Millis, it.p99Millis, it.maxMillis)
+        }
+        val background = TextModelLatency.stats.summary()?.let {
+            s(R.string.text_model_latency_value, it.count, it.p50Millis, it.p95Millis, it.maxMillis)
+        }
+        latency.text = listOfNotNull(keys, background).joinToString("\n").ifEmpty { s(R.string.key_latency_empty) }
     }
 
     /** A check from here does not wait for the interval the keyboard keeps. */
@@ -80,94 +107,6 @@ internal class SystemScreen(
             }
         }
     }
-}
-
-/** The records kept for finding faults, and what is known about speed and crashes. */
-internal class LogScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
-    override val view = SettingsPageView(activity, R.id.page_log, s(R.string.menu_log), onBack)
-
-    private class Record(
-        val request: Int,
-        val file: File,
-        val name: Int,
-        val exportName: String,
-        val count: (File) -> Int,
-        val onCleared: () -> Unit,
-        val row: SettingsLogRow,
-    )
-
-    private val records = ArrayList<Record>()
-    private lateinit var latency: TextView
-
-    init {
-        view.section(R.string.settings_group_records) {
-            record(
-                R.id.selection_log_switch, R.string.selection_log_switch, R.string.selection_log_summary,
-                prefs.selectionLogEnabled(), prefs::setSelectionLogEnabled, prefs::noteSelectionLogCleared,
-                R.id.selection_log_count, R.id.selection_log_clear, R.id.selection_log_export,
-                REQUEST_EXPORT_SELECTION, SelectionLog.FILE_NAME, "selection-log.txt",
-            ) { SelectionLog.count(it) }
-            record(
-                R.id.touch_log_switch, R.string.touch_log_switch, R.string.touch_log_summary,
-                prefs.touchLogEnabled(), prefs::setTouchLogEnabled, prefs::noteTouchLogCleared,
-                R.id.touch_log_count, R.id.touch_log_clear, 0,
-                0, TouchLog.FILE_NAME, "",
-            ) { TouchLog.count(it) }
-            record(
-                R.id.delete_log_switch, R.string.delete_log_switch, R.string.delete_log_summary,
-                prefs.deleteLogEnabled(), prefs::setDeleteLogEnabled, prefs::noteDeleteLogCleared,
-                R.id.delete_log_count, R.id.delete_log_clear, R.id.delete_log_export,
-                REQUEST_EXPORT_DELETE, DeleteLog.FILE_NAME, "delete-log.txt",
-            ) { DeleteLog.count(it) }
-            record(
-                R.id.gesture_log_switch, R.string.gesture_log_switch, R.string.gesture_log_summary,
-                prefs.gestureLogEnabled(), prefs::setGestureLogEnabled, prefs::noteGestureLogCleared,
-                R.id.gesture_log_count, R.id.gesture_log_clear, R.id.gesture_log_export,
-                REQUEST_EXPORT_GESTURE, GestureLog.FILE_NAME, "gesture-log.txt",
-            ) { GestureLog.count(it) }
-            note(R.string.records_note)
-        }
-        view.section(R.string.settings_group_check) {
-            card {
-                switch(
-                    R.id.handwriting_debug_switch, R.string.handwriting_debug_switch,
-                    R.string.handwriting_debug_summary, prefs.handwritingDebugEnabled(),
-                ) { prefs.setHandwritingDebugEnabled(it) }
-                val reset = SettingsKit.textButton(activity, R.id.key_latency_reset, s(R.string.log_clear), danger = true)
-                latency = action(R.string.key_latency_label, R.id.key_latency_value, reset)
-                reset.setOnClickListener {
-                    KeyLatency.stats.clear()
-                    TextModelLatency.stats.clear()
-                    showLatency()
-                }
-            }
-        }
-        crash()
-    }
-
-    private fun SettingsSection.record(
-        switchId: Int, name: Int, note: Int,
-        on: Boolean, save: (Boolean) -> Unit, onCleared: () -> Unit,
-        countId: Int, clearId: Int, exportId: Int,
-        request: Int, fileName: String, exportName: String,
-        count: (File) -> Int,
-    ) {
-        val clear = SettingsKit.textButton(activity, clearId, s(R.string.log_clear), danger = true)
-        clear.contentDescription = s(R.string.log_clear_of, s(name))
-        val export = if (exportId == 0) null else SettingsKit.textButton(activity, exportId, s(R.string.log_export))
-        export?.contentDescription = s(R.string.log_export_of, s(name))
-        card {
-            val switch = SettingsKit.switchRow(activity, switchId, s(name), s(note), on, save)
-            val shown = record(switch, countId, *listOfNotNull(export, clear).toTypedArray())
-            val made = Record(
-                request, File(activity.filesDir, fileName), name, exportName, count, onCleared, SettingsLogRow(shown, clear, export),
-            )
-            records += made
-            clear.setOnClickListener { askToClear(made) }
-            export?.setOnClickListener { askWhereTo(made) }
-        }
-    }
-
     /** Debug builds only. A bad log stays off screen. */
     private fun crash() {
         val text = try {
@@ -207,22 +146,92 @@ internal class LogScreen(activity: Activity, prefs: KeyboardPreferences, onBack:
             )
         }
     }
+}
+
+/** What the keyboard remembers: what it learned, the records kept to improve it, and the privacy text. */
+internal class RecordsScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    open: (SettingsPage) -> Unit,
+) : SettingsScreen(activity, prefs) {
+    override val view = pageOf(SettingsCategory.RECORDS, R.id.page_records, onBack)
+
+    private class Record(
+        val request: Int,
+        val file: File,
+        val name: Int,
+        val exportName: String,
+        val count: (File) -> Int,
+        val onCleared: () -> Unit,
+        val row: SettingsLogRow,
+    )
+
+    private val records = ArrayList<Record>()
+
+    init {
+        view.section(R.string.settings_group_forget) {
+            card { link(R.id.clear_memory_row, 0, R.string.clear_memory) { ClearMemory.ask(activity) }.summary = s(R.string.clear_memory_row) }
+        }
+        view.section(R.string.settings_group_records) {
+            record(
+                R.id.selection_log_switch, R.string.selection_log_switch, R.string.selection_log_summary,
+                prefs.selectionLogEnabled(), prefs::setSelectionLogEnabled, prefs::noteSelectionLogCleared,
+                R.id.selection_log_count, R.id.selection_log_clear, R.id.selection_log_export,
+                REQUEST_EXPORT_SELECTION, SelectionLog.FILE_NAME, "selection-log.txt",
+            ) { SelectionLog.count(it) }
+            record(
+                R.id.touch_log_switch, R.string.touch_log_switch, R.string.touch_log_summary,
+                prefs.touchLogEnabled(), prefs::setTouchLogEnabled, prefs::noteTouchLogCleared,
+                R.id.touch_log_count, R.id.touch_log_clear, 0,
+                0, TouchLog.FILE_NAME, "",
+            ) { TouchLog.count(it) }
+            record(
+                R.id.delete_log_switch, R.string.delete_log_switch, R.string.delete_log_summary,
+                prefs.deleteLogEnabled(), prefs::setDeleteLogEnabled, prefs::noteDeleteLogCleared,
+                R.id.delete_log_count, R.id.delete_log_clear, R.id.delete_log_export,
+                REQUEST_EXPORT_DELETE, DeleteLog.FILE_NAME, "delete-log.txt",
+            ) { DeleteLog.count(it) }
+            record(
+                R.id.gesture_log_switch, R.string.gesture_log_switch, R.string.gesture_log_summary,
+                prefs.gestureLogEnabled(), prefs::setGestureLogEnabled, prefs::noteGestureLogCleared,
+                R.id.gesture_log_count, R.id.gesture_log_clear, R.id.gesture_log_export,
+                REQUEST_EXPORT_GESTURE, GestureLog.FILE_NAME, "gesture-log.txt",
+            ) { GestureLog.count(it) }
+            note(R.string.records_note)
+        }
+        view.section(R.string.settings_group_policy) {
+            card { link(R.id.privacy_row, 0, R.string.privacy_title) { open(SettingsPage.PRIVACY) }.summary = s(R.string.privacy_row) }
+        }
+    }
+
+    private fun SettingsSection.record(
+        switchId: Int, name: Int, note: Int,
+        on: Boolean, save: (Boolean) -> Unit, onCleared: () -> Unit,
+        countId: Int, clearId: Int, exportId: Int,
+        request: Int, fileName: String, exportName: String,
+        count: (File) -> Int,
+    ) {
+        val clear = SettingsKit.textButton(activity, clearId, s(R.string.log_clear), danger = true)
+        clear.contentDescription = s(R.string.log_clear_of, s(name))
+        val export = if (exportId == 0) null else SettingsKit.textButton(activity, exportId, s(R.string.log_export))
+        export?.contentDescription = s(R.string.log_export_of, s(name))
+        card {
+            val switch = SettingsKit.switchRow(activity, switchId, s(name), s(note), on, save)
+            val shown = record(switch, countId, *listOfNotNull(export, clear).toTypedArray())
+            val made = Record(
+                request, File(activity.filesDir, fileName), name, exportName, count, onCleared, SettingsLogRow(shown, clear, export),
+            )
+            records += made
+            clear.setOnClickListener { askToClear(made) }
+            export?.setOnClickListener { askWhereTo(made) }
+        }
+    }
 
     override fun onShown() = onResumed()
 
     override fun onResumed() {
-        showLatency()
         refreshCounts()
-    }
-
-    private fun showLatency() {
-        val keys = KeyLatency.stats.summary()?.let {
-            s(R.string.key_latency_value, it.count, it.p50Millis, it.p95Millis, it.p99Millis, it.maxMillis)
-        }
-        val background = TextModelLatency.stats.summary()?.let {
-            s(R.string.text_model_latency_value, it.count, it.p50Millis, it.p95Millis, it.maxMillis)
-        }
-        latency.text = listOfNotNull(keys, background).joinToString("\n").ifEmpty { s(R.string.key_latency_empty) }
     }
 
     /**

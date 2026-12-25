@@ -18,17 +18,18 @@ import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.keyboard.KeyboardView
 import com.fskeyboard.ime.keyboard.SwipeDirection
 import com.fskeyboard.ime.ui.BackgroundKind
+import com.fskeyboard.ime.ui.BackgroundSpacing
+import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.appearanceDir
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.loadThemeSpec
 
-/** How tall the keyboard is and which keys it has. The preview above shows each change at once. */
+/** How large the keys are and where they stand. The preview above shows each change at once. */
 internal class LayoutScreen(
     activity: Activity,
     prefs: KeyboardPreferences,
     onBack: () -> Unit,
-    openDirections: () -> Unit,
 ) : SettingsScreen(activity, prefs) {
     private val landscape = SettingsKit.isLandscape(activity)
     private var panel = PreviewPanel.ZHUYIN
@@ -40,9 +41,10 @@ internal class LayoutScreen(
     }
     private lateinit var tall: SettingsSlider
     private lateinit var wide: SettingsSlider
-    private lateinit var directions: SettingsLink
+    private lateinit var sides: SettingsSlider
+    private lateinit var under: SettingsSlider
 
-    override val view = SettingsPageView(activity, R.id.page_keyboard, s(R.string.menu_keyboard), onBack)
+    override val view = pageOf(SettingsCategory.LAYOUT, R.id.page_keyboard, onBack)
 
     init {
         view.aside(
@@ -75,6 +77,8 @@ internal class LayoutScreen(
                     },
                     onDone = { prefs.setLandscapeRowHeightDp(it, flush = true) },
                 )
+                sides = room(R.id.keyboard_side_room, R.string.theme_side_padding, BackgroundSpacing.MAX_SIDE_DP, ThemeEdits::sidePadding)
+                under = room(R.id.keyboard_bottom_room, R.string.theme_bottom_padding, BackgroundSpacing.MAX_BOTTOM_DP, ThemeEdits::bottomPadding)
             }
         }
         view.section(R.string.settings_group_layout) {
@@ -93,37 +97,32 @@ internal class LayoutScreen(
                     prefs.setLatinTopNumberRow(it)
                     refresh(PreviewPanel.ENGLISH)
                 }
-                switch(R.id.full_width_switch, R.string.full_width_switch, R.string.full_width_summary, prefs.fullWidthSymbols()) {
-                    prefs.setFullWidthSymbols(it)
-                }
-            }
-        }
-        view.section(R.string.settings_group_shortcuts) {
-            card {
-                switch(
-                    R.id.latin_computer_keys_switch, R.string.latin_computer_keys_switch,
-                    R.string.latin_computer_keys_summary, prefs.computerKeys(),
-                ) {
-                    prefs.setComputerKeys(it)
-                    refresh(PreviewPanel.ENGLISH)
-                }
-                directions = link(R.id.computer_keys_row, 0, R.string.computer_keys_row) { openDirections() }
             }
         }
     }
 
+    /** Empty room beside or under the keys. It is part of the theme, so a saved theme brings its own. */
+    private fun SettingsCard.room(id: Int, name: Int, most: Int, change: (ThemeSpec, Int) -> ThemeSpec): SettingsSlider = slider(
+        id, name, 0, 0..most, 0, 0,
+        describe = { "$it dp" },
+        onMove = {
+            prefs.setThemeSpec(change(loadThemeSpec(activity), it), flush = false)
+            refresh()
+        },
+        onDone = { prefs.setThemeSpec(change(loadThemeSpec(activity), it), flush = true) },
+    )
+
     override fun onShown() {
         tall.value = prefs.rowHeightDp()
         wide.value = prefs.landscapeRowHeightDp()
-        directions.summary = s(
-            if (prefs.computerKeyMap().encode() == ComputerKeyMap.DEFAULT.encode()) R.string.computer_keys_row_default else R.string.computer_keys_row_own,
-        )
+        val shape = loadThemeSpec(activity).shape
+        sides.value = shape.sidePaddingDp
+        under.value = shape.bottomPaddingDp
         refresh(PreviewPanel.ZHUYIN)
     }
 
     private fun refresh(show: PreviewPanel = panel) {
         panel = show
-        directions.visibility = if (prefs.computerKeys()) View.VISIBLE else View.GONE
         preview.rowDp = prefs.rowHeightDp()
         preview.landscapeRowDp = prefs.landscapeRowHeightDp()
         preview.applyRows(prefs)
@@ -156,7 +155,7 @@ internal class DirectionsScreen(activity: Activity, prefs: KeyboardPreferences, 
         setMode(KeyboardMode.LATIN)
     }
 
-    override val view = SettingsPageView(activity, R.id.page_directions, s(R.string.computer_keys_title), onBack)
+    override val view = SettingsPageView(activity, R.id.page_directions, s(R.string.computer_keys_row), onBack)
 
     init {
         keyboard.onLetterPick = { picked ->

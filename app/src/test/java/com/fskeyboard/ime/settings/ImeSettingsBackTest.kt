@@ -30,8 +30,8 @@ class ImeSettingsBackTest {
     private lateinit var activity: ImeSettingsActivity
 
     private val pages = listOf(
-        R.id.settings_menu, R.id.page_appearance, R.id.page_keyboard, R.id.page_directions, R.id.page_input,
-        R.id.page_pen, R.id.page_gestures, R.id.page_system, R.id.page_log,
+        R.id.settings_menu, R.id.page_appearance, R.id.page_keyboard, R.id.page_directions, R.id.page_pick,
+        R.id.page_quick, R.id.page_pen, R.id.page_gestures, R.id.page_about, R.id.page_records,
         R.id.page_privacy, R.id.page_licences, R.id.page_licence_text,
     )
 
@@ -79,10 +79,11 @@ class ImeSettingsBackTest {
             R.id.menu_keyboard to R.id.page_keyboard,
             R.id.menu_appearance to R.id.page_appearance,
             R.id.menu_feel to R.id.page_appearance,
-            R.id.menu_input to R.id.page_input,
+            R.id.menu_pick to R.id.page_pick,
+            R.id.menu_quick to R.id.page_quick,
             R.id.menu_pen to R.id.page_pen,
-            R.id.menu_system to R.id.page_system,
-            R.id.menu_log to R.id.page_log,
+            R.id.menu_about to R.id.page_about,
+            R.id.menu_records to R.id.page_records,
         )) {
             tap(menu)
             assertShows(page)
@@ -105,11 +106,13 @@ class ImeSettingsBackTest {
 
     @Test
     fun aLicenceGoesBackOnePageAtATime() {
-        tap(R.id.menu_system)
+        tap(R.id.menu_records)
         tap(R.id.privacy_row)
         assertShows(R.id.page_privacy)
         back()
-        assertShows(R.id.page_system)
+        assertShows(R.id.page_records)
+        back()
+        tap(R.id.menu_about)
         tap(R.id.licences_row)
         assertShows(R.id.page_licences)
         tap(R.id.licence_apache_row)
@@ -117,7 +120,7 @@ class ImeSettingsBackTest {
         back()
         assertShows(R.id.page_licences)
         back()
-        assertShows(R.id.page_system)
+        assertShows(R.id.page_about)
         back()
         assertShows(R.id.settings_menu)
     }
@@ -133,14 +136,14 @@ class ImeSettingsBackTest {
     }
 
     @Test
-    fun theDirectionsPageGoesBackToTheKeyboardPage() {
+    fun theDirectionsPageGoesBackToTheShortcutsPage() {
         KeyboardPreferences(activity).setComputerKeys(true)
-        tap(R.id.menu_keyboard)
+        tap(R.id.menu_quick)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.computer_keys_row).visibility)
         tap(R.id.computer_keys_row)
         assertShows(R.id.page_directions)
         back()
-        assertShows(R.id.page_keyboard)
+        assertShows(R.id.page_quick)
     }
 
     private fun button(view: View, label: String): View? {

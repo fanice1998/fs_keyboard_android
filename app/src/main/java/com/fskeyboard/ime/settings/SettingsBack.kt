@@ -11,17 +11,19 @@ internal val SettingsPage.parent: SettingsPage?
     get() = when (this) {
         SettingsPage.ROOT -> null
         SettingsPage.GESTURES -> SettingsPage.PEN
-        SettingsPage.DIRECTIONS -> SettingsPage.KEYBOARD
-        SettingsPage.PRIVACY, SettingsPage.LICENCES -> SettingsPage.SYSTEM
+        SettingsPage.DIRECTIONS -> SettingsPage.QUICK
+        SettingsPage.PRIVACY -> SettingsPage.RECORDS
+        SettingsPage.LICENCES -> SettingsPage.ABOUT
         SettingsPage.LICENCE_TEXT -> SettingsPage.LICENCES
         SettingsPage.APPEARANCE,
         SettingsPage.KEYBOARD,
         SettingsPage.FEEL,
-        SettingsPage.INPUT,
+        SettingsPage.PICK,
+        SettingsPage.QUICK,
         SettingsPage.PEN,
         SettingsPage.LANGUAGE,
-        SettingsPage.SYSTEM,
-        SettingsPage.LOG,
+        SettingsPage.RECORDS,
+        SettingsPage.ABOUT,
         -> SettingsPage.ROOT
     }
 
