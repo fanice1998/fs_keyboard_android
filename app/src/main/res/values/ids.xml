@@ -9,6 +9,7 @@
     <item name="page_input" type="id" />
     <item name="page_pen" type="id" />
     <item name="page_gestures" type="id" />
+    <item name="page_language" type="id" />
     <item name="page_system" type="id" />
     <item name="page_log" type="id" />
     <item name="page_privacy" type="id" />
@@ -35,6 +36,8 @@
     <item name="menu_feel" type="id" />
     <item name="menu_input" type="id" />
     <item name="menu_pen" type="id" />
+    <item name="menu_language" type="id" />
+    <item name="language_follow" type="id" />
     <item name="menu_system" type="id" />
     <item name="menu_log" type="id" />
     <item name="menu_preview" type="id" />

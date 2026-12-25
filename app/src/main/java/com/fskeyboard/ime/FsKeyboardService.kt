@@ -58,6 +58,8 @@ import com.fskeyboard.ime.emoji.EmojiSearchHost
 import java.io.File
 import com.fskeyboard.ime.feixue.Feixue
 import com.fskeyboard.ime.keyboard.EnterActions
+import com.fskeyboard.ime.language.AppLanguage
+import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.keyboard.EnterChoice
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.KeyIcon
@@ -204,10 +206,32 @@ class FsKeyboardService : InputMethodService() {
         applyNavigationInset(insets)
     }
 
+    /** The interface language someone picked, or null for the phone's. */
+    private var textLanguage: AppLanguage? = null
+
+    /** The text of the keyboard in [textLanguage]. Null uses what the system gives. */
+    private var languageResources: Resources? = null
+
+    override fun getResources(): Resources = languageResources ?: super.getResources()
+
+    /** Reads the picked language. True when it is another one than the views were built with. */
+    private fun followLanguage(): Boolean {
+        val now = InterfaceLanguage.chosen(this)
+        if (now == textLanguage) return false
+        textLanguage = now
+        readLanguage()
+        return true
+    }
+
+    private fun readLanguage() {
+        languageResources = textLanguage?.let { InterfaceLanguage.context(baseContext, it).resources }
+    }
+
     override fun onCreate() {
         coldStartNanos = System.nanoTime()
         KeyStages.logger = { message -> Log.i(TAG, message) }
         super.onCreate()
+        followLanguage()
         VoiceGrantHub.onGranted = { onVoicePermissionGranted() }
         com.fskeyboard.ime.CrashLog.install(this)
         // Warm the in-memory model state used by the synchronous system handwriting check.
@@ -1436,6 +1460,8 @@ class FsKeyboardService : InputMethodService() {
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        // The language was changed in the settings since these views were made.
+        if (followLanguage()) setInputView(onCreateInputView())
         Feixue.load()
         logMemory()
         setCandidatesViewShown(false)
@@ -1580,6 +1606,8 @@ class FsKeyboardService : InputMethodService() {
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
+        // Built from the base again, so the new size and direction are in it before the views are made.
+        readLanguage()
         super.onConfigurationChanged(newConfig)
         keyboard?.split = newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE
         if (keyboard != null) renderAgain()

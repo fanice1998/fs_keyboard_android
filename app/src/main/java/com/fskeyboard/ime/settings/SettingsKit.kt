@@ -17,6 +17,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.ImageButton
@@ -64,7 +65,7 @@ internal object SettingsKit {
         if (Build.VERSION.SDK_INT >= 28) view.isAccessibilityHeading = true
     }
 
-    fun title(context: Context, text: String, sp: Float): TextView = TextView(context).apply {
+    fun title(context: Context, text: String, sp: Float): TextView = WordFitTextView(context).apply {
         this.text = text
         textSize = sp
         typeface = Typeface.DEFAULT_BOLD
@@ -331,6 +332,10 @@ internal class SettingsCard(context: Context) : LinearLayout(context) {
         )
     }
 
+    /** One of a list where a single row is chosen. */
+    fun pick(id: Int, name: String, note: String, onClick: () -> Unit): SettingsPick =
+        SettingsPick(context, id, name, note, onClick).also { row(it) }
+
     /** A row with a name, a line on how things stand, and buttons beside it. */
     fun action(name: Int, noteId: Int, vararg buttons: Button): TextView = action(text(name), noteId, *buttons)
 
@@ -398,6 +403,53 @@ internal class SettingsLink(context: Context, id: Int, icon: Int, val name: Stri
             note.text = value
             note.visibility = if (value.isEmpty()) GONE else VISIBLE
         }
+}
+
+/** A row with a check mark while it is the chosen one. A screen reader says it as a radio button. */
+internal class SettingsPick(context: Context, id: Int, name: String, note: String, onClick: () -> Unit) : LinearLayout(context) {
+    private val under = SettingsKit.note(context, note)
+    private val check = ImageView(context).apply {
+        setImageResource(R.drawable.settings_ic_check)
+        imageTintList = context.getColorStateList(R.color.settings_accent)
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    init {
+        this.id = id
+        orientation = HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = context.dp(SettingsKit.ROW_DP)
+        setPadding(context.dp(SettingsKit.ROW_PAD_DP), context.dp(12), context.dp(SettingsKit.ROW_PAD_DP), context.dp(12))
+        setBackgroundResource(R.drawable.settings_row)
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { onClick() }
+        val words = SettingsKit.column(context)
+        words.addView(SettingsKit.name(context, name))
+        words.addView(under)
+        addView(words, LayoutParams(0, WRAP_CONTENT, 1f))
+        addView(check, LayoutParams(context.dp(24), context.dp(24)).apply { marginStart = context.dp(8) })
+        showNote(true)
+    }
+
+    var chosen: Boolean = false
+        set(value) {
+            field = value
+            check.visibility = if (value) VISIBLE else INVISIBLE
+        }
+
+    /** Hidden when there is nothing to say. */
+    fun showNote(on: Boolean) {
+        under.visibility = if (on && under.text.isNotEmpty()) VISIBLE else GONE
+    }
+
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        info.className = "android.widget.RadioButton"
+        info.isCheckable = true
+        @Suppress("DEPRECATION")
+        info.isChecked = chosen
+    }
 }
 
 /** A name, its value on the right, and the slider under both. */

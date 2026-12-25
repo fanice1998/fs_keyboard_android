@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.settings
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -11,6 +12,7 @@ import android.view.WindowInsets
 import android.widget.EditText
 import android.widget.FrameLayout
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.ui.AppearancePipeline
 
 /**
@@ -34,6 +36,11 @@ class ImeSettingsActivity : Activity() {
         SettingsBackGate.of(this) { goBack() }
     }
     private val onLayout = ViewTreeObserver.OnGlobalLayoutListener { applySafeArea() }
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        InterfaceLanguage.override(newBase)?.let(::applyOverrideConfiguration)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -75,6 +82,7 @@ class ImeSettingsActivity : Activity() {
         screens[SettingsPage.INPUT] = TypingScreen(this, prefs, back)
         screens[SettingsPage.PEN] = PenScreen(this, prefs, back) { showPage(SettingsPage.GESTURES) }
         screens[SettingsPage.GESTURES] = GesturesScreen(this, prefs, back)
+        screens[SettingsPage.LANGUAGE] = LanguageScreen(this, prefs, back)
         screens[SettingsPage.SYSTEM] = SystemScreen(this, prefs, back, open)
         screens[SettingsPage.PRIVACY] = PrivacyScreen(this, prefs, back)
         licenceText = LicenceTextScreen(this, prefs, back)
@@ -308,8 +316,8 @@ class ImeSettingsActivity : Activity() {
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
-            SettingsPage.INPUT, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.SYSTEM, SettingsPage.PRIVACY,
-            SettingsPage.LICENCES, SettingsPage.LOG,
+            SettingsPage.INPUT, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.LANGUAGE, SettingsPage.SYSTEM,
+            SettingsPage.PRIVACY, SettingsPage.LICENCES, SettingsPage.LOG,
         )
     }
 }
