@@ -122,9 +122,10 @@
     <string name="gesture_newline_desc">在兩個字之間畫一個換行符號（先往下、再往左，像 ↵），就在那裡換行。單行輸入框不會換行。</string>
     <string name="handwriting_debug_switch">手寫時分開列出中英文結果</string>
     <string name="handwriting_debug_summary">在寫字區上方列出兩個模型各自的結果，看是哪個認錯字。</string>
-    <string name="otp_summary">複製簡訊或信裡的驗證碼後，候選列會出現按鈕，五分鐘內有效。</string>
+    <string name="otp_summary">複製簡訊或信裡的驗證碼後，候選列會出現按鈕，五分鐘內有效。關掉時，Gmail 的也會停用。</string>
     <string name="mail_otp_switch">從 Gmail 通知直接填入</string>
     <string name="mail_otp_summary">不用複製，收到信就出現按鈕。要開通知存取，飛雪就能收到手機上所有通知，但只看 Gmail 的，也只留驗證碼，五分鐘後忘掉。</string>
+    <string name="mail_otp_needs_chip">要先打開「複製後一鍵填入」才能用。</string>
     <string name="mail_otp_no_access">還沒開通知存取，所以讀不到。請在系統的通知存取裡允許飛雪。</string>
     <string name="mail_otp_hidden">通知存取開了，但系統會對飛雪遮住驗證碼。要用 Shizuku 或電腦執行一行指令才讀得到。</string>
     <string name="mail_otp_ready">已經開好。只看 Gmail 的通知，也只留驗證碼，五分鐘後忘掉。</string>
@@ -163,7 +164,7 @@
     <string name="glide_zhuyin_summary">一滑可以是一個字，也可以是好幾個詞。</string>
     <string name="glide_english_switch">滑動打英文</string>
     <string name="glide_english_summary">滑過空白鍵分開單字，放開後接著打會自動加空格。</string>
-    <string name="glide_english_taken">開著滑動快捷鍵時不能用。</string>
+    <string name="glide_english_taken">「滑動英文鍵送出快捷鍵」開著時不能用，關掉後就恢復。</string>
     <string name="glide_pause_label">停多久算分段</string>
     <string name="glide_pause_summary">打注音時用。常常誤分就選長。</string>
     <string name="glide_pause_short">短</string>
@@ -172,7 +173,7 @@
     <string name="glide_trail_switch">顯示軌跡</string>
     <string name="glide_trail_summary">顏色跟著鍵盤的配色。</string>
     <string name="latin_computer_keys_switch">滑動英文鍵送出快捷鍵</string>
-    <string name="latin_computer_keys_summary">從一個鍵往八個方向滑，送出 Ctrl、Alt、F1 這類鍵。</string>
+    <string name="latin_computer_keys_summary">從一個鍵往八個方向滑，送出 Ctrl、Alt、F1 這類鍵。打開時，「滑動打英文」會停用。</string>
     <string name="computer_key_editor_hint">同一個快捷鍵只能放在一個地方，要先清除原本的位置才能換。</string>
     <string name="computer_key_pick_letter">先點選一個按鍵</string>
     <string name="computer_key_letter">正在設定 %1$s</string>
