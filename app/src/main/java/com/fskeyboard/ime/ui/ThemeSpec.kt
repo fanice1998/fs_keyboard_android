@@ -365,6 +365,8 @@ internal data class ThemeSpec(
     val shape: ThemeShape,
     val lightImage: ThemeImage = ThemeImage(),
     val darkImage: ThemeImage = ThemeImage(),
+    /** The id of the [com.fskeyboard.ime.scene.KeyboardScene] that draws the keyboard, or null for the usual keys. */
+    val scene: String? = null,
 ) {
     fun side(night: Boolean): ThemeSide = if (night) dark else light
 
@@ -378,7 +380,7 @@ internal data class ThemeSpec(
         }
 
     /** True while nothing at all was changed from the paper theme. */
-    val isStock: Boolean get() = isDefaultPaper && shape == of(KeyboardTheme.paper()).shape
+    val isStock: Boolean get() = isDefaultPaper && scene == null && shape == of(KeyboardTheme.paper()).shape
 
     fun resolved(night: Boolean, appearanceDir: File?): ResolvedKeyboard {
         val s = side(night)
@@ -457,7 +459,7 @@ internal data class ThemeSpec(
         val s = side(night)
         // A solid theme keeps drawing the bar color. Over a gradient or picture the bar lets the
         // background through unless the user chose a bar color.
-        val clear = shape.hasBackdrop && !shape.candidateBarOwn
+        val clear = (shape.hasBackdrop && !shape.candidateBarOwn) || scene != null
         return CandidateChrome(
             bar = s.candidateBar,
             selected = s.candidateSelected,
@@ -477,7 +479,7 @@ internal data class ThemeSpec(
         val clear = shape.hasBackdrop || shape.windowAlphaPercent < 100
         val s = side(night)
         val see = 0x00000000
-        if (isDefaultPaper && !shape.hasBackdrop) {
+        if (isDefaultPaper && !shape.hasBackdrop && scene == null) {
             // Paper colors stay the ones each panel always had. Only what was changed is taken over.
             val stock = PanelColors.stock(night)
             return if (isStock) stock else stock.withKeysOf(shape).copy(
@@ -500,7 +502,12 @@ internal data class ThemeSpec(
                 (100 - shape.candidateThroughPercent.coerceIn(0, 80)).coerceAtLeast(MIN_BUBBLE_PERCENT),
             ),
             bubbleText = if (shape.bubbleOwn) s.bubbleText else s.candidateText,
-            surface = if (clear) see else s.background,
+            surface = when {
+                // A panel has to be read over whatever the scene draws, so only a little comes through.
+                scene != null -> colorWithAlpha(s.background, SCENE_PANEL_PERCENT)
+                clear -> see
+                else -> s.background
+            },
             candidateFace = s.candidateUnselected,
             candidateText = s.candidateText,
         ).withKeysOf(shape)
@@ -558,6 +565,7 @@ internal data class ThemeSpec(
     companion object {
         const val PREF_KEY = "theme_spec_v1"
         const val MIN_BUBBLE_PERCENT = 90
+        const val SCENE_PANEL_PERCENT = 88
 
         private val OLD_ACCENTS: Set<Int> = listOf(KeyboardTheme.paper(), KeyboardTheme.ink())
             .flatMap { listOf(it.light.accent, it.dark.accent) }
@@ -730,6 +738,8 @@ internal object ThemeSpecCodec {
         out["patternSizeDp"] = s.patternSizeDp.toString()
         out["sidePaddingDp"] = s.sidePaddingDp.toString()
         out["bottomPaddingDp"] = s.bottomPaddingDp.toString()
+        // Only a theme with a scene has the line, so every other theme is stored as before.
+        spec.scene?.let { out["scene"] = it }
         return out
     }
 
@@ -834,8 +844,11 @@ internal object ThemeSpecCodec {
             shape = shape,
             lightImage = image("l", fallback.lightImage),
             darkImage = image("d", fallback.darkImage),
+            scene = map["scene"]?.trim()?.takeIf { it.matches(SCENE_ID) },
         )
     }
+
+    private val SCENE_ID = Regex("[a-z0-9_]{1,32}")
 
     private val COLORS: List<Pair<String, (ThemeSide) -> Int>> = listOf(
         "background" to { s -> s.background },

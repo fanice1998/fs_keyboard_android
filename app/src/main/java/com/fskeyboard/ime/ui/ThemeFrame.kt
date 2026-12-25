@@ -6,6 +6,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.widget.LinearLayout
+import com.fskeyboard.ime.scene.SceneHost
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -83,8 +84,11 @@ internal object ThemeFrame {
 /**
  * The outermost keyboard container. It draws the frame line over its children and clips
  * everything to the rounded top corners. It never changes layout and never takes a touch.
+ * A theme that draws the keyboard itself runs in [scene], behind and above the children.
  */
 internal class ThemeFrameLayout(context: Context) : LinearLayout(context) {
+    val scene = SceneHost(this)
+
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val linePath = Path()
     private val clip = Path()
@@ -124,7 +128,9 @@ internal class ThemeFrameLayout(context: Context) : LinearLayout(context) {
             canvas.save()
             canvas.clipPath(clip)
         }
+        scene.drawBack(canvas)
         super.dispatchDraw(canvas)
+        scene.drawOver(canvas)
         if (rounded) canvas.restore()
         if (frameOn && !linePath.isEmpty) canvas.drawPath(linePath, line)
     }

@@ -84,6 +84,8 @@ internal object ColorSets {
                 bubbleOwn = false,
                 enterOwn = true,
             ).clamped(),
+            // A scene draws in colors of its own.
+            scene = null,
         ),
     )
 

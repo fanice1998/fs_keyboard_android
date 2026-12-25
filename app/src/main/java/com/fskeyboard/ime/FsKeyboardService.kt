@@ -104,6 +104,7 @@ import com.fskeyboard.ime.ui.PatternSpec
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
 import com.fskeyboard.ime.ui.ThemeFrameLayout
+import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -335,6 +336,7 @@ class FsKeyboardService : InputMethodService() {
         compositionPreview?.release()
         compositionPreview = null
         backdrop?.release()
+        (inputRoot as? ThemeFrameLayout)?.scene?.release()
         backdrop = null
         backdropParams = null
         destroySpeech()
@@ -408,6 +410,7 @@ class FsKeyboardService : InputMethodService() {
         // The new writing area has to load its models itself.
         handwriting?.close()
         inkShown = false
+        (inputRoot as? ThemeFrameLayout)?.scene?.release()
         val root = ThemeFrameLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -619,6 +622,7 @@ class FsKeyboardService : InputMethodService() {
             )
         }
         keyStage = keys
+        root.scene.keysView = keys
         root.addView(
             keys,
             LinearLayout.LayoutParams(
@@ -2030,6 +2034,8 @@ class FsKeyboardService : InputMethodService() {
         }
         val resolved = themeSpec.resolved(night, dir)
         candidateChrome = themeSpec.candidateChrome(night)
+        val scene = Scenes.of(themeSpec.scene)
+        (inputRoot as? ThemeFrameLayout)?.scene?.use(scene, night)
         keyboard?.applyAppearance(resolved, night)
         applyPanelLook(themeSpec.panelLook(night, resolved))
         applyFrame(night)

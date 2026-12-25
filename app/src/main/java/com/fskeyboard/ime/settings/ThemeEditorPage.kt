@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.BackgroundPattern
@@ -636,6 +637,7 @@ internal class ThemeEditorPage(
         page.removeAllViews()
         pickTile = null
         val section = nav.section(current.shape)
+        addSceneNote()
         when {
             nav.home -> addHome()
             nav.tab == ThemeTab.FEEL ->
@@ -646,13 +648,31 @@ internal class ThemeEditorPage(
         listScroll.post { listScroll.scrollTo(0, keep) }
     }
 
+    /** The options of these pages do nothing to a keyboard that a scene draws, so the page says so and offers the way back. */
+    private fun addSceneNote() {
+        val scene = Scenes.of(current.scene) ?: return
+        if (nav.home || nav.tab == ThemeTab.THEME) return
+        val sound = nav.tab == ThemeTab.FEEL
+        val note = if (sound) R.string.theme_scene_feel_note else R.string.theme_scene_note
+        page.addView(ThemeViews.note(activity, activity.getString(note, s(scene.title))), SettingsKit.fullWidth())
+        if (sound) return
+        page.addView(
+            ThemeViews.button(activity, s(R.string.theme_scene_leave)) { edit { it.copy(scene = null) } },
+            ThemeViews.inset(activity, top = 0),
+        )
+    }
+
     /** What the editor opens on: whole themes to pick from, and the parts that can be changed. */
     private fun addHome() {
         page.addView(
             ThemeViews.chipStrip(activity, panels.map { s(it.second) }, panels.indexOfFirst { it.first == panelChoice }) { showPanel(it) },
             SettingsKit.fullWidth().apply { bottomMargin = activity.dp(14) },
         )
-        addName(R.string.theme_home_colors, gap = 0)
+        if (Scenes.all.isNotEmpty()) {
+            addName(R.string.theme_home_scenes, gap = 0)
+            shelf.addScenes(page)
+        }
+        addName(R.string.theme_home_colors, gap = if (Scenes.all.isEmpty()) 0 else 8)
         shelf.addColorSets(page)
         addName(R.string.theme_home_themes, gap = 8)
         shelf.addStrip(page)

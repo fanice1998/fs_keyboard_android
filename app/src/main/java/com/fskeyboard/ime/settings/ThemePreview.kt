@@ -24,6 +24,7 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
+import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.ThemeFrameLayout
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.applyLookToPanels
@@ -114,6 +115,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         stack.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         stack.addView(bottomSpace, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0))
         stack.background = backdrop
+        stack.scene.keysView = content
         addView(stack, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         keyboard.vibrationEnabled = false
         keyboard.keyPreviewEnabled = false
@@ -164,6 +166,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         if (bottomSpace.layoutParams.height != space) {
             bottomSpace.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, space)
         }
+        stack.scene.use(Scenes.of(spec.scene), night)
         keyboard.applyAppearance(resolved, night)
         keyboard.backdropOutside = true
         val expanded = panel == PreviewPanel.CANDIDATES && candidatesExpanded
@@ -290,6 +293,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         released = true
         bubble.release()
         backdrop.release()
+        stack.scene.release()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -303,6 +307,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         if (maxHeightPx > 0 && stack.measuredHeight * factor > maxHeightPx) {
             factor = maxHeightPx.toFloat() / stack.measuredHeight
         }
+        stack.scene.previewScale = factor
         stack.pivotX = 0f
         stack.pivotY = 0f
         stack.scaleX = factor

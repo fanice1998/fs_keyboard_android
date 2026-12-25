@@ -578,6 +578,10 @@
     <string name="color_set_mono">Mono</string>
     <string name="theme_home_colors">Color sets</string>
     <string name="theme_home_themes">Themes</string>
+    <string name="theme_home_scenes">Animated themes</string>
+    <string name="theme_scene_note">\"%1$s\" draws the whole keyboard itself. Go back to an ordinary theme to see the options on this page.</string>
+    <string name="theme_scene_feel_note">With a sound chosen, \"%1$s\" plays its own sounds instead.</string>
+    <string name="theme_scene_leave">Go back to an ordinary theme</string>
     <string name="theme_home_own">Adjust it yourself</string>
     <string name="theme_home_whole">The whole theme</string>
     <string name="theme_home_shelf_note">Save, rename, delete</string>
