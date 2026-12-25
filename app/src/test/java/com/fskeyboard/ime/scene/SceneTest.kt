@@ -3,6 +3,7 @@ package com.fskeyboard.ime.scene
 import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
@@ -28,8 +29,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowChoreographer
+import java.time.Duration
 
 /** The project has no scene of its own, so a plain one stands in for them here. */
 @RunWith(RobolectricTestRunner::class)
@@ -221,6 +225,30 @@ class SceneTest {
         while (host.step(0.03f)) assertTrue("never rests", ++frames < 100)
         assertEquals(0f, key.press, 0f)
         assertTrue("the same key is the same object", key === board.sceneKeys.first { it.text == "ㄅ" })
+    }
+
+    /** The keyboard is often hidden right after the key that sends, in the middle of what that key set off. */
+    @Test
+    fun whatMovedWhenTheKeyboardWasHiddenEndsWhenItIsShownAgain() {
+        ShadowChoreographer.setPaused(true)
+        ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
+        val view = preview(plain.apply(paper))
+        activity.setContentView(view)
+        picture(view)
+        fun frames(count: Int) = repeat(count) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16)) }
+        frames(120)
+        val board = checkNotNull(board(view))
+        checkNotNull(SceneHost.of(board)).press(board.sceneKeys.first())
+        val painter = painters.last()
+        frames(6)
+        val window = activity.window.decorView
+        window.visibility = View.GONE
+        frames(120)
+        assertEquals("no frames while hidden", View.GONE, board.windowVisibility)
+        assertTrue("stopped in the middle", painter.left > 0f)
+        window.visibility = View.VISIBLE
+        frames(120)
+        assertEquals("at rest", 0f, painter.left, 0f)
     }
 
     @Test
