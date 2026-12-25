@@ -593,6 +593,7 @@
     <string name="theme_scene_note">「%1$s」自己畫整個鍵盤，這一頁的選項要換回一般主題才看得到。</string>
     <string name="theme_scene_feel_note">選了聲音以後，會改放「%1$s」自己的聲音。</string>
     <string name="theme_scene_leave">換回一般主題</string>
+    <string name="theme_scene_looks">「%1$s」的顏色</string>
     <string name="theme_home_own">自己調</string>
     <string name="theme_home_whole">整套處理</string>
     <string name="theme_home_shelf_note">存起來、改名、刪除</string>
