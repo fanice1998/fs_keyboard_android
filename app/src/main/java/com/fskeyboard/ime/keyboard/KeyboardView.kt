@@ -73,6 +73,7 @@ import com.fskeyboard.ime.ui.smoothstep
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.dp
 import com.fskeyboard.ime.ui.isNightMode
+import com.fskeyboard.ime.pet.SpaceGuest
 import com.fskeyboard.ime.scene.SceneBoard
 import com.fskeyboard.ime.scene.SceneHost
 import com.fskeyboard.ime.scene.SceneKey
@@ -852,6 +853,27 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
         super.onDetachedFromWindow()
     }
 
+    /** What lives on the space key, or null. */
+    var guest: SpaceGuest? = null
+        set(value) {
+            field = value
+            value?.onKeysShown(visibility == VISIBLE)
+            tellGuest()
+        }
+
+    /** The space key may be somewhere else, or look different. */
+    private fun tellGuest() {
+        val guest = guest ?: return
+        val space = boxes.indexOfFirst { it.spec.role == KeyRole.SPACE }
+        val look = draws.getOrNull(space)
+        if (look == null) guest.onSpaceKey(null, 0f, null) else guest.onSpaceKey(look.face, look.radius, look.facePath)
+    }
+
+    override fun onVisibilityChanged(changedView: View, visibility: Int) {
+        super.onVisibilityChanged(changedView, visibility)
+        if (changedView === this) guest?.onKeysShown(visibility == VISIBLE)
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         if (!explicitAppearance) {
@@ -861,6 +883,7 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
     }
 
     override fun onDraw(canvas: Canvas) {
+        guest?.onSpaceHeld(boxes.any { it.spec.role == KeyRole.SPACE && looksPressed(it) })
         val host = SceneHost.of(this)
         val scene = host?.painter
         if (scene != null) {
@@ -1281,6 +1304,7 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
         invalidate()
         if (onLetterPick != null) return
         pressInScene(down)
+        guest?.let { if (down != null && width > 0) it.onFinger(x / width, onSpace = spec?.role == KeyRole.SPACE) }
         // Feedback on touch, not on release. The key itself still fires on release.
         // The floating label waits until this frame is submitted.
         if (spec != null && vibrationEnabled && !buzzed) buzz()
@@ -2028,7 +2052,10 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
             rebuildDraws()
             return
         }
-        if (rows.isEmpty() || width == 0 || height == 0) return
+        if (rows.isEmpty() || width == 0 || height == 0) {
+            tellGuest()
+            return
+        }
         val sidePx = sideSpacePx()
         val pad = dp(3).toFloat() + sidePx
         val available = width - 2f * pad
@@ -2148,6 +2175,11 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
 
     /** Turns the layout and the theme into the rectangles, paths and gradients [onDraw] uses. */
     private fun rebuildDraws() {
+        makeDraws()
+        tellGuest()
+    }
+
+    private fun makeDraws() {
         draws.clear()
         shadowShapes.clear()
         shadowHole = null

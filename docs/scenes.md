@@ -19,6 +19,8 @@
 | `assets/` | 字型等檔案 |
 | `test/` | 測試，和 App 的測試一起跑 |
 
+同一個資料夾也可以放鍵盤寵物，見 `docs/pets.md`。
+
 ## 一套 scene 要做什麼
 
 - `KeyboardScene`：代號、名稱，和 `apply`。`apply` 用 `sceneSpec` 給一組顏色，讓 scene 沒有畫的地方（表情、手寫、語音、選單）配得起來。別人的 App 沒有這套 scene 時，整個鍵盤就用這組顏色。

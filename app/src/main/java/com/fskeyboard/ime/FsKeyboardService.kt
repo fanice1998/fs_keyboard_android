@@ -104,6 +104,10 @@ import com.fskeyboard.ime.ui.PatternSpec
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
 import com.fskeyboard.ime.ui.ThemeFrameLayout
+import com.fskeyboard.ime.pet.PetHouse
+import com.fskeyboard.ime.pet.PetKeeper
+import com.fskeyboard.ime.pet.PetView
+import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
@@ -176,6 +180,9 @@ class FsKeyboardService : InputMethodService() {
     private var loggedClearance = Int.MIN_VALUE
     private var loggedDetail = ""
     private var inputRoot: LinearLayout? = null
+
+    /** The pet on the space key. Null in a build that has no pets. */
+    private var petHouse: PetHouse? = null
     private var navigationSpacer: View? = null
     private var latestInsets: WindowInsets? = null
     private var insetsListenerInstalled = false
@@ -338,6 +345,8 @@ class FsKeyboardService : InputMethodService() {
         compositionPreview = null
         backdrop?.release()
         (inputRoot as? ThemeFrameLayout)?.scene?.release()
+        petHouse?.release()
+        petHouse = null
         backdrop = null
         backdropParams = null
         destroySpeech()
@@ -412,6 +421,8 @@ class FsKeyboardService : InputMethodService() {
         handwriting?.close()
         inkShown = false
         (inputRoot as? ThemeFrameLayout)?.scene?.release()
+        petHouse?.release()
+        petHouse = null
         val root = ThemeFrameLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             clipChildren = false
@@ -551,6 +562,8 @@ class FsKeyboardService : InputMethodService() {
                     FrameLayout.LayoutParams.WRAP_CONTENT,
                 ),
             )
+            // Right over the keys, so every panel lies over it.
+            if (Pets.all.isNotEmpty()) addPet(this, root, bar)
             addView(
                 centerCandidates,
                 FrameLayout.LayoutParams(
@@ -647,6 +660,14 @@ class FsKeyboardService : InputMethodService() {
         watchFrames()
         renderAgain()
         return root
+    }
+
+    private fun addPet(keys: ViewGroup, root: ThemeFrameLayout, bar: View) {
+        val view = PetView(this)
+        keys.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        keyboard?.guest = view
+        petHouse = PetHouse(root, view, PetKeeper(this)) { bar }
+        controller.onTyped = { text -> petHouse?.typed(text) }
     }
 
     /** Key latency is a measurement. A window that cannot report frames still types. */
@@ -933,6 +954,12 @@ class FsKeyboardService : InputMethodService() {
     private fun typeEmoji(emoji: String) {
         currentInputConnection?.commitText(emoji, 1)
         emojiHistory.record(emoji)
+        fedDirectly(emoji)
+    }
+
+    /** For text that does not go through [controller], which tells of all other text by itself. */
+    private fun fedDirectly(text: String) {
+        if (com.fskeyboard.ime.candidate.EnglishInputPolicy.mayLearn(currentInputEditorInfo)) petHouse?.typed(text)
     }
 
     private fun leaveEmojiSearch() {
@@ -1123,6 +1150,7 @@ class FsKeyboardService : InputMethodService() {
                     } else {
                         currentInputConnection?.commitText(text, 1)
                     }
+                    fedDirectly(text)
                 }
 
                 override fun textBefore(): String =
@@ -1470,6 +1498,7 @@ class FsKeyboardService : InputMethodService() {
             log.recording = false
             Thread { log.save() }.start()
         }
+        petHouse?.save()
         super.onFinishInputView(finishingInput)
     }
 
@@ -2040,6 +2069,7 @@ class FsKeyboardService : InputMethodService() {
         keyboard?.applyAppearance(resolved, night)
         applyPanelLook(themeSpec.panelLook(night, resolved))
         applyFrame(night)
+        petHouse?.refresh(night, com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo))
         // The bottom space is part of the strip under the keys, so it follows the theme too.
         if (lastClearance >= 0) updateSpacer(lastClearance, lastNavigationBars)
         val params = backdropFor(resolved, night)

@@ -24,6 +24,9 @@ import com.fskeyboard.ime.ui.BackgroundKind
 import com.fskeyboard.ime.ui.KeyGroup
 import com.fskeyboard.ime.ui.ThemeBackdropDrawable
 import com.fskeyboard.ime.ui.ThemeFrame
+import com.fskeyboard.ime.pet.PetKeeper
+import com.fskeyboard.ime.pet.PetView
+import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.ThemeFrameLayout
 import com.fskeyboard.ime.ui.ThemeSpec
@@ -77,6 +80,11 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
     private var emoji: EmojiKeyboardView? = null
     private var ink: HandwritingView? = null
     private var voice: VoiceInputView? = null
+    private var pet: PetView? = null
+
+    /** Shows the pet that is out as well. Not on the small pictures of themes: it is not part of one. */
+    var withPet = false
+
     private val bubble = CompositionPreviewPopup(bar)
     private var bubbleOn = true
     private var bubbleShown = true
@@ -217,10 +225,29 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             ThemeFrame.strokePx(spec.shape.frameDp, density),
             corner,
         )
+        bindPet(night)
         bubble.colors = look.colors
         bubble.cornerInsetPx = corner.toInt()
         bubbleShown = place == ReadingPlace.BUBBLE && !idle
         if (bubbleOn && bubbleShown) bubble.show(BUBBLE_TEXT) else bubble.dismiss()
+    }
+
+    private fun bindPet(night: Boolean) {
+        if (!withPet || Pets.all.isEmpty()) return
+        val keeper = PetKeeper(context)
+        val out = keeper.pet
+        if (out == null && pet == null) return
+        val view = pet ?: PetView(context).also {
+            pet = it
+            content.addView(it, content.indexOfChild(keyboard) + 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+            keyboard.guest = it
+        }
+        if (out == null) view.show(null, 0, 0, night) else view.show(out, keeper.count(out), keeper.coat(out), night)
+    }
+
+    /** The pet was just put there, or got another coat. */
+    fun greetPet() {
+        pet?.greet()
     }
 
     private fun showPanel(panel: PreviewPanel, expanded: Boolean) {
@@ -294,6 +321,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
         bubble.release()
         backdrop.release()
         stack.scene.release()
+        pet?.release()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {

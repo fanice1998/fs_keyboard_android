@@ -199,6 +199,7 @@ internal class MenuScreen(
     private val landscape = SettingsKit.isLandscape(activity)
     private val menu = SettingsMenu(activity, summaries, named = true, open = open)
     private val preview = ThemePreview(activity).apply {
+        withPet = true
         virtualWidthPx = activity.resources.displayMetrics.widthPixels
         if (!landscape) maxHeightPx = (activity.resources.displayMetrics.heightPixels * PREVIEW_SHARE).toInt()
         // The reading bubble is a window of its own. It has no place on a menu.

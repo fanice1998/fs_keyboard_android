@@ -11,6 +11,28 @@ import java.lang.reflect.Proxy
 
 class EditorDeleteTest {
     @Test
+    fun writtenTextIsToldOnceAndNotWhenNobodyTypedIt() {
+        val field = LineField("")
+        val session = EditorSession { field.connection() }
+        val told = ArrayList<String>()
+        session.onWritten = { told += it }
+
+        session.setComposing("ni")
+        session.setComposing("你")
+        session.commitText("你")
+        session.setComposing("hel")
+        session.setComposing("hello")
+        session.finishComposing()
+        session.finishComposing()
+        session.commitText(" ")
+        session.insertText("from the clipboard")
+        session.setComposing("no")
+        session.clearUnderline()
+
+        assertEquals(listOf("你", "hello", " "), told)
+    }
+
+    @Test
     fun aNewlineThatSurvivesSurroundingDeleteIsRemovedByTheDeleteKey() {
         val field = LineField("前\n")
         val session = EditorSession { field.connection() }
