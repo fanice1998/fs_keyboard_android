@@ -178,6 +178,21 @@ class SceneTest {
         }
     }
 
+    /** A scene may draw a round key, and there the corners are not part of the key any more. */
+    @Test
+    fun theCommaAndThePeriodStayInTheMiddleOfTheirKey() {
+        val view = preview(plain.apply(paper), PreviewPanel.ENGLISH)
+        val shown = picture(view)
+        val keys = checkNotNull(board(view)).sceneKeys
+        val key = keys.single { it.kind != SceneKeyKind.SPACE && it.text.isEmpty() && it.icon == null }
+        val marks = ArrayList<Pair<Float, Float>>()
+        for (y in (key.y * 2).toInt() + 1 until ((key.y + key.h) * 2).toInt() - 1) for (x in (key.x * 2).toInt() + 1 until ((key.x + key.w) * 2).toInt() - 1) {
+            if (shown.getPixel(x, y) != KEY) marks += (x / 2f - key.cx) / (key.w / 2) to (y / 2f - key.cy) / (key.h / 2)
+        }
+        assertTrue("both signs", marks.any { it.first < -.3f && it.second < 0 } && marks.any { it.first > .3f && it.second > 0 })
+        assertTrue("inside the oval", marks.all { (x, y) -> x * x + y * y < 1f })
+    }
+
     @Test
     fun aKeyGoesDownAndEverythingComesToRest() {
         val view = preview(plain.apply(paper))

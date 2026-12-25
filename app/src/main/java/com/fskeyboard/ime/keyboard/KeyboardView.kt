@@ -1103,7 +1103,9 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
                 if (d.icon == null && box.spec.diagonal != null) {
                     label.typeface = d.typeface
                     label.isFakeBoldText = d.fakeBold
-                    drawDiagonalKey(canvas, box.spec.diagonal!!, d.face, ink, palette, palette.key)
+                    drawDiagonalSigns(canvas, box.spec.diagonal!!, d.face, ink)
+                    // They are its swipe labels too.
+                    continue
                 } else if (d.icon == null && d.text.isNotEmpty()) {
                     drawSmallLabels(canvas, box, d, ink, ink)
                 }
@@ -2475,6 +2477,36 @@ internal class KeyboardView(context: Context) : View(context), SceneBoard {
         val lrBaseline = draw.bottom - dp(4f) - label.descent()
         drawHaloText(canvas, pair.second, draw.right - dp(5f), lrBaseline, label, ink, face, density)
         label.textAlign = Paint.Align.LEFT
+    }
+
+    /**
+     * What [drawDiagonalKey] shows, for a key that a scene drew. Such a key can have any
+     * shape, so both signs stay near its middle, on either side of a short line.
+     */
+    private fun drawDiagonalSigns(canvas: Canvas, pair: Pair<String, String>, draw: RectF, ink: Int) {
+        val density = resources.displayMetrics.density
+        val alongX = draw.width() * .22f
+        val alongY = draw.height() * .2f
+        stroke.color = ink
+        stroke.strokeWidth = 1.2f * density
+        stroke.style = Paint.Style.STROKE
+        canvas.drawLine(
+            draw.centerX() - alongX * .45f, draw.centerY() - alongY * .45f,
+            draw.centerX() + alongX * .45f, draw.centerY() + alongY * .45f,
+            stroke,
+        )
+        label.textSize = sp(18f)
+        label.color = ink
+        label.textAlign = Paint.Align.LEFT
+        for ((sign, side) in listOf(pair.first to -1f, pair.second to 1f)) {
+            label.getTextBounds(sign, 0, sign.length, textBounds)
+            canvas.drawText(
+                sign,
+                draw.centerX() + side * alongX - textBounds.exactCenterX(),
+                draw.centerY() + side * alongY - textBounds.exactCenterY(),
+                label,
+            )
+        }
     }
 
     /** Corner hints stay small. A latched modifier keeps the old accent chip. */
