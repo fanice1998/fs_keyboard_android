@@ -79,15 +79,20 @@ internal class CompositionPreviewPopup(private val anchor: View) {
 
     /**
      * Shows [next], or hides the bubble when the composition is empty. [icon] stands in front of the
-     * text. A [hint] is drawn fainter, for a place where nothing is typed yet.
+     * text. A [hint] is drawn fainter, for a place where nothing is typed yet. [caret] is drawn
+     * inside the text.
      */
-    fun show(next: String, icon: KeyIcon? = null, hint: Boolean = false) {
+    fun show(next: String, icon: KeyIcon? = null, hint: Boolean = false, caret: Int? = null) {
         if (next.isEmpty()) {
             hide()
             return
         }
         val same = next == text && icon == bubble.icon && hint == bubble.hint && window.isShowing
         text = next
+        if (caret != bubble.caret) {
+            bubble.caret = caret
+            bubble.invalidate()
+        }
         if (icon != bubble.icon || hint != bubble.hint) placedText = ""
         bubble.icon = icon
         bubble.hint = hint
@@ -193,6 +198,7 @@ internal class CompositionPreviewPopup(private val anchor: View) {
         var icon: KeyIcon? = null
         var iconSpace: Float = 0f
         var hint = false
+        var caret: Int? = null
         var cornerPx: Float = 0f
         var colors: PanelColors = PanelColors.stock(false)
 
@@ -224,9 +230,12 @@ internal class CompositionPreviewPopup(private val anchor: View) {
             val start = padX + iconSpace
             val available = (width - start - padX).coerceAtLeast(0f)
             val baseline = height / 2f - (text.ascent() + text.descent()) / 2f
+            if (icon == null) {
+                ReadingCaret.draw(canvas, label, caret, start, available, baseline, text)
+                return
+            }
             val shown = TextUtils.ellipsize(label, text, available, TextUtils.TruncateAt.END)
             canvas.drawText(shown, 0, shown.length, start, baseline, text)
-            if (icon == null) return
             // Something is being typed here and not in the field, so the cursor is here too.
             val caret = if (hint) start - padX * CARET_GAP else start + text.measureText(shown, 0, shown.length) + padX * CARET_GAP
             stroke.style = Paint.Style.STROKE

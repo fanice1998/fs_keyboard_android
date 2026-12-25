@@ -140,6 +140,8 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         idle: List<IdleTool> = emptyList(),
         composing: Boolean = false,
         mic: Boolean = false,
+        /** Where the caret stands inside [readingText]. */
+        caret: Int? = null,
     ) {
         // The fixed microphone replaces a voice tool, so there is never a second one.
         val barTools = if (mic) idle.filter { it != IdleTool.VOICE } else idle
@@ -147,9 +149,9 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         // From the unfiltered list: the microphone comes and goes while typing, and the height must not.
         val wantedMin = dp(CandidateRules.barMinDp(chrome.look, hasTools = idle.isNotEmpty()))
         if (minimumHeight != wantedMin) minimumHeight = wantedMin
-        val barReading = CandidateRules.readingForBar(readingText)
+        val (barReading, barCaret) = CandidateRules.readingForBar(readingText, caret)
         val readingOn = CandidateRules.barReadingShown(place, barReading) && state.message.isEmpty()
-        reading.text = barReading
+        reading.text = ReadingCaret.mark(barReading, barCaret)
         reading.setTextColor(chrome.text)
         reading.visibility = if (readingOn) VISIBLE else GONE
         val toolsOn = IdleTools.showing(

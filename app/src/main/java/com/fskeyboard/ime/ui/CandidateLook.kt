@@ -134,6 +134,17 @@ internal object CandidateRules {
         return "…" + reading.takeLast(max - 1)
     }
 
+    /** The same with a [caret] inside: the part around it, and where it stands there. Null stays at the end. */
+    fun readingForBar(reading: String, caret: Int?, max: Int = READING_MAX_CHARS): Pair<String, Int?> {
+        if (caret == null || reading.length <= max || max < 3) return readingForBar(reading, max) to caret
+        val from = (caret - max / 2).coerceIn(0, reading.length - max)
+        val until = from + max
+        val cut = StringBuilder(reading.substring(from, until))
+        if (from > 0) cut[0] = '…'
+        if (until < reading.length) cut[cut.lastIndex] = '…'
+        return cut.toString() to caret - from
+    }
+
     /** Whether the reading goes to the floating bubble. */
     fun bubbleShown(place: ReadingPlace): Boolean = place == ReadingPlace.BUBBLE
 

@@ -4,6 +4,8 @@ import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.coversOpenSyllables
 import com.fskeyboard.ime.candidate.CandidateSource
+import com.fskeyboard.ime.candidate.EditedReading
+import com.fskeyboard.ime.candidate.ReadingEdit
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.keyboard.KeyAction
@@ -65,6 +67,8 @@ internal class ZhuyinCompositionSession(
     private val touchLog: com.fskeyboard.ime.keyboard.TouchLog? = null,
     /** The local selection record for training. Null records nothing. */
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
+    /** What the keys do while the caret is inside the bopomofo. */
+    private val edits: ReadingEdit = ReadingEdit(null),
 ) : Composer {
     /** A held delete left the row empty. [refreshAfterHold] or the next lookup fills it. */
     private var rowOwed = false
@@ -89,6 +93,9 @@ internal class ZhuyinCompositionSession(
     private var correction: Correction? = null
     private var declined = false
 
+    /** Characters of the open bopomofo in front of the caret. Null is the end, where typing leaves it. */
+    private var caret: Int? = null
+
     private var keyStartedNs = 0L
     private var lastReorder = "skip"
 
@@ -102,6 +109,10 @@ internal class ZhuyinCompositionSession(
         private set
     var previewReading: String = ""
         private set
+
+    /** Where the caret stands in [previewComposing] plus [previewReading]. Null at the end. */
+    val previewCaret: Int?
+        get() = caret?.let { previewComposing.length + it }
 
     /** Syllables still open. The candidate row uses this to accent the chip Enter commits. */
     var openSyllables: Int = 0
@@ -120,8 +131,36 @@ internal class ZhuyinCompositionSession(
     val hasComposition: Boolean
         get() = !chain.isEmpty || chosenPrefix.isNotEmpty()
 
-    /** How likely each zhuyin key is next, going by the syllable still open. Cached per syllable, so it is a lookup. */
-    fun nextKeyPrior(): Map<String, Float>? = keyPrior?.weights(chain.openBody())
+    /** The caret stands inside the bopomofo, or in front of it. */
+    val caretInside: Boolean
+        get() = caret != null
+
+    /** The last delete took something out. False in front of the bopomofo, so a hold can stop there. */
+    var deleteMoved = true
+        private set
+
+    /** The open bopomofo as text a glide can move in, behind any chosen Hanzi. Null when there is none. */
+    fun caretTarget(): CompositionCaret? {
+        if (chain.isEmpty) return null
+        val text = chain.text
+        return CompositionCaret(
+            text = text,
+            caret = caret ?: text.length,
+            visualOffset = chosenPrefix.length,
+            length = chosenPrefix.length + text.length,
+        )
+    }
+
+    /** Moves the caret only. The bopomofo and the row stay as they are until a key edits them. */
+    fun moveCaret(next: Int) {
+        caret = next.coerceAtLeast(0).takeIf { it < chain.text.length }
+    }
+
+    /**
+     * How likely each zhuyin key is next, going by the syllable still open. Cached per syllable, so it is a lookup.
+     * Null while the caret is inside: a key there corrects something, so it is taken as pressed.
+     */
+    fun nextKeyPrior(): Map<String, Float>? = if (caretInside) null else keyPrior?.weights(chain.openBody())
 
     /**
      * [nextKeyPrior], but the words typed so far have a say too. It decides which key a touch on a border is.
@@ -130,6 +169,7 @@ internal class ZhuyinCompositionSession(
      */
     fun nextTouchPrior(): Map<String, Float>? {
         val prior = keyPrior ?: return null
+        if (caretInside) return null
         val reading = chain.readings()
         val sent = if (reading.isEmpty()) host.recentCommitted() else ""
         touchPrior?.let { if (it.reading == reading && it.sent == sent) return it.weights }
@@ -159,6 +199,11 @@ internal class ZhuyinCompositionSession(
         // The router gap stops here so compose is only the append.
         KeyStages.finishRouterGap()
         val composeStart = System.nanoTime()
+        caret?.let { at ->
+            val edited = edits.insert(chain.readings(), at, glyph, action.nearby)
+            if (edited == null) keyStartedNs = 0L else showEdited(edited)
+            return true
+        }
         val priorSize = chain.size
         restoreTypedKeys()
         val held = chain.append(glyph, action.nearby)
@@ -187,6 +232,10 @@ internal class ZhuyinCompositionSession(
             host.refreshIdleSuggestions()
             return true
         }
+        caret?.let { at ->
+            edits.markLevel(chain.readings(), at)?.let { showEdited(it) }
+            return true
+        }
         // A syllable is still open, so space marks 平聲 instead of committing.
         chain.markLevel()
         correctChain(closeLast = true)
@@ -201,6 +250,7 @@ internal class ZhuyinCompositionSession(
      * [refreshAfterHold] selects once for what is left.
      */
     fun onBackspace(repeat: Boolean = false): Boolean {
+        deleteMoved = true
         val consumed = backspaceKey(repeat)
         if (!consumed && !hasComposition && fix.line != null) {
             // The controller deletes the character before the caret next.
@@ -224,6 +274,10 @@ internal class ZhuyinCompositionSession(
 
     private fun backspaceKey(repeat: Boolean): Boolean {
         if (host.mode() != KeyboardMode.ZHUYIN) return false
+        caret?.let { at ->
+            deleteAt(at, repeat)
+            return true
+        }
         if (undoCorrection()) {
             showLess(repeat)
             return true
@@ -254,6 +308,48 @@ internal class ZhuyinCompositionSession(
             return true
         }
         return false
+    }
+
+    /**
+     * Delete with the caret inside. Behind the first glyph is chosen Hanzi or the field's own text: the Hanzi
+     * goes back to its bopomofo as it does for a delete at the end, and the field is left alone.
+     */
+    private fun deleteAt(at: Int, repeat: Boolean) {
+        val edited = edits.delete(chain.readings(), at)
+        when {
+            edited != null && edited.readings.isEmpty() && chosenPrefix.isNotEmpty() -> {
+                chain.clear()
+                commitChosenPrefix()
+            }
+            edited != null -> showEdited(edited, repeat)
+            chosenSpans.isNotEmpty() -> {
+                val before = chain.text.length
+                restoreLatestChosen()
+                moveCaret(chain.text.length - before)
+                host.edit { showLess(repeat) }
+            }
+            else -> deleteMoved = false
+        }
+    }
+
+    /**
+     * Shows bopomofo that was edited at the caret. From here on it stays as the user put it: no repair rewrites it.
+     * The row starts over, since what it held still may be the very part that was wrong.
+     */
+    private fun showEdited(edited: EditedReading, repeat: Boolean? = null) {
+        chain.clear()
+        chain.insertFront(edited.readings)
+        correction = null
+        declined = true
+        // The touches no longer line up with the keys, so nothing may be learned from them.
+        touchLog?.endRun()
+        moveCaret(edited.caret)
+        selection.clear()
+        when {
+            chain.isEmpty -> showNothing()
+            repeat != null -> showLess(repeat)
+            else -> showHeld()
+        }
     }
 
     /** The reading after a delete. A repeat of a hold looks nothing up and leaves the row empty. */
@@ -550,6 +646,7 @@ internal class ZhuyinCompositionSession(
     }
 
     private fun acceptPartial(candidate: Candidate, manual: Boolean = true) {
+        caret = null
         selection.clear()
         if (recordFirst == null) {
             recordFirst = shownCandidates.firstOrNull { !it.completion }?.text.orEmpty()
@@ -666,6 +763,7 @@ internal class ZhuyinCompositionSession(
         selection.clear()
         touchLog?.endRun()
         chain.clear()
+        caret = null
         correction = null
         declined = false
         chosenPrefix.setLength(0)
