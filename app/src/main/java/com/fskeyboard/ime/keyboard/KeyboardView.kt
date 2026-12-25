@@ -1302,12 +1302,15 @@ internal class KeyboardView(context: Context) : View(context) {
         glideGuessedAt = time
         if (glideTrailShown) {
             glideTrail.setBounds(0, 0, width, height)
-            glideTrail.follow(track, glideUnit, defaultEffect)
+            glideTrail.follow(track, glideUnit, trailInk())
             overlay.remove(glideTrail)
             overlay.add(glideTrail)
         }
         invalidate()
     }
+
+    /** The theme's accent, whatever color its key effects have. Worked out here because a plain theme has no effect color. */
+    private fun trailInk(): Int = paintResolved.palette.run { VisibleInk.of(accent, listOf(key, background)) }
 
     /** The key under a gliding finger is drawn pressed. */
     private fun overKey(box: KeyBox?) {

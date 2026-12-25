@@ -1,11 +1,15 @@
 package com.fskeyboard.ime.keyboard
 
 import android.app.Activity
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import com.fskeyboard.ime.glide.GlideStroke
+import com.fskeyboard.ime.ui.BuiltinTheme
 import java.time.Duration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,6 +20,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** What a finger that goes on from a letter key does, and what stays as it was. */
 @RunWith(RobolectricTestRunner::class)
@@ -114,6 +119,30 @@ class GlideTouchTest {
         assertEquals(stroke.keys.getValue('ㄢ').y, stroke.path.last.y, 0.05f)
         assertEquals(0, dropped)
         assertFalse('ˊ' in stroke.keys)
+    }
+
+    /** The plain theme once had no color for the line, so it was not there by day. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theLineHasTheAccentOfThePlainTheme() {
+        for (night in listOf(false, true)) {
+            view.applyAppearance(BuiltinTheme.PAPER.spec().resolved(night, null), night)
+            val (without, with) = listOf(false, true).map { shown ->
+                view.glideTrailShown = shown
+                down(key('ㄊ'))
+                goTo(key('ㄤ'))
+                val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(Canvas(picture))
+                up()
+                picture
+            }
+            var blue = 0
+            for (y in 0 until with.height step 2) for (x in 0 until with.width step 2) {
+                val color = with.getPixel(x, y)
+                if (color != without.getPixel(x, y) && Color.blue(color) > Color.red(color) + 20) blue++
+            }
+            assertTrue("$blue points at night=$night", blue > 300)
+        }
     }
 
     @Test
