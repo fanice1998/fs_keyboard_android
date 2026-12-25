@@ -424,8 +424,8 @@
     <!-- %1$s is the version of the app, %2$s the phone, %3$s the version of Android. -->
     <string name="report_body">（請在這裡寫下遇到什麼問題，當時在做什麼。）\n\n\n\n----\n飛雪版本：%1$s\n手機：%2$s\nAndroid：%3$s</string>
     <string name="report_crash_part">上次當機的紀錄：\n%1$s</string>
-    <string name="report_crash_title">要附上上次當機的紀錄嗎？</string>
-    <string name="report_crash_ask">只有時間、錯誤種類和出錯的程式位置，沒有你打過的字。寄出前看得到，也可以刪掉。</string>
+    <string name="report_crash_title">要附當機紀錄嗎？</string>
+    <string name="report_crash_ask">這是上次當機留下的，只有時間、錯誤種類和出錯的程式位置，沒有你打過的字。寄出前看得到，也可以刪掉。</string>
     <string name="report_crash_add">附上</string>
     <string name="report_crash_skip">不附</string>
     <string name="report_no_mail_title">找不到可以寄信的 App</string>
