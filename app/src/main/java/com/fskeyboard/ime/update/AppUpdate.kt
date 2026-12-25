@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.FileProvider
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
@@ -51,36 +53,29 @@ internal object ReleaseVersion {
 }
 
 /**
- * Reads the two fields the update check needs from a GitHub release body.
- * The .apk asset is picked by its url; an .aab or missing asset yields null.
+ * Picks the newest keyboard version from GitHub's list of releases. The repository also publishes
+ * model data as releases, so a release counts only when its tag is a version and it carries an .apk.
+ * Drafts and prereleases do not count. A body that is not a list of releases throws.
  */
 internal object ReleaseJson {
-    internal fun parse(body: String): UpdateOffer? {
-        val tag = quoted(body, "tag_name") ?: return null
-        val url = apkUrl(body) ?: return null
-        return UpdateOffer(version = tag.trim().trimStart('v', 'V'), apkUrl = url)
+    private val VERSION_TAG = Regex("""[vV]?\d+(\.\d+)+""")
+
+    internal fun newest(body: String): UpdateOffer? {
+        val releases = JSONArray(body)
+        return (0 until releases.length())
+            .mapNotNull { offer(releases.getJSONObject(it)) }
+            .reduceOrNull { best, next -> if (ReleaseVersion.isNewer(next.version, best.version)) next else best }
     }
 
-    private fun quoted(body: String, field: String): String? {
-        val at = body.indexOf("\"$field\"")
-        if (at < 0) return null
-        val colon = body.indexOf(':', at + field.length + 2)
-        if (colon < 0) return null
-        val start = body.indexOf('"', colon)
-        if (start < 0) return null
-        val end = body.indexOf('"', start + 1)
-        if (end < 0 || end == start + 1) return null
-        return body.substring(start + 1, end)
-    }
-
-    private fun apkUrl(body: String): String? {
-        var at = body.indexOf("\"browser_download_url\"")
-        while (at >= 0) {
-            val url = quoted(body.substring(at), "browser_download_url") ?: return null
-            if (url.endsWith(".apk")) return url
-            at = body.indexOf("\"browser_download_url\"", at + 1)
-        }
-        return null
+    private fun offer(release: JSONObject): UpdateOffer? {
+        if (release.optBoolean("draft") || release.optBoolean("prerelease")) return null
+        val tag = release.optString("tag_name").trim()
+        if (!VERSION_TAG.matches(tag)) return null
+        val assets = release.optJSONArray("assets") ?: return null
+        val apk = (0 until assets.length())
+            .map { assets.getJSONObject(it).optString("browser_download_url") }
+            .firstOrNull { it.endsWith(".apk") } ?: return null
+        return UpdateOffer(version = tag.trimStart('v', 'V'), apkUrl = apk)
     }
 }
 
@@ -88,14 +83,18 @@ internal object ReleaseJson {
  * Checks GitHub for a release newer than the installed build, at most once per
  * check interval, and remembers a pending offer so the chip survives process
  * death. The download lands in the cache and the system package installer
- * opens through FileProvider. A debug build never checks or installs.
+ * opens through FileProvider. A test build never checks or installs: a release
+ * has another package name, so it would become a second app without the learned words.
  */
 internal class AppUpdater(
     private val context: Context,
-    private val apiUrl: String = "https://api.github.com/repos/fanice1998/fs_keyboard_android/releases/latest",
+    private val apiUrl: String = "https://api.github.com/repos/fanice1998/fs_keyboard_android/releases?per_page=100",
     private val main: Handler = Handler(Looper.getMainLooper()),
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    /** The debug build. Its new versions are handed over by hand, not through GitHub releases. */
+    val isTestBuild: Boolean get() = context.packageName.endsWith(".debug")
 
     /**
      * Called when the keyboard opens. A remembered offer comes back at once;
@@ -103,7 +102,7 @@ internal class AppUpdater(
      * Null clears the chip, so an up-to-date build shows the idle row again.
      */
     fun maybeCheck(onUpdate: (UpdateOffer?) -> Unit) {
-        if (context.packageName.endsWith(".debug")) return
+        if (isTestBuild) return
         val cached = cachedOffer()
         if (cached != null) main.post { onUpdate(cached) }
         if (System.currentTimeMillis() - prefs.getLong(KEY_AT, 0L) < CHECK_INTERVAL_MS) return
@@ -166,7 +165,7 @@ internal class AppUpdater(
     }
 
     /**
-     * The latest release newer than the installed build, or null when this
+     * The newest keyboard release that is newer than the installed build, or null when this
      * build is current. Throws when GitHub is unreachable or answers another way.
      */
     private fun fetch(): UpdateOffer? {
@@ -177,7 +176,7 @@ internal class AppUpdater(
         try {
             if (connection.responseCode !in 200..299) error("release http ${connection.responseCode}")
             val body = connection.inputStream.bufferedReader().use { it.readText() }
-            val offer = ReleaseJson.parse(body) ?: return null
+            val offer = ReleaseJson.newest(body) ?: return null
             return if (ReleaseVersion.isNewer(offer.version, installedVersion())) offer else null
         } finally {
             connection.disconnect()

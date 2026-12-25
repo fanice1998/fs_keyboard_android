@@ -70,9 +70,13 @@ internal class AboutScreen(
         latency.text = listOfNotNull(keys, background).joinToString("\n").ifEmpty { s(R.string.key_latency_empty) }
     }
 
-    /** A check from here does not wait for the interval the keyboard keeps. */
+    /** A check from here does not wait for the interval the keyboard keeps. A test build has nothing to check. */
     private fun SettingsCard.version() {
         val updater = AppUpdater(activity)
+        if (updater.isTestBuild) {
+            action(s(R.string.update_name, updater.installedVersion()), R.id.update_status).setText(R.string.update_test_build)
+            return
+        }
         val check = SettingsKit.textButton(activity, R.id.update_check, s(R.string.update_check))
         val install = SettingsKit.textButton(activity, R.id.update_install, s(R.string.update_install))
         install.visibility = View.GONE
