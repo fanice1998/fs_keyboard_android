@@ -77,6 +77,21 @@ internal object ThemeShelfActions {
     }
 }
 
+internal fun colorSetName(set: ColorSet): Int = when (set) {
+    ColorSet.GLACIER -> R.string.color_set_glacier
+    ColorSet.AURORA -> R.string.color_set_aurora
+    ColorSet.SAKURA -> R.string.color_set_sakura
+    ColorSet.SUNSET -> R.string.color_set_sunset
+    ColorSet.LAVENDER -> R.string.color_set_lavender
+    ColorSet.SEA_SALT -> R.string.color_set_sea_salt
+    ColorSet.POMELO -> R.string.color_set_pomelo
+    ColorSet.FOREST -> R.string.color_set_forest
+    ColorSet.MILK_TEA -> R.string.color_set_milk_tea
+    ColorSet.BERRY -> R.string.color_set_berry
+    ColorSet.GRAPHITE -> R.string.color_set_graphite
+    ColorSet.MONO -> R.string.color_set_mono
+}
+
 internal fun builtinThemeName(theme: BuiltinTheme): Int = when (theme) {
     BuiltinTheme.PAPER -> R.string.theme_builtin_paper
     BuiltinTheme.INK -> R.string.theme_builtin_ink

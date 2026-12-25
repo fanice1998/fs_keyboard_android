@@ -2,6 +2,7 @@ package com.fskeyboard.ime.keyboard
 
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.selection.ScriptedDecoder
+import com.fskeyboard.ime.selection.withoutOpenReading
 import com.fskeyboard.ime.candidate.BopomofoChain
 import com.fskeyboard.ime.candidate.Candidate
 import com.fskeyboard.ime.candidate.SyllableReading
@@ -159,65 +160,85 @@ class ZhuyinCorrectorTest {
         }
     }
 
+    /** What was looked up last, tone marks included. */
+    private val Host.lookedUp get() = lastReading.joinToString(" ") { it.marked }
+
     @Test
-    fun sessionShowsTheFixedReading() {
-        val session = session()
+    fun aRepairIsLookedUpAndTheTypedKeysStayOnScreen() {
+        val host = Host()
+        val session = session(host = host)
         session.type("ㄅㄩˋ")
+        assertEquals("ㄅㄩˋ", session.previewReading)
+        assertEquals("ㄅㄨˋ", host.lookedUp)
+        assertEquals("one syllable, though it was typed as two", 1, session.openSyllables)
+    }
+
+    @Test
+    fun backspaceTakesTheLastKeyAlsoAfterARepair() {
+        val host = Host()
+        val session = session(host = host)
+        session.type("ㄅㄩˋ")
+        assertTrue(session.onBackspace())
+        assertEquals("ㄅㄩ", session.previewReading)
+        assertTrue(session.onBackspace())
+        assertEquals("ㄅ", session.previewReading)
+        assertEquals("ㄅ", host.lookedUp)
+        session.type("ㄨˋ")
         assertEquals("ㄅㄨˋ", session.previewReading)
     }
 
     @Test
-    fun backspaceRightAfterRestoresTypedKeysThenDeletes() {
-        val session = session()
-        session.type("ㄅㄩˋ")
-        assertTrue(session.onBackspace())
-        assertEquals("ㄅㄩˋ", session.previewReading)
-        assertTrue(session.onBackspace())
-        assertEquals("ㄅㄩ", session.previewReading)
-    }
-
-    @Test
-    fun switchOffNeverCorrects() {
-        val session = session(enabled = { false })
-        session.type("ㄅㄩˋ")
-        assertEquals("ㄅㄩˋ", session.previewReading)
-        assertTrue(session.onBackspace())
-        assertEquals("ㄅㄩ", session.previewReading)
-    }
-
-    @Test
-    fun spaceConvertsTheFixedReading() {
-        val session = session()
-        session.type("ㄊㄧㄤ")
-        session.onSpace()
-        assertEquals("ㄊㄧㄢ", session.previewReading)
-    }
-
-    @Test
-    fun backspaceLaterDeletesLastKeyAndKeepsOldRepair() {
-        val session = session()
-        session.type("ㄒㄠㄌㄚ")
-        assertEquals("ㄏㄠㄌㄚ", session.previewReading)
-        assertTrue(session.onBackspace())
-        assertEquals("ㄏㄠㄌ", session.previewReading)
-    }
-
-    @Test
-    fun backspaceRightAfterTheRepairingKeyRestoresTypedKeys() {
-        val session = session()
-        session.type("ㄒㄠㄌ")
-        assertEquals("ㄏㄠㄌ", session.previewReading)
-        assertTrue(session.onBackspace())
-        assertEquals("ㄒㄠㄌ", session.previewReading)
-    }
-
-    @Test
-    fun declinedRepairStillLooksUpTheFixedReading() {
+    fun backspaceLaterKeepsTheEarlierRepair() {
         val host = Host()
         val session = session(host = host)
-        session.type("ㄒㄠㄌ")
+        session.type("ㄒㄠㄌㄚ")
+        assertEquals("ㄒㄠㄌㄚ", session.previewReading)
+        assertEquals("ㄏㄠ ㄌㄚ", host.lookedUp)
         assertTrue(session.onBackspace())
         assertEquals("ㄒㄠㄌ", session.previewReading)
-        assertEquals("ㄏㄠ", host.lastReading.first().body)
+        assertEquals("ㄏㄠ ㄌ", host.lookedUp)
+    }
+
+    @Test
+    fun aSyllableThatWasJoinedStaysJoinedWhileTheRestIsTyped() {
+        val host = Host()
+        val session = session(host = host)
+        session.type("ㄋㄗㄏㄠ")
+        val first = host.lastReading.first().body
+        assertEquals("ㄋ and ㄗ are one syllable", 2, session.openSyllables)
+        for (key in "ㄇㄌㄚ") {
+            session.type(key.toString())
+            assertEquals("after ㄋㄗㄏㄠ…$key", first, host.lastReading.first().body)
+        }
+        assertEquals("ㄋㄗㄏㄠㄇㄌㄚ", session.previewReading)
+    }
+
+    @Test
+    fun switchOffLooksUpTheTypedKeys() {
+        val host = Host()
+        val session = session(enabled = { false }, host = host)
+        session.type("ㄅㄩˋ")
+        assertEquals("ㄅㄩˋ", session.previewReading)
+        assertEquals("ㄅ ㄩˋ", host.lookedUp)
+        assertTrue(session.onBackspace())
+        assertEquals("ㄅㄩ", session.previewReading)
+    }
+
+    @Test
+    fun spaceLooksUpTheRepairedReading() {
+        val host = Host()
+        val session = session(host = host)
+        session.type("ㄊㄧㄤ")
+        session.onSpace()
+        assertEquals("ㄊㄧㄤ", session.previewReading)
+        assertEquals("ㄊㄧㄢ", host.lookedUp)
+    }
+
+    @Test
+    fun aRepairedReadingShowsWhatWasPressed() {
+        val fixed = corrector.correct(chainOf("ㄅㄩˋㄋㄧ").readings(), closeLast = false)!!
+        assertEquals(listOf("ㄅㄨˋ", "ㄋㄧ"), fixed.map { it.marked })
+        assertEquals(listOf("ㄅㄩˋ", "ㄋㄧ"), fixed.map { it.shown })
+        assertEquals("the text in the field ends with the typed keys", "好", withoutOpenReading("好ㄅㄩˋㄋㄧ", fixed))
     }
 }

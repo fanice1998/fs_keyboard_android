@@ -79,9 +79,9 @@ internal data class SyllableAlt(val syllable: SyllableReading, val log: Double)
  * that underline, so the text before it includes the reading. Chosen Hanzi in front
  * of the reading stays. The editor can still be one key behind the syllable just typed.
  */
-internal fun withoutOpenReading(context: String, syllables: List<String>): String {
+internal fun withoutOpenReading(context: String, syllables: List<SyllableReading>): String {
     if (context.isEmpty() || syllables.isEmpty()) return context
-    val reading = syllables.joinToString("")
+    val reading = syllables.joinToString("") { it.shown }
     val limit = minOf(reading.length, context.length)
     for (cut in limit downTo 1) {
         if (context.regionMatches(context.length - cut, reading, 0, cut)) return context.dropLast(cut)

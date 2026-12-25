@@ -1,15 +1,18 @@
 package com.fskeyboard.ime.settings
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
-import android.text.style.ForegroundColorSpan
+import android.text.TextPaint
+import android.text.style.CharacterStyle
 import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
 import android.view.Gravity
@@ -42,6 +45,7 @@ internal object SettingsKit {
     const val ROW_DP = 64
     const val ROW_PAD_DP = 16
     const val TARGET_DP = 48
+    const val CARD_RADIUS_DP = 22
 
     const val NAME_SP = 17f
     const val NOTE_SP = 14f
@@ -69,7 +73,7 @@ internal object SettingsKit {
         this.text = text
         textSize = sp
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(context.getColor(R.color.settings_text))
+        toned(TonePart.TEXT) { setTextColor(it.text) }
         markHeading(this)
     }
 
@@ -78,7 +82,7 @@ internal object SettingsKit {
         this.text = text
         textSize = NAME_SP
         typeface = Typeface.create(MEDIUM, Typeface.NORMAL)
-        setTextColor(context.getColor(R.color.settings_text))
+        toned(TonePart.TEXT) { setTextColor(it.text) }
     }
 
     /** What a setting does, or where it stands now. */
@@ -86,7 +90,7 @@ internal object SettingsKit {
         this.text = text
         textSize = NOTE_SP
         setLineSpacing(0f, 1.12f)
-        setTextColor(context.getColor(R.color.settings_text_soft))
+        toned(TonePart.TEXT) { setTextColor(it.soft) }
     }
 
     /** The name above and the note under it, in one text, so a screen reader says both at once. */
@@ -97,12 +101,7 @@ internal object SettingsKit {
         text.append('\n').append(note)
         val from = name.length + 1
         text.setSpan(RelativeSizeSpan(NOTE_SP / NAME_SP), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        text.setSpan(
-            ForegroundColorSpan(context.getColor(R.color.settings_text_soft)),
-            from,
-            text.length,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-        )
+        text.setSpan(SoftSpan(context), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return text
     }
 
@@ -119,12 +118,12 @@ internal object SettingsKit {
         text = nameAndNote(context, name, note)
         textSize = NAME_SP
         setLineSpacing(0f, 1.1f)
-        setTextColor(context.getColor(R.color.settings_text))
+        toned(TonePart.TEXT) { setTextColor(it.text) }
         gravity = Gravity.CENTER_VERTICAL
         minHeight = context.dp(ROW_DP)
         setPadding(context.dp(ROW_PAD_DP), context.dp(12), context.dp(ROW_PAD_DP), context.dp(12))
         dressSwitch(this)
-        setBackgroundResource(R.drawable.settings_row)
+        rowBack(this)
         // What it shows comes from the preferences, never from a saved screen.
         isSaveEnabled = false
         isChecked = checked
@@ -135,24 +134,27 @@ internal object SettingsKit {
         switch.showText = false
         switch.switchMinWidth = 0
         switch.switchPadding = switch.context.dp(16)
-        switch.setThumbResource(R.drawable.settings_switch_thumb)
-        switch.setTrackResource(R.drawable.settings_switch_track)
         switch.thumbTintList = null
         switch.trackTintList = null
+        switch.toned(TonePart.EXTRA) {
+            val shapes = context.shapes(it)
+            thumbDrawable = shapes.switchThumb()
+            trackDrawable = shapes.switchTrack()
+        }
     }
 
     fun textButton(context: Context, id: Int, text: String, danger: Boolean = false): Button =
-        button(context, id, text, R.drawable.settings_button_text).apply {
-            setTextColor(context.getColorStateList(if (danger) R.color.settings_button_danger else R.color.settings_button_accent))
+        button(context, id, text) { it.textButton() }.apply {
+            toned(TonePart.TEXT) { setTextColor(context.shapes(it).words(if (danger) it.danger else it.accent)) }
         }
 
     fun tonalButton(context: Context, id: Int, text: String): Button =
-        button(context, id, text, R.drawable.settings_button_tonal).apply {
-            setTextColor(context.getColorStateList(R.color.settings_button_tonal))
+        button(context, id, text) { it.tonalButton() }.apply {
+            toned(TonePart.TEXT) { setTextColor(context.shapes(it).words(it.onTonal)) }
             setPadding(context.dp(18), 0, context.dp(18), 0)
         }
 
-    private fun button(context: Context, id: Int, text: String, look: Int) = Button(context).apply {
+    private fun button(context: Context, id: Int, text: String, look: (SettingsShapes) -> Drawable) = Button(context).apply {
         this.id = id
         this.text = text
         textSize = 15f
@@ -163,31 +165,36 @@ internal object SettingsKit {
         minimumHeight = context.dp(TARGET_DP)
         minWidth = context.dp(56)
         minimumWidth = context.dp(56)
+        toned(TonePart.BACK) { background = look(context.shapes(it)) }
         setPadding(context.dp(12), 0, context.dp(12), 0)
-        setBackgroundResource(look)
+    }
+
+    /** The press mark of a row, and its fill while it is the chosen one. */
+    fun rowBack(view: View) {
+        view.toned(TonePart.BACK) { background = context.shapes(it).row() }
     }
 
     fun iconButton(context: Context, id: Int, icon: Int, label: String): ImageButton = ImageButton(context).apply {
         this.id = id
         setImageResource(icon)
-        imageTintList = context.getColorStateList(R.color.settings_text)
         contentDescription = label
-        setBackgroundResource(R.drawable.settings_button_text)
+        toned(TonePart.TEXT) { imageTintList = ColorStateList.valueOf(it.text) }
+        toned(TonePart.BACK) { background = context.shapes(it).textButton() }
         minimumWidth = context.dp(TARGET_DP)
         minimumHeight = context.dp(TARGET_DP)
     }
 
-    /** A small key cap with a picture on it. Only the categories have one. */
+    /** A small tile of tinted glass with a picture on it. Only the categories have one. */
     fun iconCap(context: Context, icon: Int): ImageView = ImageView(context).apply {
-        setBackgroundResource(R.drawable.settings_icon_cap)
         setImageResource(icon)
-        imageTintList = context.getColorStateList(R.color.settings_on_tonal)
+        toned(TonePart.TEXT) { imageTintList = ColorStateList.valueOf(it.onTonal) }
+        toned(TonePart.BACK) { background = context.shapes(it).iconCap() }
         scaleType = ImageView.ScaleType.CENTER_INSIDE
-        setPadding(context.dp(9), context.dp(8), context.dp(9), context.dp(11))
+        setPadding(context.dp(9), context.dp(9), context.dp(9), context.dp(9))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
-    fun iconCapSize(context: Context) = LinearLayout.LayoutParams(context.dp(42), context.dp(43)).apply {
+    fun iconCapSize(context: Context) = LinearLayout.LayoutParams(context.dp(42), context.dp(42)).apply {
         marginEnd = context.dp(14)
     }
 
@@ -205,8 +212,15 @@ internal object SettingsKit {
 
     fun chevron(context: Context): ImageView = ImageView(context).apply {
         setImageResource(R.drawable.settings_ic_chevron)
-        imageTintList = context.getColorStateList(R.color.settings_text_soft)
+        toned(TonePart.TEXT) { imageTintList = ColorStateList.valueOf(it.soft) }
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+}
+
+/** Text in the softer color of the theme in use, also after the theme changes. */
+private class SoftSpan(private val context: Context) : CharacterStyle() {
+    override fun updateDrawState(paint: TextPaint) {
+        paint.color = SettingsTone.of(context).soft
     }
 }
 
@@ -260,13 +274,13 @@ internal class FlowRow(context: Context, private val columns: Int = 0) : ViewGro
     }
 }
 
-/** A white block of rows that belong together, with a thin line between two rows. */
+/** A pane of glass with rows that belong together, and a thin line between two rows. */
 internal class SettingsCard(context: Context) : LinearLayout(context) {
     init {
         orientation = VERTICAL
-        setBackgroundResource(R.drawable.settings_card)
+        SettingsGlass.pane(this)
         clipToOutline = true
-        dividerDrawable = context.getDrawable(R.drawable.settings_divider)
+        toned(TonePart.EXTRA) { dividerDrawable = context.shapes(it).divider() }
         showDividers = SHOW_DIVIDER_MIDDLE
     }
 
@@ -384,7 +398,7 @@ internal class SettingsLink(context: Context, id: Int, icon: Int, val name: Stri
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = context.dp(SettingsKit.ROW_DP)
         setPadding(context.dp(SettingsKit.ROW_PAD_DP), context.dp(12), context.dp(12), context.dp(12))
-        setBackgroundResource(R.drawable.settings_row)
+        SettingsKit.rowBack(this)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -410,7 +424,7 @@ internal class SettingsPick(context: Context, id: Int, name: String, note: Strin
     private val under = SettingsKit.note(context, note)
     private val check = ImageView(context).apply {
         setImageResource(R.drawable.settings_ic_check)
-        imageTintList = context.getColorStateList(R.color.settings_accent)
+        toned(TonePart.TEXT) { imageTintList = ColorStateList.valueOf(it.accent) }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
 
@@ -420,7 +434,7 @@ internal class SettingsPick(context: Context, id: Int, name: String, note: Strin
         gravity = Gravity.CENTER_VERTICAL
         minimumHeight = context.dp(SettingsKit.ROW_DP)
         setPadding(context.dp(SettingsKit.ROW_PAD_DP), context.dp(12), context.dp(SettingsKit.ROW_PAD_DP), context.dp(12))
-        setBackgroundResource(R.drawable.settings_row)
+        SettingsKit.rowBack(this)
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -469,7 +483,7 @@ internal class SettingsSlider(
     private val shown = SettingsKit.name(context, "").apply {
         textSize = 16f
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(context.getColor(R.color.settings_accent))
+        toned(TonePart.TEXT) { setTextColor(it.accent) }
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
     val seek = SettingsSeekBar(context, default)
@@ -539,14 +553,21 @@ internal class SettingsSlider(
 
 /** A thick track with a round handle. A small mark under the track shows the [default]. */
 internal class SettingsSeekBar(context: Context, private val default: Int?) : SeekBar(context) {
-    private val mark = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = context.getColor(R.color.settings_text_soft) }
+    private val mark = Paint(Paint.ANTI_ALIAS_FLAG)
     private val box = RectF()
 
     init {
-        progressDrawable = context.getDrawable(R.drawable.settings_seek_track)
-        thumb = context.getDrawable(R.drawable.settings_seek_thumb)
         progressTintList = null
         thumbTintList = null
+        toned(TonePart.EXTRA) {
+            val at = progress
+            val shapes = context.shapes(it)
+            progressDrawable = shapes.seekTrack()
+            thumb = shapes.seekThumb()
+            mark.color = it.soft
+            // A new track starts empty until the value moves.
+            progressDrawable.level = if (max > min) 10000 * (at - min) / (max - min) else 0
+        }
         splitTrack = false
         minimumHeight = context.dp(SettingsKit.TARGET_DP)
         setPadding(context.dp(SettingsKit.ROW_PAD_DP), 0, context.dp(SettingsKit.ROW_PAD_DP), 0)

@@ -208,8 +208,9 @@ internal class GesturesScreen(activity: Activity, prefs: KeyboardPreferences, on
         }
         GestureCatalog.listed().forEachIndexed { index, entry ->
             val card = activity.layoutInflater.inflate(R.layout.gesture_card, grid, false)
-            card.findViewById<TextView>(R.id.gesture_name).setText(entry.name)
-            card.findViewById<TextView>(R.id.gesture_desc).setText(entry.description)
+            SettingsGlass.pane(card)
+            card.findViewById<TextView>(R.id.gesture_name).toned(TonePart.TEXT) { setTextColor(it.text) }.setText(entry.name)
+            card.findViewById<TextView>(R.id.gesture_desc).toned(TonePart.TEXT) { setTextColor(it.soft) }.setText(entry.description)
             val demo = GestureDemoView(activity)
             demo.bind(entry.demo, s(entry.description))
             demos += demo

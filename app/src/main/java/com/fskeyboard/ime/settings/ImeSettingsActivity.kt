@@ -35,7 +35,13 @@ class ImeSettingsActivity : Activity() {
     internal val backGate: SettingsBackGate by lazy(LazyThreadSafetyMode.NONE) {
         SettingsBackGate.of(this) { goBack() }
     }
-    private val onLayout = ViewTreeObserver.OnGlobalLayoutListener { applySafeArea() }
+    internal val glass: SettingsGlass by lazy(LazyThreadSafetyMode.NONE) { SettingsGlass(this) }
+    private lateinit var worn: SettingsTone
+    private val onLayout = ViewTreeObserver.OnGlobalLayoutListener {
+        applySafeArea()
+        glass.moved()
+    }
+    private val onScroll = ViewTreeObserver.OnScrollChangedListener { glass.moved() }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(newBase)
@@ -46,6 +52,8 @@ class ImeSettingsActivity : Activity() {
         super.onCreate(savedInstanceState)
         com.fskeyboard.ime.CrashLog.install(this)
         prefs = KeyboardPreferences(this)
+        worn = SettingsTone.refresh(this)
+        window.setBackgroundDrawable(glass.backdrop)
         settingsRoot = FrameLayout(this).apply { id = R.id.settings_root }
         setContentView(settingsRoot)
         settingsRoot.setOnApplyWindowInsetsListener { _, insets ->
@@ -53,6 +61,7 @@ class ImeSettingsActivity : Activity() {
             insets
         }
         settingsRoot.viewTreeObserver.addOnGlobalLayoutListener(onLayout)
+        settingsRoot.viewTreeObserver.addOnScrollChangedListener(onScroll)
         settingsRoot.requestApplyInsets()
         buildScreens()
 
@@ -103,6 +112,15 @@ class ImeSettingsActivity : Activity() {
             screen.view.visibility = View.GONE
             settingsRoot.addView(screen.view, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }
+    }
+
+    /** The stored theme changed: every page takes its colors, and stays where it is. */
+    internal fun wearTheme() {
+        val tone = SettingsTone.refresh(this)
+        if (tone == worn) return
+        worn = tone
+        glass.wear(tone)
+        retone(settingsRoot, tone)
     }
 
     /** The screen was already open. Only the stylus help asks for a page, so anything else stays where it is. */
@@ -182,13 +200,21 @@ class ImeSettingsActivity : Activity() {
 
     override fun onDestroy() {
         backGate.update(false)
-        settingsRoot.viewTreeObserver.let { if (it.isAlive) it.removeOnGlobalLayoutListener(onLayout) }
+        settingsRoot.viewTreeObserver.let {
+            if (it.isAlive) {
+                it.removeOnGlobalLayoutListener(onLayout)
+                it.removeOnScrollChangedListener(onScroll)
+            }
+        }
         for (screen in screens.values.toSet()) screen.release()
+        glass.release()
         super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
+        // The theme can be changed from the keyboard's toolbar while this is in the back.
+        wearTheme()
         AppearancePipeline.scheduleRecovery(this)
         screens.getValue(currentPage).onResumed()
     }

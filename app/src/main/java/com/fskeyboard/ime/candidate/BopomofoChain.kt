@@ -40,6 +40,13 @@ internal data class SyllableReading(
     /** As typed: the glyphs, then the tone mark. */
     val marked: String get() = body + tone.mark
 
+    /** What the user typed for it and sees: the pressed glyphs, also when [body] was repaired, then the tone mark. */
+    val shown: String
+        get() = buildString {
+            for (key in keys) if (ZhuyinPhonology.classify(key.glyph).let { it != null && it != ZhuyinClass.TONE }) append(key.glyph)
+            append(tone.mark)
+        }
+
     /** Like [copy], but [nearby] and [keys] are kept. */
     fun withBody(body: String): SyllableReading = SyllableReading(body, tone, nearby, keys)
 

@@ -60,7 +60,9 @@
 
 ## 聯絡方式
 
-對隱私有疑問，可以到 GitHub 的問題回報頁發問。要有 GitHub 帳號才能發問，內容所有人都看得到，所以請不要貼上個人資料。
+對隱私有疑問，可以寫信到 fanice0721@gmail.com。
+
+也可以到 GitHub 的問題回報頁發問。要有 GitHub 帳號才能發問，內容所有人都看得到，所以請不要貼上個人資料。
 
 <https://github.com/fanice1998/fs_keyboard_android/issues>
 

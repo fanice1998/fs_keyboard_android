@@ -7,13 +7,11 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.view.View
-import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
 
-/** A short line of text with one blue vector stroke on it. [play] draws the stroke once. */
+/** A short line of text with one vector stroke on it. [play] draws the stroke once. */
 internal class GestureDemoView(context: Context) : View(context) {
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.gesture_text_primary)
         textSize = android.util.TypedValue.applyDimension(
             android.util.TypedValue.COMPLEX_UNIT_SP,
             24f,
@@ -21,7 +19,6 @@ internal class GestureDemoView(context: Context) : View(context) {
         )
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = context.getColor(R.color.gesture_stroke)
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
@@ -29,6 +26,15 @@ internal class GestureDemoView(context: Context) : View(context) {
     }
     private val full = Path()
     private val partial = Path()
+
+    init {
+        toned(TonePart.TEXT) {
+            textPaint.color = it.text
+            strokePaint.color = it.accent
+            invalidate()
+        }
+    }
+
     private var length = 0f
     private var progress = 1f
     private var animator: ValueAnimator? = null

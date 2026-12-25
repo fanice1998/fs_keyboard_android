@@ -16,6 +16,7 @@
     <item name="page_licences" type="id" />
     <item name="page_licence_text" type="id" />
     <item name="privacy_row" type="id" />
+    <item name="privacy_mail_row" type="id" />
     <item name="privacy_contact_row" type="id" />
     <item name="licences_row" type="id" />
     <item name="clear_memory_row" type="id" />
@@ -41,6 +42,9 @@
     <item name="menu_system" type="id" />
     <item name="menu_log" type="id" />
     <item name="menu_preview" type="id" />
+    <item name="tone_text" type="id" />
+    <item name="tone_back" type="id" />
+    <item name="tone_extra" type="id" />
     <item name="theme_undo" type="id" />
     <item name="theme_reset" type="id" />
     <item name="theme_editor_host" type="id" />

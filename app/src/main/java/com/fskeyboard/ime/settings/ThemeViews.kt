@@ -61,26 +61,28 @@ internal object ThemeViews {
     /** The frame of a picture that can be chosen. */
     fun selectedFill(context: Context, selected: Boolean, radiusDp: Int = 14): GradientDrawable = GradientDrawable().apply {
         cornerRadius = context.dp(radiusDp).toFloat()
-        setColor(context.getColor(if (selected) R.color.settings_tonal else R.color.settings_fill))
-        if (selected) setStroke(context.dp(3), context.getColor(R.color.settings_accent))
+        val tone = SettingsTone.of(context)
+        setColor(if (selected) tone.tonal else tone.fill)
+        if (selected) setStroke(context.dp(3), tone.accent)
     }
 
     /** The frame alone, to lie over a picture that fills its tile. */
     fun ring(context: Context): GradientDrawable = GradientDrawable().apply {
         cornerRadius = context.dp(14).toFloat()
-        setStroke(context.dp(3), context.getColor(R.color.settings_accent))
+        setStroke(context.dp(3), SettingsTone.of(context).accent)
     }
 
-    private fun plainFill(context: Context, color: Int, radiusDp: Int = 14) = GradientDrawable().apply {
-        cornerRadius = context.dp(radiusDp).toFloat()
-        setColor(context.getColor(color))
-    }
-
-    /** Shows [chip] as chosen or not, in its look and for a screen reader. */
-    fun markChip(chip: TextView, selected: Boolean, idle: Int = R.color.settings_fill) {
-        val context = chip.context
-        chip.background = plainFill(context, if (selected) R.color.settings_accent else idle)
-        chip.setTextColor(context.getColor(if (selected) R.color.settings_on_accent else R.color.settings_text))
+    /** Shows [chip] as chosen or not, in its look and for a screen reader. [onPhoto] is for one that lies on no card. */
+    fun markChip(chip: TextView, selected: Boolean, onPhoto: Boolean = false) {
+        chip.toned(TonePart.BACK) {
+            val shapes = context.shapes(it)
+            background = when {
+                selected -> shapes.round(it.accent, 14)
+                onPhoto -> shapes.glassPill()
+                else -> shapes.round(it.fill, 14)
+            }
+        }
+        chip.toned(TonePart.TEXT) { setTextColor(if (selected) it.onAccent else it.text) }
         chip.typeface = if (selected) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         markSelected(chip, selected)
     }
@@ -93,7 +95,7 @@ internal object ThemeViews {
     }
 
     /** A pill that can be selected. The selected state is real state, so a screen reader says it. */
-    fun chip(context: Context, text: String, selected: Boolean, idle: Int = R.color.settings_fill, onClick: () -> Unit): TextView =
+    fun chip(context: Context, text: String, selected: Boolean, onPhoto: Boolean = false, onClick: () -> Unit): TextView =
         WordFitTextView(context).apply {
             this.text = text
             textSize = 15f
@@ -101,7 +103,7 @@ internal object ThemeViews {
             minHeight = context.dp(MIN_TARGET_DP)
             minWidth = context.dp(MIN_TARGET_DP)
             setPadding(context.dp(14), context.dp(6), context.dp(14), context.dp(6))
-            markChip(this, selected, idle)
+            markChip(this, selected, onPhoto)
             isClickable = true
             isFocusable = true
             contentDescription = text
@@ -133,8 +135,8 @@ internal object ThemeViews {
     private fun markPart(part: TextView, on: Boolean) {
         val context = part.context
         // The mark is smaller than the part, so the whole height still takes a tap.
-        part.background = if (on) InsetDrawable(plainFill(context, R.color.settings_tonal, 12), context.dp(4)) else null
-        part.setTextColor(context.getColor(if (on) R.color.settings_on_tonal else R.color.settings_text_soft))
+        part.toned(TonePart.BACK) { background = if (on) InsetDrawable(context.shapes(it).round(it.tonal, 12), context.dp(4)) else null }
+        part.toned(TonePart.TEXT) { setTextColor(if (on) it.onTonal else it.soft) }
         part.typeface = if (on) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
         // An inset background can bring its own padding.
         part.setPadding(context.dp(4), context.dp(4), context.dp(4), context.dp(4))
@@ -151,7 +153,7 @@ internal object ThemeViews {
     ): LinearLayout {
         val bar = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            background = plainFill(context, R.color.settings_fill, 16)
+            toned(TonePart.BACK) { background = context.shapes(it).round(it.fill, 16) }
         }
         labels.forEachIndexed { index, label ->
             val part = WordFitTextView(context).apply {
@@ -179,7 +181,7 @@ internal object ThemeViews {
         }
         labels.forEachIndexed { index, label ->
             row.addView(
-                chip(context, label, index == selected, R.color.settings_card) { onSelect(index) },
+                chip(context, label, index == selected, onPhoto = true) { onSelect(index) },
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginEnd = context.dp(8)
                 },
@@ -220,7 +222,7 @@ internal object ThemeViews {
                 WordFitTextView(context).apply {
                     text = names[index]
                     textSize = 13f
-                    setTextColor(pageText(context))
+                    toned(TonePart.TEXT) { setTextColor(it.text) }
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -235,7 +237,7 @@ internal object ThemeViews {
     fun tabBar(context: Context, labels: List<String>, selected: Int, onSelect: (Int) -> Unit): View {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         labels.forEachIndexed { index, label ->
-            val tab = chip(context, label, index == selected, R.color.settings_card) { onSelect(index) }.apply {
+            val tab = chip(context, label, index == selected, onPhoto = true) { onSelect(index) }.apply {
                 setPadding(context.dp(2), context.dp(6), context.dp(2), context.dp(6))
                 minWidth = 0
                 maxLines = 2
@@ -258,7 +260,7 @@ internal object ThemeViews {
             gravity = Gravity.CENTER_VERTICAL
             minimumHeight = context.dp(SettingsKit.ROW_DP)
             setPadding(context.dp(PAD_DP), context.dp(8), context.dp(PAD_DP), context.dp(8))
-            setBackgroundResource(R.drawable.settings_row)
+            SettingsKit.rowBack(this)
             isClickable = true
             isFocusable = true
             contentDescription = context.getString(R.string.theme_color_row, label, hexOf(color))
@@ -322,7 +324,7 @@ internal object ThemeViews {
                 TextView(context).apply {
                     text = sample
                     textSize = 20f
-                    setTextColor(pageText(context))
+                    toned(TonePart.TEXT) { setTextColor(it.text) }
                     typeface = faces[index]
                     // One line in a fixed height, so the cards are the same whatever room a font asks for.
                     setSingleLine(true)
@@ -336,7 +338,7 @@ internal object ThemeViews {
                 WordFitTextView(context).apply {
                     text = name
                     textSize = 13f
-                    setTextColor(pageText(context))
+                    toned(TonePart.TEXT) { setTextColor(it.text) }
                     gravity = Gravity.CENTER
                     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
                 },
@@ -418,8 +420,9 @@ internal object ThemeViews {
         val context = edit.context
         edit.background = GradientDrawable().apply {
             cornerRadius = context.dp(14).toFloat()
-            setColor(context.getColor(R.color.settings_fill))
-            setStroke(context.dp(1), context.getColor(R.color.settings_switch_off))
+            val tone = SettingsTone.of(context)
+            setColor(tone.fill)
+            setStroke(context.dp(1), tone.switchOff)
         }
         edit.setPadding(context.dp(14), context.dp(12), context.dp(14), context.dp(12))
         edit.textSize = 16f

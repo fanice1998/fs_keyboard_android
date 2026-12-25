@@ -6,7 +6,7 @@
         <item name="android:textColorPrimary">@color/settings_text</item>
         <item name="android:textColorSecondary">@color/settings_text_soft</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
-        <item name="android:navigationBarColor">@color/settings_page</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="27">false</item>
     </style>

@@ -40,7 +40,7 @@ internal class FeixueDecoder : Decoder {
         // First of all, so an older model run does not take time from this key.
         cancel()
         val engine = engine ?: return Decoded(emptyList())
-        val context = withoutOpenReading(query.context, query.reading.map { it.marked })
+        val context = withoutOpenReading(query.context, query.reading)
         // With a pick of the user's own there is nothing for a slip or a model to correct.
         val picked = query.learned != null
         val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.slips), context)
