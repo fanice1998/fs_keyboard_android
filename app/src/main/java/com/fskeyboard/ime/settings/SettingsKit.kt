@@ -738,12 +738,15 @@ internal class SettingsPageView(context: Context, id: Int, title: String?, onBac
     }
 }
 
-internal class SettingsSection(context: Context, name: Int) : LinearLayout(context) {
+internal class SettingsSection(context: Context, name: String) : LinearLayout(context) {
+    /** Without a name for 0. */
+    constructor(context: Context, name: Int) : this(context, if (name == 0) "" else context.getString(name))
+
     init {
         orientation = VERTICAL
-        if (name != 0) {
+        if (name.isNotEmpty()) {
             addView(
-                SettingsKit.note(context, context.getString(name)).apply {
+                SettingsKit.note(context, name).apply {
                     typeface = Typeface.DEFAULT_BOLD
                     SettingsKit.markHeading(this)
                     setPadding(context.dp(SettingsKit.ROW_PAD_DP), 0, context.dp(SettingsKit.ROW_PAD_DP), context.dp(8))

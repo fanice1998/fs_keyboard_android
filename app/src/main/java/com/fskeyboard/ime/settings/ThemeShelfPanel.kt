@@ -123,7 +123,11 @@ internal class ThemeShelfPanel(private val host: ThemeShelfHost) {
     /** The colors of the scene that is on, under the tiles. */
     private fun addLooks(list: LinearLayout, scene: KeyboardScene) {
         val looks = scene.looks.ifEmpty { return }
-        list.addView(ThemeViews.heading(activity, activity.getString(R.string.theme_scene_looks, s(scene.title))))
+        val edge = activity.dp(SettingsKit.EDGE_DP)
+        list.addView(
+            SettingsSection(activity, activity.getString(R.string.theme_scene_looks, s(scene.title))),
+            SettingsKit.fullWidth().apply { setMargins(edge, activity.dp(8), edge, 0) },
+        )
         list.addView(
             ThemeViews.chipStrip(activity, looks.map { s(it.name) }, looks.indexOfFirst { it.scene.id == host.spec().scene }) { index ->
                 val look = looks[index]
