@@ -155,9 +155,10 @@ class TouchModelPriorTest {
     fun theMiddleOfAKeyIsNeverTakenByAnotherKey() {
         val priors = listOf("", "ㄅ", "ㄍ", "ㄒ", "ㄏㄠ").map { prior.weights(it) } +
             // The worst case: this key impossible, every other key at full weight.
-            listOf(areas.associate { it.label to 1f })
+            listOf(areas.associate { it.label to 1f }) +
+            prior.weights("ㄗ", mapOf('ㄞ' to 1f)) + prior.weights("", mapOf('ㄧ' to 1f))
         for (key in areas.filter { it.label.isNotEmpty() }) {
-            val worst = areas.associate { it.label to if (it.label == key.label) KeyPrior.IMPOSSIBLE else 1f }
+            val worst = areas.associate { it.label to if (it.label == key.label) KeyPrior.UNLIKELY else 1f }
             for (weights in priors + worst) {
                 for (fx in listOf(-0.3f, 0f, 0.3f)) {
                     for (fy in listOf(-0.3f, 0f, 0.3f)) {

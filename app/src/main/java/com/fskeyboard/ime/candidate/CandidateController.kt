@@ -598,6 +598,9 @@ internal class CandidateController(
     /** Which zhuyin key is likely next, for the keyboard's touch sensing. Null when not zhuyin. */
     fun nextKeyPrior(): Map<String, Float>? = if (mode == KeyboardMode.ZHUYIN) zhuyin.nextKeyPrior() else null
 
+    /** The same with the words typed so far, for deciding which key a touch is. */
+    fun nextTouchPrior(): Map<String, Float>? = if (mode == KeyboardMode.ZHUYIN) zhuyin.nextTouchPrior() else null
+
     /**
      * Takes the editor text once. Later samples reuse it, so a drag does not re-read the field.
      * While zhuyin or an English word is open, the glide stays inside that composition and

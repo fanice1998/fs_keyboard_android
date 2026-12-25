@@ -39,6 +39,20 @@ internal class KeyPrior(private val table: SyllableTable) {
         return cache.getOrPut(open) { compute(open) }
     }
 
+    /**
+     * The same for the next key after some words. [words] is how likely each glyph comes next going by them, adding
+     * up to 1. They get [WORDS_SHARE] of the say, so a word nobody knows still can be typed.
+     */
+    fun weights(open: String, words: Map<Char, Float>): Map<String, Float> {
+        val syllable = weights(open)
+        val total = syllable.values.sum()
+        val mixed = syllable.mapValues { (label, weight) ->
+            WORDS_SHARE * (words[label[0]] ?: 0f) + (1 - WORDS_SHARE) * weight / total
+        }
+        val heaviest = mixed.values.max()
+        return mixed.mapValues { (_, weight) -> (weight / heaviest).coerceAtLeast(UNLIKELY) }
+    }
+
     private fun compute(open: String): Map<String, Float> {
         val mass = HashMap<Char, Double>()
         if (open.isEmpty()) {
@@ -78,6 +92,11 @@ internal class KeyPrior(private val table: SyllableTable) {
 
         /** Lowest weight of a key that can follow it. */
         const val RARE = 0.05f
+
+        /** Lowest weight when the words have a say. */
+        const val UNLIKELY = 0.003f
+
+        private const val WORDS_SHARE = 0.7f
 
         private const val KEYS = "ㄅㄆㄇㄈㄉㄊㄋㄌㄍㄎㄏㄐㄑㄒㄓㄔㄕㄖㄗㄘㄙㄧㄨㄩㄚㄛㄜㄝㄞㄟㄠㄡㄢㄣㄤㄥㄦˊˇˋ˙"
         private val TONES = listOf(ZhuyinTone.SECOND, ZhuyinTone.THIRD, ZhuyinTone.FOURTH, ZhuyinTone.NEUTRAL)

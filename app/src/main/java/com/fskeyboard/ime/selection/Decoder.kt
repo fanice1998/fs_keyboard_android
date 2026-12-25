@@ -22,6 +22,12 @@ internal interface Decoder {
     /** The words that have exactly these syllables, most likely first after [context]. */
     fun words(reading: List<SyllableReading>, context: String): List<String>
 
+    /**
+     * How likely each glyph is to be typed after [reading], which may be empty, behind [context]. The chances add
+     * up to 1. Null when the words cannot tell. [context] must not end in the reading.
+     */
+    fun nextGlyphs(reading: List<SyllableReading>, context: String): Map<Char, Float>?
+
     /** The readings of [word], tone marks included. Empty when the lexicon does not have it. */
     fun readingsOf(word: String): List<String>
 
