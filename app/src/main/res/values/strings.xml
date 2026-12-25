@@ -581,6 +581,23 @@
     <string name="color_set_berry">Berry</string>
     <string name="color_set_graphite">Graphite</string>
     <string name="color_set_mono">Mono</string>
+    <!-- The pets on the space key, in builds that have them. docs/pets.md. -->
+    <string name="pet_home">Keyboard pet</string>
+    <string name="pet_none">None</string>
+    <string name="pet_coats">Colors</string>
+    <!-- Characters typed so far, how many are missing, and what the pet becomes then. -->
+    <plurals name="pet_growing">
+        <item quantity="one">%1$s character typed, %2$s more to become: %3$s</item>
+        <item quantity="other">%1$s characters typed, %2$s more to become: %3$s</item>
+    </plurals>
+    <plurals name="pet_grown">
+        <item quantity="one">%1$s character typed, fully grown</item>
+        <item quantity="other">%1$s characters typed, fully grown</item>
+    </plurals>
+    <!-- Under a small picture, so it is short: the pet looks like this from so many characters on. -->
+    <string name="pet_from">at %1$s</string>
+    <string name="pet_privacy">Keyboard pet</string>
+    <string name="pet_privacy_note">With a pet on the keyboard, the characters you type are counted to make it grow. Only the number is kept, not what you typed. Password fields and fields that ask not to learn are not counted.</string>
     <string name="theme_home_colors">Color sets</string>
     <string name="theme_home_themes">Themes</string>
     <string name="theme_home_scenes">Animated themes</string>

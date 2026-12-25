@@ -182,7 +182,7 @@ internal fun pasteClip(session: EditorSession, offer: ClipOffer, editor: EditorI
     val text = offer.text
     if (text != null) {
         return try {
-            session.commitText(text)
+            session.insertText(text)
             true
         } catch (_: Exception) {
             false

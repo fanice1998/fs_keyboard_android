@@ -7,6 +7,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.view.View
 import android.widget.LinearLayout
+import com.fskeyboard.ime.pet.PetFood
 import com.fskeyboard.ime.scene.SceneHost
 import kotlin.math.max
 import kotlin.math.min
@@ -90,6 +91,9 @@ internal object ThemeFrame {
 internal class ThemeFrameLayout(context: Context) : LinearLayout(context) {
     val scene = SceneHost(this)
 
+    /** What was typed, on its way to the pet on the space key. */
+    val food = PetFood(this)
+
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val linePath = Path()
     private val clip = Path()
@@ -138,6 +142,7 @@ internal class ThemeFrameLayout(context: Context) : LinearLayout(context) {
         scene.drawBack(canvas)
         super.dispatchDraw(canvas)
         scene.drawOver(canvas)
+        food.draw(canvas)
         if (rounded) canvas.restore()
         if (frameOn && !linePath.isEmpty) canvas.drawPath(linePath, line)
     }

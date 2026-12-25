@@ -19,6 +19,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.ui.AppearancePipeline
 import com.fskeyboard.ime.ui.BackgroundKind
@@ -96,7 +97,7 @@ internal class ThemeEditorPage(
 
     private val deviceLandscape: Boolean =
         activity.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
-    private val preview = ThemePreview(activity)
+    private val preview = ThemePreview(activity).apply { withPet = true }
     private val editorRoot = LinearLayout(activity)
     private val previewBox = FrameLayout(activity)
     private val sectionRow = FrameLayout(activity)
@@ -133,6 +134,12 @@ internal class ThemeEditorPage(
             released = { released },
         ),
     )
+
+    private val pets = PetPanel(activity, { night }) {
+        rebuildList()
+        refreshPreview()
+        preview.greetPet()
+    }
 
     // Own photo import
     private var progressDialog: AlertDialog? = null
@@ -333,6 +340,7 @@ internal class ThemeEditorPage(
         dismissProgress()
         closePosition()
         shelf.release()
+        pets.release()
         preview.release()
         if (AppearancePipeline.onActive === onImageBusy) AppearancePipeline.onActive = null
         if (AppearancePipeline.onIdle === onImageIdle) AppearancePipeline.onIdle = null
@@ -672,7 +680,11 @@ internal class ThemeEditorPage(
             addName(R.string.theme_home_scenes, gap = 0)
             shelf.addScenes(page)
         }
-        addName(R.string.theme_home_colors, gap = if (Scenes.all.isEmpty()) 0 else 8)
+        if (Pets.all.isNotEmpty()) {
+            addName(R.string.pet_home, gap = if (Scenes.all.isEmpty()) 0 else 8)
+            pets.add(page)
+        }
+        addName(R.string.theme_home_colors, gap = if (Scenes.all.isEmpty() && Pets.all.isEmpty()) 0 else 8)
         shelf.addColorSets(page)
         addName(R.string.theme_home_themes, gap = 8)
         shelf.addStrip(page)

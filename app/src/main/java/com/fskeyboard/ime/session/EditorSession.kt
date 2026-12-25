@@ -29,6 +29,26 @@ internal class EditorSession(
     var mendedWords = 0
         private set
 
+    /** Told of all text that was typed and is in the field to stay, a word or a sign at a time. */
+    var onWritten: ((String) -> Unit)? = null
+
+    /** False while something goes into the field that nobody typed. */
+    private var typing = true
+
+    /** Like [commitText], for text that was not typed, like a clip or a code. */
+    fun insertText(text: String) {
+        typing = false
+        try {
+            commitText(text)
+        } finally {
+            typing = true
+        }
+    }
+
+    private fun written(text: String) {
+        if (typing && text.isNotEmpty()) onWritten?.invoke(text)
+    }
+
     /** Replaces the composing text, also when the app has ended it: the letters are in the field all the same. */
     fun commitText(text: String) {
         val open = openWord()
@@ -52,6 +72,7 @@ internal class EditorSession(
         safely(Unit) { it.commitText(text, 1) }
         word = ""
         reports.wrote(text.length, composing = false)
+        written(text)
     }
 
     /**
@@ -75,7 +96,7 @@ internal class EditorSession(
             if (isEndOf(replaced, after, reach) || !isEndOf(before + text, after, reach)) return@batch
             mendedWords++
             reports.wasBehind(open.head.length)
-            finishComposing()
+            endComposing()
             deleteAround(open.head.length + text.length, open.tail.length)
             writeComposing(text)
         }
@@ -125,7 +146,7 @@ internal class EditorSession(
     private fun takeOut(open: OpenWord) {
         val there = readBefore(open.head.length + READ_CHARS)?.endsWith(open.head) == true
         if (there) {
-            finishComposing()
+            endComposing()
             deleteAround(open.head.length, open.tail.length)
         } else {
             writeComposing("")
@@ -137,7 +158,14 @@ internal class EditorSession(
         reports.deleted(before)
     }
 
+    /** Ends the composing text. It stays in the field as it is. */
     fun finishComposing() {
+        val left = word
+        endComposing()
+        written(left)
+    }
+
+    private fun endComposing() {
         safely(Unit) { it.finishComposingText() }
         word = ""
         reports.finished()
@@ -358,8 +386,10 @@ internal class EditorSession(
     fun sendDownUp(keyCode: Int, meta: Int) {
         val time = System.currentTimeMillis()
         val flags = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+        val left = word
         word = ""
         reports.unknown()
+        written(left)
         safely(Unit) {
             it.finishComposingText()
             it.sendKeyEvent(softKeyEvent(time, KeyEvent.ACTION_DOWN, keyCode, meta, flags))

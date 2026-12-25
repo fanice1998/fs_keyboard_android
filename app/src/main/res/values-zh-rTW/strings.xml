@@ -572,6 +572,21 @@
     <string name="color_set_berry">莓果</string>
     <string name="color_set_graphite">石墨</string>
     <string name="color_set_mono">黑白</string>
+    <!-- The pets on the space key, in builds that have them. docs/pets.md. -->
+    <string name="pet_home">鍵盤寵物</string>
+    <string name="pet_none">不養</string>
+    <string name="pet_coats">花色</string>
+    <!-- Characters typed so far, how many are missing, and what the pet becomes then. -->
+    <plurals name="pet_growing">
+        <item quantity="other">打了 %1$s 字，再 %2$s 字變成%3$s</item>
+    </plurals>
+    <plurals name="pet_grown">
+        <item quantity="other">打了 %1$s 字，長大了</item>
+    </plurals>
+    <!-- Under a small picture, so it is short: the pet looks like this from so many characters on. -->
+    <string name="pet_from">%1$s 字</string>
+    <string name="pet_privacy">鍵盤寵物</string>
+    <string name="pet_privacy_note">養了寵物以後，飛雪會數你打了幾個字，讓牠長大。只記數字，不記打了什麼。密碼欄位和要求不要學習的欄位不算。</string>
     <string name="theme_home_colors">配色套組</string>
     <string name="theme_home_themes">整套主題</string>
     <string name="theme_home_scenes">會動的主題</string>

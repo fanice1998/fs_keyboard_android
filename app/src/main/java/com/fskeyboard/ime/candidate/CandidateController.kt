@@ -171,7 +171,13 @@ internal class CandidateController(
 
     /** Files that exist but could not be read. This process never writes them, so a later start can read them. */
     private val unreadable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val editor = EditorSession(connection)
+    private val editor = EditorSession(connection).apply { onWritten = { text -> if (mayLearn()) onTyped?.invoke(text) } }
+
+    /**
+     * Told of the text that was typed, once it is in the field to stay. Not in a field with a password,
+     * nor in one that asks not to be learned from.
+     */
+    var onTyped: ((String) -> Unit)? = null
     private val lexiconStore = AssetLexicon(
         context = context,
         post = post,
@@ -1071,7 +1077,7 @@ internal class CandidateController(
         }
         if (candidate.source == CandidateSource.OTP) {
             val used = otpOffer ?: return
-            commit(used.code)
+            commit(used.code, typed = false)
             if (used.fromMail) {
                 mailCodes?.markUsed()
                 otpOffer = null
@@ -1574,10 +1580,10 @@ internal class CandidateController(
 
     private fun lineHeight(): Float = if (glideWidth != null) 1f else caretPaint.fontSpacing.coerceAtLeast(1f)
 
-    private fun commit(text: String) {
+    private fun commit(text: String, typed: Boolean = true) {
         hideClipboard()
         zhuyin.noteForeignCommit()
-        editor.commitText(text)
+        if (typed) editor.commitText(text) else editor.insertText(text)
         remember(text)
     }
 

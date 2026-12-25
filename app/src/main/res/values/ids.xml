@@ -108,6 +108,7 @@
     <item name="crash_body" type="id" />
     <item name="crash_share" type="id" />
     <item name="theme_panel_pick" type="id" />
+    <item name="pet_none" type="id" />
     <item name="theme_open_background" type="id" />
     <item name="theme_open_keys" type="id" />
     <item name="theme_open_text" type="id" />

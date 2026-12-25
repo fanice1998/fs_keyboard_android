@@ -11,6 +11,7 @@ import android.widget.ListView
 import android.widget.TextView
 import android.widget.Toast
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.ui.dp
 import java.io.IOException
 
@@ -24,7 +25,8 @@ internal class PrivacyScreen(activity: Activity, prefs: KeyboardPreferences, onB
     init {
         view.section(0) { note(R.string.privacy_intro) }
         for (group in PrivacyText.GROUPS) {
-            view.section(group.title) { card { for ((name, note) in group.rows) text(name, note) } }
+            val rows = if (group.title == R.string.privacy_stays && Pets.all.isNotEmpty()) group.rows + PrivacyText.PET else group.rows
+            view.section(group.title) { card { for ((name, note) in rows) text(name, note) } }
         }
         view.section(R.string.privacy_contact) {
             card {
@@ -84,6 +86,9 @@ internal object PrivacyText {
             ),
         ),
     )
+
+    /** Only in builds that have pets, so docs/privacy.md does not speak of them. */
+    val PET = R.string.pet_privacy to R.string.pet_privacy_note
 }
 
 /** Who made what is in the app, in short, and the way to the full texts. */
