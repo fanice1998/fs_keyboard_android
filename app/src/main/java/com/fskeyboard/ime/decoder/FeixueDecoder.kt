@@ -4,6 +4,7 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.selection.DecodeQuery
 import com.fskeyboard.ime.selection.Decoded
 import com.fskeyboard.ime.selection.Decoder
+import com.fskeyboard.ime.selection.GlideWords
 import com.fskeyboard.ime.selection.withoutOpenReading
 
 /**
@@ -18,11 +19,18 @@ internal class FeixueDecoder : Decoder {
     private var ranking: SentenceRanking? = null
     private var closed = false
 
+    /** Opens the tables once more for the thread that reads glides, because an engine belongs to one thread. */
+    private var secondEngine: (() -> SentenceEngine)? = null
+
     override val ready: Boolean get() = engine != null
 
-    fun open(engine: SentenceEngine) {
-        if (!closed) this.engine = engine
+    fun open(engine: SentenceEngine, another: (() -> SentenceEngine)? = null) {
+        if (closed) return
+        this.engine = engine
+        secondEngine = another
     }
+
+    override fun glideWords(): GlideWords? = secondEngine?.let(::GlideFinder)
 
     /** From here on [ranking] belongs to the decoder, which closes it. */
     fun rankWith(ranking: SentenceRanking) {
@@ -43,7 +51,7 @@ internal class FeixueDecoder : Decoder {
         val context = withoutOpenReading(query.context, query.reading)
         // With a pick of the user's own there is nothing for a slip or a model to correct.
         val picked = query.learned != null
-        val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.slips), context)
+        val proposal = engine.propose(engine.reading(query.reading, if (picked) null else query.slips, query.glide), context)
 
         fun answer(order: SentenceRanking.Ranking) =
             Decoded(CandidateRow.of(proposal, order.sentences, query.learned), order.note)
@@ -87,6 +95,7 @@ internal class FeixueDecoder : Decoder {
         ranking?.close()
         ranking = null
         engine = null
+        secondEngine = null
     }
 
     private companion object {

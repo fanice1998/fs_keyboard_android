@@ -22,15 +22,7 @@ internal class EnglishLexicon {
 
     fun load(lines: Iterable<String>) {
         val parsed = ArrayList<Pair<String, Int>>()
-        for (line in lines) {
-            val trimmed = line.trim()
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-            val tab = trimmed.indexOf('\t')
-            if (tab <= 0) continue
-            val word = trimmed.substring(0, tab)
-            val count = trimmed.substring(tab + 1).trim().toIntOrNull() ?: continue
-            if (word.isNotEmpty() && count > 0) parsed.add(word to count)
-        }
+        lines.mapNotNullTo(parsed, ::countedWord)
         parsed.sortWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
         words.clear()
         words.addAll(parsed.map { it.first })
@@ -131,6 +123,15 @@ internal class EnglishLexicon {
 
         /** A learned word shows in [complete] only from this count, so one typo does not rank first. */
         const val USER_MIN_COUNT = 2
+
+        /** A line of the packaged list: the word and how often it was seen. Null for anything else. */
+        fun countedWord(line: String): Pair<String, Int>? {
+            val trimmed = line.trim()
+            val tab = trimmed.indexOf('\t')
+            if (tab <= 0 || trimmed.startsWith("#")) return null
+            val count = trimmed.substring(tab + 1).trim().toIntOrNull() ?: return null
+            return if (count > 0) trimmed.substring(0, tab) to count else null
+        }
 
         /** A capital after the first letter, and not all caps (so not "OK"). */
         fun hasInnerUpper(word: String): Boolean {

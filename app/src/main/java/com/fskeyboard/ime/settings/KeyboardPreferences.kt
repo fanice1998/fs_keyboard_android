@@ -7,6 +7,7 @@ import com.fskeyboard.ime.candidate.CLIP_SHOW_DEFAULT_SECONDS
 import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.keyboard.ComputerKeyMap
 import com.fskeyboard.ime.keyboard.KeyboardHeight
+import com.fskeyboard.ime.glide.GlidePause
 import com.fskeyboard.ime.keyboard.KeyboardMode
 import com.fskeyboard.ime.ui.AppearanceOverrides
 import com.fskeyboard.ime.ui.KeyAnimation
@@ -92,6 +93,34 @@ internal class KeyboardPreferences(context: Context) {
 
     fun setComputerKeyMap(map: ComputerKeyMap) {
         prefs.edit().putString(KEY_COMPUTER_KEY_MAP, map.encode()).apply()
+    }
+
+    /** Whether a finger that glides over the zhuyin keys writes words. */
+    fun glideZhuyin(): Boolean = prefs.getBoolean(KEY_GLIDE_ZHUYIN, false)
+
+    fun setGlideZhuyin(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GLIDE_ZHUYIN, enabled).apply()
+    }
+
+    /** The same for English. It has no effect while [computerKeys] is on: there a swipe already means something. */
+    fun glideEnglish(): Boolean = prefs.getBoolean(KEY_GLIDE_ENGLISH, false)
+
+    fun setGlideEnglish(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GLIDE_ENGLISH, enabled).apply()
+    }
+
+    /** How long a gliding finger rests to end a syllable. */
+    fun glidePause(): GlidePause = GlidePause.of(prefs.getString(KEY_GLIDE_PAUSE, null))
+
+    fun setGlidePause(pause: GlidePause) {
+        prefs.edit().putString(KEY_GLIDE_PAUSE, pause.id).apply()
+    }
+
+    /** Whether a line follows the gliding finger. */
+    fun glideTrail(): Boolean = prefs.getBoolean(KEY_GLIDE_TRAIL, true)
+
+    fun setGlideTrail(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GLIDE_TRAIL, enabled).apply()
     }
 
     /** The picked interface language as a tag, or null for the phone's. Read before Android 13 only. */
@@ -499,6 +528,10 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_LATIN_TOP_NUMBER_ROW = "latin_top_number_row"
         const val KEY_COMPUTER_KEYS = "latin_computer_keys"
         const val KEY_COMPUTER_KEY_MAP = "latin_computer_key_map"
+        const val KEY_GLIDE_ZHUYIN = "glide_typing_zhuyin"
+        const val KEY_GLIDE_ENGLISH = "glide_typing_english"
+        const val KEY_GLIDE_PAUSE = "glide_typing_pause"
+        const val KEY_GLIDE_TRAIL = "glide_typing_trail"
         const val KEY_VIBRATION = "keyboard_vibration_enabled"
         const val KEY_VIBRATION_SCALE = "keyboard_vibration_scale"
         const val VIBRATION_SCALE_MAX = 100

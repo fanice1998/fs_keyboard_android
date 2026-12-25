@@ -476,6 +476,13 @@ class FsKeyboardService : InputMethodService() {
             }
             onTouchSample = { label, dx, dy -> if (!pending.emojiSearch) touchLog?.record(label, dx, dy) }
             wireHeldKeys(this)
+            val glideZhuyin = preferences.glideZhuyin()
+            val glideEnglish = preferences.glideEnglish()
+            glideAllowed = { !pending.emojiSearch && controller.canGlideType(glideZhuyin, glideEnglish) }
+            onGlide = { stroke, ended -> controller.onGlide(stroke, ended) }
+            onGlideDropped = { controller.onGlideDropped() }
+            glidePauseMs = preferences.glidePause().millis
+            glideTrailShown = preferences.glideTrail()
             onKey = { action ->
                 when {
                     action == KeyAction.KeyboardList -> showKeyboardList()

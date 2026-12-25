@@ -16,6 +16,7 @@ import com.fskeyboard.ime.latency.KeyStages
 import com.fskeyboard.ime.selection.Cause
 import com.fskeyboard.ime.selection.Decoder
 import com.fskeyboard.ime.selection.KEY_BUDGET_NS
+import com.fskeyboard.ime.selection.KeyReadings
 import com.fskeyboard.ime.selection.SelectionRequest
 import com.fskeyboard.ime.selection.SelectionResult
 import com.fskeyboard.ime.selection.ZhuyinSelection
@@ -202,6 +203,30 @@ internal class ZhuyinCompositionSession(
         }
         showHeld()
         return true
+    }
+
+    /** Whole syllables in front of the caret. A glide goes in behind them, and what it says is read after them. */
+    fun beforeGlide(): List<SyllableReading> = chain.typed().take(syllablesBeforeCaret())
+
+    /** Puts a glide in at the caret, shown as [syllables]. [ways] has their ends and what else they can be. */
+    fun onGlide(syllables: List<SyllableReading>, ways: KeyReadings) {
+        if (host.mode() != KeyboardMode.ZHUYIN || syllables.isEmpty()) return
+        keyStartedNs = System.nanoTime()
+        if (selectionLog?.recording == true && recordContext == null) recordContext = host.recentCommitted()
+        val at = syllablesBeforeCaret()
+        val inside = caret != null
+        chain.insertGlide(at, syllables, ways)
+        if (inside) moveCaret(chain.typed().take(at + syllables.size).sumOf { it.marked.length })
+        // No touch belongs to these syllables, so nothing may be learned from the ones before.
+        touchLog?.endRun()
+        showHeld()
+    }
+
+    private fun syllablesBeforeCaret(): Int {
+        val typed = chain.typed()
+        val at = caret ?: return typed.size
+        var gone = 0
+        return typed.indexOfFirst { syllable -> (gone >= at).also { gone += syllable.marked.length } }.let { if (it < 0) typed.size else it }
     }
 
     /**
@@ -414,7 +439,8 @@ internal class ZhuyinCompositionSession(
      * tone. An earlier syllable already toned, or no engine, leaves the chain as typed.
      */
     private fun mergeChainSyllables() {
-        val lexicon = decoder?.takeIf { it.ready } ?: return
+        // A glide says itself where its syllables end.
+        val lexicon = decoder?.takeIf { it.ready && !chain.hasGlide } ?: return
         val readings = chain.typed()
         if (readings.size < 2) return
         if (readings.dropLast(1).any { it.tone != ZhuyinTone.NONE }) return
@@ -435,7 +461,7 @@ internal class ZhuyinCompositionSession(
      */
     private fun showHeld(cause: Cause = Cause.TYPE) {
         val lookupStart = System.nanoTime()
-        val row = selection.select(SelectionRequest(chain.readings(), cause, keyStartedNs))
+        val row = selection.select(SelectionRequest(chain.readings(), cause, keyStartedNs, chain.glide()))
         KeyStages.noteLookup(System.nanoTime() - lookupStart)
         present(chain.text, row)
     }
@@ -562,12 +588,15 @@ internal class ZhuyinCompositionSession(
         }
         if (manual) recordPicks++
         val span = candidate.span.coerceAtLeast(1)
+        val glided = chain.hasGlide
         val covered = chain.readings().take(span)
         val typed = chain.dropFront(span)
         if (candidate.decoded && candidate.reading.isNotEmpty()) {
             selection.remember(candidate)
         }
-        if (touchLog != null && covered.isNotEmpty() && candidate.decoded) {
+        if (glided) {
+            touchLog?.endRun()
+        } else if (touchLog != null && covered.isNotEmpty() && candidate.decoded) {
             touchLog.resolve(covered.flatMap { it.keys }.joinToString("") { it.glyph.toString() }, candidate.reading)
         }
         if (covered.isNotEmpty()) chosenSpans.add(ChosenSpan(candidate.text, covered, typed))

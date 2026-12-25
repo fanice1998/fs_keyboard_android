@@ -69,6 +69,9 @@ internal class EnglishCompositionSession(
     private var caret = 0
     private var suggestKey: String = ""
 
+    /** The open word came from a glide: what else the finger can have meant, the word itself first. Null for a typed one. */
+    private var glided: List<String>? = null
+
     val active: Boolean
         get() = buffer.isNotEmpty()
 
@@ -102,6 +105,31 @@ internal class EnglishCompositionSession(
             KeyAction.Backspace -> onBackspace()
             else -> KeyFate.Continue
         }
+    }
+
+    /**
+     * A glide wrote one of [words], best first. The word before it is finished with a space, so spaces come
+     * by themselves; behind the last word there is none until something follows it.
+     */
+    fun glide(words: List<String>) {
+        val word = words.firstOrNull() ?: return
+        if (active) {
+            finish(trailing = " ", takePrediction = false)
+        } else if (!host.isEmailContext() && endsWord(host.textBefore(2).orEmpty())) {
+            host.commit(" ")
+        }
+        buffer.setLength(0)
+        buffer.append(word)
+        caret = word.length
+        suggestKey = word
+        glided = words
+        show()
+    }
+
+    /** Whether a new word needs a space after [before]. Chinese goes on without one, and so do addresses. */
+    private fun endsWord(before: String): Boolean {
+        val last = before.lastOrNull() ?: return false
+        return last in ".,!?;:)" || last.isLetterOrDigit() && !Character.isIdeographic(before.codePointBefore(before.length))
     }
 
     fun finish(trailing: String, takePrediction: Boolean): String? {
@@ -164,9 +192,11 @@ internal class EnglishCompositionSession(
         buffer.setLength(0)
         caret = 0
         suggestKey = ""
+        glided = null
     }
 
     fun restore(typed: String) {
+        glided = null
         buffer.setLength(0)
         buffer.append(typed)
         caret = buffer.length
@@ -251,6 +281,10 @@ internal class EnglishCompositionSession(
     }
 
     private fun onCharacter(value: Char, allowCompose: Boolean): KeyFate {
+        // The glide ended with its word, so a letter starts the next one.
+        if (allowCompose && glided != null && caret == buffer.length && value.isLetter()) {
+            finish(trailing = " ", takePrediction = false)
+        }
         if (allowCompose && continues(value)) {
             insert(value)
             return KeyFate.Consumed
@@ -294,6 +328,14 @@ internal class EnglishCompositionSession(
             return KeyFate.Continue
         }
         consumedBackspace = true
+        if (glided != null && caret == buffer.length) {
+            // Nobody typed its letters, so the word goes as it came.
+            backspaceDidMove = true
+            clear()
+            host.showClearedWord()
+            return KeyFate.Consumed
+        }
+        glided = null
         val previous = buffer.toString()
         buffer.deleteCharAt(caret - 1)
         caret -= 1
@@ -317,6 +359,7 @@ internal class EnglishCompositionSession(
     }
 
     private fun insert(value: Char) {
+        glided = null
         val at = caret.coerceIn(0, buffer.length)
         val previous = buffer.toString()
         val asciiLetter = value in 'a'..'z' || value in 'A'..'Z'
@@ -354,6 +397,17 @@ internal class EnglishCompositionSession(
         if (host.deleteHeld()) {
             // The controller asks for the row again with [reload] once the finger lifts.
             host.apply(EngineSnapshot(preedit = typed, composingPreview = typed))
+            return
+        }
+        glided?.let { words ->
+            host.apply(
+                EngineSnapshot(
+                    preedit = typed,
+                    composingPreview = typed,
+                    candidates = words.map { Candidate(text = it, source = CandidateSource.SUGGESTION, span = 0) },
+                    rankLocked = true,
+                ),
+            )
             return
         }
         val before = known ?: host.textBefore(64).orEmpty()
