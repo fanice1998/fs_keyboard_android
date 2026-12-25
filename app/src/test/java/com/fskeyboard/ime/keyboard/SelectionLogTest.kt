@@ -46,6 +46,24 @@ class SelectionLogTest {
     }
 
     @Test
+    fun aFullRecordSurvivesARestart() {
+        val file = File.createTempFile("selection-log", ".txt")
+        try {
+            file.writeText((1..5000).joinToString("") { "早安|句$it|ㄐㄩˋ|句$it|0\n" })
+            val log = logWith(capacity = SelectionLog.CAPACITY, file = file)
+            assertEquals(5000, log.size())
+            for (i in 5001..20_001) add(log, sentence = "句$i")
+            log.save()
+            val again = SelectionLog(file)
+            assertEquals(20_000, again.size())
+            assertTrue(again.snapshot().first().contains("|句2|"))
+            assertTrue(again.snapshot().last().contains("|句20001|"))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun separatorsInFieldsAreHandled() {
         val log = logWith()
         assertFalse(log.record("", "你|好", "ㄋㄧˇ", "", 0))
