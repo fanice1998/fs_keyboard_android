@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.view.View
 import android.widget.LinearLayout
 import com.fskeyboard.ime.scene.SceneHost
 import kotlin.math.max
@@ -107,6 +108,12 @@ internal class ThemeFrameLayout(context: Context) : LinearLayout(context) {
         cornerPx = nextCorner
         rebuild()
         invalidate()
+    }
+
+    /** What still moved when the keyboard was hidden stood still since then. It goes on, so that it comes to its end. */
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == View.VISIBLE) scene.wake()
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
