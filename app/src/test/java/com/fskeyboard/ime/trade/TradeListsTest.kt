@@ -62,8 +62,8 @@ class TradeListsTest {
     @Test
     fun theListsHoldWhatTheyAreNamedFor() {
         val some = mapOf(
-            Trade.IT to listOf("快取", "閘道", "過濾", "負載平衡", "正規表示式"),
-            Trade.FINANCE to listOf("會計", "攤銷", "授信", "應收帳款", "損益表"),
+            Trade.IT to listOf("快取", "閘道", "過濾", "負載平衡", "正規表示式", "雲端服務"),
+            Trade.FINANCE to listOf("會計", "攤銷", "授信", "應收帳款", "損益表", "信託基金"),
             Trade.SALES to listOf("甄選", "面談", "轉換率", "目標受眾", "競品分析"),
             Trade.COMPANIES to listOf("思科", "台積電", "聯發科技", "台達電子"),
             Trade.MEDICINE to listOf("黃疸", "點滴", "衛教", "插管", "血氧"),

@@ -13,9 +13,9 @@ import com.fskeyboard.ime.settings.KeyboardPreferences
  * always count. [id] names its list, see docs/trade-words.md, and its settings.
  */
 internal enum class Trade(val id: String, val title: Int, val short: Int, val icon: Int, val words: Int) {
-    IT("it", R.string.trade_it, R.string.trade_it_short, R.drawable.trade_ic_it, 19_800),
-    FINANCE("fin", R.string.trade_fin, R.string.trade_fin_short, R.drawable.trade_ic_fin, 5_100),
-    SALES("biz", R.string.trade_biz, R.string.trade_biz_short, R.drawable.trade_ic_biz, 3_400),
+    IT("it", R.string.trade_it, R.string.trade_it_short, R.drawable.trade_ic_it, 20_100),
+    FINANCE("fin", R.string.trade_fin, R.string.trade_fin_short, R.drawable.trade_ic_fin, 5_300),
+    SALES("biz", R.string.trade_biz, R.string.trade_biz_short, R.drawable.trade_ic_biz, 3_500),
     COMPANIES("co", R.string.trade_co, R.string.trade_co_short, R.drawable.trade_ic_co, 7_800),
     MEDICINE("med", R.string.trade_med, R.string.trade_med_short, R.drawable.trade_ic_med, 15_600),
     LAW("law", R.string.trade_law, R.string.trade_law_short, R.drawable.trade_ic_law, 3_400),
