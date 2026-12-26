@@ -242,7 +242,7 @@ internal class ThemePreview(context: Context) : FrameLayout(context) {
             content.addView(it, content.indexOfChild(keyboard) + 1, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
             keyboard.guest = it
         }
-        if (out == null) view.show(null, 0, 0, night) else view.show(out, keeper.count(out), keeper.coat(out), night)
+        if (out == null) view.show(null, 0, 0, 0, night) else view.show(out, keeper.count(out), keeper.coat(out), keeper.look(out), night)
     }
 
     /** The pet was just put there, or got another coat. */

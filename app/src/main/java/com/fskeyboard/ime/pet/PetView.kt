@@ -14,7 +14,9 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
+import kotlin.math.PI
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.floor
 
 /**
@@ -29,6 +31,7 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
     private var motion: PetMotion? = null
     private var count = 0
     private var coat = 0
+    private var look = 0
     private var night = false
 
     /** Where the pet does not look at the fingers: what they do in a password is nobody's business. */
@@ -66,8 +69,8 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
         showOrHide()
     }
 
-    /** Puts [next] on the space key as it is after [count] characters, or takes the pet off with null. */
-    fun show(next: KeyboardPet?, count: Int, coat: Int, night: Boolean) {
+    /** Puts [next] on the space key as it is after [count] characters, in [coat] and [look], or takes the pet off with null. */
+    fun show(next: KeyboardPet?, count: Int, coat: Int, look: Int, night: Boolean) {
         val stage = PetGrowth.stageOf(count)
         if (next !== pet) {
             forget()
@@ -75,13 +78,14 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
             picture = next?.let { PetPicture(it) }
             motion = next?.let { PetMotion(it) }
             motion?.startAt(stage)
-        } else if (this.count == count && this.coat == coat && this.night == night) {
+        } else if (this.count == count && this.coat == coat && this.look == look && this.night == night) {
             return
         } else if (motion?.stage != stage) {
             motion?.startAt(stage)
         }
         this.count = count
         this.coat = coat
+        this.look = look
         this.night = night
         showOrHide()
         invalidate()
@@ -109,7 +113,7 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
         val shot = shotNow() ?: return null
         if (visibility != VISIBLE || !isShown) return null
         val scale = face.height() / KeyboardPet.KEY_HEIGHT
-        val x = shot.x + pet.halfWidths[shot.stage] * 0.6f * shot.facing
+        val x = shot.x + pet.halfWidths[shot.stage] * 0.6f * cos(shot.pose.headTurn * PI.toFloat())
         return PointF(face.left + x * scale, face.top + (shot.y - pet.heights[shot.stage] * 0.5f) * scale)
     }
 
@@ -198,7 +202,7 @@ internal class PetView(context: Context) : View(context), SpaceGuest {
 
     private fun keyWidth(): Float = face.width() / face.height() * KeyboardPet.KEY_HEIGHT
 
-    private fun shotNow(): PetMotion.Shot? = motion?.takeIf { hasKey }?.shot(SystemClock.uptimeMillis(), keyWidth(), night, coat)
+    private fun shotNow(): PetMotion.Shot? = motion?.takeIf { hasKey }?.shot(SystemClock.uptimeMillis(), keyWidth(), night, coat, look)
 
     // ---- Pictures ----
 
