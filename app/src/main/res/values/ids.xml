@@ -7,6 +7,27 @@
     <item name="page_directions" type="id" />
     <item name="page_appearance" type="id" />
     <item name="page_pick" type="id" />
+    <item name="page_trades" type="id" />
+    <item name="page_trade" type="id" />
+    <item name="page_trade_sources" type="id" />
+    <item name="page_try_trades" type="id" />
+    <item name="trades_row" type="id" />
+    <item name="trades_try_row" type="id" />
+    <item name="trades_sources_row" type="id" />
+    <item name="trade_switch_it" type="id" />
+    <item name="trade_switch_fin" type="id" />
+    <item name="trade_switch_biz" type="id" />
+    <item name="trade_switch_co" type="id" />
+    <item name="trade_on_switch" type="id" />
+    <item name="trade_strength_choice" type="id" />
+    <item name="trade_find" type="id" />
+    <item name="trade_count" type="id" />
+    <item name="trade_words" type="id" />
+    <item name="trades_try_field" type="id" />
+    <item name="trades_try_clear" type="id" />
+    <item name="trades_try_said" type="id" />
+    <item name="trades_try_done" type="id" />
+    <item name="trades_try_again" type="id" />
     <item name="page_quick" type="id" />
     <item name="page_pen" type="id" />
     <item name="page_gestures" type="id" />

@@ -21,6 +21,18 @@ internal enum class SettingsPage {
     /** Which words are offered, and how slips are put right. */
     PICK,
 
+    /** The kinds of work whose words count, opened from [PICK]. */
+    TRADES,
+
+    /** One of them, picked on [TRADES]. */
+    TRADE,
+
+    /** Where their lists come from. */
+    TRADE_SOURCES,
+
+    /** Typing with the kinds of work on and off, to feel what they change. */
+    TRY_TRADES,
+
     /** Fewer taps: the clipboard, codes and the swipe shortcuts. */
     QUICK,
     PEN,

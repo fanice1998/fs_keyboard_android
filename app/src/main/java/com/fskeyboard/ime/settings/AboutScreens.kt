@@ -110,6 +110,7 @@ internal class LicencesScreen(
                     text(R.string.licence_huiyi, R.string.licence_huiyi_note)
                 }
                 text(R.string.licence_next, R.string.licence_next_note)
+                text(R.string.licence_trades, R.string.licence_trades_note)
             }
             note(if (LicenceText.WORDS in here) R.string.licence_share_alike else R.string.licence_words_missing)
         }

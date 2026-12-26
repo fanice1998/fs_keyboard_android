@@ -111,6 +111,8 @@ import com.fskeyboard.ime.pet.PetView
 import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.shop.Paid
+import com.fskeyboard.ime.trade.ExampleTyping
+import com.fskeyboard.ime.trade.TryOut
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
 import com.fskeyboard.ime.ui.KeyboardTheme
@@ -313,6 +315,7 @@ class FsKeyboardService : InputMethodService() {
             holdSentenceFront = true,
         )
         controller.deleteLog = deleteLog
+        controller.onRow = { reading, first -> TryOut.page?.onRow(reading, first) }
         controller.handwritingKeyboardOn = { KeyboardPreferences(this).handwritingEnabled() }
         controller.penWritingOn = { KeyboardPreferences(this).penWritingEnabled() }
         controller.handwritingChosen = { KeyboardPreferences(this).handwritingChosen() }
@@ -329,6 +332,13 @@ class FsKeyboardService : InputMethodService() {
         clipboardManager = getSystemService(CLIPBOARD_SERVICE) as? ClipboardManager
         clipboardManager?.addPrimaryClipChangedListener(clipChangedListener)
     }
+
+    /** Types the examples of the page to try the trades on. */
+    private val examples = ExampleTyping(
+        postDelayed = { job, ms -> Handler(Looper.getMainLooper()).postDelayed(job, ms) },
+        dropOpen = { controller.dropOpen() },
+        type = { controller.typeZhuyin(it) },
+    )
 
     /** Codes from mail notifications show up at once, also while the keyboard is open. */
     private fun followMailCodes() {
@@ -1485,6 +1495,8 @@ class FsKeyboardService : InputMethodService() {
     override fun onFinishInputView(finishingInput: Boolean) {
         // Nothing heard so far may reach the next field.
         closeVoice(keepResume = true)
+        if (TryOut.keyboard === examples) TryOut.keyboard = null
+        examples.stop()
         leaveEmojiSearch()
         keyboardList.dismiss()
         clearInlineSuggestions()
@@ -1510,6 +1522,7 @@ class FsKeyboardService : InputMethodService() {
         // The language was changed in the settings since these views were made.
         if (followLanguage()) setInputView(onCreateInputView())
         Feixue.load()
+        TryOut.keyboard = examples
         logMemory()
         setCandidatesViewShown(false)
         val preferences = KeyboardPreferences(this)

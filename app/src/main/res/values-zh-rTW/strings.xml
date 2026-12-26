@@ -417,6 +417,66 @@
     <string name="new_words_summary_have">人名、作品和最近常查的詞。%2$s更新，共 %1$s 個。</string>
     <string name="next_words_context_switch">看前文猜下一個詞</string>
     <string name="next_words_context_summary">打完一段後，建議的詞會照前面寫的內容來猜，出現後可能稍微換一下。</string>
+
+    <!-- Words of a kind of work: 選字 > 行業用詞. -->
+    <string name="trades_title">行業用詞</string>
+    <string name="trades_row_none">讓工作上的詞排前面一點，日常的詞照舊</string>
+    <string name="trades_on">開了%1$s</string>
+    <string name="trades_none_on">還沒有開</string>
+    <string name="trades_note">開的那一類會往前，日常的詞一直都在。</string>
+    <string name="trade_it">資訊科技</string>
+    <string name="trade_it_short">資訊</string>
+    <string name="trade_fin">金融會計</string>
+    <string name="trade_fin_short">金融</string>
+    <string name="trade_biz">業務行銷</string>
+    <string name="trade_biz_short">業務</string>
+    <string name="trade_co">公司名稱</string>
+    <string name="trade_co_short">公司</string>
+    <string name="trade_words">約 %1$s 個詞</string>
+    <string name="trades_group_try">試試看</string>
+    <string name="trades_group_lists">詞表</string>
+    <string name="trades_try_title">打打看</string>
+    <string name="trades_try_row">邊打邊開，比較差別</string>
+    <string name="trades_try_asks">打個工作上的詞，再開一類</string>
+    <string name="trades_try_hint">在這裡打字</string>
+    <string name="trades_try_clear">清空</string>
+    <!-- %1$s is the first word on the keyboard's row. -->
+    <string name="trades_try_first">第一個是「%1$s」</string>
+    <string name="trades_try_other_keyboard">換成飛雪鍵盤來打，才看得到差別。</string>
+    <!-- %1$s is a kind of work, for a screen reader. -->
+    <string name="trades_try_moves">%1$s，會改變第一個候選字</string>
+    <plurals name="trades_try_use">
+        <item quantity="other">啟用 %1$d 類</item>
+    </plurals>
+    <string name="trades_try_none">先不用</string>
+    <string name="trades_done">%1$s開好了</string>
+    <string name="trades_done_none">先不開</string>
+    <string name="trades_done_note">想改的話，到設定的「選字」。</string>
+    <string name="trades_try_again">再試一次</string>
+    <string name="trade_on">開啟</string>
+    <string name="trade_strength">排前面的程度</string>
+    <string name="trade_strength_note">只影響這一類。多一點，工作上的詞更前面，日常的詞偶爾會被擠到後面。</string>
+    <string name="trade_strength_less">少一點</string>
+    <string name="trade_strength_normal">一般</string>
+    <string name="trade_strength_more">多一點</string>
+    <string name="trade_find">搜尋</string>
+    <string name="trade_words_all">%1$s 個詞，常見的在前面</string>
+    <string name="trade_found">找到 %1$s 個</string>
+    <string name="trade_found_none">沒有找到</string>
+    <string name="trades_sources_title">詞表來源</string>
+    <string name="trades_sources_row">每個來源和授權</string>
+    <string name="trades_sources_asks">都是可以商用的公開資料</string>
+    <string name="trades_source_naer">國家教育研究院 樂詞網</string>
+    <string name="trades_source_naer_note">中英對照的學術名詞。網站公告可以自由利用，要註明出處。</string>
+    <string name="trades_source_wiki">中文維基百科</string>
+    <string name="trades_source_wiki_note">看哪些詞常在哪一行出現，也用了條目的名稱。CC BY-SA 4.0，改過的詞表也用同樣的授權分享。</string>
+    <string name="trades_source_apps">開源軟體的中文介面</string>
+    <string name="trades_source_apps_note">TypeScript、Monaco Editor、Node-RED、Airflow、Superset、Home Assistant、Django、JupyterLab。Apache 2.0、MIT、BSD。</string>
+    <string name="trades_source_companies">維基百科的公司條目</string>
+    <string name="trades_source_companies_note">公司的中文名稱。CC BY-SA 4.0。</string>
+    <string name="trades_group_ours">我們做了什麼</string>
+    <string name="trades_ours">算出來，再補一些</string>
+    <string name="trades_ours_note">從這些資料算出每一類常見的詞，配上往前多少，也自己補了幾百個工作上常用的詞。詞表裡只有詞，沒有原文。詞表本身用 CC BY-SA 4.0 分享。</string>
     <string name="key_latency_label">按鍵反應時間</string>
     <string name="key_latency_value">最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，很慢 %4$.0f，最慢 %5$.0f。</string>
     <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>
@@ -460,7 +520,7 @@
     <string name="menu_keyboard_holds">大小、留白、排法</string>
     <string name="menu_pick">選字</string>
     <string name="menu_pick_asks">打出來的字對不對</string>
-    <string name="menu_pick_holds">修正、新詞、順序、標點</string>
+    <string name="menu_pick_holds">行業用詞、修正、新詞、順序</string>
     <string name="menu_quick">快捷輸入</string>
     <string name="menu_quick_asks">怎麼少按幾下</string>
     <string name="menu_quick_holds">剪貼簿、驗證碼、滑動輸入</string>
@@ -729,6 +789,8 @@
     <string name="licence_next">下一個詞、英文詞、注音表和表情搜尋</string>
     <string name="licence_next_note">小麥注音（MIT）、萊比錫語料庫 Leipzig Corpora Collection（CC BY）、全字庫（政府資料開放授權）、Unicode 的字和表情資料（Unicode License V3），以及善解 BopoMola 的規則表（CC0）。都整理和轉換過。</string>
     <string name="licence_share_alike">飛雪詞庫、選字模型和會意可以自由使用、修改和分享，商業用途也可以，條件是標示來源，改過的版本也用 CC BY-SA 4.0 分享。</string>
+    <string name="licence_trades">行業用詞的詞表</string>
+    <string name="licence_trades_note">CC BY-SA 4.0。改作自國家教育研究院樂詞網的名詞、中文維基百科，和幾個開源軟體的中文介面。詳細在「選字」的「行業用詞 > 詞表來源」。</string>
     <string name="licence_words_missing">這個版本沒有附飛雪的詞庫和模型，所以沒有列出它們的來源。</string>
     <string name="licences_fonts">字型</string>
     <string name="licence_fonts">按鍵上的字型</string>

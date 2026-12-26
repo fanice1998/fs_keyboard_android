@@ -134,6 +134,11 @@ internal class ZhuyinSelection(
         stable?.settle()?.let { onUpdate(it) }
     }
 
+    /** The words changed under the reading that is open, so nothing of it is held any more. */
+    fun forgetFront() {
+        stable?.clear()
+    }
+
     /** The finger left the delete key without holding it long enough to repeat. */
     fun deleteReleased() {
         val job = owed ?: return

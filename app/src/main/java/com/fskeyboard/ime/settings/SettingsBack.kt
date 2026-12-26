@@ -12,6 +12,8 @@ internal val SettingsPage.parent: SettingsPage?
         SettingsPage.ROOT -> null
         SettingsPage.SHOP -> SettingsPage.APPEARANCE
         SettingsPage.SHOP_ITEM, SettingsPage.SHOP_MINE -> SettingsPage.SHOP
+        SettingsPage.TRADES -> SettingsPage.PICK
+        SettingsPage.TRADE, SettingsPage.TRADE_SOURCES, SettingsPage.TRY_TRADES -> SettingsPage.TRADES
         SettingsPage.GESTURES -> SettingsPage.PEN
         SettingsPage.DIRECTIONS -> SettingsPage.QUICK
         SettingsPage.PRIVACY -> SettingsPage.RECORDS

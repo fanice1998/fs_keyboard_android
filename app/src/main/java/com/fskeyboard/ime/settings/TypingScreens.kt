@@ -26,12 +26,21 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /** Whether the right word is offered. */
-internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+internal class PickScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    openTrades: () -> Unit,
+) : SettingsScreen(activity, prefs) {
     override val view = pageOf(SettingsCategory.PICK, R.id.page_pick, onBack)
+    private lateinit var trades: SettingsLink
     private val newWords = NewWords(activity)
     private lateinit var newWordsSwitch: Switch
 
     init {
+        view.section(0) {
+            card { trades = link(R.id.trades_row, 0, R.string.trades_title) { openTrades() } }
+        }
         view.section(R.string.settings_group_correct) {
             card {
                 switch(
@@ -72,9 +81,18 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
                 }
             }
         }
+        showTrades()
     }
 
-    override fun onShown() = showNewWords()
+    override fun onShown() {
+        showTrades()
+        showNewWords()
+    }
+
+    private fun showTrades() {
+        val on = prefs.trades()
+        trades.summary = if (on.isEmpty()) s(R.string.trades_row_none) else s(R.string.trades_on, tradeNames(activity, on))
+    }
 
     private fun updateNewWords() = newWords.maybeUpdate {
         Feixue.newWordsChanged()
