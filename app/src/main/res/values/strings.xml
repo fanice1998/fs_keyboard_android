@@ -439,6 +439,16 @@
     <string name="trade_biz_short">Sales</string>
     <string name="trade_co">Company names</string>
     <string name="trade_co_short">Companies</string>
+    <string name="trade_med">Medicine and nursing</string>
+    <string name="trade_med_short">Medicine</string>
+    <string name="trade_law">Law and administration</string>
+    <string name="trade_law_short">Law</string>
+    <string name="trade_des">Design and media</string>
+    <string name="trade_des_short">Design</string>
+    <string name="trade_eng">Engineering and manufacturing</string>
+    <string name="trade_eng_short">Engineering</string>
+    <string name="trade_game">Games and anime</string>
+    <string name="trade_game_short">Games</string>
     <string name="trade_words">About %1$s words</string>
     <string name="trades_group_try">Try it</string>
     <string name="trades_group_lists">Word lists</string>
@@ -457,7 +467,7 @@
     <string name="trades_try_clear">Clear</string>
     <!-- Words to try, each with the keys that type it: ones from different kinds of work that share their reading with
          others, a longer phrase, and an everyday word that stays first. -->
-    <string name="trades_try_examples" translatable="false">會計=ㄎㄨㄞㄐㄧ 過濾=ㄍㄨㄛㄌㄩ 面談=ㄇㄧㄢㄊㄢ 思科=ㄙㄎㄜ 授信=ㄕㄡㄒㄧㄣ 閘道=ㄓㄚㄉㄠ 甄選=ㄓㄣㄒㄩㄢ 毛利被攤銷吃掉=ㄇㄠㄌㄧㄅㄟㄊㄢㄒㄧㄠㄔㄉㄧㄠ 七月=ㄑㄧㄩㄝ</string>
+    <string name="trades_try_examples" translatable="false">會計=ㄎㄨㄞㄐㄧ 閘道=ㄓㄚㄉㄠ 面談=ㄇㄧㄢㄊㄢ 思科=ㄙㄎㄜ 黃疸=ㄏㄨㄤㄉㄢ 送達=ㄙㄨㄥㄉㄚ 焦距=ㄐㄧㄠㄐㄩ 鋼筋=ㄍㄤㄐㄧㄣ 前代=ㄑㄧㄢㄉㄞ 毛利被攤銷吃掉=ㄇㄠㄌㄧㄅㄟㄊㄢㄒㄧㄠㄔㄉㄧㄠ 七月=ㄑㄧㄩㄝ</string>
     <!-- %1$s is the first word on the keyboard's row. -->
     <string name="trades_try_first">First is 「%1$s」</string>
     <string name="trades_try_other_keyboard">Switch to the Feixue keyboard to see the difference.</string>
@@ -488,7 +498,7 @@
     <string name="trades_source_naer">NAER terminology site</string>
     <string name="trades_source_naer_note">Academic terms in Chinese and English from Taiwan\'s National Academy for Educational Research. Its site lets anyone use them freely when the source is named.</string>
     <string name="trades_source_wiki">Chinese Wikipedia</string>
-    <string name="trades_source_wiki_note">Shows which words are common in which line of work, and lends the names of articles. CC BY-SA 4.0, so our changed list is shared under the same licence.</string>
+    <string name="trades_source_wiki_note">Shows which words are common in which line of work, and lends the names of articles, games and anime. CC BY-SA 4.0, so our changed list is shared under the same licence.</string>
     <string name="trades_source_apps">Chinese interfaces of open source software</string>
     <string name="trades_source_apps_note">TypeScript, Monaco Editor, Node-RED, Airflow, Superset, Home Assistant, Django and JupyterLab. Apache 2.0, MIT and BSD.</string>
     <string name="trades_source_companies">Company articles of Wikipedia</string>
@@ -509,7 +519,7 @@
     <string name="own_words_failed">The file could not be opened, or it is too big.</string>
     <string name="trades_group_ours">What we did</string>
     <string name="trades_ours">Counted, then added some</string>
-    <string name="trades_ours_note">From this data we worked out the common words of each kind of work and how far each comes forward, and added a few hundred work words of our own. The lists hold words only, no text. They are shared under CC BY-SA 4.0.</string>
+    <string name="trades_ours_note">From this data we worked out the common words of each kind of work and how far each comes forward, and added one or two thousand work words of our own. The lists hold words only, no text. They are shared under CC BY-SA 4.0.</string>
     <string name="key_latency_label">Key response time</string>
     <string name="key_latency_value">Key presses measured: %1$d. Typical %2$.0f ms, slow %3$.0f, very slow %4$.0f, slowest %5$.0f.</string>
     <string name="text_model_latency_value">Sentence checks in the background: %1$d. Typical %2$.0f ms, slow %3$.0f, slowest %4$.0f.</string>
@@ -794,7 +804,7 @@
     <string name="privacy_new_words">New words every day (GitHub)</string>
     <string name="privacy_new_words_note">When the keyboard opens, it downloads the list of new words from GitHub, about once a day. A test build does too. Everybody gets the same list. GitHub sees your IP address, but not your phone model or what you type. Turn off “Get new words every day” under “Suggestions” and nothing is downloaded.</string>
     <string name="privacy_trade_words">Word lists for work (GitHub)</string>
-    <string name="privacy_trade_words_note">While any kind of work words is on, the keyboard asks GitHub about once a week for a newer list when it opens, and downloads it only if there is one. Everybody gets the same file with all four kinds in it, so it does not tell which ones you use. GitHub sees your IP address, but not your phone model or what you type. Turn off “Update every month” under “Work words” and nothing is downloaded.</string>
+    <string name="privacy_trade_words_note">While any kind of work words is on, the keyboard asks GitHub about once a week for a newer list when it opens, and downloads it only if there is one. Everybody gets the same file with every kind in it, so it does not tell which ones you use. GitHub sees your IP address, but not your phone model or what you type. Turn off “Update every month” under “Work words” and nothing is downloaded.</string>
     <string name="privacy_permissions">Permissions</string>
     <string name="privacy_permissions_note">The network is used for the downloads, update checks and usage statistics listed above. The microphone is only used for voice typing. The permission to install apps is only used to install a new version. You can see them all in the system settings, and you can take back the microphone and install permissions. Starting with the phone and seeing the network state come with the handwriting library.</string>
     <string name="privacy_contact">Contact</string>

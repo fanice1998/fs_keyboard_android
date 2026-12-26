@@ -57,6 +57,24 @@ class CategoriesTest(unittest.TestCase):
         self.assertEqual({"软件"}, self.found.under(["软件"], 0))
 
 
+class LaterTradesTest(unittest.TestCase):
+    def trades(self, **pages):
+        found = Categories(set(pages))
+        found.of.update({title: set(categories.split()) for title, categories in pages.items()})
+        found.below["临床医学"] = {"内科学", "医疗电影"}
+        return {title: sorted(trades) for title, trades in found.trades().items()}
+
+    def test_a_term_belongs_to_its_trade(self):
+        self.assertEqual({"主動脈夾層": ["med"], "焦距": ["des"]}, self.trades(主動脈夾層="内科学", 焦距="摄影"))
+
+    def test_gods_and_films_are_no_terms(self):
+        self.assertEqual({}, self.trades(五府千歲="内科学 台湾民间信仰", 國王的演講="医疗电影", 長空之王="临床医学 2023年中国电影作品"))
+
+    def test_the_title_of_a_game_or_an_anime_is_known_there(self):
+        titles = self.trades(鬼滅之刃="2019年日本电视动画 吸血鬼题材漫画", 刺客教條="2007年电子游戏", 炭治郎="2019年日本电视动画 动画角色")
+        self.assertEqual({"鬼滅之刃": ["game"], "刺客教條": ["game"]}, titles)
+
+
 class SelectTest(unittest.TestCase):
     def select(self, views, trades, known=()):
         return trade_words.select(Counter(views), 10_000, trades, lexicon(WORDS), set(known))

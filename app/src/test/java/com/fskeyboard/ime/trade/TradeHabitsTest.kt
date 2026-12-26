@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.trade
 
+import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.decoder.WordPack
 import com.fskeyboard.ime.decoder.packOf
 import com.fskeyboard.ime.selection.DecoderContract.Word
@@ -21,18 +22,21 @@ class TradeHabitsTest {
             Words(
                 listOf(
                     Word("檔案", "ㄉㄤˇ ㄢˋ"), Word("機會", "ㄐㄧ ㄏㄨㄟˋ"), Word("計算", "ㄐㄧˋ ㄙㄨㄢˋ"), Word("攤銷", "ㄊㄢ ㄒㄧㄠ"),
+                    Word("翻身", "ㄈㄢ ㄕㄣ"),
                 ),
-                mapOf("檔案" to 7e-5, "機會" to 1e-4, "計算" to 5e-5, "攤銷" to 1e-7),
+                mapOf("檔案" to 7e-5, "機會" to 1e-4, "計算" to 5e-5, "攤銷" to 1e-7, "翻身" to 1e-6),
             ),
         ),
     ).words
     private val signs = TradeSigns(
         mapOf(
-            Trade.IT to listOf("檔案", "負載平衡", "模型", "平衡"),
-            Trade.FINANCE to listOf("攤銷", "會計", "模型"),
+            Trade.IT to listOf("檔案", "負載平衡", "模型", "平衡").map(::word),
+            Trade.FINANCE to listOf("攤銷", "會計", "模型").map(::word) + word("翻身", 5e-6f),
         ),
         everyday,
     )
+
+    private fun word(text: String, chance: Float = 1e-3f) = TradeWord(text, listOf("ㄚ"), chance)
 
     private fun words(count: Int, trade: Trade = Trade.IT, from: Int = 0) = List(count) { TradeSign(trade, from + it) }
 
@@ -43,6 +47,7 @@ class TradeHabitsTest {
         assertEquals(listOf(TradeSign(Trade.IT, "負載平衡".hashCode())), signs.find("看一下負載平衡的檔案和模型"))
         assertEquals(listOf(Trade.FINANCE, Trade.FINANCE), signs.find("會計說要攤銷").map { it.trade })
         assertEquals(emptyList<TradeSign>(), signs.find(""))
+        assertEquals("hardly more common there", emptyList<TradeSign>(), signs.find("翻身"))
     }
 
     @Test

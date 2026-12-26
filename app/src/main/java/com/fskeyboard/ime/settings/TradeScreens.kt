@@ -117,6 +117,11 @@ internal class TradesScreen(
             Trade.FINANCE to R.id.trade_switch_fin,
             Trade.SALES to R.id.trade_switch_biz,
             Trade.COMPANIES to R.id.trade_switch_co,
+            Trade.MEDICINE to R.id.trade_switch_med,
+            Trade.LAW to R.id.trade_switch_law,
+            Trade.DESIGN to R.id.trade_switch_des,
+            Trade.ENGINEERING to R.id.trade_switch_eng,
+            Trade.GAMES to R.id.trade_switch_game,
         )
     }
 }
