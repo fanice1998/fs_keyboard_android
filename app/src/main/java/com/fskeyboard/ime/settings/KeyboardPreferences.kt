@@ -20,6 +20,8 @@ import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.pressedFill
+import com.fskeyboard.ime.trade.Trade
+import com.fskeyboard.ime.trade.TradeStrength
 
 /**
  * Keyboard height, symbol width, key feedback, and the last letter keyboard.
@@ -93,6 +95,34 @@ internal class KeyboardPreferences(context: Context) {
 
     fun setComputerKeyMap(map: ComputerKeyMap) {
         prefs.edit().putString(KEY_COMPUTER_KEY_MAP, map.encode()).apply()
+    }
+
+    /** The kinds of work whose words count beside the everyday ones. None until the user turns one on. */
+    fun trades(): Set<Trade> = Trade.entries.filterTo(LinkedHashSet()) { prefs.getBoolean(KEY_TRADE_ON + it.id, false) }
+
+    fun setTrade(trade: Trade, on: Boolean) {
+        prefs.edit().putBoolean(KEY_TRADE_ON + trade.id, on).apply()
+    }
+
+    fun tradeStrength(trade: Trade): TradeStrength {
+        val stored = prefs.getString(KEY_TRADE_STRENGTH + trade.id, null)
+        return TradeStrength.entries.firstOrNull { it.name == stored } ?: TradeStrength.NORMAL
+    }
+
+    fun setTradeStrength(trade: Trade, strength: TradeStrength) {
+        prefs.edit().putString(KEY_TRADE_STRENGTH + trade.id, strength.name).apply()
+    }
+
+    /** Whether the page to try the trades on has opened by itself. It does so once. */
+    fun tradesShown(): Boolean = prefs.getBoolean(KEY_TRADES_SHOWN, false)
+
+    fun noteTradesShown() {
+        prefs.edit().putBoolean(KEY_TRADES_SHOWN, true).apply()
+    }
+
+    /** Tells [listener] of every change. Preferences hold it weakly, so the caller keeps it. */
+    fun watch(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     /** Whether the list of new words is downloaded and used, see docs/new-words.md. */
@@ -553,6 +583,11 @@ internal class KeyboardPreferences(context: Context) {
         const val VIBRATION_SCALE_MAX = 100
         const val VIBRATION_SCALE_DEFAULT = 60
         const val KEY_PREVIEW = "key_preview_enabled"
+        /** Every key that changes which trade words count starts with this. */
+        const val KEY_TRADE = "trade_"
+        const val KEY_TRADE_ON = "trade_on_"
+        const val KEY_TRADE_STRENGTH = "trade_strength_"
+        const val KEY_TRADES_SHOWN = "tried_trades"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_THEME_SPEC = ThemeSpec.PREF_KEY
         const val KEY_DAILY_IMAGE_DAY = "theme_daily_image_day"

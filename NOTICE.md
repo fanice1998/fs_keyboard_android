@@ -124,6 +124,23 @@ that comes with them, which ships in the app as assets/feixue/NOTICE.txt.
 
 app/src/main/assets/word-rules/*.tsv are from BopoMola v1.0.0, CC0 1.0.
 
+app/src/main/assets/trade-words/*.tsv, the words of single trades, are under
+CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). They were made
+for this project from these sources; docs/trade-words.md says how. They hold
+words, readings and numbers, and no sentence of any source.
+- Terms of the National Academy for Educational Research, Taiwan (國家教育研究院
+  樂詞網, https://terms.naer.edu.tw), which may be used freely when the source is
+  named. Terms were split, selected and given readings and chances.
+- Chinese Wikipedia (https://zh.wikipedia.org), CC BY-SA 4.0, by its authors:
+  how often words occur in articles of each field, names of articles, and names
+  of companies. Converted to Taiwan's characters.
+- The Chinese interface texts of TypeScript, Apache Airflow, Apache Superset,
+  Home Assistant and Node-RED (Apache License 2.0), Monaco Editor (MIT License,
+  Copyright (c) 2016 - present Microsoft Corporation), Django (BSD 3-Clause,
+  Copyright (c) Django Software Foundation and individual contributors) and
+  JupyterLab (BSD 3-Clause, Copyright (c) Project Jupyter Contributors): only
+  how often words occur in them.
+
 app/src/main/assets/emoji_words.tsv, the words of the emoji search, is made by
 tools/build-emoji-words.py from the emoji names and keywords for zh-Hant and en
 of Unicode CLDR 49.1 (npm packages cldr-annotations-full and

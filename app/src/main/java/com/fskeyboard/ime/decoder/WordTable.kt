@@ -15,11 +15,9 @@ internal class WordTable(
     private val records: ByteBuffer,
     private val chances: ByteBuffer,
     private val byText: ByteBuffer,
+    private val added: AddedWords? = null,
 ) {
     val size: Int = chances.capacity() / Float.SIZE_BYTES
-
-    /** Set once, before the table is used. */
-    var added: AddedWords? = null
 
     /** With the [added] ones. */
     val count: Int get() = size + (added?.size ?: 0)
@@ -35,8 +33,11 @@ internal class WordTable(
         return String(CharArray(length(at)) { charAt(at, it) })
     }
 
-    /** False for a word that only the supplement list has, and for an added one. It cannot stand in front of another. */
-    fun isKnown(id: Int): Boolean = id < size && records.get(record(id)).toInt() and KNOWN != 0
+    /**
+     * False for a word that only the supplement list has, and for an added one unless a trade in use has it. It cannot
+     * stand in front of another.
+     */
+    fun isKnown(id: Int): Boolean = if (id < size) records.get(record(id)).toInt() and KNOWN != 0 else more.isTrade(id - size)
 
     /** The readings of the word as syllable ids. */
     fun readings(id: Int): List<IntArray> {
@@ -61,9 +62,11 @@ internal class WordTable(
     /** The id of [text], or -1. */
     fun find(text: CharSequence): Int {
         val at = firstNotBefore(text)
-        if (at < size) atRank(at).let { if (compare(it, text) == 0) return it }
+        val listed = if (at < size) atRank(at).takeIf { compare(it, text) == 0 } ?: -1 else -1
         val more = added?.find(text) ?: -1
-        return if (more < 0) -1 else size + more
+        // What the pack only fills up with can still be a common word of a trade.
+        val better = more >= 0 && (listed < 0 || !isKnown(listed) && isKnown(size + more))
+        return if (better) size + more else listed
     }
 
     private fun firstNotBefore(text: CharSequence): Int {

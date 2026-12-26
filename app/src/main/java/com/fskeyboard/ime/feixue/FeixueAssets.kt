@@ -7,6 +7,7 @@ import com.fskeyboard.ime.decoder.ExtraWord
 import com.fskeyboard.ime.decoder.OpeningGuard
 import com.fskeyboard.ime.decoder.RerankVocabulary
 import com.fskeyboard.ime.decoder.TextVocabulary
+import com.fskeyboard.ime.decoder.TradeList
 import com.fskeyboard.ime.decoder.WordRule
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
@@ -19,6 +20,7 @@ internal class FeixueAssets(
     private val assets: AssetManager,
     /** Words the user taught an earlier version. */
     private val taught: () -> List<ExtraWord>,
+    private val tradesInUse: () -> List<TradeList>,
     /** The new words that were downloaded. */
     private val added: () -> List<AddedWord>,
     private val guardOf: (String) -> OpeningGuard,
@@ -40,6 +42,8 @@ internal class FeixueAssets(
     override fun guard(name: String): OpeningGuard = guardOf(name)
 
     override fun extraWords(): List<ExtraWord> = taught()
+
+    override fun trades(): List<TradeList> = tradesInUse()
 
     override fun addedWords(): List<AddedWord> = added()
 

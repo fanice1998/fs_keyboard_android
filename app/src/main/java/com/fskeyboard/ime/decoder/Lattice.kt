@@ -126,8 +126,8 @@ internal class Lattice(
                 val unusual = readings.isRare(entry)
                 if (unusual && marks != Marks.RARE) continue
                 // A new word is no reason to think that another key was meant.
-                if (nodes.slips[index] && readings.isAdded(entry)) continue
-                val own = readings.readingScore(entry) + nodes.costs[index] + boosts.of(entry)
+                if (nodes.slips[index] && readings.isNew(entry)) continue
+                val own = readings.readingScore(entry) + nodes.costs[index] + boosts.of(entry, nodes.slips[index])
                 found.add(readings.word(entry), entry, own, unusual || nodes.slips[index], index)
             }
         }
