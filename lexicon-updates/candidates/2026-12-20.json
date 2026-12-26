@@ -1,0 +1,180 @@
+{
+  "date": "2026-12-20",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 41,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 23
+    },
+    {
+      "word": "新聞",
+      "freq": 16
+    },
+    {
+      "word": "閒聊",
+      "freq": 16
+    },
+    {
+      "word": "問卦",
+      "freq": 7
+    },
+    {
+      "word": "仁勳",
+      "freq": 6
+    },
+    {
+      "word": "是不是",
+      "freq": 5
+    },
+    {
+      "word": "帳號",
+      "freq": 5
+    },
+    {
+      "word": "請益",
+      "freq": 5
+    },
+    {
+      "word": "川普",
+      "freq": 5
+    },
+    {
+      "word": "太緊",
+      "freq": 5
+    },
+    {
+      "word": "他恐",
+      "freq": 5
+    },
+    {
+      "word": "投奔",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "真的",
+      "freq": 3
+    },
+    {
+      "word": "系統",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "討論",
+      "freq": 3
+    },
+    {
+      "word": "說明",
+      "freq": 3
+    },
+    {
+      "word": "情報",
+      "freq": 3
+    },
+    {
+      "word": "研究",
+      "freq": 3
+    },
+    {
+      "word": "八卦",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "等級",
+      "freq": 2
+    },
+    {
+      "word": "台大",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "發錢",
+      "freq": 2
+    },
+    {
+      "word": "還有",
+      "freq": 2
+    },
+    {
+      "word": "萊莎",
+      "freq": 2
+    },
+    {
+      "word": "海盜",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "參加",
+      "freq": 2
+    },
+    {
+      "word": "工具",
+      "freq": 2
+    },
+    {
+      "word": "朋友",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "全球",
+      "freq": 2
+    },
+    {
+      "word": "晶片",
+      "freq": 2
+    },
+    {
+      "word": "尾牙",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

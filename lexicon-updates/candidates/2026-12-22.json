@@ -1,0 +1,136 @@
+{
+  "date": "2026-12-22",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 30,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 27
+    },
+    {
+      "word": "新聞",
+      "freq": 13
+    },
+    {
+      "word": "閒聊",
+      "freq": 9
+    },
+    {
+      "word": "問卦",
+      "freq": 7
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "帳號",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "請益",
+      "freq": 4
+    },
+    {
+      "word": "系統",
+      "freq": 3
+    },
+    {
+      "word": "鳴潮",
+      "freq": 3
+    },
+    {
+      "word": "分享",
+      "freq": 3
+    },
+    {
+      "word": "哪裡",
+      "freq": 2
+    },
+    {
+      "word": "水桶",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "心得",
+      "freq": 2
+    },
+    {
+      "word": "板務",
+      "freq": 2
+    },
+    {
+      "word": "韓國",
+      "freq": 2
+    },
+    {
+      "word": "公布",
+      "freq": 2
+    },
+    {
+      "word": "簽約",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "情報",
+      "freq": 2
+    },
+    {
+      "word": "研究",
+      "freq": 2
+    },
+    {
+      "word": "討論",
+      "freq": 2
+    },
+    {
+      "word": "尾牙",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

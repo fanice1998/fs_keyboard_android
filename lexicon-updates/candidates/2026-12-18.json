@@ -1,0 +1,176 @@
+{
+  "date": "2026-12-18",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 40,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 19
+    },
+    {
+      "word": "公告",
+      "freq": 19
+    },
+    {
+      "word": "閒聊",
+      "freq": 11
+    },
+    {
+      "word": "情報",
+      "freq": 7
+    },
+    {
+      "word": "討論",
+      "freq": 7
+    },
+    {
+      "word": "問卦",
+      "freq": 4
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "開店",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "不用",
+      "freq": 3
+    },
+    {
+      "word": "美光",
+      "freq": 3
+    },
+    {
+      "word": "桃園",
+      "freq": 3
+    },
+    {
+      "word": "明年",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "正常",
+      "freq": 2
+    },
+    {
+      "word": "規定",
+      "freq": 2
+    },
+    {
+      "word": "趣圖",
+      "freq": 2
+    },
+    {
+      "word": "灑花",
+      "freq": 2
+    },
+    {
+      "word": "我續",
+      "freq": 2
+    },
+    {
+      "word": "發錢",
+      "freq": 2
+    },
+    {
+      "word": "心情",
+      "freq": 2
+    },
+    {
+      "word": "合夥",
+      "freq": 2
+    },
+    {
+      "word": "時薪",
+      "freq": 2
+    },
+    {
+      "word": "不到",
+      "freq": 2
+    },
+    {
+      "word": "還被",
+      "freq": 2
+    },
+    {
+      "word": "沒叫",
+      "freq": 2
+    },
+    {
+      "word": "減脂",
+      "freq": 2
+    },
+    {
+      "word": "真的",
+      "freq": 2
+    },
+    {
+      "word": "肚子",
+      "freq": 2
+    },
+    {
+      "word": "美國",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "心得",
+      "freq": 2
+    },
+    {
+      "word": "記憶體",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "工會",
+      "freq": 2
+    },
+    {
+      "word": "薪資",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

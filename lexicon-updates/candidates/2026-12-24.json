@@ -1,0 +1,264 @@
+{
+  "date": "2026-12-24",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 62,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 28
+    },
+    {
+      "word": "公告",
+      "freq": 24
+    },
+    {
+      "word": "問卦",
+      "freq": 12
+    },
+    {
+      "word": "閒聊",
+      "freq": 9
+    },
+    {
+      "word": "討論",
+      "freq": 7
+    },
+    {
+      "word": "情報",
+      "freq": 7
+    },
+    {
+      "word": "外面",
+      "freq": 6
+    },
+    {
+      "word": "請益",
+      "freq": 5
+    },
+    {
+      "word": "職會長",
+      "freq": 4
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "帳號",
+      "freq": 4
+    },
+    {
+      "word": "系統",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "棒球",
+      "freq": 4
+    },
+    {
+      "word": "晶片",
+      "freq": 4
+    },
+    {
+      "word": "交通",
+      "freq": 3
+    },
+    {
+      "word": "接棒",
+      "freq": 3
+    },
+    {
+      "word": "沈伯洋",
+      "freq": 3
+    },
+    {
+      "word": "為何",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "沒人",
+      "freq": 2
+    },
+    {
+      "word": "發現",
+      "freq": 2
+    },
+    {
+      "word": "宇宙",
+      "freq": 2
+    },
+    {
+      "word": "無法",
+      "freq": 2
+    },
+    {
+      "word": "想像",
+      "freq": 2
+    },
+    {
+      "word": "作品",
+      "freq": 2
+    },
+    {
+      "word": "聖誕夜",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "板務",
+      "freq": 2
+    },
+    {
+      "word": "仁勳",
+      "freq": 2
+    },
+    {
+      "word": "趣圖",
+      "freq": 2
+    },
+    {
+      "word": "大家",
+      "freq": 2
+    },
+    {
+      "word": "運動",
+      "freq": 2
+    },
+    {
+      "word": "推手",
+      "freq": 2
+    },
+    {
+      "word": "力士",
+      "freq": 2
+    },
+    {
+      "word": "蔡其昌",
+      "freq": 2
+    },
+    {
+      "word": "獨家",
+      "freq": 2
+    },
+    {
+      "word": "台鋼",
+      "freq": 2
+    },
+    {
+      "word": "勸進",
+      "freq": 2
+    },
+    {
+      "word": "接中",
+      "freq": 2
+    },
+    {
+      "word": "看準",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "輝達",
+      "freq": 2
+    },
+    {
+      "word": "平台",
+      "freq": 2
+    },
+    {
+      "word": "交易",
+      "freq": 2
+    },
+    {
+      "word": "星鏈",
+      "freq": 2
+    },
+    {
+      "word": "限速",
+      "freq": 2
+    },
+    {
+      "word": "惹禍",
+      "freq": 2
+    },
+    {
+      "word": "民主",
+      "freq": 2
+    },
+    {
+      "word": "提案",
+      "freq": 2
+    },
+    {
+      "word": "凍資金",
+      "freq": 2
+    },
+    {
+      "word": "美國",
+      "freq": 2
+    },
+    {
+      "word": "管制",
+      "freq": 2
+    },
+    {
+      "word": "法案",
+      "freq": 2
+    },
+    {
+      "word": "問卷",
+      "freq": 2
+    },
+    {
+      "word": "研究",
+      "freq": 2
+    },
+    {
+      "word": "尾牙",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

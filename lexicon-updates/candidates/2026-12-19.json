@@ -1,0 +1,180 @@
+{
+  "date": "2026-12-19",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 41,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 22
+    },
+    {
+      "word": "新聞",
+      "freq": 12
+    },
+    {
+      "word": "閒聊",
+      "freq": 11
+    },
+    {
+      "word": "抽到",
+      "freq": 6
+    },
+    {
+      "word": "白銀",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "帳號",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "討論",
+      "freq": 4
+    },
+    {
+      "word": "系統",
+      "freq": 3
+    },
+    {
+      "word": "格林",
+      "freq": 3
+    },
+    {
+      "word": "好比",
+      "freq": 3
+    },
+    {
+      "word": "其他",
+      "freq": 3
+    },
+    {
+      "word": "二遊",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "美光",
+      "freq": 3
+    },
+    {
+      "word": "桃園",
+      "freq": 3
+    },
+    {
+      "word": "請益",
+      "freq": 3
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "蔚藍",
+      "freq": 2
+    },
+    {
+      "word": "學生會",
+      "freq": 2
+    },
+    {
+      "word": "大家",
+      "freq": 2
+    },
+    {
+      "word": "規定",
+      "freq": 2
+    },
+    {
+      "word": "趣圖",
+      "freq": 2
+    },
+    {
+      "word": "棒球",
+      "freq": 2
+    },
+    {
+      "word": "卡關",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "輝達",
+      "freq": 2
+    },
+    {
+      "word": "不賣",
+      "freq": 2
+    },
+    {
+      "word": "晶片",
+      "freq": 2
+    },
+    {
+      "word": "反而",
+      "freq": 2
+    },
+    {
+      "word": "伯恩",
+      "freq": 2
+    },
+    {
+      "word": "恩斯",
+      "freq": 2
+    },
+    {
+      "word": "伯恩斯",
+      "freq": 2
+    },
+    {
+      "word": "伯恩斯坦",
+      "freq": 2
+    },
+    {
+      "word": "以租",
+      "freq": 2
+    },
+    {
+      "word": "工會",
+      "freq": 2
+    },
+    {
+      "word": "薪資",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
