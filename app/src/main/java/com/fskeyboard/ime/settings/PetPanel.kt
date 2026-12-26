@@ -57,6 +57,7 @@ internal class PetPanel(
             SettingsCard(activity).apply {
                 addView(growth(out), SettingsKit.fullWidth())
                 addView(coats(out), SettingsKit.fullWidth())
+                if (out.looks.size > 1) addView(looks(out), SettingsKit.fullWidth())
             },
             SettingsKit.fullWidth().apply { setMargins(edge, activity.dp(4), edge, activity.dp(14)) },
         )
@@ -73,8 +74,15 @@ internal class PetPanel(
         )
         put(tile(R.id.pet_none, s(R.string.pet_none), "", null, TILE_DP, TILE_HEIGHT_DP, out == null) { choose(null) })
         for (pet in Pets.all.filter { Paid.isOpen(it.id) }) {
-            val portrait = Portrait(pet, PetGrowth.STAGES - 1, keeper.coat(pet))
-            put(tile(View.NO_ID, s(pet.title), "", portrait, TILE_DP, TILE_HEIGHT_DP, out === pet) { choose(pet) })
+            val portrait = Portrait(pet, PetGrowth.STAGES - 1, keeper.coat(pet), keeper.look(pet))
+            val here = out === pet || keeper.hasCome(pet)
+            put(
+                tile(
+                    View.NO_ID, s(pet.title), if (here) "" else s(R.string.pet_comes_at, number(pet.comesAt)),
+                    portrait, TILE_DP, TILE_HEIGHT_DP, out === pet, locked = !here,
+                    onTap = if (here) ({ choose(pet) }) else null,
+                ),
+            )
         }
         return row
     }
@@ -95,23 +103,36 @@ internal class PetPanel(
                 val from = PetGrowth.stageAt(i)
                 tile(
                     View.NO_ID, s(pet.stages[i]), s(R.string.pet_from, number(from)),
-                    Portrait(pet, i, keeper.coat(pet)), width, STAGE_HEIGHT_DP, chosen = i == stage, onTap = null,
+                    Portrait(pet, i, keeper.coat(pet), keeper.look(pet)), width, STAGE_HEIGHT_DP, chosen = i == stage, onTap = null,
                 )
             },
         )
     }
 
     private fun coats(pet: KeyboardPet): View = SettingsKit.column(activity).apply {
-        val count = keeper.count(pet)
         addView(ThemeViews.heading(activity, s(R.string.pet_coats)))
         addView(
             columns(PetGrowth.COATS) { i, width ->
                 val from = PetGrowth.coatAt(i)
-                val mine = PetGrowth.hasCoat(i, count)
+                val mine = keeper.hasCoat(pet, i)
                 tile(
                     View.NO_ID, s(pet.coats[i]), if (mine) "" else s(R.string.pet_from, number(from)),
-                    Portrait(pet, COAT_STAGE, i), width, COAT_HEIGHT_DP, chosen = mine && keeper.coat(pet) == i,
+                    Portrait(pet, COAT_STAGE, i, keeper.look(pet)), width, COAT_HEIGHT_DP, chosen = mine && keeper.coat(pet) == i,
                     onTap = if (mine) ({ wear(pet, i) }) else null, locked = !mine,
+                )
+            },
+        )
+    }
+
+    private fun looks(pet: KeyboardPet): View = SettingsKit.column(activity).apply {
+        addView(ThemeViews.heading(activity, s(R.string.pet_looks)))
+        addView(
+            columns(pet.looks.size) { i, width ->
+                val mine = keeper.hasLook(pet, i)
+                tile(
+                    View.NO_ID, s(pet.looks[i]), if (mine) "" else s(R.string.pet_from, number(PetGrowth.lookAt(i))),
+                    Portrait(pet, PetGrowth.STAGES - 1, keeper.coat(pet), i), width, LOOK_HEIGHT_DP, chosen = mine && keeper.look(pet) == i,
+                    onTap = if (mine) ({ dress(pet, i) }) else null, locked = !mine,
                 )
             },
         )
@@ -142,7 +163,7 @@ internal class PetPanel(
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
     }
 
-    private class Portrait(val pet: KeyboardPet, val stage: Int, val coat: Int)
+    private class Portrait(val pet: KeyboardPet, val stage: Int, val coat: Int, val look: Int)
 
     /** A picture with a name, and maybe a line, under it. [onTap] is null for one that is only to look at. */
     private fun tile(
@@ -185,7 +206,7 @@ internal class PetPanel(
     private fun fill(into: ImageView, portrait: Portrait, width: Int, height: Int) {
         val night = night()
         val pet = portrait.pet
-        val key = "${pet.id}|${portrait.stage}|${portrait.coat}|$night|$width|$height"
+        val key = "${pet.id}|${portrait.stage}|${portrait.coat}|${portrait.look}|$night|$width|$height"
         drawn[key]?.let {
             into.setImageBitmap(it)
             return
@@ -197,7 +218,7 @@ internal class PetPanel(
                 Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
                     val canvas = Canvas(it)
                     canvas.scale(density, density)
-                    picture.drawPortrait(canvas, width / density, height / density, portrait.stage, portrait.coat, night)
+                    picture.drawPortrait(canvas, width / density, height / density, portrait.stage, portrait.coat, night, portrait.look)
                 }
             } catch (e: OutOfMemoryError) {
                 null
@@ -225,6 +246,12 @@ internal class PetPanel(
         onChanged()
     }
 
+    private fun dress(pet: KeyboardPet, look: Int) {
+        if (keeper.look(pet) == look) return
+        keeper.dress(pet, look)
+        onChanged()
+    }
+
     fun release() {
         if (released) return
         released = true
@@ -239,6 +266,7 @@ internal class PetPanel(
         const val TILE_HEIGHT_DP = 84
         const val STAGE_HEIGHT_DP = 58
         const val COAT_HEIGHT_DP = 58
+        const val LOOK_HEIGHT_DP = 72
 
         /** The coats are shown on a pet that is nearly grown, where their colors can be told apart. */
         const val COAT_STAGE = 3

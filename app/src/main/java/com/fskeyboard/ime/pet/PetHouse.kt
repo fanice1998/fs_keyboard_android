@@ -22,9 +22,9 @@ internal class PetHouse(
         view.blind = blind
         if (pet == null) {
             root.food.clear()
-            view.show(null, 0, 0, night)
+            view.show(null, 0, 0, 0, night)
         } else {
-            view.show(pet, keeper.count(pet), keeper.coat(pet), night)
+            view.show(pet, keeper.count(pet), keeper.coat(pet), keeper.look(pet), night)
         }
     }
 

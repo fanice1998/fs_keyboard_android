@@ -590,6 +590,7 @@
     <string name="pet_home">鍵盤寵物</string>
     <string name="pet_none">不養</string>
     <string name="pet_coats">花色</string>
+    <string name="pet_looks">造型</string>
     <!-- Characters typed so far, how many are missing, and what the pet becomes then. -->
     <plurals name="pet_growing">
         <item quantity="other">打了 %1$s 字，再 %2$s 字變成%3$s</item>
@@ -599,6 +600,7 @@
     </plurals>
     <!-- Under a small picture, so it is short: the pet looks like this from so many characters on. -->
     <string name="pet_from">%1$s 字</string>
+    <string name="pet_comes_at">共 %1$s 字</string>
     <string name="pet_privacy">鍵盤寵物</string>
     <string name="pet_privacy_note">養了寵物以後，飛雪會數你打了幾個字，讓牠長大。只記數字，不記打了什麼。密碼欄位和要求不要學習的欄位不算。</string>
     <string name="theme_home_colors">配色套組</string>
