@@ -62,11 +62,10 @@ jobs:
           delete-branch: true
 
       # PRs opened or pushed with GITHUB_TOKEN do not start pull_request CI,
-      # so start the build and baseline workflows on the PR branch directly.
+      # so start the build workflow on the PR branch directly.
       - name: Trigger CI on lexicon branch
         if: steps.cpr.outputs.pull-request-operation == 'created' || steps.cpr.outputs.pull-request-operation == 'updated'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh workflow run android.yml --repo "${{ github.repository }}" --ref lexicon-candidates
-          gh workflow run phase0-baseline.yml --repo "${{ github.repository }}" --ref lexicon-candidates
