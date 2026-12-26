@@ -1,0 +1,184 @@
+{
+  "date": "2026-12-25",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 42,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 24
+    },
+    {
+      "word": "新聞",
+      "freq": 17
+    },
+    {
+      "word": "閒聊",
+      "freq": 12
+    },
+    {
+      "word": "討論",
+      "freq": 6
+    },
+    {
+      "word": "問卦",
+      "freq": 5
+    },
+    {
+      "word": "晶片",
+      "freq": 5
+    },
+    {
+      "word": "請益",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "帳號",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "系統",
+      "freq": 3
+    },
+    {
+      "word": "交流",
+      "freq": 3
+    },
+    {
+      "word": "情報",
+      "freq": 3
+    },
+    {
+      "word": "威剛",
+      "freq": 3
+    },
+    {
+      "word": "哈利",
+      "freq": 2
+    },
+    {
+      "word": "哈利波",
+      "freq": 2
+    },
+    {
+      "word": "來台",
+      "freq": 2
+    },
+    {
+      "word": "犯法",
+      "freq": 2
+    },
+    {
+      "word": "不得",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "板務",
+      "freq": 2
+    },
+    {
+      "word": "分享",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "公司",
+      "freq": 2
+    },
+    {
+      "word": "民主",
+      "freq": 2
+    },
+    {
+      "word": "一群",
+      "freq": 2
+    },
+    {
+      "word": "笨蛋",
+      "freq": 2
+    },
+    {
+      "word": "董座",
+      "freq": 2
+    },
+    {
+      "word": "問卷",
+      "freq": 2
+    },
+    {
+      "word": "研究",
+      "freq": 2
+    },
+    {
+      "word": "尾牙",
+      "freq": 2
+    },
+    {
+      "word": "心得",
+      "freq": 2
+    },
+    {
+      "word": "致敬",
+      "freq": 2
+    },
+    {
+      "word": "即將",
+      "freq": 2
+    },
+    {
+      "word": "消失",
+      "freq": 2
+    },
+    {
+      "word": "軟體",
+      "freq": 2
+    },
+    {
+      "word": "工程",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

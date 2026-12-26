@@ -1,0 +1,228 @@
+{
+  "date": "2026-12-15",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 53,
+  "candidates": [
+    {
+      "word": "新聞",
+      "freq": 26
+    },
+    {
+      "word": "公告",
+      "freq": 22
+    },
+    {
+      "word": "閒聊",
+      "freq": 20
+    },
+    {
+      "word": "問卦",
+      "freq": 12
+    },
+    {
+      "word": "情報",
+      "freq": 11
+    },
+    {
+      "word": "科技",
+      "freq": 7
+    },
+    {
+      "word": "討論",
+      "freq": 6
+    },
+    {
+      "word": "請益",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "心情",
+      "freq": 4
+    },
+    {
+      "word": "是不是",
+      "freq": 3
+    },
+    {
+      "word": "有人",
+      "freq": 3
+    },
+    {
+      "word": "白銀",
+      "freq": 3
+    },
+    {
+      "word": "偶像",
+      "freq": 3
+    },
+    {
+      "word": "自結",
+      "freq": 3
+    },
+    {
+      "word": "美光",
+      "freq": 3
+    },
+    {
+      "word": "點名",
+      "freq": 3
+    },
+    {
+      "word": "仁勳",
+      "freq": 3
+    },
+    {
+      "word": "執行長",
+      "freq": 3
+    },
+    {
+      "word": "示警",
+      "freq": 3
+    },
+    {
+      "word": "日本",
+      "freq": 2
+    },
+    {
+      "word": "看到",
+      "freq": 2
+    },
+    {
+      "word": "直播",
+      "freq": 2
+    },
+    {
+      "word": "不能",
+      "freq": 2
+    },
+    {
+      "word": "這麼",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "遊戲",
+      "freq": 2
+    },
+    {
+      "word": "規定",
+      "freq": 2
+    },
+    {
+      "word": "今年",
+      "freq": 2
+    },
+    {
+      "word": "紅粉",
+      "freq": 2
+    },
+    {
+      "word": "知己",
+      "freq": 2
+    },
+    {
+      "word": "減脂",
+      "freq": 2
+    },
+    {
+      "word": "真的",
+      "freq": 2
+    },
+    {
+      "word": "不用",
+      "freq": 2
+    },
+    {
+      "word": "肚子",
+      "freq": 2
+    },
+    {
+      "word": "搶票",
+      "freq": 2
+    },
+    {
+      "word": "生態",
+      "freq": 2
+    },
+    {
+      "word": "負責",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "明年",
+      "freq": 2
+    },
+    {
+      "word": "累計",
+      "freq": 2
+    },
+    {
+      "word": "上市",
+      "freq": 2
+    },
+    {
+      "word": "排行",
+      "freq": 2
+    },
+    {
+      "word": "股票",
+      "freq": 2
+    },
+    {
+      "word": "魏哲家",
+      "freq": 2
+    },
+    {
+      "word": "美元",
+      "freq": 2
+    },
+    {
+      "word": "台積電",
+      "freq": 2
+    },
+    {
+      "word": "工程",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

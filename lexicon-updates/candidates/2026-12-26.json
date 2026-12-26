@@ -1,0 +1,236 @@
+{
+  "date": "2026-12-26",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 55,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 25
+    },
+    {
+      "word": "新聞",
+      "freq": 23
+    },
+    {
+      "word": "問卦",
+      "freq": 15
+    },
+    {
+      "word": "閒聊",
+      "freq": 14
+    },
+    {
+      "word": "討論",
+      "freq": 6
+    },
+    {
+      "word": "請益",
+      "freq": 5
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "帳號",
+      "freq": 4
+    },
+    {
+      "word": "更新",
+      "freq": 4
+    },
+    {
+      "word": "板規",
+      "freq": 4
+    },
+    {
+      "word": "心情",
+      "freq": 4
+    },
+    {
+      "word": "系統",
+      "freq": 3
+    },
+    {
+      "word": "情報",
+      "freq": 3
+    },
+    {
+      "word": "職會長",
+      "freq": 3
+    },
+    {
+      "word": "子女",
+      "freq": 3
+    },
+    {
+      "word": "男生",
+      "freq": 3
+    },
+    {
+      "word": "心得",
+      "freq": 3
+    },
+    {
+      "word": "致敬",
+      "freq": 3
+    },
+    {
+      "word": "即將",
+      "freq": 3
+    },
+    {
+      "word": "消失",
+      "freq": 3
+    },
+    {
+      "word": "軟體",
+      "freq": 3
+    },
+    {
+      "word": "工程",
+      "freq": 3
+    },
+    {
+      "word": "台北",
+      "freq": 2
+    },
+    {
+      "word": "台灣",
+      "freq": 2
+    },
+    {
+      "word": "鋼彈",
+      "freq": 2
+    },
+    {
+      "word": "不會",
+      "freq": 2
+    },
+    {
+      "word": "包養",
+      "freq": 2
+    },
+    {
+      "word": "合法",
+      "freq": 2
+    },
+    {
+      "word": "嫖妓",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "部分",
+      "freq": 2
+    },
+    {
+      "word": "板務",
+      "freq": 2
+    },
+    {
+      "word": "接棒",
+      "freq": 2
+    },
+    {
+      "word": "預計",
+      "freq": 2
+    },
+    {
+      "word": "明年",
+      "freq": 2
+    },
+    {
+      "word": "神奈川",
+      "freq": 2
+    },
+    {
+      "word": "沈伯洋",
+      "freq": 2
+    },
+    {
+      "word": "世堯",
+      "freq": 2
+    },
+    {
+      "word": "板主徵選",
+      "freq": 2
+    },
+    {
+      "word": "聖誕節",
+      "freq": 2
+    },
+    {
+      "word": "高個",
+      "freq": 2
+    },
+    {
+      "word": "壓力",
+      "freq": 2
+    },
+    {
+      "word": "內耗",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "報告",
+      "freq": 2
+    },
+    {
+      "word": "晶片",
+      "freq": 2
+    },
+    {
+      "word": "管制",
+      "freq": 2
+    },
+    {
+      "word": "美國",
+      "freq": 2
+    },
+    {
+      "word": "問卷",
+      "freq": 2
+    },
+    {
+      "word": "研究",
+      "freq": 2
+    },
+    {
+      "word": "尾牙",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+{
+  "date": "2026-12-16",
+  "source": "ptt-titles",
+  "boards": [
+    "Gossiping",
+    "C_Chat",
+    "joke",
+    "Baseball",
+    "WomenTalk",
+    "Stock",
+    "Tech_Job"
+  ],
+  "candidate_count": 40,
+  "candidates": [
+    {
+      "word": "公告",
+      "freq": 19
+    },
+    {
+      "word": "閒聊",
+      "freq": 15
+    },
+    {
+      "word": "新聞",
+      "freq": 13
+    },
+    {
+      "word": "板板規",
+      "freq": 4
+    },
+    {
+      "word": "情報",
+      "freq": 4
+    },
+    {
+      "word": "紐約",
+      "freq": 4
+    },
+    {
+      "word": "問卦",
+      "freq": 3
+    },
+    {
+      "word": "甚麼",
+      "freq": 3
+    },
+    {
+      "word": "板規",
+      "freq": 3
+    },
+    {
+      "word": "曾峻岳",
+      "freq": 3
+    },
+    {
+      "word": "家有",
+      "freq": 3
+    },
+    {
+      "word": "心情",
+      "freq": 3
+    },
+    {
+      "word": "機器",
+      "freq": 2
+    },
+    {
+      "word": "為何",
+      "freq": 2
+    },
+    {
+      "word": "媒體",
+      "freq": 2
+    },
+    {
+      "word": "禁止",
+      "freq": 2
+    },
+    {
+      "word": "一年",
+      "freq": 2
+    },
+    {
+      "word": "翻譯",
+      "freq": 2
+    },
+    {
+      "word": "這麼",
+      "freq": 2
+    },
+    {
+      "word": "方便",
+      "freq": 2
+    },
+    {
+      "word": "出版",
+      "freq": 2
+    },
+    {
+      "word": "出版社",
+      "freq": 2
+    },
+    {
+      "word": "心得",
+      "freq": 2
+    },
+    {
+      "word": "作品",
+      "freq": 2
+    },
+    {
+      "word": "規定",
+      "freq": 2
+    },
+    {
+      "word": "討論",
+      "freq": 2
+    },
+    {
+      "word": "女孩",
+      "freq": 2
+    },
+    {
+      "word": "整體",
+      "freq": 2
+    },
+    {
+      "word": "比台",
+      "freq": 2
+    },
+    {
+      "word": "愛國",
+      "freq": 2
+    },
+    {
+      "word": "意識",
+      "freq": 2
+    },
+    {
+      "word": "說明",
+      "freq": 2
+    },
+    {
+      "word": "即日",
+      "freq": 2
+    },
+    {
+      "word": "即日起",
+      "freq": 2
+    },
+    {
+      "word": "時報",
+      "freq": 2
+    },
+    {
+      "word": "總檢察長",
+      "freq": 2
+    },
+    {
+      "word": "英偉達展",
+      "freq": 2
+    },
+    {
+      "word": "調查",
+      "freq": 2
+    },
+    {
+      "word": "晶片",
+      "freq": 2
+    },
+    {
+      "word": "處理",
+      "freq": 2
+    }
+  ]
+}
