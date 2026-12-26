@@ -33,6 +33,9 @@ internal interface DecoderData {
 
     /** Words to fill short rows with that are not in the pack. */
     fun extraWords(): List<ExtraWord> = emptyList()
+
+    /** Words that came after the pack was made. They take part in everything. */
+    fun addedWords(): List<AddedWord> = emptyList()
 }
 
 /** The files in one [folder], under the names the tools give them. [rules] has the two rule tables. */
@@ -78,12 +81,7 @@ internal class DecoderLoader(
     fun load(decoder: FeixueDecoder, onReady: () -> Unit = {}) {
         thread(name = "fs-decoder-load", isDaemon = true) {
             try {
-                val pack = WordPack(data.pack())
-                val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
-                post(Runnable {
-                    decoder.open(engine) { SentenceEngine(WordPack(data.pack()), data.boosts(), data.extraWords()) }
-                    if (decoder.ready) onReady()
-                })
+                val pack = openWords(decoder, onReady)
                 val reranker = Reranker(data.vocabulary(), WordProtection(pack, data.protections()))
                 post(Runnable { decoder.rankWith(SentenceRanking(reranker, readingRunner())) })
                 val characters = data.textVocabulary()
@@ -98,6 +96,28 @@ internal class DecoderLoader(
                 onFailure(error)
             }
         }
+    }
+
+    /** Opens the words of [decoder] again, because the added ones have changed. The models stay as they are. */
+    fun reloadWords(decoder: FeixueDecoder) {
+        thread(name = "fs-words-reload", isDaemon = true) {
+            try {
+                openWords(decoder) {}
+            } catch (error: Throwable) {
+                onFailure(error)
+            }
+        }
+    }
+
+    private fun openWords(decoder: FeixueDecoder, onReady: () -> Unit): WordPack {
+        val added = data.addedWords()
+        val pack = WordPack(data.pack(), added)
+        val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
+        post(Runnable {
+            decoder.open(engine) { SentenceEngine(WordPack(data.pack(), added), data.boosts(), data.extraWords()) }
+            if (decoder.ready) onReady()
+        })
+        return pack
     }
 
     private fun readingRunner() = ModelRunner(

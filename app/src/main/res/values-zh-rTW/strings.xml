@@ -411,6 +411,10 @@
     <string name="key_preview_switch">浮出大字</string>
     <string name="unused_habit_switch">忘掉久沒選的詞</string>
     <string name="unused_habit_summary">同一個詞出現二十次都沒選，就不再優先。</string>
+    <string name="settings_group_new_words">最近的新詞</string>
+    <string name="new_words_switch">每天更新新詞</string>
+    <string name="new_words_summary">人名、作品和大家最近在查的詞，每天下載一次。</string>
+    <string name="new_words_summary_have">人名、作品和大家最近在查的詞，每天下載一次。現在有 %1$s 個，%2$s更新。</string>
     <string name="next_words_context_switch">看前文猜下一個詞</string>
     <string name="next_words_context_summary">打完一段後，建議的詞會照前面寫的內容來猜，出現後可能稍微換一下。</string>
     <string name="key_latency_label">按鍵反應時間</string>
@@ -456,7 +460,7 @@
     <string name="menu_keyboard_holds">大小、留白、排法</string>
     <string name="menu_pick">選字</string>
     <string name="menu_pick_asks">打出來的字對不對</string>
-    <string name="menu_pick_holds">修正、順序、標點</string>
+    <string name="menu_pick_holds">修正、新詞、順序、標點</string>
     <string name="menu_quick">快捷輸入</string>
     <string name="menu_quick_asks">怎麼少按幾下</string>
     <string name="menu_quick_holds">剪貼簿、驗證碼、滑動輸入</string>
@@ -683,6 +687,8 @@
     <string name="privacy_control">你可以做的</string>
     <string name="privacy_erase">刪除資料</string>
     <string name="privacy_erase_note">長按候選字可以刪掉一個學過的詞。「隱私」的「清除學過的內容」可以一次清掉學過的內容、表情歷史和各種紀錄，設定會留著。清除不會動到兩樣東西：你匯出的檔案，還有帳號裡的備份。備份要等手機下一次自動備份才會換成新的，也可以自己到那個帳號刪。移除 App 會把手機上的全部刪掉，連設定也是。</string>
+    <string name="privacy_new_words">每天的新詞（GitHub）</string>
+    <string name="privacy_new_words_note">打開鍵盤時，會從 GitHub 下載新詞清單，大約一天一次，測試版也會。每個人下載的都是同一份。GitHub 會看到你的 IP 位址，看不到手機型號和你打的字。在「選字」關掉「每天更新新詞」，就不會下載。</string>
     <string name="privacy_permissions">權限</string>
     <string name="privacy_permissions_note">網路用在上面列的下載、檢查更新和使用統計。麥克風只用在語音輸入。安裝 App 的權限只用在安裝新版本。都可以在系統設定裡看到，麥克風和安裝可以收回。開機啟動、查看網路狀態這幾個權限是手寫辨識的程式庫帶進來的。</string>
     <string name="privacy_contact">聯絡方式</string>
@@ -712,6 +718,8 @@
     <string name="licences_words">詞庫和模型</string>
     <string name="licence_words">飛雪詞庫</string>
     <string name="licence_words_note">CC BY-SA 4.0。改作自 Funmula 的靈犀注音（0c）詞庫和善解 BopoMola 的詞庫，裡面有中文維基百科、CC-CEDICT、新酷音、小麥注音、全字庫和政府開放資料。我們合併、去掉重複、調整順序，再轉成自己的格式。</string>
+    <string name="licence_new_words">每天的新詞</string>
+    <string name="licence_new_words_note">CC BY-SA 4.0。中文維基百科的條目名稱，照維基媒體公布的瀏覽次數（CC0）挑選。我們改成台灣用字，去掉不適合的，再加上注音。</string>
     <string name="licence_select">選字模型</string>
     <string name="licence_select_note">CC BY-SA 4.0。底模是 Funmula 的 0c-sequence-d512（MIT），我們用 CC0 句子和中文維基百科的句子再訓練過，並壓成 8 位元。</string>
     <string name="licence_huiyi">會意模型</string>

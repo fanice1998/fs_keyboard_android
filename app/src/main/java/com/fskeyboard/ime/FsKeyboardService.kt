@@ -57,6 +57,7 @@ import com.fskeyboard.ime.emoji.EmojiRowView
 import com.fskeyboard.ime.emoji.EmojiSearchHost
 import java.io.File
 import com.fskeyboard.ime.feixue.Feixue
+import com.fskeyboard.ime.feixue.NewWords
 import com.fskeyboard.ime.keyboard.EnterActions
 import com.fskeyboard.ime.language.AppLanguage
 import com.fskeyboard.ime.language.InterfaceLanguage
@@ -1600,6 +1601,7 @@ class FsKeyboardService : InputMethodService() {
         // One GitHub check per interval. The result comes back on the main thread
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
+        NewWords(this).maybeUpdate(Feixue::newWordsChanged)
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
         // The microphone permission may have just been granted for this very field.

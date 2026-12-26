@@ -27,7 +27,7 @@ internal class Lattice(
     private var columns = ArrayList<Column>()
     private var steps = Steps(emptyList(), abbreviated = false)
     private val found = WordBuffer()
-    private val root = Frontier.root()
+    private val root = Frontier.root(pack.readings)
     private var hits = IntArray(0)
     private var codes = ByteArray(0)
     private var wanted = IntArray(0)
@@ -125,6 +125,8 @@ internal class Lattice(
                 if (readings.isSupplement(entry)) continue
                 val unusual = readings.isRare(entry)
                 if (unusual && marks != Marks.RARE) continue
+                // A new word is no reason to think that another key was meant.
+                if (nodes.slips[index] && readings.isAdded(entry)) continue
                 val own = readings.readingScore(entry) + nodes.costs[index] + boosts.of(entry)
                 found.add(readings.word(entry), entry, own, unusual || nodes.slips[index], index)
             }

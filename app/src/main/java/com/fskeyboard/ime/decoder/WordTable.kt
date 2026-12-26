@@ -8,7 +8,7 @@ import java.nio.ByteBuffer
  * Record: flags (byte), text length in chars (byte), the chars, the number of readings (byte), then per
  * reading its length (byte) and syllable ids (short each).
  *
- * Reads only by position, so any thread may use it.
+ * Ids from [size] on are the [added] words. Reads only by position, so any thread may use it.
  */
 internal class WordTable(
     private val offsets: ByteBuffer,
@@ -18,19 +18,29 @@ internal class WordTable(
 ) {
     val size: Int = chances.capacity() / Float.SIZE_BYTES
 
+    /** Set once, before the table is used. */
+    var added: AddedWords? = null
+
+    /** With the [added] ones. */
+    val count: Int get() = size + (added?.size ?: 0)
+
     /** P(word), [UNSEEN] for a word the language model never saw. */
-    fun chance(id: Int): Float = chances.getFloat(id * Float.SIZE_BYTES)
+    fun chance(id: Int): Float = if (id < size) chances.getFloat(id * Float.SIZE_BYTES) else more.chances[id - size]
+
+    private val more: AddedWords get() = checkNotNull(added)
 
     fun text(id: Int): String {
+        if (id >= size) return more.texts[id - size]
         val at = record(id)
         return String(CharArray(length(at)) { charAt(at, it) })
     }
 
-    /** False for a word that only the supplement list has. It cannot stand in front of another. */
-    fun isKnown(id: Int): Boolean = records.get(record(id)).toInt() and KNOWN != 0
+    /** False for a word that only the supplement list has, and for an added one. It cannot stand in front of another. */
+    fun isKnown(id: Int): Boolean = id < size && records.get(record(id)).toInt() and KNOWN != 0
 
     /** The readings of the word as syllable ids. */
     fun readings(id: Int): List<IntArray> {
+        if (id >= size) return more.readings(id - size)
         val at = record(id)
         var next = at + 2 + 2 * length(at)
         return List(records.get(next++).toInt() and 0xFF) {
@@ -41,6 +51,7 @@ internal class WordTable(
 
     /** The first syllable of the first reading, or -1. */
     fun firstSyllable(id: Int): Int {
+        if (id >= size) return more.readings(id - size)[0][0]
         val at = record(id)
         val readings = at + 2 + 2 * length(at)
         if (records.get(readings).toInt() == 0 || records.get(readings + 1).toInt() == 0) return -1
@@ -50,9 +61,9 @@ internal class WordTable(
     /** The id of [text], or -1. */
     fun find(text: CharSequence): Int {
         val at = firstNotBefore(text)
-        if (at == size) return -1
-        val id = atRank(at)
-        return if (compare(id, text) == 0) id else -1
+        if (at < size) atRank(at).let { if (compare(it, text) == 0) return it }
+        val more = added?.find(text) ?: -1
+        return if (more < 0) -1 else size + more
     }
 
     private fun firstNotBefore(text: CharSequence): Int {

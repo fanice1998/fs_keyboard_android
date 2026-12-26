@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.feixue
 
 import android.content.res.AssetManager
+import com.fskeyboard.ime.decoder.AddedWord
 import com.fskeyboard.ime.decoder.DecoderData
 import com.fskeyboard.ime.decoder.ExtraWord
 import com.fskeyboard.ime.decoder.OpeningGuard
@@ -18,6 +19,8 @@ internal class FeixueAssets(
     private val assets: AssetManager,
     /** Words the user taught an earlier version. */
     private val taught: () -> List<ExtraWord>,
+    /** The new words that were downloaded. */
+    private val added: () -> List<AddedWord>,
     private val guardOf: (String) -> OpeningGuard,
 ) : DecoderData {
     override fun pack(): ByteBuffer = mapped("$FOLDER/words.pack")
@@ -37,6 +40,8 @@ internal class FeixueAssets(
     override fun guard(name: String): OpeningGuard = guardOf(name)
 
     override fun extraWords(): List<ExtraWord> = taught()
+
+    override fun addedWords(): List<AddedWord> = added()
 
     private fun rules(name: String): List<WordRule> =
         assets.open("word-rules/$name").bufferedReader().useLines { WordRule.parse(it) }

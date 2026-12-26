@@ -66,7 +66,7 @@ internal class WordLookup(
     private fun matches(reading: TypedReading): List<Match> {
         if (reading.patterns.size > ReadingTrie.MAX_DEPTH) return emptyList()
         val readings = pack.readings
-        var nodes = Frontier.root()
+        var nodes = Frontier.root(readings)
         for (pattern in reading.patterns) {
             val next = Frontier()
             for (index in 0 until nodes.size) {

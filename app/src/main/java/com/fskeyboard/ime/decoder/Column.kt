@@ -178,6 +178,8 @@ internal class Frontier {
 
     companion object {
         /** Where every word starts. */
-        fun root() = Frontier().apply { add(ReadingTrie.ROOT, 0f, slip = false, choice = null, from = null, at = 0) }
+        fun root(readings: ReadingTrie) = Frontier().apply {
+            for (root in readings.roots) add(root, 0f, slip = false, choice = null, from = null, at = 0)
+        }
     }
 }

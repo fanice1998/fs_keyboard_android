@@ -418,6 +418,10 @@
     <string name="key_preview_switch">Pop up a large letter while pressing</string>
     <string name="unused_habit_switch">Forget words I stopped picking</string>
     <string name="unused_habit_summary">A word that shows twenty times without being picked no longer comes first.</string>
+    <string name="settings_group_new_words">New words</string>
+    <string name="new_words_switch">Get new words every day</string>
+    <string name="new_words_summary">Names, shows and other words people have been looking up. Downloaded once a day.</string>
+    <string name="new_words_summary_have">Names, shows and other words people have been looking up. Downloaded once a day. You have %1$s words, updated %2$s.</string>
     <string name="next_words_context_switch">Guess the next word from what I wrote</string>
     <string name="next_words_context_summary">After you finish a phrase, the suggested words follow the text before it. They may change a moment after they show.</string>
     <string name="key_latency_label">Key response time</string>
@@ -463,7 +467,7 @@
     <string name="menu_keyboard_holds">Size, margins, arrangement</string>
     <string name="menu_pick">Suggestions</string>
     <string name="menu_pick_asks">Whether the right word comes out</string>
-    <string name="menu_pick_holds">Corrections, order, punctuation</string>
+    <string name="menu_pick_holds">Corrections, new words, order, punctuation</string>
     <string name="menu_quick">Shortcuts</string>
     <string name="menu_quick_asks">How to type with fewer taps</string>
     <string name="menu_quick_holds">Clipboard, codes, gliding</string>
@@ -694,6 +698,8 @@
     <string name="privacy_control">What you can do</string>
     <string name="privacy_erase">Delete your data</string>
     <string name="privacy_erase_note">Touch and hold a suggestion to delete one learned word. “Clear what it learned” under “Privacy” clears what was learned, the recent emoji and all records at once, and keeps your settings. Two things are not cleared: files you exported, and the backup in your account. The backup is only replaced at the next automatic backup of the phone, or you can delete it in that account yourself. Uninstalling the app deletes everything on the phone, including the settings.</string>
+    <string name="privacy_new_words">New words every day (GitHub)</string>
+    <string name="privacy_new_words_note">When the keyboard opens, it downloads the list of new words from GitHub, about once a day. A test build does too. Everybody gets the same list. GitHub sees your IP address, but not your phone model or what you type. Turn off “Get new words every day” under “Suggestions” and nothing is downloaded.</string>
     <string name="privacy_permissions">Permissions</string>
     <string name="privacy_permissions_note">The network is used for the downloads, update checks and usage statistics listed above. The microphone is only used for voice typing. The permission to install apps is only used to install a new version. You can see them all in the system settings, and you can take back the microphone and install permissions. Starting with the phone and seeing the network state come with the handwriting library.</string>
     <string name="privacy_contact">Contact</string>
@@ -724,6 +730,8 @@
     <string name="licences_words">Words and models</string>
     <string name="licence_words">Feixue (飛雪) word list</string>
     <string name="licence_words_note">CC BY-SA 4.0. Adapted from the word lists of Funmula\'s 靈犀注音 (0c) and of 善解 BopoMola, which include Chinese Wikipedia, CC-CEDICT, 新酷音, McBopomofo, 全字庫 (CNS 11643) and Taiwan government open data. We merged them, removed duplicates, changed the order and converted them to our own format.</string>
+    <string name="licence_new_words">New words every day</string>
+    <string name="licence_new_words_note">CC BY-SA 4.0. Titles from Chinese Wikipedia, chosen by the page view counts that Wikimedia publishes (CC0). We changed them to the characters used in Taiwan, left out unsuitable ones and added the bopomofo.</string>
     <string name="licence_select">Word choice model</string>
     <string name="licence_select_note">CC BY-SA 4.0. Based on Funmula\'s 0c-sequence-d512 (MIT), which we trained further on CC0 sentences and sentences from Chinese Wikipedia, and stored in 8 bits.</string>
     <string name="licence_huiyi">Huiyi (會意) model</string>
