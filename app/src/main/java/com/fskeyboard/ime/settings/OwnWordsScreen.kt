@@ -82,8 +82,8 @@ internal class OwnWordsScreen(
         }
     }
 
-    /** The tone stays on the line of its syllable. */
-    private fun unbroken(syllable: String) = syllable.replace(TONE, "\u2060$1")
+    /** A line does not end inside a syllable. */
+    private fun unbroken(syllable: String) = syllable.toList().joinToString("\u2060")
 
     private fun list(read: List<TradeWord>) {
         listed.visibility = if (read.isEmpty()) View.GONE else View.VISIBLE
@@ -151,8 +151,6 @@ internal class OwnWordsScreen(
     }
 
     private companion object {
-        val TONE = Regex("([ˊˇˋ˙])")
-
         /** Enough to see whether the readings are right. */
         const val SHOWN = 200
     }
