@@ -158,17 +158,19 @@ class TradePagesTest {
         val lexicon = Words(
             listOf(Word("鉑", "ㄅㄛˊ"), Word("金", "ㄐㄧㄣ"), Word("卡", "ㄎㄚˇ")), mapOf("鉑" to 1e-6, "金" to 1e-4, "卡" to 1e-4),
         )
-        OwnWords(app).take("公司.txt", OwnWordFile.read("鉑金卡", OwnWordFile.Readings(WordPack(packOf(lexicon)))))
+        OwnWords(app).take("公司.txt", OwnWordFile.read("鉑金卡\nPlatinum", OwnWordFile.Readings(WordPack(packOf(lexicon)))))
         assertEquals(listOf("鉑金卡"), TradesInUse(app).lists().single().words.map { it.text })
+        assertEquals(listOf("Platinum"), TradesInUse(app).english().map { it.text })
         val activity = open()
         activity.tap(R.id.trades_row)
         activity.tap(R.id.own_words_row)
         assertTrue(activity.shows(R.id.page_own_words))
         val list = activity.findViewById<TextView>(R.id.own_words_list)
         waitFor("the words") { list.text.isNotEmpty() }
-        assertEquals("鉑金卡　ㄅㄛˊ ㄐㄧㄣ ㄎㄚˇ", list.text.toString().replace("\u2060", ""))
+        assertEquals("Platinum\n鉑金卡　ㄅㄛˊ ㄐㄧㄣ ㄎㄚˇ", list.text.toString().replace("\u2060", ""))
         activity.findViewById<Switch>(R.id.own_words_switch).performClick()
         assertEquals(0, TradesInUse(app).lists().size)
+        assertEquals(0, TradesInUse(app).english().size)
         activity.tap(R.id.own_words_remove)
         waitFor("the file to go") { prefs.ownWordsName() == null }
         assertFalse(app.filesDir.resolve(OwnWords.FILE).exists())

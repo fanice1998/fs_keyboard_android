@@ -52,6 +52,27 @@ class TradeUpdatesTest {
     }
 
     @Test
+    fun theEnglishWordsHaveTheirOwnPart() {
+        val lists = TradeFile.english(file().lineSequence(), listOf(Trade.IT))
+        assertEquals(listOf("Word0", "Word1"), lists.getValue(Trade.IT).take(2).map { it.text })
+        assertEquals(110, lists.getValue(Trade.IT).size)
+        prefs.setTrade(Trade.IT, true)
+        assertTrue("packaged", TradesInUse(context).english().any { it.text == "GitHub" })
+        updates.update()
+        assertEquals(110, TradesInUse(context).english().size)
+        prefs.setTradeStrength(Trade.IT, TradeStrength.MORE)
+        assertEquals(2.5e-6, TradesInUse(context).english().first().chance, 1e-9)
+    }
+
+    @Test
+    fun aFileFromBeforeTheEnglishWordsKeepsThePackagedOnes() {
+        body = file().replace(".en\n", ".xx\n")
+        assertTrue(updates.update())
+        assertEquals(120, TradeLists(context).read(Trade.IT).size)
+        assertTrue(TradeLists(context).english(listOf(Trade.IT)).getValue(Trade.IT).size > 1000)
+    }
+
+    @Test
     fun aFileThatLacksSomethingIsNotTaken() {
         for (broken in listOf("<html>", file().replace("words 1", "words 2"), file().replace("## co", "## law"), file().lines().take(200).joinToString("\n"))) {
             assertThrows(IOException::class.java) { TradeFile.parse(broken.lineSequence(), Trade.entries) }
@@ -104,7 +125,8 @@ class TradeUpdatesTest {
 
     private companion object {
         fun file(): String = "# fs-trade-words 1 2027-01-07\n# comment\n" + Trade.entries.joinToString("") { trade ->
-            "## ${trade.id}\n" + (0 until 120).joinToString("") { "${'一' + it}二\tㄧ ㄦˋ\t1e-06\n" }
+            "## ${trade.id}\n" + (0 until 120).joinToString("") { "${'一' + it}二\tㄧ ㄦˋ\t1e-06\n" } +
+                "## ${trade.id}.en\n" + (0 until 110).joinToString("") { "Word$it\t1e-06\n" }
         }
     }
 }

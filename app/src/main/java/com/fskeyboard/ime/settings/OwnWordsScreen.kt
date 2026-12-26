@@ -77,7 +77,7 @@ internal class OwnWordsScreen(
         listed.visibility = View.GONE
         if (!have) return
         thread(name = "fs-own-words", isDaemon = true) {
-            val read = runCatching { own.words() }.getOrDefault(emptyList())
+            val read = runCatching { own.english() + own.words().map(::row) }.getOrDefault(emptyList())
             activity.runOnUiThread { list(read) }
         }
     }
@@ -85,9 +85,11 @@ internal class OwnWordsScreen(
     /** A line does not end inside a syllable. */
     private fun unbroken(syllable: String) = syllable.toList().joinToString("\u2060")
 
-    private fun list(read: List<TradeWord>) {
+    private fun row(word: TradeWord) = "${word.text}　${word.reading.joinToString(" ", transform = ::unbroken)}"
+
+    private fun list(read: List<String>) {
         listed.visibility = if (read.isEmpty()) View.GONE else View.VISIBLE
-        val rows = read.take(SHOWN).map { "${it.text}　${it.reading.joinToString(" ", transform = ::unbroken)}" }
+        val rows = read.take(SHOWN)
         val more = read.size - rows.size
         val tail = if (more > 0) listOf(s(R.string.own_words_more, NumberFormat.getIntegerInstance().format(more))) else emptyList()
         words.text = (rows + tail).joinToString("\n")
@@ -124,11 +126,11 @@ internal class OwnWordsScreen(
     private fun take(uri: Uri): String {
         val bytes = activity.contentResolver.openInputStream(uri)?.use { it.readNBytesUpTo(OwnWordFile.MOST_BYTES) } ?: throw IOException("no file")
         val list = OwnWordFile.read(OwnWordFile.text(bytes), OwnWordFile.Readings(WordPack(Feixue.data(activity.applicationContext).pack())))
-        if (list.words.isEmpty()) return s(R.string.own_words_none)
+        if (list.size == 0) return s(R.string.own_words_none)
         own.take(nameOf(uri), list)
         val numbers = NumberFormat.getIntegerInstance()
-        return if (list.left == 0) s(R.string.own_words_taken, numbers.format(list.words.size))
-        else s(R.string.own_words_taken_some, numbers.format(list.words.size), numbers.format(list.left))
+        return if (list.left == 0) s(R.string.own_words_taken, numbers.format(list.size))
+        else s(R.string.own_words_taken_some, numbers.format(list.size), numbers.format(list.left))
     }
 
     private fun nameOf(uri: Uri): String {

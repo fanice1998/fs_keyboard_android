@@ -42,6 +42,26 @@ class EnglishCompositionControllerTest {
     }
 
     @Test
+    fun aTradesEnglishFollowsWhatIsInUse() {
+        var words = listOf(EnglishWord("GitHub", 1e-5))
+        val states = mutableListOf<ImeUiState>()
+        val controller = controller(Field(), states, tradeEnglish = { words })
+        fun shown() = states.last().candidates.candidates.map { it.text }
+        controller.loadTradeEnglish()
+        waitForEnglish()
+        openLatinWord(controller, "git")
+        assertEquals(listOf("GitHub", "git"), shown())
+        words = emptyList()
+        controller.onDecoderReady()
+        waitForEnglish()
+        type(controller, "h")
+        assertEquals(listOf("gith"), shown())
+    }
+
+    /** The words are read on a thread of the controller. */
+    private fun waitForEnglish() = Thread.sleep(300)
+
+    @Test
     fun switchingSymbolPagesCommitsTheWord() {
         val field = Field()
         val controller = controller(field)
@@ -554,6 +574,7 @@ class EnglishCompositionControllerTest {
     private fun controller(
         field: Field,
         states: MutableList<ImeUiState> = mutableListOf(),
+        tradeEnglish: () -> List<EnglishWord> = { emptyList() },
     ): CandidateController {
         val connection = Proxy.newProxyInstance(
             InputConnection::class.java.classLoader,
@@ -567,6 +588,7 @@ class EnglishCompositionControllerTest {
             editorInfo = { info },
             onUi = { states.add(it) },
             post = { it.run() },
+            tradeEnglish = tradeEnglish,
         )
     }
 }

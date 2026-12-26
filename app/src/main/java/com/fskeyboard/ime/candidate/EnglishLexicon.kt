@@ -1,5 +1,20 @@
 package com.fskeyboard.ime.candidate
 
+/**
+ * A word of a trade or of the user's own list, written as it should be: "GitHub", "API". [chance] comes on top of its
+ * everyday one.
+ */
+internal data class EnglishWord(val text: String, val chance: Double) {
+    companion object {
+        /** Rows of `word, chance` with a tab between. `#` starts a comment. */
+        fun parse(lines: Sequence<String>): List<EnglishWord> = lines.mapNotNull { line ->
+            val columns = line.split('\t')
+            val chance = columns.getOrNull(1)?.toDoubleOrNull()?.takeIf { it > 0 && it < 1 }
+            if (line.startsWith("#") || chance == null || !EnglishLexicon.isValidWord(columns[0])) null else EnglishWord(columns[0], chance)
+        }.toList()
+    }
+}
+
 /** Prefix hits from [EnglishLexicon.complete]. [words] is most frequent first. */
 internal data class EnglishHits(
     val exact: Boolean,
@@ -11,7 +26,19 @@ internal data class EnglishHits(
  * so a prefix scan can stop collecting once it has enough.
  */
 internal class EnglishLexicon {
-    private val words = ArrayList<String>()
+    /** The packaged words with their counts, without what the trades add. */
+    @Volatile
+    private var counted: List<Pair<String, Int>> = emptyList()
+    private var added: List<EnglishWord> = emptyList()
+
+    private var words: List<String> = emptyList()
+
+    /** Lowercase key to how an [added] word is written, only where that is another way. */
+    private var forms: Map<String, String> = emptyMap()
+
+    /** The words in order, with [added] counted in. Made by [ranked]. */
+    internal class Ranking(val counted: List<Pair<String, Int>>, val added: List<EnglishWord>, val words: List<String>, val forms: Map<String, String>)
+
     private val userWords = LinkedHashMap<String, Int>()
 
     /** Lowercase key to the user's own casing, only for words with an inner capital. */
@@ -21,11 +48,43 @@ internal class EnglishLexicon {
         get() = words.size + userWords.size
 
     fun load(lines: Iterable<String>) {
-        val parsed = ArrayList<Pair<String, Int>>()
-        lines.mapNotNullTo(parsed, ::countedWord)
-        parsed.sortWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
-        words.clear()
-        words.addAll(parsed.map { it.first })
+        counted = lines.mapNotNull(::countedWord)
+        take(ranked(added))
+    }
+
+    /** Counts [words] in, in place of the ones before. */
+    fun use(words: List<EnglishWord>) = use(ranked(words))
+
+    /** Takes a [ranked] order over, or makes it again when other packaged words were read meanwhile. */
+    fun use(ranking: Ranking) {
+        if (ranking.added == added) return
+        take(if (ranking.counted === counted) ranking else ranked(ranking.added))
+    }
+
+    private fun take(ranking: Ranking) {
+        added = ranking.added
+        words = ranking.words
+        forms = ranking.forms
+    }
+
+    /** The order with [added] counted in. Changes nothing here, so any thread may do this slow part. */
+    fun ranked(added: List<EnglishWord>): Ranking {
+        val counted = counted
+        val total = counted.sumOf { it.second.toDouble() }.coerceAtLeast(1.0)
+        val chances = HashMap<String, Double>(counted.size * 2)
+        for ((word, count) in counted) chances[word] = count / total
+        val more = HashMap<String, Double>()
+        val written = HashMap<String, String>()
+        for (word in added) {
+            val key = word.text.lowercase()
+            if (!isValidWord(key)) continue
+            // In several lists it counts as much as in the one where it is most common.
+            more.merge(key, word.chance, ::maxOf)
+            if (word.text != key) written.putIfAbsent(key, word.text)
+        }
+        for ((word, chance) in more) chances.merge(word, chance, Double::plus)
+        val words = chances.entries.sortedWith(compareByDescending<Map.Entry<String, Double>> { it.value }.thenBy { it.key }).map { it.key }
+        return Ranking(counted, added, words, written)
     }
 
     fun loadUser(lines: Iterable<String>) {
@@ -103,7 +162,7 @@ internal class EnglishLexicon {
         for ((word, _) in userMatches) {
             if (word == prefix) exact = true
             if (seen.add(word) && found.size < limit) {
-                found.add(userForms[word] ?: word)
+                found.add(userForms[word] ?: forms[word] ?: word)
             }
         }
 
@@ -111,7 +170,7 @@ internal class EnglishLexicon {
             if (!word.startsWith(prefix)) continue
             if (word == prefix) exact = true
             if (seen.add(word) && found.size < limit) {
-                found.add(word)
+                found.add(forms[word] ?: word)
             }
             if (found.size >= limit && exact) break
         }
@@ -174,10 +233,10 @@ internal object EnglishSuggest {
         }.take(limit)
     }
 
-    /** Same letters as [typed] is a duplicate, unless it is a learned casing that differs. */
+    /** Same letters as [typed] is a duplicate, unless it is a learned or a trade's casing that differs. */
     private fun isNewForm(typed: String, word: String): Boolean =
         !word.equals(typed, ignoreCase = true) ||
-            (word != typed && EnglishLexicon.hasInnerUpper(word))
+            (word != typed && word.any { it.isUpperCase() })
 
     /** All caps stays all caps. A single leading capital capitalizes the suggestion. */
     fun applyCase(typed: String, word: String): String {

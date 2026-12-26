@@ -3,6 +3,7 @@ package com.fskeyboard.ime.trade
 import android.content.Context
 import android.content.res.AssetManager
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.candidate.EnglishWord
 import com.fskeyboard.ime.decoder.TradeList
 import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.settings.KeyboardPreferences
@@ -12,14 +13,20 @@ import com.fskeyboard.ime.settings.KeyboardPreferences
  * always count. [id] names its list, see docs/trade-words.md, and its settings.
  */
 internal enum class Trade(val id: String, val title: Int, val short: Int, val icon: Int, val words: Int) {
-    IT("it", R.string.trade_it, R.string.trade_it_short, R.drawable.trade_ic_it, 12_400),
-    FINANCE("fin", R.string.trade_fin, R.string.trade_fin_short, R.drawable.trade_ic_fin, 3_400),
-    SALES("biz", R.string.trade_biz, R.string.trade_biz_short, R.drawable.trade_ic_biz, 1_900),
-    COMPANIES("co", R.string.trade_co, R.string.trade_co_short, R.drawable.trade_ic_co, 6_000),
+    IT("it", R.string.trade_it, R.string.trade_it_short, R.drawable.trade_ic_it, 19_800),
+    FINANCE("fin", R.string.trade_fin, R.string.trade_fin_short, R.drawable.trade_ic_fin, 5_100),
+    SALES("biz", R.string.trade_biz, R.string.trade_biz_short, R.drawable.trade_ic_biz, 3_400),
+    COMPANIES("co", R.string.trade_co, R.string.trade_co_short, R.drawable.trade_ic_co, 7_800),
     ;
 
     /** The packaged list. The most common words come first. */
     val asset: String get() = "trade-words/$id.tsv"
+
+    /** The English words of this work, which come forward on the English keyboard. */
+    val englishAsset: String get() = "trade-words/$id.en.tsv"
+
+    fun packagedEnglish(assets: AssetManager): List<EnglishWord> =
+        assets.open(englishAsset).bufferedReader().useLines { EnglishWord.parse(it) }
 
     fun packaged(assets: AssetManager): List<TradeWord> = assets.open(asset).bufferedReader().useLines { TradeWord.parse(it) }
 }
@@ -37,6 +44,15 @@ internal class TradesInUse(private val context: Context) {
     private val prefs = KeyboardPreferences(context)
 
     fun lists(): List<TradeList> = lists.read(prefs.trades()).map { (trade, words) -> listOf(trade, words) } + own()
+
+    /** What comes forward on the English keyboard. */
+    fun english(): List<EnglishWord> {
+        val own = if (prefs.ownWordsOn()) OwnWords(context).english().map { EnglishWord(it, OwnWords.ENGLISH_CHANCE) } else emptyList()
+        return own + lists.english(prefs.trades()).flatMap { (trade, words) ->
+            val factor = prefs.tradeStrength(trade).factor
+            words.map { EnglishWord(it.text, it.chance * factor) }
+        }
+    }
 
     /** The words from the user's own file. */
     fun own(): List<TradeList> = if (prefs.ownWordsOn()) listOf(TradeList(OwnWords(context).words())) else emptyList()

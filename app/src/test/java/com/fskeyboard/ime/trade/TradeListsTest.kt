@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.trade
 
+import com.fskeyboard.ime.candidate.EnglishWord
 import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.keyboard.KeyAction
 import com.fskeyboard.ime.keyboard.SyllableTable
@@ -13,6 +14,9 @@ import kotlin.math.abs
 class TradeListsTest {
     private val lists = Trade.entries.associateWith { trade ->
         projectFile("src/main/assets/${trade.asset}").useLines { TradeWord.parse(it) }
+    }
+    private val english = Trade.entries.associateWith { trade ->
+        projectFile("src/main/assets/${trade.englishAsset}").useLines { EnglishWord.parse(it) }
     }
 
     @Test
@@ -36,7 +40,22 @@ class TradeListsTest {
 
     @Test
     fun theSettingsSayHowManyThereAre() {
-        for ((trade, words) in lists) assertTrue("$trade has ${words.size}", abs(words.size - trade.words) <= 100)
+        for (trade in Trade.entries) {
+            val size = lists.getValue(trade).size + english.getValue(trade).size
+            assertTrue("$trade has $size", abs(size - trade.words) <= 100)
+        }
+    }
+
+    @Test
+    fun everyEnglishWordIsThereOnceAndCommonOnesComeFirst() {
+        for ((trade, words) in english) {
+            val rows = projectFile("src/main/assets/${trade.englishAsset}").useLines { lines -> lines.count { it.isNotBlank() && !it.startsWith("#") } }
+            assertEquals(trade.name, rows, words.size)
+            assertEquals(trade.name, words.size, words.map { it.text.lowercase() }.toSet().size)
+            assertEquals(trade.name, words.map { it.chance }.sortedDescending(), words.map { it.chance })
+            assertTrue(trade.name, words.all { it.chance < 0.01 })
+        }
+        assertTrue(english.getValue(Trade.IT).map { it.text }.containsAll(listOf("GitHub", "Kubernetes", "PostgreSQL", "API")))
     }
 
     @Test

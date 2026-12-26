@@ -228,6 +228,11 @@ def sections(lists: dict[str, list]) -> str:
     return "".join(f"## {trade}\n" + "".join(f"{w}\t{r}\t{c:.3g}\n" for w, r, c in rows) for trade, rows in lists.items())
 
 
+def english_sections() -> str:
+    """The packaged English words, each trade's in a section of its own like `it.en`."""
+    return "".join(f"## {trade}.en\n" + (LISTS / f"{trade}.en.tsv").read_text(encoding="utf-8") for trade in TRADES)
+
+
 def table(lists: dict[str, list], date: str) -> str:
     """The file the keyboard reads: a section for each trade, with rows as in the packaged lists."""
     return (
@@ -283,7 +288,7 @@ def main() -> None:
             sys.exit(f"only {len(rows)} words for {trade}, so the file stays as it was")
     options.state.mkdir(parents=True, exist_ok=True)
     kept.write_text("# Words added since the packaged lists were made.\n" + sections(added), encoding="utf-8")
-    (options.state / "words.tsv").write_text(table(lists, f"{today:%Y-%m-%d}"), encoding="utf-8")
+    (options.state / "words.tsv").write_text(table(lists, f"{today:%Y-%m-%d}") + english_sections(), encoding="utf-8")
     print(json.dumps({trade: {"words": len(rows), "new this time": len(came[trade])} for trade, rows in lists.items()}))
     for trade, rows in came.items():
         print(trade, " ".join(row[0] for row in rows))

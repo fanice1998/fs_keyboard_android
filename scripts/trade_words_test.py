@@ -106,6 +106,14 @@ class FileTest(unittest.TestCase):
 
 
 class PackagedListsTest(unittest.TestCase):
+    def test_the_english_words_have_a_chance_each(self):
+        text = trade_words.english_sections()
+        self.assertEqual([f"## {trade}.en" for trade in trade_words.TRADES], [line for line in text.splitlines() if line.startswith("#")])
+        for line in text.splitlines():
+            if not line.startswith("#"):
+                word, chance = line.split("\t")
+                self.assertTrue(word.isascii() and 0 < float(chance) < 1, line)
+
     def test_every_list_can_be_read(self):
         for trade in trade_words.TRADES:
             rows = trade_words.read_list(trade_words.LISTS / f"{trade}.tsv")

@@ -430,7 +430,7 @@
     <string name="trades_row_none">Moves the words of your work forward a little. Everyday words stay.</string>
     <string name="trades_on">On: %1$s</string>
     <string name="trades_none_on">None is on yet</string>
-    <string name="trades_note">Everyday words are always there. Turning one on moves its words forward a little.</string>
+    <string name="trades_note">Everyday words are always there. Turning one on moves its words forward a little, in English too.</string>
     <string name="trade_it">Information technology</string>
     <string name="trade_it_short">IT</string>
     <string name="trade_fin">Finance and accounting</string>
@@ -492,7 +492,7 @@
     <string name="trades_source_apps">Chinese interfaces of open source software</string>
     <string name="trades_source_apps_note">TypeScript, Monaco Editor, Node-RED, Airflow, Superset, Home Assistant, Django and JupyterLab. Apache 2.0, MIT and BSD.</string>
     <string name="trades_source_companies">Company articles of Wikipedia</string>
-    <string name="trades_source_companies_note">Chinese names of companies. CC BY-SA 4.0.</string>
+    <string name="trades_source_companies_note">Chinese and English names of companies. CC BY-SA 4.0.</string>
     <string name="own_words_title">Your own word list</string>
     <string name="own_words_row">Like the products and teams of your company</string>
     <string name="own_words_have">%1$s, %2$s words</string>
@@ -500,11 +500,11 @@
     <string name="own_words_pick_note">A text file with one word per line</string>
     <string name="own_words_pick_again">A new file takes the place of this one</string>
     <string name="own_words_remove">Remove</string>
-    <string name="own_words_note">Each word has two to eight characters, and there can be 20,000. Without a reading, the keyboard works it out. If it is wrong, write the bopomofo behind the word and pick the file again. The words stay on this phone. They are not sent anywhere and not in the backup.</string>
+    <string name="own_words_note">A Chinese word has two to eight characters, and English words are kept as you write them. There can be 20,000. Without a reading, the keyboard works it out. If it is wrong, write the bopomofo behind the word and pick the file again. The words stay on this phone. They are not sent anywhere and not in the backup.</string>
     <string name="own_words_listed">Words in it</string>
     <string name="own_words_more">%1$s more</string>
     <string name="own_words_taken">%1$s words taken in</string>
-    <string name="own_words_taken_some">%1$s words taken in. %2$s lines were not two to eight Chinese characters and were left out.</string>
+    <string name="own_words_taken_some">%1$s words taken in. %2$s lines were neither two to eight Chinese characters nor English words and were left out.</string>
     <string name="own_words_none">No usable words found. The file needs one word per line.</string>
     <string name="own_words_failed">The file could not be opened, or it is too big.</string>
     <string name="trades_group_ours">What we did</string>
