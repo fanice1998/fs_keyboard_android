@@ -2,7 +2,7 @@
 
 Android 台灣注音輸入法。Kotlin `InputMethodService` 負責鍵盤與候選列。
 
-程式授權是 Apache-2.0，第三方的程式、資料和字型各有自己的授權，見 `NOTICE.md`。注音詞庫和模型的來源和授權見 `docs/feixue.md`。
+程式授權是 Apache-2.0，第三方的程式、資料和字型各有自己的授權，見 `NOTICE.md`。注音詞庫和模型的來源和授權見 `docs/feixue.md`，行業用詞的詞表見 `docs/trade-words.md`。
 
 哪些資料留在手機、哪些會傳出去，見 `docs/privacy.md`。App 裡的隱私說明在「設定 > 隱私」，授權在「設定 > 關於」。
 

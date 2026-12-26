@@ -424,6 +424,92 @@
     <string name="new_words_summary_have">Names, shows and other words people have been looking up. Updated %2$s, %1$s words.</string>
     <string name="next_words_context_switch">Guess the next word from what I wrote</string>
     <string name="next_words_context_summary">After you finish a phrase, the suggested words follow the text before it. They may change a moment after they show.</string>
+
+    <!-- Words of a kind of work: Suggestions > Work words. -->
+    <string name="trades_title">Work words</string>
+    <string name="trades_row_none">Moves the words of your work forward a little. Everyday words stay.</string>
+    <string name="trades_on">On: %1$s</string>
+    <string name="trades_none_on">None is on yet</string>
+    <string name="trades_note">Everyday words are always there. Turning one on moves its words forward a little.</string>
+    <string name="trade_it">Information technology</string>
+    <string name="trade_it_short">IT</string>
+    <string name="trade_fin">Finance and accounting</string>
+    <string name="trade_fin_short">Finance</string>
+    <string name="trade_biz">Sales and marketing</string>
+    <string name="trade_biz_short">Sales</string>
+    <string name="trade_co">Company names</string>
+    <string name="trade_co_short">Companies</string>
+    <string name="trade_words">About %1$s words</string>
+    <string name="trades_group_try">Try it</string>
+    <string name="trades_group_lists">Word lists</string>
+    <string name="trades_try_title">Try typing</string>
+    <string name="trades_try_row">Turn them on while you type and compare</string>
+    <string name="trades_ask_switch">Ask when I often type one kind</string>
+    <string name="trades_ask_summary">Once at most for each kind, and never while you type. Counted on the phone only.</string>
+    <string name="trades_update_switch">Update every month</string>
+    <string name="trades_update_summary">Adds new words every month. Downloads only when there are some.</string>
+    <string name="trades_updated">Last updated %1$s</string>
+    <string name="trade_ask">You often type words of “%1$s”. Move them forward?</string>
+    <string name="trade_ask_yes">Yes</string>
+    <string name="trade_ask_no">No</string>
+    <string name="trades_try_asks">Type a work word, turn one on</string>
+    <string name="trades_try_hint">Type here</string>
+    <string name="trades_try_clear">Clear</string>
+    <!-- Words to try, each with the keys that type it: ones from different kinds of work that share their reading with
+         others, a longer phrase, and an everyday word that stays first. -->
+    <string name="trades_try_examples" translatable="false">會計=ㄎㄨㄞㄐㄧ 過濾=ㄍㄨㄛㄌㄩ 面談=ㄇㄧㄢㄊㄢ 思科=ㄙㄎㄜ 授信=ㄕㄡㄒㄧㄣ 閘道=ㄓㄚㄉㄠ 甄選=ㄓㄣㄒㄩㄢ 毛利被攤銷吃掉=ㄇㄠㄌㄧㄅㄟㄊㄢㄒㄧㄠㄔㄉㄧㄠ 七月=ㄑㄧㄩㄝ</string>
+    <!-- %1$s is the first word on the keyboard's row. -->
+    <string name="trades_try_first">First is 「%1$s」</string>
+    <string name="trades_try_other_keyboard">Switch to the Feixue keyboard to see the difference.</string>
+    <!-- %1$s is a kind of work, for a screen reader. -->
+    <string name="trades_try_moves">%1$s, changes the first word</string>
+    <plurals name="trades_try_use">
+        <item quantity="one">Use %1$d</item>
+        <item quantity="other">Use %1$d</item>
+    </plurals>
+    <string name="trades_try_none">Not now</string>
+    <string name="trades_done">On: %1$s</string>
+    <string name="trades_done_none">None for now</string>
+    <string name="trades_done_note">You can change this under Suggestions in the settings.</string>
+    <string name="trades_try_again">Try again</string>
+    <string name="trade_on">On</string>
+    <string name="trade_strength">How far forward</string>
+    <string name="trade_strength_note">Only for this kind of work. With more, its words come further forward, and now and then an everyday word is pushed back.</string>
+    <string name="trade_strength_less">Less</string>
+    <string name="trade_strength_normal">Normal</string>
+    <string name="trade_strength_more">More</string>
+    <string name="trade_find">Search</string>
+    <string name="trade_words_all">%1$s words, common ones first</string>
+    <string name="trade_found">Found %1$s</string>
+    <string name="trade_found_none">Nothing found</string>
+    <string name="trades_sources_title">Sources of the lists</string>
+    <string name="trades_sources_row">Each source and its licence</string>
+    <string name="trades_sources_asks">All open data that may be used commercially</string>
+    <string name="trades_source_naer">NAER terminology site</string>
+    <string name="trades_source_naer_note">Academic terms in Chinese and English from Taiwan\'s National Academy for Educational Research. Its site lets anyone use them freely when the source is named.</string>
+    <string name="trades_source_wiki">Chinese Wikipedia</string>
+    <string name="trades_source_wiki_note">Shows which words are common in which line of work, and lends the names of articles. CC BY-SA 4.0, so our changed list is shared under the same licence.</string>
+    <string name="trades_source_apps">Chinese interfaces of open source software</string>
+    <string name="trades_source_apps_note">TypeScript, Monaco Editor, Node-RED, Airflow, Superset, Home Assistant, Django and JupyterLab. Apache 2.0, MIT and BSD.</string>
+    <string name="trades_source_companies">Company articles of Wikipedia</string>
+    <string name="trades_source_companies_note">Chinese names of companies. CC BY-SA 4.0.</string>
+    <string name="own_words_title">Your own word list</string>
+    <string name="own_words_row">Like the products and teams of your company</string>
+    <string name="own_words_have">%1$s, %2$s words</string>
+    <string name="own_words_pick">Pick a file</string>
+    <string name="own_words_pick_note">A text file with one word per line</string>
+    <string name="own_words_pick_again">A new file takes the place of this one</string>
+    <string name="own_words_remove">Remove</string>
+    <string name="own_words_note">Each word has two to eight characters, and there can be 20,000. Without a reading, the keyboard works it out. If it is wrong, write the bopomofo behind the word and pick the file again. The words stay on this phone. They are not sent anywhere and not in the backup.</string>
+    <string name="own_words_listed">Words in it</string>
+    <string name="own_words_more">%1$s more</string>
+    <string name="own_words_taken">%1$s words taken in</string>
+    <string name="own_words_taken_some">%1$s words taken in. %2$s lines were not two to eight Chinese characters and were left out.</string>
+    <string name="own_words_none">No usable words found. The file needs one word per line.</string>
+    <string name="own_words_failed">The file could not be opened, or it is too big.</string>
+    <string name="trades_group_ours">What we did</string>
+    <string name="trades_ours">Counted, then added some</string>
+    <string name="trades_ours_note">From this data we worked out the common words of each kind of work and how far each comes forward, and added a few hundred work words of our own. The lists hold words only, no text. They are shared under CC BY-SA 4.0.</string>
     <string name="key_latency_label">Key response time</string>
     <string name="key_latency_value">Key presses measured: %1$d. Typical %2$.0f ms, slow %3$.0f, very slow %4$.0f, slowest %5$.0f.</string>
     <string name="text_model_latency_value">Sentence checks in the background: %1$d. Typical %2$.0f ms, slow %3$.0f, slowest %4$.0f.</string>
@@ -467,7 +553,7 @@
     <string name="menu_keyboard_holds">Size, margins, arrangement</string>
     <string name="menu_pick">Suggestions</string>
     <string name="menu_pick_asks">Whether the right word comes out</string>
-    <string name="menu_pick_holds">Corrections, new words, order, punctuation</string>
+    <string name="menu_pick_holds">Work words, corrections, new words, order</string>
     <string name="menu_quick">Shortcuts</string>
     <string name="menu_quick_asks">How to type with fewer taps</string>
     <string name="menu_quick_holds">Clipboard, codes, gliding</string>
@@ -688,6 +774,10 @@
     <string name="privacy_stays">What stays on the phone</string>
     <string name="privacy_learned">Learned characters and words</string>
     <string name="privacy_learned_note">The keyboard remembers the characters and words you picked, English words you typed, your punctuation habits, email accounts and recent emoji, and uses them to order suggestions. In password fields, and in fields that ask not to learn (such as private tabs), it remembers none of what you type.</string>
+    <string name="privacy_trades">Which work your words belong to</string>
+    <string name="privacy_trades_note">While a kind of work words is off, the keyboard counts how many of its words you type, and asks about it once you type many. For each word it keeps only a number and the date, and deletes them after two weeks. It keeps no text, sends nothing and leaves it out of the backup. Password fields and fields that ask not to learn do not count. Turn off “Ask when I often type one kind” under “Work words” and nothing is counted.</string>
+    <string name="privacy_own_words">Your own word list</string>
+    <string name="privacy_own_words_note">The keyboard reads the file you pick once and keeps its words on this phone. They are not sent anywhere and not in the backup. “Remove” under “Your own word list” deletes them.</string>
     <string name="privacy_clipboard">Clipboard</string>
     <string name="privacy_clipboard_note">The keyboard reads what you copied last to offer it for pasting, and looks for a verification code in it. The content is not saved and not sent anywhere. Under “Shortcuts” you can change how long it is offered and whether codes are looked for.</string>
     <string name="privacy_mail">Codes in Gmail notifications</string>
@@ -703,6 +793,8 @@
     <string name="privacy_erase_note">Touch and hold a suggestion to delete one learned word. “Clear what it learned” under “Privacy” clears what was learned, the recent emoji and all records at once, and keeps your settings. Two things are not cleared: files you exported, and the backup in your account. The backup is only replaced at the next automatic backup of the phone, or you can delete it in that account yourself. Uninstalling the app deletes everything on the phone, including the settings.</string>
     <string name="privacy_new_words">New words every day (GitHub)</string>
     <string name="privacy_new_words_note">When the keyboard opens, it downloads the list of new words from GitHub, about once a day. A test build does too. Everybody gets the same list. GitHub sees your IP address, but not your phone model or what you type. Turn off “Get new words every day” under “Suggestions” and nothing is downloaded.</string>
+    <string name="privacy_trade_words">Word lists for work (GitHub)</string>
+    <string name="privacy_trade_words_note">While any kind of work words is on, the keyboard asks GitHub about once a week for a newer list when it opens, and downloads it only if there is one. Everybody gets the same file with all four kinds in it, so it does not tell which ones you use. GitHub sees your IP address, but not your phone model or what you type. Turn off “Update every month” under “Work words” and nothing is downloaded.</string>
     <string name="privacy_permissions">Permissions</string>
     <string name="privacy_permissions_note">The network is used for the downloads, update checks and usage statistics listed above. The microphone is only used for voice typing. The permission to install apps is only used to install a new version. You can see them all in the system settings, and you can take back the microphone and install permissions. Starting with the phone and seeing the network state come with the handwriting library.</string>
     <string name="privacy_contact">Contact</string>
@@ -716,7 +808,7 @@
     <string name="clear_memory_ask">This can\'t be undone. Your settings, theme and background photo stay.</string>
     <string name="clear_words">Learned characters and words</string>
     <string name="clear_words_note">Suggestions go back to how they were when you installed the app</string>
-    <string name="clear_typing">English words, punctuation habits and email accounts</string>
+    <string name="clear_typing">English words, punctuation, email accounts and work words</string>
     <string name="clear_typing_note">Learned again from the start</string>
     <string name="clear_emoji">Recent emoji</string>
     <string name="clear_emoji_note">The history on the emoji keyboard becomes empty</string>
@@ -742,6 +834,8 @@
     <string name="licence_next">Next words, English words, zhuyin table and emoji search</string>
     <string name="licence_next_note">McBopomofo (MIT), Leipzig Corpora Collection (CC BY), 全字庫 (CNS 11643, Taiwan Open Government Data License), character and emoji data from Unicode (Unicode License V3), and the rule table of 善解 BopoMola (CC0). All were edited and converted.</string>
     <string name="licence_share_alike">You may use, change and share the Feixue word list, the word choice model and the Huiyi model, also commercially, if you name the source and share changed versions under CC BY-SA 4.0.</string>
+    <string name="licence_trades">Lists of work words</string>
+    <string name="licence_trades_note">CC BY-SA 4.0. Adapted from the terms of 國家教育研究院樂詞網 (NAER), Chinese Wikipedia, and the Chinese interfaces of some open source software. More under Suggestions &gt; Work words &gt; Sources of the lists.</string>
     <string name="licence_words_missing">This version comes without the Feixue word list and models, so their sources are not listed.</string>
     <string name="licences_fonts">Fonts</string>
     <string name="licence_fonts">Fonts on the keys</string>

@@ -20,6 +20,8 @@ import com.fskeyboard.ime.ui.ThemeImage
 import com.fskeyboard.ime.ui.ThemeSide
 import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.pressedFill
+import com.fskeyboard.ime.trade.Trade
+import com.fskeyboard.ime.trade.TradeStrength
 
 /**
  * Keyboard height, symbol width, key feedback, and the last letter keyboard.
@@ -30,6 +32,9 @@ internal class KeyboardPreferences(context: Context) {
         NAME,
         Context.MODE_PRIVATE,
     )
+
+    /** What goes with a file that is only on this phone, so it stays out of the backup too. */
+    private val here = context.applicationContext.getSharedPreferences("fsownwords", Context.MODE_PRIVATE)
 
     fun rowHeightDp(): Int = KeyboardHeight.clamp(
         prefs.getInt(KEY_ROW_DP, KeyboardHeight.DEFAULT_ROW_DP),
@@ -93,6 +98,78 @@ internal class KeyboardPreferences(context: Context) {
 
     fun setComputerKeyMap(map: ComputerKeyMap) {
         prefs.edit().putString(KEY_COMPUTER_KEY_MAP, map.encode()).apply()
+    }
+
+    /** The kinds of work whose words count beside the everyday ones. None until the user turns one on. */
+    fun trades(): Set<Trade> = Trade.entries.filterTo(LinkedHashSet()) { prefs.getBoolean(KEY_TRADE_ON + it.id, false) }
+
+    fun setTrade(trade: Trade, on: Boolean) {
+        prefs.edit().putBoolean(KEY_TRADE_ON + trade.id, on).apply()
+    }
+
+    fun tradeStrength(trade: Trade): TradeStrength {
+        val stored = prefs.getString(KEY_TRADE_STRENGTH + trade.id, null)
+        return TradeStrength.entries.firstOrNull { it.name == stored } ?: TradeStrength.NORMAL
+    }
+
+    fun setTradeStrength(trade: Trade, strength: TradeStrength) {
+        prefs.edit().putString(KEY_TRADE_STRENGTH + trade.id, strength.name).apply()
+    }
+
+    /** The name of the file the user's own words came from, or null without one, see OwnWords. */
+    fun ownWordsName(): String? = here.getString(KEY_OWN_NAME, null)
+
+    fun ownWordsCount(): Int = here.getInt(KEY_OWN_COUNT, 0)
+
+    /** Another file came, or none is left. */
+    fun setOwnWords(name: String?, count: Int) {
+        here.edit().putString(KEY_OWN_NAME, name).putInt(KEY_OWN_COUNT, count).putBoolean(KEY_OWN_ON, name != null).apply()
+        noteOwnWords()
+    }
+
+    fun ownWordsOn(): Boolean = here.getBoolean(KEY_OWN_ON, false)
+
+    fun setOwnWordsOn(on: Boolean) {
+        here.edit().putBoolean(KEY_OWN_ON, on).apply()
+        noteOwnWords()
+    }
+
+    /** The engine listens to the settings that start with [KEY_TRADE]. */
+    private fun noteOwnWords() = prefs.edit().putLong(KEY_TRADE_OWN_CHANGED, System.nanoTime()).apply()
+
+    /** Whether the page to try the trades on has opened by itself. It does so once. */
+    fun tradesShown(): Boolean = prefs.getBoolean(KEY_TRADES_SHOWN, false)
+
+    fun noteTradesShown() {
+        prefs.edit().putBoolean(KEY_TRADES_SHOWN, true).apply()
+    }
+
+    /** Whether this month's words of the trades are downloaded, see TradeUpdates. */
+    fun updatesTrades(): Boolean = prefs.getBoolean(KEY_UPDATES_TRADES, true)
+
+    fun setUpdatesTrades(on: Boolean) {
+        prefs.edit().putBoolean(KEY_UPDATES_TRADES, on).apply()
+    }
+
+    /** Whether to ask about a trade that is off when its words are typed often, see TradeAsking. */
+    fun asksAboutTrades(): Boolean = prefs.getBoolean(KEY_ASKS_ABOUT_TRADES, true)
+
+    fun setAsksAboutTrades(on: Boolean) {
+        prefs.edit().putBoolean(KEY_ASKS_ABOUT_TRADES, on).apply()
+    }
+
+    fun tradesAskedAbout(): Set<Trade> = Trade.entries.filterTo(LinkedHashSet()) { prefs.getBoolean(KEY_ASKED_ABOUT_TRADE + it.id, false) }
+
+    /** The day, since 1970, of the last question. */
+    fun tradesAskedOn(): Long = prefs.getLong(KEY_ASKED_ABOUT_TRADES_ON, Long.MIN_VALUE / 2)
+
+    fun noteTradeAskedAbout(trade: Trade, day: Long) {
+        prefs.edit().putBoolean(KEY_ASKED_ABOUT_TRADE + trade.id, true).putLong(KEY_ASKED_ABOUT_TRADES_ON, day).apply()
+    }
+
+    /** Tells [listener] of every change. Preferences hold it weakly, so the caller keeps it. */
+    fun watch(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
     }
 
     /** Whether the list of new words is downloaded and used, see docs/new-words.md. */
@@ -553,6 +630,19 @@ internal class KeyboardPreferences(context: Context) {
         const val VIBRATION_SCALE_MAX = 100
         const val VIBRATION_SCALE_DEFAULT = 60
         const val KEY_PREVIEW = "key_preview_enabled"
+        /** Every key that changes which trade words count starts with this. */
+        const val KEY_TRADE = "trade_"
+        const val KEY_TRADE_ON = "trade_on_"
+        const val KEY_TRADE_STRENGTH = "trade_strength_"
+        const val KEY_TRADE_OWN_CHANGED = "trade_own_changed"
+        private const val KEY_OWN_NAME = "own_words_name"
+        private const val KEY_OWN_COUNT = "own_words_count"
+        private const val KEY_OWN_ON = "own_words_on"
+        const val KEY_TRADES_SHOWN = "tried_trades"
+        const val KEY_UPDATES_TRADES = "updates_trades"
+        const val KEY_ASKS_ABOUT_TRADES = "asks_about_trades"
+        const val KEY_ASKED_ABOUT_TRADE = "asked_about_trade_"
+        const val KEY_ASKED_ABOUT_TRADES_ON = "asked_about_trades_on"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_THEME_SPEC = ThemeSpec.PREF_KEY
         const val KEY_DAILY_IMAGE_DAY = "theme_daily_image_day"

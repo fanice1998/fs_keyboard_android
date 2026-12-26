@@ -42,8 +42,12 @@ class SettingsBackTest {
             assertEquals(
                 when (page) {
                     SettingsPage.ROOT -> 0
-                    SettingsPage.GESTURES, SettingsPage.DIRECTIONS, SettingsPage.PRIVACY, SettingsPage.LICENCES, SettingsPage.SHOP -> 2
-                    SettingsPage.LICENCE_TEXT, SettingsPage.SHOP_ITEM, SettingsPage.SHOP_MINE -> 3
+                    SettingsPage.GESTURES, SettingsPage.DIRECTIONS, SettingsPage.PRIVACY, SettingsPage.LICENCES, SettingsPage.SHOP,
+                    SettingsPage.TRADES,
+                    -> 2
+                    SettingsPage.LICENCE_TEXT, SettingsPage.SHOP_ITEM, SettingsPage.SHOP_MINE,
+                    SettingsPage.TRADE, SettingsPage.TRADE_SOURCES, SettingsPage.OWN_WORDS, SettingsPage.TRY_TRADES,
+                    -> 3
                     else -> 1
                 },
                 steps,

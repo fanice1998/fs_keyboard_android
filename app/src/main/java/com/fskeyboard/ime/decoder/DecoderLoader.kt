@@ -34,6 +34,9 @@ internal interface DecoderData {
     /** Words to fill short rows with that are not in the pack. */
     fun extraWords(): List<ExtraWord> = emptyList()
 
+    /** The word lists of the trades in use. */
+    fun trades(): List<TradeList> = emptyList()
+
     /** Words that came after the pack was made. They take part in everything. */
     fun addedWords(): List<AddedWord> = emptyList()
 }
@@ -65,7 +68,7 @@ internal class DecoderFolder(private val folder: File, private val rules: File =
 
 /**
  * Opens a [DecoderData] in the background and hands it to a [FeixueDecoder] on the editor's thread, one after
- * the other: the word tables, the reranker, 會意. What does not open is left out with what needs it, so
+ * the other: the word tables, the words to add, the reranker, 會意. What does not open is left out with what needs it, so
  * without a pack the decoder stays not ready and without 會意 the reranker has the last word.
  */
 internal class DecoderLoader(
@@ -85,7 +88,11 @@ internal class DecoderLoader(
         val turn = ++asked
         thread(name = "fs-decoder-load", isDaemon = true) {
             try {
-                val pack = openWords(decoder, turn, onReady)
+                val tables = tables()
+                val pack = tables.pack
+                open(decoder, turn, onReady, tables, pack)
+                // They take a moment more, and nobody should wait for them to type.
+                addWords(decoder, turn, onReady)
                 val reranker = Reranker(data.vocabulary(), WordProtection(pack, data.protections()))
                 post(Runnable { decoder.rankWith(SentenceRanking(reranker, readingRunner())) })
                 val characters = data.textVocabulary()
@@ -102,31 +109,58 @@ internal class DecoderLoader(
         }
     }
 
-    /** Opens the words of [decoder] again, because the added ones have changed. The models stay. For the editor's thread. */
-    fun reloadWords(decoder: FeixueDecoder) {
+    /**
+     * Opens the words of [decoder] again, because the trades in use or the new words have changed. The models stay.
+     * [onReady] runs once they count. For the editor's thread.
+     */
+    fun reloadWords(decoder: FeixueDecoder, onReady: () -> Unit = {}) {
         val turn = ++asked
         thread(name = "fs-words-reload", isDaemon = true) {
             try {
-                openWords(decoder, turn) {}
+                addWords(decoder, turn, onReady)
             } catch (error: Throwable) {
                 onFailure(error)
             }
         }
     }
 
-    private fun openWords(decoder: FeixueDecoder, turn: Int, onReady: () -> Unit): WordPack {
-        val added = data.addedWords()
-        val pack = WordPack(data.pack(), added)
-        val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
+    /** One thread at a time, so what is read is never older than what the one before found. */
+    @Synchronized
+    private fun addWords(decoder: FeixueDecoder, turn: Int, onReady: () -> Unit) {
+        val tables = tables()
+        val new = data.addedWords()
+        val trades = TradeWords.of(tables.pack, data.trades())
+        val pack = if (new.isEmpty() && trades === TradeWords.NONE) tables.pack else WordPack(data.pack(), new, trades)
+        val changed = pack !== tables.pack
+        if (!changed && !tables.changed) return
+        tables.changed = changed
+        open(decoder, turn, onReady, tables, pack)
+    }
+
+    private fun open(decoder: FeixueDecoder, turn: Int, onReady: () -> Unit, tables: Tables, words: WordPack) {
+        val another = { SentenceEngine(words.again(data.pack()), tables.boosts, tables.extra) }
+        val engine = another()
         post(Runnable {
             // Of two that were opened at the same time the one asked for last counts, whichever is through first.
-            if (turn == asked || !decoder.ready) {
-                decoder.open(engine) { SentenceEngine(WordPack(data.pack(), added), data.boosts(), data.extraWords()) }
-            }
+            if (turn == asked || !decoder.ready) decoder.open(engine, another)
             if (decoder.ready) onReady()
         })
-        return pack
     }
+
+    /** What stays the same whatever words are added. */
+    private inner class Tables {
+        val pack = WordPack(data.pack())
+        val boosts = data.boosts()
+        val extra = data.extraWords()
+
+        /** Whether the decoder has more than the [pack] now. */
+        var changed = false
+    }
+
+    private var tables: Tables? = null
+
+    @Synchronized
+    private fun tables(): Tables = tables ?: Tables().also { tables = it }
 
     private fun readingRunner() = ModelRunner(
         "fs-rerank",

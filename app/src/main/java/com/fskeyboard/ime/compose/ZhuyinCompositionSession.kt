@@ -419,6 +419,15 @@ internal class ZhuyinCompositionSession(
         if (chain.isEmpty) showNothing() else showHeld()
     }
 
+    /** Like [reload], for other words than before: nothing on screen is kept because it stood there. */
+    fun reloadAfresh() {
+        selection.forgetFront()
+        reload()
+    }
+
+    /** The bopomofo still open. */
+    fun reading(): List<SyllableReading> = chain.readings()
+
     /** No bopomofo is open. Chosen Hanzi, if any, stay. */
     private fun showNothing() {
         selection.clear()

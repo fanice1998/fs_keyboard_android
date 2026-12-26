@@ -4,15 +4,24 @@ import kotlin.math.ln
 
 /**
  * Words a person asked to put further up, by reading: `assets/word-rules/word-boost.tsv`. A tone that
- * was typed has to be the one in the table, because only then does the lattice find the word.
+ * was typed has to be the one in the table, because only then does the lattice find the word. The words of the
+ * trades in use come on top.
  */
 internal class WordBoosts(pack: WordPack, rows: List<WordRule>) {
     private val entries: IntArray = rows.map { it.entry(pack) }.toIntArray().apply { sort() }
 
-    fun of(entry: Int): Float = if (entries.binarySearch(entry) >= 0) BOOST else 0f
+    private val trades = pack.trades
+
+    /** What a word gets (ln) under [entry]. A trade counts for less when the keys were not quite its reading. */
+    fun of(entry: Int, slipped: Boolean = false): Float {
+        val asked = if (entries.binarySearch(entry) >= 0) BOOST else 0f
+        val trade = trades.gain(entry)
+        return if (trade == 0f) asked else asked + if (slipped) SLIPPED_SHARE * trade else trade
+    }
 
     companion object {
         val BOOST = ln(10f)
+        const val SLIPPED_SHARE = 0.5f
     }
 }
 

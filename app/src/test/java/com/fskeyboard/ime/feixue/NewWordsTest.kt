@@ -111,7 +111,7 @@ class NewWordsTest {
         time += 1
         status = 500
         ask()
-        time += NewWords.AFTER_FAILURE_MS
+        time += ListDownload.AFTER_FAILURE_MS
         ask()
         assertEquals(3, asked.size)
     }
@@ -136,7 +136,7 @@ class NewWordsTest {
 
     private fun ask() {
         words.maybeUpdate {}
-        Thread.getAllStackTraces().keys.filter { it.name == "fskeyboard-new-words" }.forEach { it.join(5000) }
+        Thread.getAllStackTraces().keys.filter { it.name == "fs-new-words" }.forEach { it.join(5000) }
     }
 
     private companion object {

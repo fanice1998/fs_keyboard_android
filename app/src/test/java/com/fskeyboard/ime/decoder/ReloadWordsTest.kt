@@ -2,7 +2,9 @@ package com.fskeyboard.ime.decoder
 
 import com.fskeyboard.ime.selection.DecoderContract
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
@@ -27,7 +29,16 @@ class ReloadWordsTest {
     }
     private val editor = LinkedBlockingQueue<Runnable>()
     private val decoder = FeixueDecoder()
-    private val loader = DecoderLoader(data, { editor += it })
+
+    /** The missing models fail after everything else, so then the loader is through. */
+    private val through = CountDownLatch(1)
+    private val loader = DecoderLoader(data, { editor += it }, { through.countDown() })
+
+    private fun load() {
+        loader.load(decoder)
+        assertTrue(through.await(10, TimeUnit.SECONDS))
+        next().run()
+    }
 
     private fun next(): Runnable = requireNotNull(editor.poll(10, TimeUnit.SECONDS))
 
@@ -35,8 +46,7 @@ class ReloadWordsTest {
 
     @Test
     fun newWordsAreThereAfterAReload() {
-        loader.load(decoder)
-        next().run()
+        load()
         assertEquals(emptyList<String>(), found())
         added = listOf(name)
         loader.reloadWords(decoder)
@@ -46,8 +56,8 @@ class ReloadWordsTest {
 
     @Test
     fun ofTwoReloadsTheOneAskedForLastCounts() {
-        loader.load(decoder)
-        next().run()
+        load()
+        added = listOf(name.copy(text = "黃人勳"))
         loader.reloadWords(decoder)
         val first = next()
         added = listOf(name)

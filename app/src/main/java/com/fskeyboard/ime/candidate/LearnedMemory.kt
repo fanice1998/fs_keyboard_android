@@ -12,6 +12,7 @@ import com.fskeyboard.ime.keyboard.TouchLog
 import com.fskeyboard.ime.lexicon.FsLexicon
 import com.fskeyboard.ime.lexicon.OldUserWords
 import com.fskeyboard.ime.settings.KeyboardPreferences
+import com.fskeyboard.ime.trade.TradeAsking
 import java.io.File
 
 /** Files of [CandidateController] under filesDir. */
@@ -33,9 +34,9 @@ internal enum class LearnedPart(vararg val files: String) {
         LearnedFiles.PICKS, LearnedFiles.PREFERENCE, FsLexicon.FILE_NAME, "lexicon/user.tsv", OldUserWords.FILE,
     ),
 
-    /** English words, the symbols after a word, and email accounts. */
+    /** English words, the symbols after a word, email accounts, and how often words of a trade were typed. */
     TYPING(
-        LearnedFiles.ENGLISH, LearnedFiles.SYMBOLS, LearnedFiles.OLD_SYMBOLS, LearnedFiles.EMAILS,
+        LearnedFiles.ENGLISH, LearnedFiles.SYMBOLS, LearnedFiles.OLD_SYMBOLS, LearnedFiles.EMAILS, TradeAsking.FILE,
     ),
     EMOJI,
     TOUCHES(TouchLog.FILE_NAME),

@@ -16,23 +16,16 @@ internal class ReadingTrie(
     private val ranges: ByteBuffer,
     private val entries: ByteBuffer,
     private val syllables: SyllableIndex,
+    private val added: AddedWords? = null,
+    /** The id of the first of the [added] words. */
+    private val addedWords: Int = 0,
 ) {
     /** The numbers the added nodes and entries start at. One node number is the end of the pack's last node. */
     private val addedNodes = ranges.capacity() / RANGE_BYTES
     private val addedEntries = entries.capacity() / ENTRY_BYTES
-    private var added: AddedWords? = null
-    private var addedWords = 0
 
     /** Where every word starts. */
-    var roots: IntArray = intArrayOf(ROOT)
-        private set
-
-    /** Called once, before the trie is used. The ids of [words] start at [firstId]. */
-    fun add(words: AddedWords, firstId: Int) {
-        added = words
-        addedWords = firstId
-        roots = intArrayOf(ROOT, addedNodes)
-    }
+    val roots: IntArray = if (added == null) intArrayOf(ROOT) else intArrayOf(ROOT, addedNodes)
 
     private val more: AddedWords get() = checkNotNull(added)
 
@@ -45,8 +38,8 @@ internal class ReadingTrie(
     fun firstEntry(node: Int): Int =
         if (node < addedNodes) ranges.getInt(node * RANGE_BYTES + 4) else addedEntries + more.firstEntry[node - addedNodes]
 
-    /** Whether [entry] is one of an added word. */
-    fun isAdded(entry: Int): Boolean = entry >= addedEntries
+    /** Whether [entry] is one of an added word that no trade in use has. */
+    fun isNew(entry: Int): Boolean = entry >= addedEntries && !more.isTrade(more.entryWords[entry - addedEntries])
 
     fun word(entry: Int): Int =
         if (entry < addedEntries) entries.getInt(entry * ENTRY_BYTES) and WORD_MASK else addedWords + more.entryWords[entry - addedEntries]
@@ -73,10 +66,11 @@ internal class ReadingTrie(
     }
 
     /** The pack's entry of [word] under the marked syllables of [reading], or -1. */
-    fun entry(word: Int, reading: List<String>): Int {
+    fun entry(word: Int, reading: List<String>): Int = entry(word, IntArray(reading.size) { syllables.find(reading[it]) })
+
+    fun entry(word: Int, reading: IntArray): Int {
         var node = ROOT
-        for (marked in reading) {
-            val syllable = syllables.find(marked)
+        for (syllable in reading) {
             if (syllable < 0) return -1
             val child = childNotBefore(node, syllable)
             if (child >= firstChild(node + 1) || syllable(child) != syllable) return -1

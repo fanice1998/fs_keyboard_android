@@ -15,6 +15,7 @@ import com.fskeyboard.ime.R
 import com.fskeyboard.ime.language.InterfaceLanguage
 import com.fskeyboard.ime.shop.Goods
 import com.fskeyboard.ime.shop.Paid
+import com.fskeyboard.ime.trade.Trade
 import com.fskeyboard.ime.ui.AppearancePipeline
 
 /**
@@ -28,11 +29,16 @@ class ImeSettingsActivity : Activity() {
     private lateinit var records: RecordsScreen
     private lateinit var editor: ThemeScreen
     private lateinit var licenceText: LicenceTextScreen
+    private lateinit var ownWords: OwnWordsScreen
+    private lateinit var trade: TradeScreen
     private var shopItem: ShopItemScreen? = null
     private var shopPictures: ShopPictures? = null
 
     /** What was bought can be opened from the shop and from the page of the look, and back goes where it came from. */
     private var mineFrom = SettingsPage.SHOP
+
+    /** The page to try the trades on opens by itself once, and then back goes to the menu. */
+    private var tryFrom = SettingsPage.TRADES
     private val screens = LinkedHashMap<SettingsPage, SettingsScreen>()
 
     /** The menu on the left of the pages that have no preview there. Landscape only. */
@@ -81,11 +87,26 @@ class ImeSettingsActivity : Activity() {
             editor.savedSteps = lastNonConfigurationInstance
             shopItem?.goods = Paid.goods(savedInstanceState.getString(STATE_GOODS)) ?: Paid.goods.firstOrNull()
             mineFrom = SettingsPage.values().firstOrNull { it.name == savedInstanceState.getString(STATE_MINE_FROM) } ?: SettingsPage.SHOP
+            tryFrom = SettingsPage.values().firstOrNull { it.name == savedInstanceState.getString(STATE_TRY_FROM) } ?: SettingsPage.TRADES
+            if (saved == SettingsPage.TRADE) trade.trade = Trade.entries.firstOrNull { it.id == savedInstanceState.getString(STATE_TRADE) } ?: Trade.IT
             licenceText.shown = LicenceText.values().firstOrNull { it.name == savedInstanceState.getString(STATE_LICENCE) } ?: LicenceText.APP
             showPage(if (saved in screens) saved else SettingsPage.APPEARANCE, entering = false, moving = false)
         } else {
-            showPage(if (openedFromStylusSettings()) SettingsPage.GESTURES else SettingsPage.ROOT, moving = false)
+            val page = when {
+                openedFromStylusSettings() -> SettingsPage.GESTURES
+                showsTradesFirst() -> SettingsPage.TRY_TRADES
+                else -> SettingsPage.ROOT
+            }
+            if (page == SettingsPage.TRY_TRADES) tryFrom = SettingsPage.ROOT
+            showPage(page, moving = false)
         }
+    }
+
+    /** Once, and only where typing on it goes through this keyboard: with another one it could not show anything. */
+    private fun showsTradesFirst(): Boolean {
+        if (prefs.tradesShown() || prefs.trades().isNotEmpty() || !feixueIsOn(this)) return false
+        prefs.noteTradesShown()
+        return true
     }
 
     private fun buildScreens() {
@@ -101,7 +122,21 @@ class ImeSettingsActivity : Activity() {
         if (Paid.shelf != null) buildShop(back)
         screens[SettingsPage.KEYBOARD] = LayoutScreen(this, prefs, back)
         screens[SettingsPage.FEEL] = editor
-        screens[SettingsPage.PICK] = PickScreen(this, prefs, back)
+        screens[SettingsPage.PICK] = PickScreen(this, prefs, back) { showPage(SettingsPage.TRADES) }
+        trade = TradeScreen(this, prefs, back)
+        val openTrade: (Trade) -> Unit = { picked ->
+            trade.trade = picked
+            showPage(SettingsPage.TRADE)
+        }
+        screens[SettingsPage.TRADES] = TradesScreen(this, prefs, back, openTrade) { page ->
+            tryFrom = SettingsPage.TRADES
+            showPage(page)
+        }
+        screens[SettingsPage.TRADE] = trade
+        screens[SettingsPage.TRADE_SOURCES] = TradeSourcesScreen(this, prefs, back)
+        ownWords = OwnWordsScreen(this, prefs, back, REQUEST_OWN_WORDS)
+        screens[SettingsPage.OWN_WORDS] = ownWords
+        screens[SettingsPage.TRY_TRADES] = TryTradesScreen(this, prefs, back)
         screens[SettingsPage.QUICK] = QuickScreen(this, prefs, back) { showPage(SettingsPage.DIRECTIONS) }
         screens[SettingsPage.DIRECTIONS] = DirectionsScreen(this, prefs, back)
         screens[SettingsPage.PEN] = PenScreen(this, prefs, back) { showPage(SettingsPage.GESTURES) }
@@ -175,6 +210,8 @@ class ImeSettingsActivity : Activity() {
         outState.putString(STATE_LICENCE, licenceText.shown.name)
         outState.putString(STATE_GOODS, shopItem?.goods?.id)
         outState.putString(STATE_MINE_FROM, mineFrom.name)
+        outState.putString(STATE_TRY_FROM, tryFrom.name)
+        outState.putString(STATE_TRADE, trade.trade.id)
     }
 
     /** The undo steps of the theme editor outlive a turn of the phone too. */
@@ -218,7 +255,11 @@ class ImeSettingsActivity : Activity() {
      */
     private fun goBack(): Boolean {
         if (inEditor() && editor.onBack()) return true
-        val up = (if (currentPage == SettingsPage.SHOP_MINE) mineFrom else currentPage.parent) ?: return false
+        val up = when (currentPage) {
+            SettingsPage.SHOP_MINE -> mineFrom
+            SettingsPage.TRY_TRADES -> tryFrom
+            else -> currentPage.parent
+        } ?: return false
         showPage(up, entering = false)
         return true
     }
@@ -267,7 +308,7 @@ class ImeSettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK || isFinishing) return
-        if (records.onPlacePicked(requestCode, uri)) return
+        if (records.onPlacePicked(requestCode, uri) || ownWords.onFilePicked(requestCode, uri)) return
         if (requestCode == REQUEST_BACKGROUND) editor.onPhotoPicked(uri)
     }
 
@@ -376,12 +417,16 @@ class ImeSettingsActivity : Activity() {
         const val STATE_LICENCE = "licence"
         const val STATE_GOODS = "shop_goods"
         const val STATE_MINE_FROM = "shop_mine_from"
+        const val STATE_TRY_FROM = "try_trades_from"
+        const val STATE_TRADE = "trade"
         const val REQUEST_BACKGROUND = 41
+        const val REQUEST_OWN_WORDS = 46
         const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
-            SettingsPage.PICK, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.LANGUAGE,
+            SettingsPage.PICK, SettingsPage.TRADES, SettingsPage.TRADE_SOURCES, SettingsPage.OWN_WORDS, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES,
+            SettingsPage.LANGUAGE,
             SettingsPage.RECORDS, SettingsPage.PRIVACY, SettingsPage.ABOUT, SettingsPage.LICENCES,
         )
     }

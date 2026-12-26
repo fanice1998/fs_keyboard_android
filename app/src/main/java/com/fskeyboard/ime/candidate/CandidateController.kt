@@ -178,6 +178,20 @@ internal class CandidateController(
      * nor in one that asks not to be learned from.
      */
     var onTyped: ((String) -> Unit)? = null
+
+    /** Told of the open reading and the first word for it, each time a row is shown. */
+    var onRow: ((List<SyllableReading>, String?) -> Unit)? = null
+
+    /** Drops what is open, so an example does not join it. */
+    fun dropOpen() {
+        cancelComposition()
+    }
+
+    /** Types bopomofo keys as if they were pressed, for the page to try the trades on. */
+    fun typeZhuyin(key: KeyAction.Bopomofo) {
+        if (mode != KeyboardMode.ZHUYIN) onKey(KeyAction.SetMode(KeyboardMode.ZHUYIN))
+        onKey(key)
+    }
     private val lexiconStore = AssetLexicon(
         context = context,
         post = post,
@@ -1498,6 +1512,7 @@ internal class CandidateController(
         val inline = snapshot.composingPreview.ifEmpty { snapshot.preedit }
         presenter.publish(snapshot, mode, base)
         if (closed) return
+        onRow?.invoke(if (snapshot.preedit.isEmpty()) emptyList() else zhuyin.reading(), presenter.presented.firstOrNull()?.text)
         if (!editor.hasField()) return
         val composingStart = System.nanoTime()
         val mended = editor.mendedWords
@@ -2181,13 +2196,13 @@ internal class CandidateController(
     }
 
     /**
-     * The word engine is open. A key that came before that still shows the bopomofo;
-     * ask for its row again so the Hanzi replaces it without another key.
+     * The word engine is open, or its words changed. A key that came before that shows the bopomofo or an
+     * older word; ask for its row again so the right one replaces it without another key.
      */
     fun onDecoderReady() {
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
-            if (zhuyin.hasComposition) zhuyin.reload()
+            if (zhuyin.hasComposition) zhuyin.reloadAfresh()
         }
     }
 

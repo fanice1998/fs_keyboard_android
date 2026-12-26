@@ -1,0 +1,91 @@
+# Makes the file with the words of the trades that the keyboard downloads once a month, see docs/trade-words.md.
+#
+# The file and what was added to the packaged lists are on the branch `trade-words`, which has nothing else.
+# Every run replaces its only commit, so the repository does not grow.
+name: update-trade-words
+
+on:
+  schedule:
+    # The 6th, 18:47 UTC = the 7th, 02:47 in Taiwan. Wikipedia's tables of the month are out by then.
+    - cron: "47 18 6 * *"
+  push:
+    # Another packaged list: the file follows, without looking for new words.
+    branches: [main]
+    paths: ["app/src/main/assets/trade-words/**"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Put the file on the branch trade-words"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-trade-words
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    # Reads about 800 MB of Wikipedia's tables, without keeping them.
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      # The same key as in android.yml, so the word tables are mostly there already.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            data/feixue
+            !data/feixue/words.pack
+          key: feixue-${{ hashFiles('tools/feixue.sha256') }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Fetch the word tables
+        run: tools/fetch-feixue.sh
+
+      - run: pip install opencc==1.4.2
+
+      - name: Test the script
+        run: python -m unittest discover -s scripts -p '*_test.py'
+
+      - name: Get what was added before, and the page views
+        run: |
+          mkdir state views
+          if git fetch --depth=1 origin trade-words; then
+            git archive FETCH_HEAD | tar -x -C state
+          fi
+          if git fetch --depth=1 origin new-words; then
+            git archive FETCH_HEAD | tar -x -C views
+          fi
+
+      - name: Make the file
+        env:
+          REFRESH: ${{ github.event_name != 'push' && '--refresh' || '' }}
+        run: |
+          python scripts/trade_words.py --lexicon data/feixue --state state --days views/days $REFRESH \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trade-words
+          path: state/*.tsv
+
+      - name: Publish the file
+        if: github.event_name != 'workflow_dispatch' || inputs.publish
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cp lexicon-updates/trade-branch-readme.md state/README.md
+          cd state
+          git init --quiet --initial-branch=trade-words
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet -m "chore: trade words of $(date -u +%F)"
+          git push --quiet --force "https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git" trade-words

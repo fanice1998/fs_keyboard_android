@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.settings
 
 import android.app.Activity
-import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -22,16 +21,23 @@ import com.fskeyboard.ime.otp.MailOtpListener
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
 import java.text.NumberFormat
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** Whether the right word is offered. */
-internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
+internal class PickScreen(
+    activity: Activity,
+    prefs: KeyboardPreferences,
+    onBack: () -> Unit,
+    openTrades: () -> Unit,
+) : SettingsScreen(activity, prefs) {
     override val view = pageOf(SettingsCategory.PICK, R.id.page_pick, onBack)
+    private lateinit var trades: SettingsLink
     private val newWords = NewWords(activity)
     private lateinit var newWordsSwitch: Switch
 
     init {
+        view.section(0) {
+            card { trades = link(R.id.trades_row, 0, R.string.trades_title) { openTrades() } }
+        }
         view.section(R.string.settings_group_correct) {
             card {
                 switch(
@@ -72,9 +78,18 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
                 }
             }
         }
+        showTrades()
     }
 
-    override fun onShown() = showNewWords()
+    override fun onShown() {
+        showTrades()
+        showNewWords()
+    }
+
+    private fun showTrades() {
+        val on = prefs.trades()
+        trades.summary = if (on.isEmpty()) s(R.string.trades_row_none) else s(R.string.trades_on, tradeNames(activity, on))
+    }
 
     private fun updateNewWords() = newWords.maybeUpdate {
         Feixue.newWordsChanged()
@@ -85,16 +100,10 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
     private fun showNewWords() {
         Thread {
             val list = newWords.list() ?: return@Thread
-            val note = s(R.string.new_words_summary_have, NumberFormat.getIntegerInstance().format(list.size), dayOf(list.date))
+            val note = s(R.string.new_words_summary_have, NumberFormat.getIntegerInstance().format(list.size), SettingsKit.day(activity, list.date))
             activity.runOnUiThread { newWordsSwitch.text = SettingsKit.nameAndNote(activity, s(R.string.new_words_switch), note) }
         }.start()
     }
-
-    private fun dayOf(date: LocalDate): String = DateUtils.formatDateTime(
-        activity,
-        date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR,
-    )
 }
 
 /** What saves a few taps: the clipboard, codes, and the shortcuts on the English keys. */
