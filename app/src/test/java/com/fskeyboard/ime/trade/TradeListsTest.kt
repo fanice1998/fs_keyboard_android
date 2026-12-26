@@ -56,6 +56,7 @@ class TradeListsTest {
             assertTrue(trade.name, words.all { it.chance < 0.01 })
         }
         assertTrue(english.getValue(Trade.IT).map { it.text }.containsAll(listOf("GitHub", "Kubernetes", "PostgreSQL", "API")))
+        assertTrue(english.getValue(Trade.ENGINEERING).map { it.text }.containsAll(listOf("CNC", "torque", "SolidWorks")))
     }
 
     @Test
@@ -65,6 +66,11 @@ class TradeListsTest {
             Trade.FINANCE to listOf("會計", "攤銷", "授信", "應收帳款", "損益表"),
             Trade.SALES to listOf("甄選", "面談", "轉換率", "目標受眾", "競品分析"),
             Trade.COMPANIES to listOf("思科", "台積電", "聯發科技", "台達電子"),
+            Trade.MEDICINE to listOf("黃疸", "點滴", "衛教", "插管", "血氧"),
+            Trade.LAW to listOf("送達", "假扣押", "存證信函", "函覆", "抗告"),
+            Trade.DESIGN to listOf("焦距", "去背", "出血", "字體", "調色"),
+            Trade.ENGINEERING to listOf("鋼筋", "公差", "模板", "治具", "放樣"),
+            Trade.GAMES to listOf("前代", "副本", "抽卡", "番外篇", "鬼滅之刃"),
         )
         for ((trade, wanted) in some) {
             val there = lists.getValue(trade).map { it.text }.toSet()

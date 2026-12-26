@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.trade
 
 import com.fskeyboard.ime.decoder.ReadingTrie
+import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.decoder.WordTable
 import java.io.File
 
@@ -8,25 +9,28 @@ import java.io.File
 internal data class TradeSign(val trade: Trade, val word: Int)
 
 /**
- * The words that tell which work somebody does: in the list of one trade alone, and not common elsewhere. A word like
- * 模型 is in several lists and 檔案 is typed by everybody, so neither says anything.
+ * The words that tell which work somebody does: in the list of one trade alone, not common elsewhere, and far more
+ * common in the trade. A word like 模型 is in several lists, 檔案 is typed by everybody, and 翻身 is no more common in
+ * a hospital, so none of them says anything.
  */
-internal class TradeSigns(lists: Map<Trade, Collection<String>>, private val everyday: WordTable) {
+internal class TradeSigns(lists: Map<Trade, Collection<TradeWord>>, private val everyday: WordTable) {
     private val trades = HashMap<Int, Trade>()
 
     init {
         val seen = HashSet<Int>()
         for ((trade, words) in lists) {
             for (word in words) {
-                val number = word.hashCode()
+                val number = word.text.hashCode()
                 if (!seen.add(number)) trades.remove(number) else if (isTelling(word)) trades[number] = trade
             }
         }
     }
 
-    private fun isTelling(word: String): Boolean {
-        val id = everyday.find(word)
-        return id < 0 || everyday.chance(id) < COMMON
+    private fun isTelling(word: TradeWord): Boolean {
+        val id = everyday.find(word.text)
+        if (id < 0) return true
+        val chance = everyday.chance(id)
+        return chance < COMMON && word.chance >= chance * TIMES
     }
 
     /** The telling words in [text], read from left to right, always the longest word there is. */
@@ -50,6 +54,9 @@ internal class TradeSigns(lists: Map<Trade, Collection<String>>, private val eve
     companion object {
         /** From this P(word) on a word is everybody's: once in 100,000 words. */
         const val COMMON = 1e-5f
+
+        /** A word tells when it is so many times as common in the trade as elsewhere. */
+        const val TIMES = 10f
     }
 }
 

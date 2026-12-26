@@ -133,7 +133,8 @@ words, readings and numbers, and no sentence of any source.
   named. Terms were split, selected and given readings and chances.
 - Chinese Wikipedia (https://zh.wikipedia.org), CC BY-SA 4.0, by its authors:
   how often words, Chinese and English, occur in articles of each field, names
-  of articles, and names of companies. Converted to Taiwan's characters.
+  of articles, names of companies, and titles of games, anime and manga.
+  Converted to Taiwan's characters.
 - The Chinese interface texts of TypeScript, Apache Airflow, Apache Superset,
   Home Assistant and Node-RED (Apache License 2.0), Monaco Editor (MIT License,
   Copyright (c) 2016 - present Microsoft Corporation), Django (BSD 3-Clause,

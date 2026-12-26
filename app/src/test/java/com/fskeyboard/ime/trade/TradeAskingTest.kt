@@ -2,6 +2,7 @@ package com.fskeyboard.ime.trade
 
 import com.fskeyboard.ime.candidate.LearnedPart
 import com.fskeyboard.ime.candidate.clearLearned
+import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.decoder.WordPack
 import com.fskeyboard.ime.decoder.packOf
 import com.fskeyboard.ime.selection.DecoderContract.Word
@@ -28,8 +29,8 @@ class TradeAskingTest {
     private val letters = "甲乙丙丁戊己庚辛壬癸子丑"
     private val signs = TradeSigns(
         mapOf(
-            Trade.IT to letters.map { "資$it" },
-            Trade.FINANCE to letters.map { "金$it" },
+            Trade.IT to letters.map { TradeWord("資$it", listOf("ㄗ", "ㄚ"), 1e-4f) },
+            Trade.FINANCE to letters.map { TradeWord("金$it", listOf("ㄐㄧㄣ", "ㄚ"), 1e-4f) },
         ),
         WordPack(packOf(Words(listOf(Word("一", "ㄧ")), mapOf("一" to 1e-3)))).words,
     )

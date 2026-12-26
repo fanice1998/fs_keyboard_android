@@ -432,6 +432,16 @@
     <string name="trade_biz_short">業務</string>
     <string name="trade_co">公司名稱</string>
     <string name="trade_co_short">公司</string>
+    <string name="trade_med">醫療護理</string>
+    <string name="trade_med_short">醫療</string>
+    <string name="trade_law">法律行政</string>
+    <string name="trade_law_short">法律</string>
+    <string name="trade_des">設計影音</string>
+    <string name="trade_des_short">設計</string>
+    <string name="trade_eng">工程製造</string>
+    <string name="trade_eng_short">工程</string>
+    <string name="trade_game">遊戲動漫</string>
+    <string name="trade_game_short">遊戲</string>
     <string name="trade_words">約 %1$s 個詞</string>
     <string name="trades_group_try">試試看</string>
     <string name="trades_group_lists">詞表</string>
@@ -477,7 +487,7 @@
     <string name="trades_source_naer">國家教育研究院 樂詞網</string>
     <string name="trades_source_naer_note">中英對照的學術名詞。網站公告可以自由利用，要註明出處。</string>
     <string name="trades_source_wiki">中文維基百科</string>
-    <string name="trades_source_wiki_note">看哪些詞常在哪一行出現，也用了條目的名稱。CC BY-SA 4.0，改過的詞表也用同樣的授權分享。</string>
+    <string name="trades_source_wiki_note">看哪些詞常在哪一行出現，也用了條目、遊戲和動漫作品的名稱。CC BY-SA 4.0，改過的詞表也用同樣的授權分享。</string>
     <string name="trades_source_apps">開源軟體的中文介面</string>
     <string name="trades_source_apps_note">TypeScript、Monaco Editor、Node-RED、Airflow、Superset、Home Assistant、Django、JupyterLab。Apache 2.0、MIT、BSD。</string>
     <string name="trades_source_companies">維基百科的公司條目</string>
@@ -498,7 +508,7 @@
     <string name="own_words_failed">這個檔案打不開，或是太大。</string>
     <string name="trades_group_ours">我們做了什麼</string>
     <string name="trades_ours">算出來，再補一些</string>
-    <string name="trades_ours_note">從這些資料算出每一類常見的詞，配上往前多少，也自己補了幾百個工作上常用的詞。詞表裡只有詞，沒有原文。詞表本身用 CC BY-SA 4.0 分享。</string>
+    <string name="trades_ours_note">從這些資料算出每一類常見的詞，配上往前多少，也自己補了一兩千個工作上常用的詞。詞表裡只有詞，沒有原文。詞表本身用 CC BY-SA 4.0 分享。</string>
     <string name="key_latency_label">按鍵反應時間</string>
     <string name="key_latency_value">最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，很慢 %4$.0f，最慢 %5$.0f。</string>
     <string name="text_model_latency_value">會意在背景重排，最近 %1$d 次：一般 %2$.0f 毫秒，偏慢 %3$.0f，最慢 %4$.0f。</string>
@@ -778,7 +788,7 @@
     <string name="privacy_new_words">每天的新詞（GitHub）</string>
     <string name="privacy_new_words_note">打開鍵盤時，會從 GitHub 下載新詞清單，大約一天一次，測試版也會。每個人下載的都是同一份。GitHub 會看到你的 IP 位址，看不到手機型號和你打的字。在「選字」關掉「每天更新新詞」，就不會下載。</string>
     <string name="privacy_trade_words">行業用詞的詞表（GitHub）</string>
-    <string name="privacy_trade_words_note">開著「行業用詞」任何一類時，打開鍵盤會向 GitHub 問有沒有新的詞表，大約一週一次，有新的才下載。每個人下載的都是同一份，四類都在裡面，所以看不出你開了哪一類。GitHub 會看到你的 IP 位址，看不到手機型號和你打的字。在「行業用詞」關掉「每個月自動更新」，就不會下載。</string>
+    <string name="privacy_trade_words_note">開著「行業用詞」任何一類時，打開鍵盤會向 GitHub 問有沒有新的詞表，大約一週一次，有新的才下載。每個人下載的都是同一份，每一類都在裡面，所以看不出你開了哪一類。GitHub 會看到你的 IP 位址，看不到手機型號和你打的字。在「行業用詞」關掉「每個月自動更新」，就不會下載。</string>
     <string name="privacy_permissions">權限</string>
     <string name="privacy_permissions_note">網路用在上面列的下載、檢查更新和使用統計。麥克風只用在語音輸入。安裝 App 的權限只用在安裝新版本。都可以在系統設定裡看到，麥克風和安裝可以收回。開機啟動、查看網路狀態這幾個權限是手寫辨識的程式庫帶進來的。</string>
     <string name="privacy_contact">聯絡方式</string>

@@ -29,6 +29,11 @@
     <item name="trade_switch_fin" type="id" />
     <item name="trade_switch_biz" type="id" />
     <item name="trade_switch_co" type="id" />
+    <item name="trade_switch_med" type="id" />
+    <item name="trade_switch_law" type="id" />
+    <item name="trade_switch_des" type="id" />
+    <item name="trade_switch_eng" type="id" />
+    <item name="trade_switch_game" type="id" />
     <item name="trade_on_switch" type="id" />
     <item name="trade_strength_choice" type="id" />
     <item name="trade_find" type="id" />

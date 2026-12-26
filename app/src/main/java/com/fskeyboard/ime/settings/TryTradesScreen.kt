@@ -113,21 +113,30 @@ internal class TryTradesScreen(activity: Activity, prefs: KeyboardPreferences, o
             setPadding(pad, pad, pad, pad)
         }
         card.addView(said, SettingsKit.fullWidth())
-        val row = LinearLayout(activity)
-        for (trade in Trade.entries) {
-            val toggle = TradeToggle(activity, trade, low = landscape).apply { setOnClickListener { turn(trade) } }
-            toggles[trade] = toggle
-            row.addView(toggle, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { if (trade.ordinal > 0) marginStart = activity.dp(8) })
+        val rows = SettingsKit.column(activity)
+        val gap = activity.dp(6)
+        // On its side the phone shows only one row above the keyboard.
+        val oneRow = landscape && activity.resources.configuration.screenWidthDp >= WIDE_DP
+        val inARow = if (oneRow) Trade.entries.size else IN_A_ROW
+        for (trades in Trade.entries.chunked(inARow)) {
+            val row = LinearLayout(activity)
+            for (at in 0 until inARow) {
+                val trade = trades.getOrNull(at)
+                val button = if (trade == null) View(activity) else TradeToggle(activity, trade, low = landscape).apply { setOnClickListener { turn(trade) } }
+                if (trade != null) toggles[trade] = button as TradeToggle
+                row.addView(button, LinearLayout.LayoutParams(0, MATCH_PARENT, 1f).apply { setMargins(gap / 2, gap / 2, gap / 2, gap / 2) })
+            }
+            rows.addView(row, SettingsKit.fullWidth())
         }
         // Next to the keyboard in portrait. In landscape only the top of the card is sure to be in view.
-        card.addView(row, if (landscape) 0 else 1, SettingsKit.fullWidth())
+        card.addView(rows, if (landscape) 0 else 1, SettingsKit.fullWidth())
         val edge = activity.dp(SettingsKit.EDGE_DP)
         val all: LinearLayout
         if (landscape) {
             // The keyboard leaves little height there, so the buttons stand beside the field.
             all = LinearLayout(activity)
             all.addView(column, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            all.addView(card, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = edge })
+            all.addView(card, LinearLayout.LayoutParams(0, WRAP_CONTENT, if (oneRow) 1.8f else 1f).apply { marginStart = edge })
         } else {
             all = column
             // What is left of the page stays empty, so the buttons are next to the words they move.
@@ -264,6 +273,10 @@ internal class TryTradesScreen(activity: Activity, prefs: KeyboardPreferences, o
         hints().ask(reading, prefs.trades()) { trade -> toggles.getValue(trade).moves = true }
     }
 }
+
+/** Two characters fit a fifth of a phone's width, and two rows leave room for the field above the keyboard. */
+private const val IN_A_ROW = 5
+private const val WIDE_DP = 740
 
 /** A trade to turn on and off. While it is off, a dot can say that it would change the first word. A [low] one has no picture. */
 internal class TradeToggle(context: Context, trade: Trade, low: Boolean = false) : LinearLayout(context) {

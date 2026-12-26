@@ -100,7 +100,7 @@ internal class TradeAsking(
         private const val MOST_CHARS = 5000
 
         private fun packaged(app: Context) = TradeSigns(
-            TradeLists(app).read(Trade.entries).mapValues { (_, words) -> words.map { it.text } },
+            TradeLists(app).read(Trade.entries),
             WordPack(Feixue.data(app).pack()).words,
         )
     }
