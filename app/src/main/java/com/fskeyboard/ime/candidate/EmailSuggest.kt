@@ -2,6 +2,8 @@ package com.fskeyboard.ime.candidate
 
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
+import com.fskeyboard.ime.field.FieldLabel
+import com.fskeyboard.ime.field.FieldLabels
 
 internal class EmailSuggest {
     private val userDomainFrequency = HashMap<String, Int>()
@@ -13,7 +15,8 @@ internal class EmailSuggest {
         if (clazz != InputType.TYPE_CLASS_TEXT) return false
         val variation = info.inputType and InputType.TYPE_MASK_VARIATION
         return variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS ||
-            variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS ||
+            FieldLabels.of(info) == FieldLabel.EMAIL
     }
 
     fun hasEmailContext(beforeCursor: String, info: EditorInfo?): Boolean {

@@ -87,8 +87,9 @@ class PrivateFieldTest {
         root.deleteRecursively()
     }
 
-    private fun enter(inputType: Int, imeOptions: Int = 0) {
+    private fun enter(inputType: Int, imeOptions: Int = 0, hint: String? = null) {
         info = EditorInfo().apply {
+            hintText = hint
             this.inputType = inputType
             this.imeOptions = imeOptions
         }
@@ -119,6 +120,19 @@ class PrivateFieldTest {
     fun aPasswordIsNotKept() {
         for (inputType in passwords) {
             enter(inputType)
+            type("hunter42!")
+            assertEquals("hunter42!", field.toString())
+        }
+        val kept = stored()
+        assertFalse(kept, kept.contains("hunter", ignoreCase = true))
+        assertFalse(kept, kept.contains("42"))
+    }
+
+    /** The type says plain text, only the words beside the field say what it is. */
+    @Test
+    fun aFieldCalledPasswordOrCardNumberIsNotKept() {
+        for (hint in listOf("密碼", "Password", "身分證字號", "Card number", "驗證碼")) {
+            enter(text, hint = hint)
             type("hunter42!")
             assertEquals("hunter42!", field.toString())
         }
