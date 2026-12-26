@@ -413,8 +413,8 @@
     <string name="unused_habit_summary">同一個詞出現二十次都沒選，就不再優先。</string>
     <string name="settings_group_new_words">最近的新詞</string>
     <string name="new_words_switch">每天更新新詞</string>
-    <string name="new_words_summary">人名、作品和大家最近在查的詞，每天下載一次。</string>
-    <string name="new_words_summary_have">人名、作品和大家最近在查的詞，每天下載一次。現在有 %1$s 個，%2$s更新。</string>
+    <string name="new_words_summary">人名、作品和最近常查的詞，每天下載一次。</string>
+    <string name="new_words_summary_have">人名、作品和最近常查的詞。%2$s更新，共 %1$s 個。</string>
     <string name="next_words_context_switch">看前文猜下一個詞</string>
     <string name="next_words_context_summary">打完一段後，建議的詞會照前面寫的內容來猜，出現後可能稍微換一下。</string>
     <string name="key_latency_label">按鍵反應時間</string>

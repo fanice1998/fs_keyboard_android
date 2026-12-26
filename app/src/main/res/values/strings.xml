@@ -421,7 +421,7 @@
     <string name="settings_group_new_words">New words</string>
     <string name="new_words_switch">Get new words every day</string>
     <string name="new_words_summary">Names, shows and other words people have been looking up. Downloaded once a day.</string>
-    <string name="new_words_summary_have">Names, shows and other words people have been looking up. Downloaded once a day. You have %1$s words, updated %2$s.</string>
+    <string name="new_words_summary_have">Names, shows and other words people have been looking up. Updated %2$s, %1$s words.</string>
     <string name="next_words_context_switch">Guess the next word from what I wrote</string>
     <string name="next_words_context_summary">After you finish a phrase, the suggested words follow the text before it. They may change a moment after they show.</string>
     <string name="key_latency_label">Key response time</string>
