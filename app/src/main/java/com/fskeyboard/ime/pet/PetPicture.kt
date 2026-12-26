@@ -37,13 +37,13 @@ internal class PetPicture(private val pet: KeyboardPet) {
         val wide = ceil(width * pixels).toInt()
         val high = ceil(height * pixels).toInt()
         val at = floor(pose.seconds * HOMES_PER_SECOND) / HOMES_PER_SECOND
-        val look = listOf(wide, high, pose.night, at)
+        val look = listOf(wide, high, pose.night, pose.coat, pose.look, at)
         val old = home?.takeIf { it.width == wide && it.height == high }
         val now = old ?: Bitmap.createBitmap(wide, high, Bitmap.Config.ARGB_8888)
         if (old == null || look != homeLook) {
             val into = Canvas(now)
             into.scale(pixels, pixels)
-            painter.drawHome(into, width, height, pose.night, at)
+            painter.drawHome(into, width, height, pose.copy(seconds = at))
             home = now
             homeLook = look
         }
@@ -70,7 +70,7 @@ internal class PetPicture(private val pet: KeyboardPet) {
     private fun drawPet(canvas: Canvas, shot: PetMotion.Shot) {
         val saved = canvas.save()
         canvas.translate(shot.x, shot.y)
-        canvas.scale(shot.facing * shot.swell * shot.stretch, shot.swell / shot.stretch)
+        canvas.scale(shot.swell * shot.stretch, shot.swell / shot.stretch)
         if (shot.white > 0.02f) {
             val left = 1f - shot.white
             val add = shot.white * 255f
@@ -104,13 +104,14 @@ internal class PetPicture(private val pet: KeyboardPet) {
     }
 
     /** [stage] of the pet as large as it fits into [width] by [height], in front of its home. */
-    fun drawPortrait(canvas: Canvas, width: Float, height: Float, stage: Int, coat: Int, night: Boolean, share: Float = 0.86f) {
-        painter.drawHome(canvas, width, height, night, 1f)
+    fun drawPortrait(canvas: Canvas, width: Float, height: Float, stage: Int, coat: Int, night: Boolean, look: Int = 0, share: Float = 0.86f) {
+        val pose = PetPose(seconds = 1.3f, night = night, coat = coat, look = if (stage >= PetGrowth.LOOK_STAGE) look else 0)
+        painter.drawHome(canvas, width, height, pose.copy(seconds = 1f))
         val size = min(width * share / (pet.halfWidths[stage] * 2f), height * share / pet.heights[stage])
         val saved = canvas.save()
         canvas.translate(width / 2f, if (pet.swims) height / 2f + pet.heights[stage] * size / 2f else height * 0.95f)
         canvas.scale(size, size)
-        painter.draw(canvas, stage, PetPose(seconds = 1.3f, night = night, coat = coat))
+        painter.draw(canvas, stage, pose)
         canvas.restoreToCount(saved)
     }
 

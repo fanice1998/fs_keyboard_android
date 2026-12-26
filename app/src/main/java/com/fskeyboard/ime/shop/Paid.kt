@@ -116,6 +116,9 @@ internal object Paid {
             return tester.buyerView
         }
 
+    /** A test build outside of the buyer's view, where nothing has to be typed for either. */
+    val testing: Boolean get() = shelf?.counter?.tester?.buyerView == false
+
     /** Whether the settings have the shop. */
     val hasShop: Boolean get() = buying && shelf?.goods?.isNotEmpty() == true
 

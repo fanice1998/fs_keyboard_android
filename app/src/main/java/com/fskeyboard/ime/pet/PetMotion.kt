@@ -3,6 +3,7 @@ package com.fskeyboard.ime.pet
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sign
 import kotlin.math.sin
@@ -31,9 +32,18 @@ internal class PetMotion(private val pet: KeyboardPet) {
     private var x = Float.NaN
     private var going = 0f
 
-    /** 1 looking right, -1 looking left, and what is between while it turns. */
-    private var side = 1f
-    private var facing = 1f
+    /** Where it wants to look, 0 to the right and 1 to the left. */
+    private var side = 0f
+
+    /** The turn itself. The head goes after it, the body after the head and the tail after the body. */
+    private var turn = 0f
+    private var head = 0f
+    private var body = 0f
+    private var tail = 0f
+
+    /** How fast the body turns, as a share of its walk: its feet have to move for that too. */
+    private var shuffle = 0f
+    private var asleep = 1f
 
     /** What one picture shows. */
     data class Shot(
@@ -42,7 +52,6 @@ internal class PetMotion(private val pet: KeyboardPet) {
         /** The middle of its lower edge on the key. */
         val x: Float,
         val y: Float,
-        val facing: Float,
         /** How much bigger than itself it is just now, and how much wider and lower. */
         val swell: Float,
         val stretch: Float,
@@ -91,26 +100,55 @@ internal class PetMotion(private val pet: KeyboardPet) {
     /** Moves on by [dt] seconds to [now]. True while something is not at rest yet. */
     fun step(now: Long, dt: Float, keyWidth: Float): Boolean {
         val awake = awake(now)
-        if (awake && moves) seconds += dt
+        asleep = when {
+            !moves -> if (awake) 0f else 1f
+            awake -> max(0f, asleep - dt * WAKE)
+            else -> min(1f, asleep + dt * DOZE)
+        }
+        if ((awake || asleep < 1f) && moves) seconds += dt
         val home = homeX(keyWidth)
         if (x.isNaN() || !moves) x = home
         val way = home - x
         var pull = 0f
         if (abs(way) < 0.4f) {
             x = home
+        } else if (abs(way) > 5f && abs(side(way) - body) > 0.6f) {
+            // It turns around before it goes.
+            pull = sign(way) * 0.13f
         } else {
             x += way * (1f - exp(-dt * WALK))
             pull = sign(way) * min(1f, abs(way) / 16f)
         }
-        if (abs(pull) > 0.12f) side = sign(pull)
+        if (abs(pull) > 0.12f) side = side(pull)
         going = if (moves) going + (abs(pull) - going) * (1f - exp(-dt * 8f)) else 0f
         if (going < 0.01f) going = 0f
-        val turn = side - facing
-        facing = if (abs(turn) < 0.02f || !moves) side else facing + sign(turn) * min(abs(turn), dt * TURN)
-        return awake || pull != 0f || facing != side || now - grownAt in 0 until GROW_MS || now - hoppedAt in 0 until HOP_MS
+        val turning = turnAround(dt)
+        return awake || asleep < 1f || pull != 0f || turning || now - grownAt in 0 until GROW_MS || now - hoppedAt in 0 until HOP_MS
     }
 
-    fun shot(now: Long, keyWidth: Float, night: Boolean, coat: Int): Shot {
+    private fun side(way: Float) = if (way < 0f) 1f else 0f
+
+    /** True until everything looks where it should. */
+    private fun turnAround(dt: Float): Boolean {
+        val left = maxOf(abs(side - head), abs(side - body), abs(side - tail), abs(side - turn))
+        if (left < 0.004f || !moves) {
+            turn = side
+            head = side
+            body = side
+            tail = side
+            shuffle = 0f
+            return false
+        }
+        turn += (side - turn).coerceIn(-dt * TURN, dt * TURN)
+        head += (turn - head) * (1f - exp(-dt * HEAD))
+        val before = body
+        body += (head - body) * (1f - exp(-dt * BODY))
+        tail += (body - tail) * (1f - exp(-dt * TAIL))
+        shuffle = min(1f, abs(body - before) / dt * 0.4f)
+        return true
+    }
+
+    fun shot(now: Long, keyWidth: Float, night: Boolean, coat: Int, look: Int = 0): Shot {
         val grow = if (moves) ((now - grownAt).toFloat() / GROW_MS).coerceIn(0f, 1f) else 1f
         val growing = grow < 1f
         val eating = (1f - abs(now - bitAt - BITE_MS) / BITE_MS.toFloat()).coerceIn(0f, 1f)
@@ -126,14 +164,18 @@ internal class PetMotion(private val pet: KeyboardPet) {
                 seconds = seconds,
                 night = night,
                 coat = coat,
-                going = going,
+                going = min(1f, going + shuffle),
                 eating = eating,
-                eyesShut = !awake || moves && now % BLINK_EVERY_MS < BLINK_MS,
+                eyesShut = asleep > 0.45f || moves && now % BLINK_EVERY_MS < BLINK_MS,
                 glad = awake && now - hoppedAt in 0 until GLAD_MS,
+                look = if (shown >= PetGrowth.LOOK_STAGE) look else 0,
+                headTurn = head,
+                bodyTurn = body,
+                tailTurn = tail,
+                asleep = asleep,
             ),
             x = if (x.isNaN()) homeX(keyWidth) else x,
             y = y - step - up,
-            facing = facing,
             swell = if (growing) 1f + sin(grow * PI.toFloat()) * 0.22f else 1f,
             stretch = 1f + eating * 0.07f,
             white = if (growing) 1f - abs(grow - 0.5f) * 2f else 0f,
@@ -165,7 +207,14 @@ internal class PetMotion(private val pet: KeyboardPet) {
         private const val BLINK_EVERY_MS = 3_900L
         private const val BLINK_MS = 130L
         private const val WALK = 4.6f
-        private const val TURN = 5.5f
+
+        /** What the turn, the head, the body and the tail do in a second. */
+        private const val TURN = 4.6f
+        private const val HEAD = 17f
+        private const val BODY = 9.5f
+        private const val TAIL = 7f
+        private const val DOZE = 1.3f
+        private const val WAKE = 4f
         private const val LONG_AGO = -1_000_000_000L
     }
 }

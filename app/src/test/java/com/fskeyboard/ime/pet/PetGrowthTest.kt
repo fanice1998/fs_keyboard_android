@@ -3,6 +3,7 @@ package com.fskeyboard.ime.pet
 import android.content.Context
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.settings.KeyboardPreferences
+import com.fskeyboard.ime.shop.FakeShelf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,13 @@ class PetGrowthTest {
     private val fish = PlainPet("fish")
     private val bird = PlainPet("bird", swims = false)
 
+    private var shelf: FakeShelf? = null
+
+    /** A test build with things to sell has every coat, look and pet at once. A buyer has to type for them. */
+    private fun likeABuyer() {
+        shelf = FakeShelf()
+    }
+
     @Before
     fun setUp() {
         Pets.forTests = listOf(fish, bird)
@@ -29,6 +37,7 @@ class PetGrowthTest {
 
     @After
     fun tearDown() {
+        shelf?.close()
         Pets.forTests = null
     }
 
@@ -84,6 +93,7 @@ class PetGrowthTest {
 
     @Test
     fun aCoatHasToBeGrownInto() {
+        likeABuyer()
         val keeper = PetKeeper(getApplication())
         keeper.wear(fish, 1)
         assertEquals(0, keeper.coat(fish))
@@ -120,7 +130,78 @@ class PetGrowthTest {
         run(60_000)
         assertEquals(asleep, motion.shot(now, 147f, false, 0))
         motion.stir(now)
-        assertFalse(motion.shot(now + 1_000, 147f, false, 0).pose.eyesShut && motion.shot(now + 1_500, 147f, false, 0).pose.eyesShut)
+        run(500)
+        assertFalse("awake again", motion.shot(now, 147f, false, 0).pose.eyesShut && motion.shot(now + 500, 147f, false, 0).pose.eyesShut)
+    }
+
+    @Test
+    fun itTurnsAroundOnePartAfterTheOther() {
+        val motion = PetMotion(fish)
+        motion.startAt(2)
+        motion.stir(0)
+        motion.lookTo(1f)
+        var now = 0L
+        fun frame(): PetMotion.Shot { now += 16; motion.step(now, 0.016f, 147f); return motion.shot(now, 147f, false, 0) }
+        repeat(100) { frame() }
+        val before = motion.shot(now, 147f, false, 0)
+        assertEquals("it looks to the right", 0f, before.pose.tailTurn, 0f)
+        motion.stir(now)
+        motion.lookTo(0f)
+        val turning = List(90) { frame() }
+        assertTrue("the head first, the tail last", turning.all { it.pose.headTurn >= it.pose.bodyTurn && it.pose.bodyTurn >= it.pose.tailTurn })
+        assertTrue("it is seen from the front on the way", turning.any { it.pose.bodyTurn in 0.4f..0.6f })
+        val half = turning.first { it.pose.bodyTurn > 0.4f }
+        assertTrue("and does not walk before it has turned", before.x - half.x < 1f)
+        val steps = turning.zipWithNext { a, b -> b.pose.bodyTurn - a.pose.bodyTurn }
+        assertTrue("without a jump", steps.all { it < 0.12f })
+        assertEquals("then it looks to the left", 1f, turning.last().pose.tailTurn, 0.01f)
+        assertTrue("and has gone there", turning.last().x < before.x - 20f)
+    }
+
+    @Test
+    fun itFallsAsleepSlowly() {
+        val motion = PetMotion(fish)
+        motion.startAt(2)
+        motion.stir(0)
+        motion.step(33, 0.033f, 147f)
+        motion.step(66, 0.4f, 147f)
+        assertEquals(0f, motion.shot(66, 147f, false, 0).pose.asleep, 0f)
+        motion.step(9_000, 0.4f, 147f)
+        assertEquals(0.52f, motion.shot(9_000, 147f, false, 0).pose.asleep, 0.01f)
+        motion.step(9_400, 0.4f, 147f)
+        assertEquals(1f, motion.shot(9_400, 147f, false, 0).pose.asleep, 0f)
+    }
+
+    @Test
+    fun aLookIsForAPetThatIsBigEnough() {
+        likeABuyer()
+        val dressed = PlainPet("cat", looks = List(3) { R.string.pet_looks })
+        Pets.forTests = listOf(dressed)
+        val keeper = PetKeeper(getApplication())
+        keeper.dress(dressed, 2)
+        assertEquals("not enough typed yet", 0, keeper.look(dressed))
+        keeper.feed(dressed, 25_000)
+        assertEquals(2, keeper.look(dressed))
+        assertEquals("a pet without looks wears none", 0, keeper.look(fish))
+        val motion = PetMotion(dressed)
+        motion.startAt(1)
+        assertEquals(0, motion.shot(0, 147f, false, 0, 2).pose.look)
+        motion.startAt(2)
+        assertEquals(2, motion.shot(0, 147f, false, 0, 2).pose.look)
+    }
+
+    @Test
+    fun aRarePetComesWhenEnoughWasTypedForAll() {
+        likeABuyer()
+        val rare = PlainPet("rare", comesAt = 100)
+        Pets.forTests = listOf(fish, bird, rare)
+        val keeper = PetKeeper(getApplication())
+        assertTrue(keeper.hasCome(fish))
+        keeper.feed(fish, 60)
+        assertFalse(keeper.hasCome(rare))
+        keeper.feed(bird, 40)
+        assertTrue(keeper.hasCome(rare))
+        assertEquals(100, keeper.total())
     }
 
     @Test
@@ -156,7 +237,12 @@ class PetGrowthTest {
 }
 
 /** The project has no pet of its own, so a plain one stands in for them: a red box in front of a blue one. */
-internal class PlainPet(override val id: String, override val swims: Boolean = true) : KeyboardPet {
+internal class PlainPet(
+    override val id: String,
+    override val swims: Boolean = true,
+    override val looks: List<Int> = emptyList(),
+    override val comesAt: Int = 0,
+) : KeyboardPet {
     override val title = R.string.pet_home
     override val stages = List(PetGrowth.STAGES) { R.string.pet_none }
     override val coats = List(PetGrowth.COATS) { R.string.pet_coats }
@@ -173,7 +259,7 @@ internal class PlainPet(override val id: String, override val swims: Boolean = t
             canvas.drawRect(-halfWidths[stage], -heights[stage], halfWidths[stage], 0f, paint)
         }
 
-        override fun drawHome(canvas: android.graphics.Canvas, width: Float, height: Float, night: Boolean, seconds: Float) {
+        override fun drawHome(canvas: android.graphics.Canvas, width: Float, height: Float, pose: PetPose) {
             paint.color = HOME
             canvas.drawRect(0f, 0f, width, height, paint)
         }

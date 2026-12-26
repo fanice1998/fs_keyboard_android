@@ -5,8 +5,14 @@ internal object PetGrowth {
     private val STAGE_AT = intArrayOf(0, 50, 1_000, 5_000, 20_000)
     private val COAT_AT = intArrayOf(0, 5_000, 20_000, 30_000)
 
+    private val LOOK_AT = intArrayOf(0, 10_000, 25_000)
+
     val STAGES = STAGE_AT.size
     val COATS = COAT_AT.size
+    val LOOKS = LOOK_AT.size
+
+    /** The first stage that is big enough to wear something. */
+    const val LOOK_STAGE = 2
 
     /** The characters that [stage] starts at. */
     fun stageAt(stage: Int): Int = STAGE_AT[stage]
@@ -14,9 +20,14 @@ internal object PetGrowth {
     /** The characters that [coat] is given at. */
     fun coatAt(coat: Int): Int = COAT_AT[coat]
 
+    /** The characters that [look] is given at. */
+    fun lookAt(look: Int): Int = LOOK_AT[look]
+
     fun stageOf(count: Int): Int = STAGE_AT.indexOfLast { count >= it }.coerceAtLeast(0)
 
     fun hasCoat(coat: Int, count: Int): Boolean = coat in COAT_AT.indices && count >= COAT_AT[coat]
+
+    fun hasLook(look: Int, count: Int): Boolean = look in LOOK_AT.indices && count >= LOOK_AT[look]
 
     /** How far [count] is from its stage to the next, from 0 to 1. 1 when there is no next. */
     fun progress(count: Int): Float {
