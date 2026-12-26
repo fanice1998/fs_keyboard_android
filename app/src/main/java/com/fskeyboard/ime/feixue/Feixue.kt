@@ -17,6 +17,9 @@ internal object Feixue {
     private const val TAG = "FsKeyboard"
     private var shared: SharedDecoder? = null
 
+    /** Opens the words of the decoder that is open now again. */
+    private var reloadWords: () -> Unit = {}
+
     /** The decoder of one service. [onReady] runs once words can be asked for, each time they are opened. */
     fun attach(context: Context, onReady: () -> Unit): Decoder {
         val app = context.applicationContext
@@ -33,7 +36,11 @@ internal object Feixue {
 
     fun release() {
         shared?.release()
+        reloadWords = {}
     }
+
+    /** The new words have changed: another list came, or they were switched on or off. For the main thread. */
+    fun newWordsChanged() = reloadWords()
 
     private fun open(app: Context, onReady: () -> Unit): Decoder {
         val main = Handler(Looper.getMainLooper())
@@ -44,9 +51,12 @@ internal object Feixue {
         val files = FeixueAssets(
             app.assets,
             taught = { runCatching { TaughtWords.read(app.filesDir) }.onFailure(failed).getOrDefault(emptyList()) },
+            added = { runCatching { NewWords(app).words() }.onFailure(failed).getOrDefault(emptyList()) },
             guardOf = { name -> OpeningGuard(File(app.noBackupFilesDir, "$name-network-opening"), installed) },
         )
-        DecoderLoader(files, { main.post(it) }, failed, TextModelLatency.stats::add).load(decoder, onReady)
+        val loader = DecoderLoader(files, { main.post(it) }, failed, TextModelLatency.stats::add)
+        loader.load(decoder, onReady)
+        reloadWords = { loader.reloadWords(decoder) }
         return decoder
     }
 

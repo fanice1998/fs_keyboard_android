@@ -12,9 +12,11 @@ import kotlin.math.pow
  * are one byte. A row starts with its number of pairs (int) and, per block, the first id and
  * where the block begins, counted from the row (two ints). So a lookup skips to its block.
  *
+ * A word from [rows] on is not in the pack and has no row.
+ *
  * It keeps a buffer for the block it reads, so one instance belongs to one thread.
  */
-internal class PairTable(section: ByteBuffer) {
+internal class PairTable(section: ByteBuffer, private val rows: Int) {
     private val data = section.duplicate().order(section.order())
     private val block = ByteArray(BLOCK * MAX_PAIR_BYTES)
 
@@ -23,7 +25,7 @@ internal class PairTable(section: ByteBuffer) {
      * ones it has, the index in [wanted] goes to [hits] and the chance code to [codes]. Returns how many.
      */
     fun find(left: Int, wanted: IntArray, count: Int, hits: IntArray, codes: ByteArray): Int {
-        if (left < 0 || count == 0) return 0
+        if (left < 0 || left >= rows || count == 0) return 0
         val row = data.getInt(left * 4)
         val rowEnd = data.getInt(left * 4 + 4)
         if (row == rowEnd) return 0
@@ -76,7 +78,7 @@ internal class PairTable(section: ByteBuffer) {
 
     /** Calls [seen] with the words seen after [left] and their chance codes, by rising id: the [most] common words of the lexicon among them. */
     fun forCommonAfter(left: Int, most: Int, seen: (word: Int, code: Byte) -> Unit) {
-        if (left < 0) return
+        if (left < 0 || left >= rows) return
         val row = data.getInt(left * 4)
         val rowEnd = data.getInt(left * 4 + 4)
         if (row == rowEnd) return

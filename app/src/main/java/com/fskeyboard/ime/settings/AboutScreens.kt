@@ -60,6 +60,7 @@ internal object PrivacyText {
                 R.string.privacy_backup to R.string.privacy_backup_note,
                 R.string.privacy_voice to R.string.privacy_voice_note,
                 R.string.privacy_ink to R.string.privacy_ink_note,
+                R.string.privacy_new_words to R.string.privacy_new_words_note,
                 R.string.privacy_update to R.string.privacy_update_note,
                 R.string.report_title to R.string.privacy_report_note,
             ),
@@ -104,6 +105,7 @@ internal class LicencesScreen(
             card {
                 if (LicenceText.WORDS in here) {
                     text(R.string.licence_words, R.string.licence_words_note)
+                    text(R.string.licence_new_words, R.string.licence_new_words_note)
                     text(R.string.licence_select, R.string.licence_select_note)
                     text(R.string.licence_huiyi, R.string.licence_huiyi_note)
                 }

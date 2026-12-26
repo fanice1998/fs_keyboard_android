@@ -95,6 +95,13 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putString(KEY_COMPUTER_KEY_MAP, map.encode()).apply()
     }
 
+    /** Whether the list of new words is downloaded and used, see docs/new-words.md. */
+    fun newWordsEnabled(): Boolean = prefs.getBoolean(KEY_NEW_WORDS, true)
+
+    fun setNewWordsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_NEW_WORDS, enabled).apply()
+    }
+
     /** Whether 會意 orders the words offered after a finished text by the text in front. */
     fun nextWordsByContext(): Boolean = prefs.getBoolean(KEY_NEXT_WORDS_BY_CONTEXT, false)
 
@@ -535,6 +542,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_LATIN_TOP_NUMBER_ROW = "latin_top_number_row"
         const val KEY_COMPUTER_KEYS = "latin_computer_keys"
         const val KEY_COMPUTER_KEY_MAP = "latin_computer_key_map"
+        const val KEY_NEW_WORDS = "new_words_daily"
         const val KEY_NEXT_WORDS_BY_CONTEXT = "next_words_by_context"
         const val KEY_GLIDE_ZHUYIN = "glide_typing_zhuyin"
         const val KEY_GLIDE_ENGLISH = "glide_typing_english"

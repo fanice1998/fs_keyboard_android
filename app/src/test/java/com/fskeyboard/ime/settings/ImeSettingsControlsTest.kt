@@ -219,6 +219,7 @@ class ImeSettingsControlsTest {
             R.id.glide_english_switch to prefs::glideEnglish,
             R.id.glide_trail_switch to prefs::glideTrail,
             R.id.latin_computer_keys_switch to prefs::computerKeys,
+            R.id.new_words_switch to prefs::newWordsEnabled,
             R.id.unused_habit_switch to prefs::forgetUnusedPredictions,
             R.id.zhuyin_correction_switch to prefs::zhuyinCorrectionEnabled,
             R.id.zhuyin_sense_switch to prefs::senseByContextEnabled,

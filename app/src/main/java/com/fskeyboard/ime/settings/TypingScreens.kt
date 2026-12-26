@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.settings
 
 import android.app.Activity
+import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -10,6 +11,8 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.CLIP_SHOW_ALWAYS
 import com.fskeyboard.ime.candidate.CLIP_SHOW_CHOICES
+import com.fskeyboard.ime.feixue.Feixue
+import com.fskeyboard.ime.feixue.NewWords
 import com.fskeyboard.ime.glide.GlidePause
 import com.fskeyboard.ime.ink.InkLanguage
 import com.fskeyboard.ime.ink.InkModels
@@ -18,10 +21,15 @@ import com.fskeyboard.ime.otp.MailOtpAccess
 import com.fskeyboard.ime.otp.MailOtpListener
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
+import java.text.NumberFormat
+import java.time.LocalDate
+import java.time.ZoneId
 
 /** Whether the right word is offered. */
 internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack: () -> Unit) : SettingsScreen(activity, prefs) {
     override val view = pageOf(SettingsCategory.PICK, R.id.page_pick, onBack)
+    private val newWords = NewWords(activity)
+    private lateinit var newWordsSwitch: Switch
 
     init {
         view.section(R.string.settings_group_correct) {
@@ -33,6 +41,17 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
                 switch(
                     R.id.zhuyin_sense_switch, R.string.zhuyin_sense_switch, R.string.zhuyin_sense_summary, prefs.senseByContextEnabled(),
                 ) { prefs.setSenseByContextEnabled(it) }
+            }
+        }
+        view.section(R.string.settings_group_new_words) {
+            card {
+                newWordsSwitch = switch(
+                    R.id.new_words_switch, R.string.new_words_switch, R.string.new_words_summary, prefs.newWordsEnabled(),
+                ) { on ->
+                    prefs.setNewWordsEnabled(on)
+                    Feixue.newWordsChanged()
+                    if (on) updateNewWords()
+                }
             }
         }
         view.section(R.string.settings_group_order) {
@@ -54,6 +73,28 @@ internal class PickScreen(activity: Activity, prefs: KeyboardPreferences, onBack
             }
         }
     }
+
+    override fun onShown() = showNewWords()
+
+    private fun updateNewWords() = newWords.maybeUpdate {
+        Feixue.newWordsChanged()
+        showNewWords()
+    }
+
+    /** How many there are and from which day. The list is read from a file, so this comes a moment later. */
+    private fun showNewWords() {
+        Thread {
+            val list = newWords.list() ?: return@Thread
+            val note = s(R.string.new_words_summary_have, NumberFormat.getIntegerInstance().format(list.size), dayOf(list.date))
+            activity.runOnUiThread { newWordsSwitch.text = SettingsKit.nameAndNote(activity, s(R.string.new_words_switch), note) }
+        }.start()
+    }
+
+    private fun dayOf(date: LocalDate): String = DateUtils.formatDateTime(
+        activity,
+        date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR,
+    )
 }
 
 /** What saves a few taps: the clipboard, codes, and the shortcuts on the English keys. */

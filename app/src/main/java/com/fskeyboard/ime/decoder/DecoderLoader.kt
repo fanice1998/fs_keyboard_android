@@ -33,6 +33,9 @@ internal interface DecoderData {
 
     /** Words to fill short rows with that are not in the pack. */
     fun extraWords(): List<ExtraWord> = emptyList()
+
+    /** Words that came after the pack was made. They take part in everything. */
+    fun addedWords(): List<AddedWord> = emptyList()
 }
 
 /** The files in one [folder], under the names the tools give them. [rules] has the two rule tables. */
@@ -74,16 +77,15 @@ internal class DecoderLoader(
     /** How long 會意 took for a row, in nanoseconds. From its thread. */
     private val onTextRun: (Long) -> Unit = {},
 ) {
-    /** [onReady] runs on the editor's thread once words can be asked for. */
+    /** Counts the times the words were asked to open. For the editor's thread. */
+    private var asked = 0
+
+    /** [onReady] runs on the editor's thread once words can be asked for. Call it there too. */
     fun load(decoder: FeixueDecoder, onReady: () -> Unit = {}) {
+        val turn = ++asked
         thread(name = "fs-decoder-load", isDaemon = true) {
             try {
-                val pack = WordPack(data.pack())
-                val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
-                post(Runnable {
-                    decoder.open(engine) { SentenceEngine(WordPack(data.pack()), data.boosts(), data.extraWords()) }
-                    if (decoder.ready) onReady()
-                })
+                val pack = openWords(decoder, turn, onReady)
                 val reranker = Reranker(data.vocabulary(), WordProtection(pack, data.protections()))
                 post(Runnable { decoder.rankWith(SentenceRanking(reranker, readingRunner())) })
                 val characters = data.textVocabulary()
@@ -98,6 +100,32 @@ internal class DecoderLoader(
                 onFailure(error)
             }
         }
+    }
+
+    /** Opens the words of [decoder] again, because the added ones have changed. The models stay. For the editor's thread. */
+    fun reloadWords(decoder: FeixueDecoder) {
+        val turn = ++asked
+        thread(name = "fs-words-reload", isDaemon = true) {
+            try {
+                openWords(decoder, turn) {}
+            } catch (error: Throwable) {
+                onFailure(error)
+            }
+        }
+    }
+
+    private fun openWords(decoder: FeixueDecoder, turn: Int, onReady: () -> Unit): WordPack {
+        val added = data.addedWords()
+        val pack = WordPack(data.pack(), added)
+        val engine = SentenceEngine(pack, data.boosts(), data.extraWords())
+        post(Runnable {
+            // Of two that were opened at the same time the one asked for last counts, whichever is through first.
+            if (turn == asked || !decoder.ready) {
+                decoder.open(engine) { SentenceEngine(WordPack(data.pack(), added), data.boosts(), data.extraWords()) }
+            }
+            if (decoder.ready) onReady()
+        })
+        return pack
     }
 
     private fun readingRunner() = ModelRunner(

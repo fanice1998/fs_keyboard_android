@@ -7,6 +7,8 @@ import java.nio.ByteBuffer
  * last node are the words read that way. The children of a node are next to each other and sorted by
  * syllable id, so a [SyllablePattern] picks one run of them.
  *
+ * Nodes and entries of added words follow behind the pack's own, below a root of their own: [roots] has both.
+ *
  * Reads only by position, so any thread may use it.
  */
 internal class ReadingTrie(
@@ -15,20 +17,47 @@ internal class ReadingTrie(
     private val entries: ByteBuffer,
     private val syllables: SyllableIndex,
 ) {
-    fun syllable(node: Int): Int = nodeSyllables.getShort(node * 2).toInt() and 0xFFFF
+    /** The numbers the added nodes and entries start at. One node number is the end of the pack's last node. */
+    private val addedNodes = ranges.capacity() / RANGE_BYTES
+    private val addedEntries = entries.capacity() / ENTRY_BYTES
+    private var added: AddedWords? = null
+    private var addedWords = 0
 
-    fun firstChild(node: Int): Int = ranges.getInt(node * RANGE_BYTES)
+    /** Where every word starts. */
+    var roots: IntArray = intArrayOf(ROOT)
+        private set
 
-    fun firstEntry(node: Int): Int = ranges.getInt(node * RANGE_BYTES + 4)
+    /** Called once, before the trie is used. The ids of [words] start at [firstId]. */
+    fun add(words: AddedWords, firstId: Int) {
+        added = words
+        addedWords = firstId
+        roots = intArrayOf(ROOT, addedNodes)
+    }
 
-    fun word(entry: Int): Int = entries.getInt(entry * ENTRY_BYTES) and WORD_MASK
+    private val more: AddedWords get() = checkNotNull(added)
 
-    fun isRare(entry: Int): Boolean = entries.getInt(entry * ENTRY_BYTES) and RARE != 0
+    fun syllable(node: Int): Int =
+        (if (node < addedNodes) nodeSyllables.getShort(node * 2) else more.nodeSyllables[node - addedNodes]).toInt() and 0xFFFF
 
-    fun isSupplement(entry: Int): Boolean = entries.getInt(entry * ENTRY_BYTES) and SUPPLEMENT != 0
+    fun firstChild(node: Int): Int =
+        if (node < addedNodes) ranges.getInt(node * RANGE_BYTES) else addedNodes + more.firstChild[node - addedNodes]
+
+    fun firstEntry(node: Int): Int =
+        if (node < addedNodes) ranges.getInt(node * RANGE_BYTES + 4) else addedEntries + more.firstEntry[node - addedNodes]
+
+    /** Whether [entry] is one of an added word. */
+    fun isAdded(entry: Int): Boolean = entry >= addedEntries
+
+    fun word(entry: Int): Int =
+        if (entry < addedEntries) entries.getInt(entry * ENTRY_BYTES) and WORD_MASK else addedWords + more.entryWords[entry - addedEntries]
+
+    fun isRare(entry: Int): Boolean = entry < addedEntries && entries.getInt(entry * ENTRY_BYTES) and RARE != 0
+
+    fun isSupplement(entry: Int): Boolean = entry < addedEntries && entries.getInt(entry * ENTRY_BYTES) and SUPPLEMENT != 0
 
     /** ln P(reading | word). */
-    fun readingScore(entry: Int): Float = entries.getFloat(entry * ENTRY_BYTES + 4)
+    fun readingScore(entry: Int): Float =
+        if (entry < addedEntries) entries.getFloat(entry * ENTRY_BYTES + 4) else more.entryScores[entry - addedEntries]
 
     /** Calls [found] with each child of [node] that [pattern] accepts and the cost of its untyped glyphs. */
     inline fun step(node: Int, pattern: SyllablePattern, found: (node: Int, cost: Float) -> Unit) {
@@ -43,7 +72,7 @@ internal class ReadingTrie(
         }
     }
 
-    /** The entry of [word] under the marked syllables of [reading], or -1. */
+    /** The pack's entry of [word] under the marked syllables of [reading], or -1. */
     fun entry(word: Int, reading: List<String>): Int {
         var node = ROOT
         for (marked in reading) {
