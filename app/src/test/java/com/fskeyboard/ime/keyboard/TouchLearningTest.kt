@@ -2,6 +2,7 @@ package com.fskeyboard.ime.keyboard
 
 import android.text.InputType
 import com.fskeyboard.ime.candidate.SyllableReading
+import com.fskeyboard.ime.selection.KeySwap
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,42 +15,98 @@ class TouchLearningTest {
         KeyArea(label, centerX = index.toFloat(), centerY = 0f, width = 1f, height = 1f)
     }
 
-    private fun mistakes(count: Int, intended: String, key: String) =
+    private fun touches(count: Int, key: String, intended: String = key) =
         List(count) { TouchSample(key, 0.4f, 0f, deleted = false, intended = intended) }
 
+    /** Presses [keys], then takes a candidate that reads them as [meant]. */
+    private fun TouchLog.choose(keys: String, meant: String = keys) {
+        for (key in keys) record(key.toString(), 0f, 0f)
+        resolve(keys, meant)
+    }
+
+    private val slip = KeySwap(meant = 'ㄢ', typed = 'ㄠ')
+
     @Test
-    fun theRecordRaisesTheChanceOfTheKeyThatIsOftenPressedByMistake() {
-        val geometric = ConfusionModel(areas)
-        val learned = ConfusionModel(areas, mistakes(30, intended = "ㄢ", key = "ㄠ"))
-        assertTrue(geometric.geometric("ㄢ", "ㄠ") > 0.0)
-        assertEquals(geometric.geometric("ㄢ", "ㄠ"), geometric.probability("ㄢ", "ㄠ"), 1e-9)
-        assertTrue(learned.probability("ㄢ", "ㄠ") > geometric.probability("ㄢ", "ㄠ"))
-        // A key the record never mentions keeps its geometric value.
-        assertEquals(geometric.probability("ㄠ", "ㄢ"), learned.probability("ㄠ", "ㄢ"), 1e-9)
-        assertEquals(0.0, learned.probability("ㄢ", "ㄣ"), 0.0)
+    fun rightTouchesDoNotMakeASlipLookRarer() {
+        val fresh = ConfusionModel(areas)
+        val used = ConfusionModel(areas, touches(5_000, "ㄠ") + touches(5_000, "ㄢ"))
+        assertEquals(fresh.logScore("ㄢ", "ㄠ"), used.logScore("ㄢ", "ㄠ"), 0.0)
+        assertEquals(emptySet<KeySwap>(), used.habits)
     }
 
     @Test
-    fun clearingTheRecordGoesBackToTheGeometricValue() {
+    fun aSlipMadeAgainAndAgainIsAHabit() {
+        assertEquals(emptySet<KeySwap>(), ConfusionModel(areas, touches(2, "ㄠ", intended = "ㄢ")).habits)
+        assertEquals(setOf(slip), ConfusionModel(areas, touches(3, "ㄠ", intended = "ㄢ")).habits)
+        assertEquals("not neighbours", emptySet<KeySwap>(), ConfusionModel(areas, touches(9, "ㄣ", intended = "ㄢ")).habits)
+    }
+
+    private fun habitsAfter(typed: String, again: String): Set<KeySwap> {
         val log = TouchLog(null)
         log.recording = true
-        repeat(30) { log.record("ㄠ", 0.4f, 0f) }
-        log.resolve("ㄠ".repeat(30), "ㄢ".repeat(30))
-        val geometric = ConfusionModel(areas).probability("ㄢ", "ㄠ")
-        assertTrue(ConfusionModel(areas, log.snapshot()).probability("ㄢ", "ㄠ") > geometric)
-        val table = SyllableTable.parse(sequenceOf("ㄊㄧㄢ\t1", "ㄊㄧㄠ\t1"))
-        val learning = TouchLearning(log, table, { areas })
+        repeat(3) {
+            for (key in typed) log.record(key.toString(), 0f, 0f)
+            repeat(typed.length) { log.markDeleted() }
+            log.choose(again)
+        }
+        return ConfusionModel(areas, log.snapshot()).habits
+    }
+
+    @Test
+    fun aKeyDeletedAndPressedNextToItIsASlip() {
+        assertEquals(setOf(slip), habitsAfter("ㄠ", "ㄢ"))
+        assertEquals("the key behind it was deleted with it", setOf(slip), habitsAfter("ㄠㄣ", "ㄢㄣ"))
+        assertEquals("the same keys again", emptySet<KeySwap>(), habitsAfter("ㄠㄣ", "ㄠㄣ"))
+        assertEquals("two other keys are another word", emptySet<KeySwap>(), habitsAfter("ㄠㄣ", "ㄢㄠ"))
+        assertEquals("too few keys to compare", emptySet<KeySwap>(), habitsAfter("ㄠㄣㄣㄣ", "ㄢ"))
+    }
+
+    @Test
+    fun aWordSentAndTypedAgainShowsTheSlipToo() {
+        val log = TouchLog(null)
+        log.recording = true
+        fun send(keys: String, meant: String = keys, deleted: Int = 0) {
+            log.choose(keys, meant)
+            log.sent(listOf(1, keys.length - 1), deleted)
+        }
+        fun habits() = ConfusionModel(areas, log.snapshot()).habits
+        repeat(3) {
+            send("ㄣㄠ")
+            send("ㄣㄢ")
+        }
+        assertEquals("nothing was deleted in between", emptySet<KeySwap>(), habits())
+        repeat(3) {
+            send("ㄣㄠ")
+            send("ㄣㄢ", deleted = 2)
+        }
+        assertEquals(setOf(slip), habits())
+        log.clear()
+        repeat(3) {
+            send("ㄣㄠ", meant = "ㄣㄢ")
+            send("ㄣㄠ", deleted = 2)
+        }
+        assertEquals("a wrong correction that was undone teaches nothing", emptySet<KeySwap>(), habits())
+    }
+
+    @Test
+    fun clearingTheRecordForgetsTheHabits() {
+        val log = TouchLog(null)
+        log.recording = true
+        repeat(3) { log.choose("ㄠ", "ㄢ") }
+        val learning = TouchLearning(log, SyllableTable.parse(sequenceOf("ㄊㄧㄢ\t1", "ㄊㄧㄠ\t1")), { areas })
         val typed = SyllableReading(
             "ㄊㄧㄠ", ZhuyinTone.NONE,
             listOf(emptyList(), emptyList(), listOf(NearbyKey("ㄠ", 1f), NearbyKey("ㄢ", 0f))),
         )
-        fun cost() = learning.slips(listOf(typed))!!.spans.single { it.from == 0 && it.until == 3 }.syllables.single { it.syllable.body == "ㄊㄧㄢ" }.log
-        val learned = cost()
+        fun found() = learning.slips(listOf(typed))!!
+        fun cost() = found().spans.single { it.from == 0 && it.until == 3 }.syllables.single { it.syllable.body == "ㄊㄧㄢ" }.log
+        assertEquals(setOf(slip), found().habits)
+        val before = cost()
         log.clear()
         assertEquals(0, log.size())
-        val cleared = cost()
-        assertTrue(learned > cleared)
-        assertEquals(SlipCosts().swap * ConfusionModel(areas).logScore("ㄢ", "ㄠ"), cleared, 1e-5)
+        assertEquals(emptySet<KeySwap>(), found().habits)
+        assertEquals("what a slip costs does not hang on the record", cost(), before, 0.0)
+        assertEquals(SlipCosts().swap * ConfusionModel(areas).logScore("ㄢ", "ㄠ"), before, 1e-5)
     }
 
     @Test

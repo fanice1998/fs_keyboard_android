@@ -10,19 +10,30 @@ import com.fskeyboard.ime.selection.DecodedWord
  * What was typed is right far more often, so the more there is that speaks for a sentence, the more it
  * takes. [winsByLone] is for a reading with a 聲母 alone, and [winsByDoubtful] for one that has a slip for sure.
  * Each was swept on sentences typed right and on sentences with slips.
+ *
+ * [winsByHabit] and [winsByHabitOverWord] are for the slips this user makes often, see [HabitSlip]. Only the model
+ * that reads the whole text can tell those apart well enough, so without it they count like any other.
  */
 internal enum class SlipMargin(
     private val winsBy: Float,
     private val winsByLone: Float,
     private val winsByDoubtful: Float,
     val losesBy: Float,
+    private val winsByHabit: Float = Float.MAX_VALUE,
+    private val winsByHabitOverWord: Float = Float.MAX_VALUE,
 ) {
     TABLES(6f, 8f, 2f, 4f),
     WITH_READING(8f, 8f, 2f, 4f),
-    WITH_TEXT(16f, 12f, 0f, 2f),
+    WITH_TEXT(16f, 12f, 0f, 2f, winsByHabit = 4f, winsByHabitOverWord = 10f),
     ;
 
-    fun winsBy(reading: TypedReading): Float = when {
+    fun winsBy(reading: TypedReading, habit: HabitSlip? = null): Float = when (habit) {
+        null -> winsBy(reading)
+        HabitSlip.MAKES_A_WORD -> minOf(winsBy(reading), winsByHabit)
+        HabitSlip.OVER_A_WORD -> minOf(winsBy(reading), winsByHabitOverWord)
+    }
+
+    private fun winsBy(reading: TypedReading): Float = when {
         reading.doubtful -> winsByDoubtful
         reading.abbreviated -> winsByLone
         else -> winsBy
@@ -65,7 +76,7 @@ internal object CandidateRow {
         if (best == null) {
             others.take(SentenceEngine.SENTENCES).forEach(::addSlipped)
         } else {
-            val ahead = others.filter { it.score > bestScore + ranked.margin.winsBy(reading) }.take(SLIPS_IN_FRONT)
+            val ahead = others.filter { it.score > bestScore + ranked.margin.winsBy(reading, HabitSlip.of(it, best, reading, proposal.words)) }.take(SLIPS_IN_FRONT)
             ahead.forEach(::addSlipped)
             add(best)
             if (ahead.isEmpty()) others.firstOrNull { it.score > bestScore - ranked.margin.losesBy }?.let(::addSlipped)

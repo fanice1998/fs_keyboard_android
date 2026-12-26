@@ -116,6 +116,9 @@ internal class ZhuyinCompositionSession(
 
     /** The last recorded line, in memory only, and whether the commit now running is its own. */
     private val fix = SelectionFix()
+
+    /** The text sent last, so that deleting and typing it again shows which key was a slip. */
+    private val retyping = SentText()
     private var ownCommit = false
 
     val hasComposition: Boolean
@@ -259,6 +262,9 @@ internal class ZhuyinCompositionSession(
     fun onBackspace(repeat: Boolean = false): Boolean {
         deleteMoved = true
         val consumed = backspaceKey(repeat)
+        if (!consumed && !hasComposition) {
+            if (host.mode() == KeyboardMode.ZHUYIN) retyping.noteDelete(host.recentCommitted().lastOrNull()) else retyping.clear()
+        }
         if (!consumed && !hasComposition && fix.line != null) {
             // The controller deletes the character before the caret next.
             if (selectionLog?.recording == true && host.mode() == KeyboardMode.ZHUYIN) {
@@ -626,6 +632,7 @@ internal class ZhuyinCompositionSession(
         val text = chosenPrefix.toString()
         if (text.isEmpty() && trailing.isEmpty()) return
         recordSelection(text)
+        learnSlips(text)
         rememberAssembledPhrase()
         host.edit {
             clearChain()
@@ -678,19 +685,36 @@ internal class ZhuyinCompositionSession(
         }
     }
 
+    /** For the touch record: which touches gave [text], and whether they are the ones just deleted. */
+    private fun learnSlips(text: String) {
+        val log = touchLog ?: return
+        val readings = chosenSpans.flatMap { it.reading }
+        if (readings.isEmpty() || readings.size != text.length) {
+            log.sent(emptyList(), deleted = 0)
+            retyping.clear()
+            return
+        }
+        log.sent(readings.map { it.keys.size }, retyping.deleted)
+        retyping.keep(text)
+    }
+
     /** Anything but the delete key or new bopomofo happened: the last sent line can no longer be corrected. */
     fun dropFixable() {
         fix.clear()
+        retyping.clear()
     }
 
     /** Text was sent that is not this session's own sentence. */
     fun noteForeignCommit() {
-        if (!ownCommit) fix.clear()
+        if (ownCommit) return
+        fix.clear()
+        retyping.clear()
     }
 
     /** The editor reported its caret. A composing span is ours and says nothing. */
     fun noteCaret(start: Int, end: Int, composing: Boolean) {
         fix.noteCaret(start, end, composing)
+        retyping.noteCaret(start, end, composing)
     }
 
     private fun restoreLatestChosen() {

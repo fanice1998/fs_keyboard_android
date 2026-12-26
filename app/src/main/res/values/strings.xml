@@ -146,7 +146,7 @@
     </plurals>
     <string name="clip_show_always">Always</string>
     <string name="touch_log_switch">Touch record</string>
-    <string name="touch_log_summary">Where on a key your finger lands, to improve corrections. Never in password fields. Up to 20,000 entries.</string>
+    <string name="touch_log_summary">Where on a key your finger lands and which key you change it to, to improve corrections. Never in password fields. Up to 20,000 entries.</string>
     <string name="selection_log_switch">Suggestion record</string>
     <string name="selection_log_summary">Which suggestion you pick while typing, to improve the order. Never in password, code, email, web address or private fields. Up to 20,000 entries.</string>
     <string name="delete_log_switch">Delete key record</string>
@@ -793,7 +793,7 @@
     <string name="privacy_mail">Codes in Gmail notifications</string>
     <string name="privacy_mail_note">Off by default. When it is on, the system hands every notification on the phone to the keyboard. The keyboard only looks at the ones from Gmail and only keeps the code, which it stops using after five minutes and never saves. Turn the switch off, or take the notification access back in the system settings, and it stops.</string>
     <string name="privacy_touch">Touch record</string>
-    <string name="privacy_touch_note">On by default, to improve the correction of missed keys. It records in order which zhuyin key was pressed and where on the key, up to 20,000 entries, so the zhuyin you typed can be read from it. Password fields and fields that ask not to learn are left out. You can turn it off or clear it under “Privacy”.</string>
+    <string name="privacy_touch_note">On by default, to improve the correction of missed keys. It records in order which zhuyin key was pressed, where on the key, and which key you changed it to, to learn the slips you often make. It holds up to 20,000 entries, so the zhuyin you typed can be read from it. Password fields and fields that ask not to learn are left out. You can turn it off or clear it under “Privacy”.</string>
     <string name="privacy_logs">Other records</string>
     <string name="privacy_logs_note">The suggestion, delete key and pen gesture records are off by default. The suggestion record keeps the sentence you typed and up to 20 characters before it. The delete key record keeps which app it was in, but no text. The pen gesture record keeps no text either. When the keyboard crashes, it keeps a record of the last time, with only the time, the version of the keyboard, the kind of error and the places in the code. Test versions also keep a full one, which can hold something you typed. None of these are sent by themselves. They only leave the app when you export them, share them or add them to a problem report.</string>
     <string name="privacy_photo">Your own background photo</string>

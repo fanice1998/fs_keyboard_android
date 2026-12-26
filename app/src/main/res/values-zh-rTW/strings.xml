@@ -139,7 +139,7 @@
     </plurals>
     <string name="clip_show_always">一直</string>
     <string name="touch_log_switch">觸控紀錄</string>
-    <string name="touch_log_summary">手指按在鍵的哪個位置，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
+    <string name="touch_log_summary">手指按在鍵的哪裡、按錯後改成哪個鍵，用來改進修正。密碼欄位不記。最多 20,000 筆。</string>
     <string name="selection_log_switch">選字紀錄</string>
     <string name="selection_log_summary">打字時選了哪個字，用來改進選字。密碼、驗證碼、Email、網址和無痕欄位不記。最多 20,000 筆。</string>
     <string name="delete_log_switch">刪除鍵紀錄</string>
@@ -777,7 +777,7 @@
     <string name="privacy_mail">Gmail 通知裡的驗證碼</string>
     <string name="privacy_mail_note">預設關閉。開了以後，系統會把手機上所有通知交給飛雪。飛雪只看 Gmail 的，也只留驗證碼，五分鐘後就不再用，不存檔。關掉開關，或在系統的通知存取收回權限，就會停止。</string>
     <string name="privacy_touch">觸控紀錄</string>
-    <string name="privacy_touch_note">預設開啟，用來改進按鍵修正。它照順序記下按了哪個注音鍵、按在鍵的哪裡，最多 20,000 筆，所以看得出打過的注音。密碼欄位和要求不要學習的欄位不記。在「隱私」可以關掉或清除。</string>
+    <string name="privacy_touch_note">預設開啟，用來改進按鍵修正。它照順序記下按了哪個注音鍵、按在鍵的哪裡、後來改成哪個鍵，用來學你常按錯的鍵。最多 20,000 筆，所以看得出打過的注音。密碼欄位和要求不要學習的欄位不記。在「隱私」可以關掉或清除。</string>
     <string name="privacy_logs">其他紀錄</string>
     <string name="privacy_logs_note">選字、刪除鍵和筆勢紀錄預設關閉。選字紀錄會記下打的句子和前面最多 20 個字；刪除鍵紀錄會記下是哪個 App，不記文字；筆勢紀錄也不記文字。當機的時候會留下最後一次的紀錄，只有時間、飛雪的版本、錯誤種類和出錯的程式位置；測試版會另外留一份完整的，裡面可能有打過的字。這些都不會自動傳出去，你自己匯出、分享或附在回報裡，才會離開 App。</string>
     <string name="privacy_photo">自己選的背景照片</string>
