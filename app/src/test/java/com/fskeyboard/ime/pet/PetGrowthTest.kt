@@ -3,6 +3,7 @@ package com.fskeyboard.ime.pet
 import android.content.Context
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.settings.KeyboardPreferences
+import com.fskeyboard.ime.shop.FakeShelf
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -22,6 +23,13 @@ class PetGrowthTest {
     private val fish = PlainPet("fish")
     private val bird = PlainPet("bird", swims = false)
 
+    private var shelf: FakeShelf? = null
+
+    /** A test build with things to sell has every coat, look and pet at once. A buyer has to type for them. */
+    private fun likeABuyer() {
+        shelf = FakeShelf()
+    }
+
     @Before
     fun setUp() {
         Pets.forTests = listOf(fish, bird)
@@ -29,6 +37,7 @@ class PetGrowthTest {
 
     @After
     fun tearDown() {
+        shelf?.close()
         Pets.forTests = null
     }
 
@@ -84,6 +93,7 @@ class PetGrowthTest {
 
     @Test
     fun aCoatHasToBeGrownInto() {
+        likeABuyer()
         val keeper = PetKeeper(getApplication())
         keeper.wear(fish, 1)
         assertEquals(0, keeper.coat(fish))
@@ -164,6 +174,7 @@ class PetGrowthTest {
 
     @Test
     fun aLookIsForAPetThatIsBigEnough() {
+        likeABuyer()
         val dressed = PlainPet("cat", looks = List(3) { R.string.pet_looks })
         Pets.forTests = listOf(dressed)
         val keeper = PetKeeper(getApplication())
@@ -181,6 +192,7 @@ class PetGrowthTest {
 
     @Test
     fun aRarePetComesWhenEnoughWasTypedForAll() {
+        likeABuyer()
         val rare = PlainPet("rare", comesAt = 100)
         Pets.forTests = listOf(fish, bird, rare)
         val keeper = PetKeeper(getApplication())
