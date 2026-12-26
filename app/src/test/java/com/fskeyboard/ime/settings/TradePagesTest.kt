@@ -10,8 +10,16 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ZhuyinTone
+import com.fskeyboard.ime.decoder.WordPack
+import com.fskeyboard.ime.decoder.packOf
+import com.fskeyboard.ime.selection.DecoderContract.Word
+import com.fskeyboard.ime.selection.DecoderContract.Words
+import com.fskeyboard.ime.trade.OwnWordFile
+import com.fskeyboard.ime.trade.OwnWords
 import com.fskeyboard.ime.trade.Trade
+import com.fskeyboard.ime.trade.TradesInUse
 import com.fskeyboard.ime.trade.TradeStrength
+import com.fskeyboard.ime.trade.TradeUpdates
 import com.fskeyboard.ime.trade.TryOut
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -128,6 +136,42 @@ class TradePagesTest {
         activity.findViewById<ViewGroup>(R.id.trade_strength_choice).getChildAt(2).performClick()
         assertEquals(TradeStrength.MORE, prefs.tradeStrength(Trade.FINANCE))
         assertEquals(TradeStrength.NORMAL, prefs.tradeStrength(Trade.IT))
+    }
+
+    @Test
+    fun thePageSaysWhenTheListsWereUpdated() {
+        val activity = open()
+        activity.tap(R.id.trades_row)
+        val update = activity.findViewById<Switch>(R.id.trades_update_switch)
+        assertTrue(update.isChecked)
+        assertTrue(update.text.endsWith("每個月補上新的詞，有新的才下載。"))
+        app.noBackupFilesDir.resolve(TradeUpdates.FILE).writeText("# fs-trade-words 1 2026-12-26\n")
+        activity.onBackPressed()
+        activity.tap(R.id.trades_row)
+        assertTrue(update.text.toString(), update.text.endsWith("上次更新 12月26日"))
+        update.performClick()
+        assertFalse(prefs.updatesTrades())
+    }
+
+    @Test
+    fun ownWordsCountUntilTheyAreRemoved() {
+        val lexicon = Words(
+            listOf(Word("鉑", "ㄅㄛˊ"), Word("金", "ㄐㄧㄣ"), Word("卡", "ㄎㄚˇ")), mapOf("鉑" to 1e-6, "金" to 1e-4, "卡" to 1e-4),
+        )
+        OwnWords(app).take("公司.txt", OwnWordFile.read("鉑金卡", OwnWordFile.Readings(WordPack(packOf(lexicon)))))
+        assertEquals(listOf("鉑金卡"), TradesInUse(app).lists().single().words.map { it.text })
+        val activity = open()
+        activity.tap(R.id.trades_row)
+        activity.tap(R.id.own_words_row)
+        assertTrue(activity.shows(R.id.page_own_words))
+        val list = activity.findViewById<TextView>(R.id.own_words_list)
+        waitFor("the words") { list.text.isNotEmpty() }
+        assertEquals("鉑金卡　ㄅㄛˊ ㄐㄧㄣ ㄎㄚˇ", list.text.toString().replace("\u2060", ""))
+        activity.findViewById<Switch>(R.id.own_words_switch).performClick()
+        assertEquals(0, TradesInUse(app).lists().size)
+        activity.tap(R.id.own_words_remove)
+        waitFor("the file to go") { prefs.ownWordsName() == null }
+        assertFalse(app.filesDir.resolve(OwnWords.FILE).exists())
     }
 
     @Test

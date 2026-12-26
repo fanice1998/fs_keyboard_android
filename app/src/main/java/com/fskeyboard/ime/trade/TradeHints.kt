@@ -22,6 +22,8 @@ import java.util.concurrent.TimeUnit
 internal class TradeHints(
     private val data: DecoderData,
     private val words: (Trade) -> TradeList,
+    /** The user's own words, which count whatever trades are on. */
+    private val own: () -> List<TradeList>,
     private val post: (Runnable) -> Unit,
 ) {
     private val worker = Executors.newSingleThreadExecutor { Thread(it, "fs-trade-hints").apply { isDaemon = true } }
@@ -57,7 +59,7 @@ internal class TradeHints(
     }
 
     private fun engine(trades: Set<Trade>): SentenceEngine {
-        val raised = TradeWords.of(WordPack(data.pack()), trades.map { trade -> lists.getOrPut(trade) { words(trade) } })
+        val raised = TradeWords.of(WordPack(data.pack()), trades.map { trade -> lists.getOrPut(trade) { words(trade) } } + own())
         return SentenceEngine(WordPack(data.pack(), data.addedWords(), raised), data.boosts())
     }
 

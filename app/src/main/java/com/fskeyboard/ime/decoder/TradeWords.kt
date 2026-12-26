@@ -47,12 +47,12 @@ internal class TradeWords private constructor(
     fun gain(entry: Int): Float = if (isRaised[entry]) gains[raised.binarySearch(entry)] else 0f
 
     companion object {
-        /** A word never counts for more than this (ln) over its everyday chance. */
+        /** A word somebody counted never gets more than this (ln) over its everyday chance. */
         const val MOST = 4f
 
-        /** What a word nobody counted gets: this many times its everyday chance more when the pack has it, this chance when not. */
+        /** What a word nobody counted gets: this many times its everyday chance more, and at least this chance. */
         const val UNRATED_MORE = 9f
-        const val UNRATED_CHANCE = 5e-6f
+        const val UNRATED_CHANCE = 5e-5f
 
         val NONE = TradeWords(emptyList(), IntArray(0), FloatArray(0))
 
@@ -81,8 +81,9 @@ internal class TradeWords private constructor(
         }
 
         private fun gain(chance: Float, everyday: Float, strength: Float): Float {
-            val more = if (chance == UNRATED) UNRATED_MORE else max(0f, chance / everyday - 1)
-            return min(MOST, ln(1 + strength * more))
+            // A rare word the user asked for gets as far as one the pack does not have.
+            if (chance == UNRATED) return ln(1 + strength * max(UNRATED_MORE, UNRATED_CHANCE / everyday - 1))
+            return min(MOST, ln(1 + strength * max(0f, chance / everyday - 1)))
         }
 
         /** The entries of [text] that typing finds. A rare writing stays where it is. */

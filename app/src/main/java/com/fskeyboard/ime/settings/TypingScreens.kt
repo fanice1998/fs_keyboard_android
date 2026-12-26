@@ -1,7 +1,6 @@
 package com.fskeyboard.ime.settings
 
 import android.app.Activity
-import android.text.format.DateUtils
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -22,8 +21,6 @@ import com.fskeyboard.ime.otp.MailOtpListener
 import com.fskeyboard.ime.switching.HandwritingSubtype
 import com.fskeyboard.ime.ui.dp
 import java.text.NumberFormat
-import java.time.LocalDate
-import java.time.ZoneId
 
 /** Whether the right word is offered. */
 internal class PickScreen(
@@ -103,16 +100,10 @@ internal class PickScreen(
     private fun showNewWords() {
         Thread {
             val list = newWords.list() ?: return@Thread
-            val note = s(R.string.new_words_summary_have, NumberFormat.getIntegerInstance().format(list.size), dayOf(list.date))
+            val note = s(R.string.new_words_summary_have, NumberFormat.getIntegerInstance().format(list.size), SettingsKit.day(activity, list.date))
             activity.runOnUiThread { newWordsSwitch.text = SettingsKit.nameAndNote(activity, s(R.string.new_words_switch), note) }
         }.start()
     }
-
-    private fun dayOf(date: LocalDate): String = DateUtils.formatDateTime(
-        activity,
-        date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR,
-    )
 }
 
 /** What saves a few taps: the clipboard, codes, and the shortcuts on the English keys. */

@@ -29,6 +29,7 @@ class ImeSettingsActivity : Activity() {
     private lateinit var records: RecordsScreen
     private lateinit var editor: ThemeScreen
     private lateinit var licenceText: LicenceTextScreen
+    private lateinit var ownWords: OwnWordsScreen
     private lateinit var trade: TradeScreen
     private var shopItem: ShopItemScreen? = null
     private var shopPictures: ShopPictures? = null
@@ -133,6 +134,8 @@ class ImeSettingsActivity : Activity() {
         }
         screens[SettingsPage.TRADE] = trade
         screens[SettingsPage.TRADE_SOURCES] = TradeSourcesScreen(this, prefs, back)
+        ownWords = OwnWordsScreen(this, prefs, back, REQUEST_OWN_WORDS)
+        screens[SettingsPage.OWN_WORDS] = ownWords
         screens[SettingsPage.TRY_TRADES] = TryTradesScreen(this, prefs, back)
         screens[SettingsPage.QUICK] = QuickScreen(this, prefs, back) { showPage(SettingsPage.DIRECTIONS) }
         screens[SettingsPage.DIRECTIONS] = DirectionsScreen(this, prefs, back)
@@ -305,7 +308,7 @@ class ImeSettingsActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val uri = data?.data ?: return
         if (resultCode != RESULT_OK || isFinishing) return
-        if (records.onPlacePicked(requestCode, uri)) return
+        if (records.onPlacePicked(requestCode, uri) || ownWords.onFilePicked(requestCode, uri)) return
         if (requestCode == REQUEST_BACKGROUND) editor.onPhotoPicked(uri)
     }
 
@@ -417,11 +420,13 @@ class ImeSettingsActivity : Activity() {
         const val STATE_TRY_FROM = "try_trades_from"
         const val STATE_TRADE = "trade"
         const val REQUEST_BACKGROUND = 41
+        const val REQUEST_OWN_WORDS = 46
         const val STYLUS_SETTINGS_ALIAS = ".settings.StylusHandwritingSettings"
 
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
-            SettingsPage.PICK, SettingsPage.TRADES, SettingsPage.TRADE_SOURCES, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES, SettingsPage.LANGUAGE,
+            SettingsPage.PICK, SettingsPage.TRADES, SettingsPage.TRADE_SOURCES, SettingsPage.OWN_WORDS, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES,
+            SettingsPage.LANGUAGE,
             SettingsPage.RECORDS, SettingsPage.PRIVACY, SettingsPage.ABOUT, SettingsPage.LICENCES,
         )
     }

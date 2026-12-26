@@ -201,7 +201,7 @@ internal class TryTradesScreen(activity: Activity, prefs: KeyboardPreferences, o
     private fun hints(): TradeHints = hints ?: run {
         val app = activity.applicationContext
         val main = Handler(Looper.getMainLooper())
-        TradeHints(Feixue.data(app), { TradesInUse(app.assets, KeyboardPreferences(app)).list(it) }, { main.post(it) }).also { hints = it }
+        TradeHints(Feixue.data(app), { TradesInUse(app).list(it) }, { TradesInUse(app).own() }, { main.post(it) }).also { hints = it }
     }
 
     private fun startTyping() {

@@ -61,6 +61,7 @@ internal object PrivacyText {
                 R.string.privacy_voice to R.string.privacy_voice_note,
                 R.string.privacy_ink to R.string.privacy_ink_note,
                 R.string.privacy_new_words to R.string.privacy_new_words_note,
+                R.string.privacy_trade_words to R.string.privacy_trade_words_note,
                 R.string.privacy_update to R.string.privacy_update_note,
                 R.string.report_title to R.string.privacy_report_note,
             ),
@@ -70,6 +71,7 @@ internal object PrivacyText {
             listOf(
                 R.string.privacy_learned to R.string.privacy_learned_note,
                 R.string.privacy_trades to R.string.privacy_trades_note,
+                R.string.privacy_own_words to R.string.privacy_own_words_note,
                 R.string.privacy_clipboard to R.string.privacy_clipboard_note,
                 R.string.privacy_mail to R.string.privacy_mail_note,
                 R.string.privacy_touch to R.string.privacy_touch_note,

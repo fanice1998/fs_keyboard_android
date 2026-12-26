@@ -70,7 +70,7 @@ internal object Feixue {
             app.assets,
             taught = { runCatching { TaughtWords.read(app.filesDir) }.onFailure(failed).getOrDefault(emptyList()) },
             added = { runCatching { NewWords(app).words() }.onFailure(failed).getOrDefault(emptyList()) },
-            tradesInUse = { runCatching { TradesInUse(app.assets, KeyboardPreferences(app)).lists() }.onFailure(failed).getOrDefault(emptyList()) },
+            tradesInUse = { runCatching { TradesInUse(app).lists() }.onFailure(failed).getOrDefault(emptyList()) },
             guardOf = { name -> OpeningGuard(File(app.noBackupFilesDir, "$name-network-opening"), installed) },
         )
     }

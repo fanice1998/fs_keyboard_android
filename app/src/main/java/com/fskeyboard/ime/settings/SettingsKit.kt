@@ -12,6 +12,7 @@ import android.os.Build
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.TextPaint
+import android.text.format.DateUtils
 import android.text.style.CharacterStyle
 import android.text.style.RelativeSizeSpan
 import android.text.style.TypefaceSpan
@@ -32,6 +33,8 @@ import android.widget.Switch
 import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.ui.dp
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * The parts every settings page is built from, so all pages share one spacing, one type scale and
@@ -104,6 +107,13 @@ internal object SettingsKit {
         text.setSpan(SoftSpan(context), from, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         return text
     }
+
+    /** "12 月 26 日", in the language of the app. */
+    fun day(context: Context, date: LocalDate): String = DateUtils.formatDateTime(
+        context,
+        date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_NO_YEAR,
+    )
 
     /** The switch is the whole row, so a tap anywhere on it counts. One that cannot be used now is pale, and its note says why. */
     fun switchRow(

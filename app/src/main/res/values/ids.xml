@@ -14,6 +14,13 @@
     <item name="trades_row" type="id" />
     <item name="trades_try_row" type="id" />
     <item name="trades_ask_switch" type="id" />
+    <item name="page_own_words" type="id" />
+    <item name="own_words_row" type="id" />
+    <item name="trades_update_switch" type="id" />
+    <item name="own_words_switch" type="id" />
+    <item name="own_words_pick" type="id" />
+    <item name="own_words_remove" type="id" />
+    <item name="own_words_list" type="id" />
     <item name="trade_question" type="id" />
     <item name="trade_question_yes" type="id" />
     <item name="trade_question_no" type="id" />

@@ -1,5 +1,6 @@
 package com.fskeyboard.ime.trade
 
+import android.content.Context
 import android.content.res.AssetManager
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.decoder.TradeList
@@ -20,7 +21,7 @@ internal enum class Trade(val id: String, val title: Int, val short: Int, val ic
     /** The packaged list. The most common words come first. */
     val asset: String get() = "trade-words/$id.tsv"
 
-    fun read(assets: AssetManager): List<TradeWord> = assets.open(asset).bufferedReader().useLines { TradeWord.parse(it) }
+    fun packaged(assets: AssetManager): List<TradeWord> = assets.open(asset).bufferedReader().useLines { TradeWord.parse(it) }
 }
 
 /** How far a trade's words come forward. [factor] multiplies what was measured for them. */
@@ -31,9 +32,17 @@ internal enum class TradeStrength(val title: Int, val factor: Float) {
 }
 
 /** The lists the user turned on, as the word engine takes them. */
-internal class TradesInUse(private val assets: AssetManager, private val prefs: KeyboardPreferences) {
-    fun lists(): List<TradeList> = prefs.trades().map(::list)
+internal class TradesInUse(private val context: Context) {
+    private val lists = TradeLists(context)
+    private val prefs = KeyboardPreferences(context)
+
+    fun lists(): List<TradeList> = lists.read(prefs.trades()).map { (trade, words) -> listOf(trade, words) } + own()
+
+    /** The words from the user's own file. */
+    fun own(): List<TradeList> = if (prefs.ownWordsOn()) listOf(TradeList(OwnWords(context).words())) else emptyList()
 
     /** The list of [trade] as it would count, on or off. */
-    fun list(trade: Trade) = TradeList(trade.read(assets), prefs.tradeStrength(trade).factor)
+    fun list(trade: Trade) = listOf(trade, lists.read(trade))
+
+    private fun listOf(trade: Trade, words: List<TradeWord>) = TradeList(words, prefs.tradeStrength(trade).factor)
 }

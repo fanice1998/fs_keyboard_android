@@ -30,6 +30,9 @@ internal enum class SettingsPage {
     /** Where their lists come from. */
     TRADE_SOURCES,
 
+    /** A list of the user's own. */
+    OWN_WORDS,
+
     /** Typing with the kinds of work on and off, to feel what they change. */
     TRY_TRADES,
 

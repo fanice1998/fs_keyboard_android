@@ -33,6 +33,9 @@ internal class KeyboardPreferences(context: Context) {
         Context.MODE_PRIVATE,
     )
 
+    /** What goes with a file that is only on this phone, so it stays out of the backup too. */
+    private val here = context.applicationContext.getSharedPreferences("fsownwords", Context.MODE_PRIVATE)
+
     fun rowHeightDp(): Int = KeyboardHeight.clamp(
         prefs.getInt(KEY_ROW_DP, KeyboardHeight.DEFAULT_ROW_DP),
     )
@@ -113,11 +116,39 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putString(KEY_TRADE_STRENGTH + trade.id, strength.name).apply()
     }
 
+    /** The name of the file the user's own words came from, or null without one, see OwnWords. */
+    fun ownWordsName(): String? = here.getString(KEY_OWN_NAME, null)
+
+    fun ownWordsCount(): Int = here.getInt(KEY_OWN_COUNT, 0)
+
+    /** Another file came, or none is left. */
+    fun setOwnWords(name: String?, count: Int) {
+        here.edit().putString(KEY_OWN_NAME, name).putInt(KEY_OWN_COUNT, count).putBoolean(KEY_OWN_ON, name != null).apply()
+        noteOwnWords()
+    }
+
+    fun ownWordsOn(): Boolean = here.getBoolean(KEY_OWN_ON, false)
+
+    fun setOwnWordsOn(on: Boolean) {
+        here.edit().putBoolean(KEY_OWN_ON, on).apply()
+        noteOwnWords()
+    }
+
+    /** The engine listens to the settings that start with [KEY_TRADE]. */
+    private fun noteOwnWords() = prefs.edit().putLong(KEY_TRADE_OWN_CHANGED, System.nanoTime()).apply()
+
     /** Whether the page to try the trades on has opened by itself. It does so once. */
     fun tradesShown(): Boolean = prefs.getBoolean(KEY_TRADES_SHOWN, false)
 
     fun noteTradesShown() {
         prefs.edit().putBoolean(KEY_TRADES_SHOWN, true).apply()
+    }
+
+    /** Whether this month's words of the trades are downloaded, see TradeUpdates. */
+    fun updatesTrades(): Boolean = prefs.getBoolean(KEY_UPDATES_TRADES, true)
+
+    fun setUpdatesTrades(on: Boolean) {
+        prefs.edit().putBoolean(KEY_UPDATES_TRADES, on).apply()
     }
 
     /** Whether to ask about a trade that is off when its words are typed often, see TradeAsking. */
@@ -603,7 +634,12 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_TRADE = "trade_"
         const val KEY_TRADE_ON = "trade_on_"
         const val KEY_TRADE_STRENGTH = "trade_strength_"
+        const val KEY_TRADE_OWN_CHANGED = "trade_own_changed"
+        private const val KEY_OWN_NAME = "own_words_name"
+        private const val KEY_OWN_COUNT = "own_words_count"
+        private const val KEY_OWN_ON = "own_words_on"
         const val KEY_TRADES_SHOWN = "tried_trades"
+        const val KEY_UPDATES_TRADES = "updates_trades"
         const val KEY_ASKS_ABOUT_TRADES = "asks_about_trades"
         const val KEY_ASKED_ABOUT_TRADE = "asked_about_trade_"
         const val KEY_ASKED_ABOUT_TRADES_ON = "asked_about_trades_on"

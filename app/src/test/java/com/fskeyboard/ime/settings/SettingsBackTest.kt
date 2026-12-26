@@ -46,7 +46,7 @@ class SettingsBackTest {
                     SettingsPage.TRADES,
                     -> 2
                     SettingsPage.LICENCE_TEXT, SettingsPage.SHOP_ITEM, SettingsPage.SHOP_MINE,
-                    SettingsPage.TRADE, SettingsPage.TRADE_SOURCES, SettingsPage.TRY_TRADES,
+                    SettingsPage.TRADE, SettingsPage.TRADE_SOURCES, SettingsPage.OWN_WORDS, SettingsPage.TRY_TRADES,
                     -> 3
                     else -> 1
                 },

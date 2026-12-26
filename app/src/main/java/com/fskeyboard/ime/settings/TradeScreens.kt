@@ -17,8 +17,11 @@ import android.widget.ListView
 import android.widget.Switch
 import android.widget.TextView
 import com.fskeyboard.ime.R
+import com.fskeyboard.ime.feixue.Feixue
 import com.fskeyboard.ime.trade.Trade
+import com.fskeyboard.ime.trade.TradeLists
 import com.fskeyboard.ime.trade.TradeStrength
+import com.fskeyboard.ime.trade.TradeUpdates
 import com.fskeyboard.ime.ui.dp
 import java.text.NumberFormat
 import kotlin.concurrent.thread
@@ -37,6 +40,9 @@ internal class TradesScreen(
 ) : SettingsScreen(activity, prefs) {
     override val view = SettingsPageView(activity, R.id.page_trades, s(R.string.trades_title), onBack)
     private val switches = LinkedHashMap<Trade, Switch>()
+    private val updates = TradeUpdates(activity)
+    private lateinit var update: Switch
+    private lateinit var own: SettingsLink
 
     init {
         view.section(0) {
@@ -53,8 +59,13 @@ internal class TradesScreen(
         }
         view.section(R.string.trades_group_lists) {
             card {
+                update = switch(R.id.trades_update_switch, R.string.trades_update_switch, R.string.trades_update_summary, prefs.updatesTrades()) {
+                    prefs.setUpdatesTrades(it)
+                    if (it) updates.maybeUpdate(::updated)
+                }
                 link(R.id.trades_sources_row, 0, R.string.trades_sources_title) { open(SettingsPage.TRADE_SOURCES) }.summary =
                     s(R.string.trades_sources_row)
+                own = link(R.id.own_words_row, 0, R.string.own_words_title) { open(SettingsPage.OWN_WORDS) }
             }
         }
         onShown()
@@ -86,6 +97,18 @@ internal class TradesScreen(
     override fun onShown() {
         val on = prefs.trades()
         for ((trade, switch) in switches) switch.isChecked = trade in on
+        own.summary = ownWordsSummary(activity, prefs)
+        showUpdate()
+    }
+
+    private fun updated() {
+        Feixue.newWordsChanged()
+        showUpdate()
+    }
+
+    private fun showUpdate() {
+        val note = updates.date()?.let { s(R.string.trades_updated, SettingsKit.day(activity, it)) } ?: s(R.string.trades_update_summary)
+        update.text = SettingsKit.nameAndNote(activity, s(R.string.trades_update_switch), note)
     }
 
     private companion object {
@@ -135,9 +158,9 @@ internal class TradeScreen(activity: Activity, prefs: KeyboardPreferences, onBac
             all = emptyList()
             find.setText("")
             show("")
-            val assets = activity.assets
+            val lists = TradeLists(activity.applicationContext)
             thread(name = "fs-trade-list", isDaemon = true) {
-                val read = runCatching { value.read(assets).map { it.text } }.getOrDefault(emptyList())
+                val read = runCatching { lists.read(value).map { it.text } }.getOrDefault(emptyList())
                 activity.runOnUiThread {
                     if (trade != value) return@runOnUiThread
                     all = read

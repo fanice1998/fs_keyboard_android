@@ -70,6 +70,16 @@ class TradeWordsTest {
     }
 
     @Test
+    fun aRareWordFromTheUsersOwnListGetsAsFarAsOneThePackLacks() {
+        val entry = base.readings.entry(base.words.find("會計"), listOf("ㄎㄨㄞˋ", "ㄐㄧˋ"))
+        val everyday = base.words.chance(base.words.find("會計"))
+        val gain = trades(word("會計", "ㄎㄨㄞˋ ㄐㄧˋ", TradeWord.UNRATED)).gain(entry)
+        assertEquals(maxOf(everyday * 10, TradeWords.UNRATED_CHANCE), everyday * kotlin.math.exp(gain), 1e-6f)
+        val common = base.readings.entry(base.words.find("平衡"), listOf("ㄆㄧㄥˊ", "ㄏㄥˊ"))
+        assertEquals(kotlin.math.ln(10f), trades(word("平衡", "ㄆㄧㄥˊ ㄏㄥˊ", TradeWord.UNRATED)).gain(common), 1e-3f)
+    }
+
+    @Test
     fun aWordThatIsNoMoreCommonThereStaysWhereItIs() {
         assertSame(TradeWords.NONE, trades(word("會計", "ㄎㄨㄞˋ ㄐㄧˋ", 1e-6f)))
     }

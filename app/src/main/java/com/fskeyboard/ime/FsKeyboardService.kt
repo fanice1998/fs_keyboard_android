@@ -113,6 +113,7 @@ import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.trade.ExampleTyping
 import com.fskeyboard.ime.trade.TradeAsking
+import com.fskeyboard.ime.trade.TradeUpdates
 import com.fskeyboard.ime.trade.TryOut
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
@@ -1644,6 +1645,7 @@ class FsKeyboardService : InputMethodService() {
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
         NewWords(this).maybeUpdate(Feixue::newWordsChanged)
+        TradeUpdates(this).maybeUpdate(Feixue::newWordsChanged)
         if (!restarting) askAboutTrade(info)
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
