@@ -51,7 +51,7 @@ internal class KeySlips(private val table: SyllableTable, private val costs: Sli
                 if (found.isNotEmpty()) spans += KeySpan(from, until, found)
             }
         }
-        return if (spans.isEmpty()) null else KeyReadings(ends, spans)
+        return if (spans.isEmpty()) null else KeyReadings(ends, spans, model.habits)
     }
 
     private fun syllables(keys: List<PressedKey>, tones: Boolean): List<SyllableAlt> {

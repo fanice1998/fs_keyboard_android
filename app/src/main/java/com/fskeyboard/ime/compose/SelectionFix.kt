@@ -28,36 +28,37 @@ internal class FixedLine(
 )
 
 /**
- * Follows the delete key after a sent composition. Anything else that happens drops the line.
- * Only characters and counts are kept; nothing is written to disk and nothing else is observed.
+ * Follows the delete key after a sent composition. Anything else that happens drops the text.
+ * It is kept in memory only, and nothing else is observed.
  */
-internal class SelectionFix {
-    var line: FixableLine? = null
+internal class SentText {
+    /** The text sent last, while only deletes came after it. */
+    var text: String? = null
         private set
 
-    /** Characters deleted from the end of [line]'s sentence so far. */
+    /** Characters deleted from the end of [text] so far. */
     var deleted = 0
         private set
 
     private var anchor = -1
 
-    fun keep(next: FixableLine) {
-        line = next
+    fun keep(next: String) {
+        text = next
         deleted = 0
         anchor = -1
     }
 
     fun clear() {
-        line = null
+        text = null
         deleted = 0
         anchor = -1
     }
 
     /** One character is about to be deleted before the caret. [last] is the character there. */
     fun noteDelete(last: Char?) {
-        val held = line ?: return
-        val index = held.sentence.length - 1 - deleted
-        if (last == null || index < 0 || held.sentence[index] != last) {
+        val held = text ?: return
+        val index = held.length - 1 - deleted
+        if (last == null || index < 0 || held[index] != last) {
             clear()
             return
         }
@@ -66,7 +67,7 @@ internal class SelectionFix {
 
     /** A cursor report from the editor. A composing span is ours; a moved or selecting caret is not. */
     fun noteCaret(start: Int, end: Int, composing: Boolean) {
-        if (line == null || composing) return
+        if (text == null || composing) return
         if (start != end) {
             clear()
             return
@@ -77,6 +78,31 @@ internal class SelectionFix {
         }
         if (start > anchor || start < anchor - deleted) clear()
     }
+}
+
+/** The last recorded line, as long as it can be corrected, see [SentText]. Nothing is written to disk here. */
+internal class SelectionFix {
+    private val sent = SentText()
+    private var held: FixableLine? = null
+
+    val line: FixableLine? get() = held.takeIf { sent.text != null }
+
+    /** Characters deleted from the end of [line]'s sentence so far. */
+    val deleted: Int get() = sent.deleted
+
+    fun keep(next: FixableLine) {
+        held = next
+        sent.keep(next.sentence)
+    }
+
+    fun clear() {
+        held = null
+        sent.clear()
+    }
+
+    fun noteDelete(last: Char?) = sent.noteDelete(last)
+
+    fun noteCaret(start: Int, end: Int, composing: Boolean) = sent.noteCaret(start, end, composing)
 
     /**
      * The corrected line when the new text has the same syllables (without tone) as the deleted tail.

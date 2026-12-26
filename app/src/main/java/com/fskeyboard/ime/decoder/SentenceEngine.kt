@@ -12,6 +12,8 @@ internal class Proposal(
     val slipped: List<Sentence>,
     /** Words that cover the whole reading, supplement last. */
     val whole: List<FoundWord>,
+    /** All the words there are, to tell whether a character stands in one. */
+    val words: WordTable,
 )
 
 /**
@@ -38,7 +40,7 @@ internal class SentenceEngine(
     fun propose(reading: TypedReading, context: String): Proposal {
         val before = lookup.wordBefore(context)
         val glided = glided(reading, before)
-        if (glided.isNotEmpty()) return Proposal(reading, emptyList(), glided, lookup.whole(reading, before))
+        if (glided.isNotEmpty()) return Proposal(reading, emptyList(), glided, lookup.whole(reading, before), pack.words)
         val common = ordered(search.best(lattice.build(reading.typed, before), Column.PLAIN, SENTENCES))
         val typed = if (common.size < SENTENCES && !reading.abbreviated) {
             common + ordered(search.best(withRareWords.build(reading.typed, before), Column.MARKED, SENTENCES - common.size))
@@ -47,7 +49,7 @@ internal class SentenceEngine(
         }
         val slipped = reading.slipped?.let { search.best(withSlips.build(it, before), Column.MARKED, SENTENCES) }.orEmpty()
             .map { if (it.syllables.size < reading.syllables.size) it.scored(it.score - LOST_SYLLABLE) else it }
-        return Proposal(reading, typed.distinctBy { it.text }, ordered(slipped), lookup.whole(reading, before))
+        return Proposal(reading, typed.distinctBy { it.text }, ordered(slipped), lookup.whole(reading, before), pack.words)
     }
 
     /** Sentences for a reading with a glide in it, best first. Empty when there is none or no words fit. */

@@ -31,6 +31,12 @@ internal class TouchLog(private val file: File?, val capacity: Int = CAPACITY) {
 
     /** Samples of the composition still open, in key order, waiting for the chosen reading. */
     private val open = ArrayList<TouchSample>()
+
+    /** Samples whose reading was chosen, of the composition that is not sent yet. */
+    private val chosen = ArrayList<TouchSample>()
+
+    /** Samples of the text sent last, for each of its characters. */
+    private var sent: List<List<TouchSample>> = emptyList()
     private var dirty = false
 
     /** Goes up on every change, so a [ConfusionModel] built from this log knows it is stale. */
@@ -83,6 +89,7 @@ internal class TouchLog(private val file: File?, val capacity: Int = CAPACITY) {
     @Synchronized
     fun endRun() {
         open.clear()
+        chosen.clear()
     }
 
     /**
@@ -97,17 +104,45 @@ internal class TouchLog(private val file: File?, val capacity: Int = CAPACITY) {
         val aligned = typed.length == used.length && head.indices.all { head[it].key == typed[it].toString() }
         if (aligned) {
             for (index in head.indices) head[index].intended = used[index].toString()
+            chosen += head
             dirty = true
             version++
         }
         open.subList(0, typed.length).clear()
     }
 
+    /**
+     * The chosen readings were sent, with [keys] keys behind each character. [deleted] characters of the text sent
+     * before were deleted first. When these keys are the deleted ones but for a single key, that one was a slip.
+     * When they are the very same keys, none was, whatever the text sent before made of them.
+     */
+    @Synchronized
+    fun sent(keys: List<Int>, deleted: Int) {
+        val now = ArrayList<List<TouchSample>>(keys.size)
+        if (chosen.size == keys.sum()) {
+            var at = 0
+            for (count in keys) now += chosen.subList(at, at + count).toList().also { at += count }
+        }
+        if (deleted in 1..sent.size) correct(sent.takeLast(deleted).flatten(), now.flatten())
+        sent = now
+        chosen.clear()
+    }
+
+    private fun correct(before: List<TouchSample>, now: List<TouchSample>) {
+        // One key alone may as well be another word.
+        if (before.size < 2 || now.size < before.size) return
+        if (before.indices.count { before[it].key != now[it].intended } > 1) return
+        for (index in before.indices) before[index].intended = now[index].intended
+        dirty = true
+        version++
+    }
+
     /** Forgets every sample, in memory and on disk. */
     @Synchronized
     fun clear() {
         samples.clear()
-        open.clear()
+        endRun()
+        sent = emptyList()
         dirty = false
         version++
         epoch++
@@ -118,7 +153,8 @@ internal class TouchLog(private val file: File?, val capacity: Int = CAPACITY) {
     @Synchronized
     fun reload() {
         samples.clear()
-        open.clear()
+        endRun()
+        sent = emptyList()
         load()
         version++
         epoch++

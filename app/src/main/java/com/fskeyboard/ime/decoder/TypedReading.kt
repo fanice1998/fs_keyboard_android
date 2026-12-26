@@ -4,6 +4,7 @@ import com.fskeyboard.ime.candidate.SyllableReading
 import com.fskeyboard.ime.keyboard.ZhuyinTone
 import com.fskeyboard.ime.keyboard.isLoneInitial
 import com.fskeyboard.ime.selection.KeyReadings
+import com.fskeyboard.ime.selection.KeySwap
 
 /** A typed reading the way the lattices need it: what its syllables stand for, and its keys when some were slips. */
 internal class TypedReading(
@@ -17,6 +18,9 @@ internal class TypedReading(
 
     /** Some keys have no place in the reading, so there was a slip for sure: a repaired syllable, a second tone key. */
     val doubtful: Boolean = syllables.any { syllable -> String(CharArray(syllable.keys.size) { syllable.keys[it].glyph }).trimEnd() != syllable.marked }
+
+    /** Slips this user makes often, see [HabitSlip]. */
+    val habits: Set<KeySwap> = slips?.habits.orEmpty()
 
     private val choices = syllables.map { syllable ->
         Choice(syllable, index.pattern(syllable, initialOnly = abbreviated && standsForMore(syllable)))

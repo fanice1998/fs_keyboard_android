@@ -85,8 +85,12 @@ internal data class DecodedWord(val text: String, val reading: String, val score
 /**
  * Other syllables the pressed keys can stand for. The keys are numbered from 0 through the whole reading,
  * tone keys included. [ends] says after which key each typed syllable ends, so its last value is the number of keys.
+ * [habits] are the slips this user makes again and again.
  */
-internal class KeyReadings(val ends: IntArray, val spans: List<KeySpan>)
+internal class KeyReadings(val ends: IntArray, val spans: List<KeySpan>, val habits: Set<KeySwap> = emptySet())
+
+/** The key [typed] in place of its neighbour [meant]. */
+internal data class KeySwap(val meant: Char, val typed: Char)
 
 /** What the keys from [from] until [until] can stand for together as one syllable. */
 internal data class KeySpan(val from: Int, val until: Int, val syllables: List<SyllableAlt>)

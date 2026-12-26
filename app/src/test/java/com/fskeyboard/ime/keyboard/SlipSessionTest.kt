@@ -7,6 +7,7 @@ import com.fskeyboard.ime.engine.EngineSnapshot
 import com.fskeyboard.ime.readProjectFile
 import com.fskeyboard.ime.selection.DecoderContract.Word
 import com.fskeyboard.ime.selection.DecoderContract.Words
+import com.fskeyboard.ime.selection.KeySwap
 import com.fskeyboard.ime.selection.ZhuyinSelection
 import com.fskeyboard.ime.selection.feixueOf
 import org.junit.Assert.assertEquals
@@ -123,6 +124,69 @@ class SlipSessionTest {
         val a = area(one)
         val b = area(other)
         return TouchModel.sense((a.centerX + b.centerX) / 2, (a.centerY + b.centerY) / 2, areas, prior = prior)
+    }
+
+    /** A keyboard that keeps the touch record: type, send, delete what was sent, type again. */
+    private inner class Recorded {
+        val log = TouchLog(null).apply { recording = true }
+        val session = ZhuyinCompositionSession({ emptyList() }, host, ZhuyinSelection(decoder), decoder, touchLog = log)
+        val habits get() = ConfusionModel(areas, log.snapshot()).habits
+
+        fun press(keys: String) {
+            for (glyph in keys) {
+                val label = glyph.toString()
+                log.record(label, 0f, 0f)
+                session.onKey(KeyAction.Bopomofo(label, ZhuyinLayout.keys.first { it.label == label }.key))
+            }
+        }
+
+        fun send(keys: String) {
+            press(keys)
+            session.onEnter()
+        }
+
+        fun delete(times: Int) = repeat(times) { if (!session.onBackspace()) host.sent = host.sent.dropLast(1) }
+    }
+
+    private val lies = KeySwap(meant = 'ㄋ', typed = 'ㄌ')
+
+    @Test
+    fun deletingAKeyAndPressingItsNeighbourTeachesASlip() {
+        // ㄌ sits under ㄋ.
+        val keyboard = Recorded()
+        repeat(3) {
+            keyboard.press("ㄗㄞˋㄌ")
+            keyboard.delete(1)
+            keyboard.send("ㄋㄚˇ")
+        }
+        assertEquals("在哪在哪在哪", host.sent)
+        assertEquals(setOf(lies), keyboard.habits)
+    }
+
+    @Test
+    fun deletingASentWordAndTypingItAgainTeachesASlip() {
+        val keyboard = Recorded()
+        repeat(3) {
+            keyboard.send("ㄗㄞˋㄌㄧˇ")
+            assertEquals("在裡", host.sent.takeLast(2))
+            keyboard.delete(1)
+            keyboard.send("ㄋㄧˇ")
+        }
+        assertEquals("在你在你在你", host.sent)
+        assertEquals(setOf(lies), keyboard.habits)
+    }
+
+    @Test
+    fun aSentWordThatWasNotDeletedTeachesNothing() {
+        val keyboard = Recorded()
+        repeat(3) {
+            keyboard.send("ㄌㄧˇ")
+            keyboard.send("ㄋㄧˇ")
+            keyboard.delete(1)
+            keyboard.session.dropFixable()
+            keyboard.send("ㄌㄧˇ")
+        }
+        assertEquals(emptySet<KeySwap>(), keyboard.habits)
     }
 
     @Test
