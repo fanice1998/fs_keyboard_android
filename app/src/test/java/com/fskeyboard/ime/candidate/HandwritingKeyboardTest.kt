@@ -119,13 +119,13 @@ class HandwritingKeyboardTest {
     fun aPasswordFieldNeverOpensItButDoesNotForgetTheChoice() {
         chosen = true
         open(password)
-        assertEquals(KeyboardMode.ZHUYIN, mode)
-        globe()
         assertEquals(KeyboardMode.LATIN, mode)
         globe()
         assertEquals(KeyboardMode.ZHUYIN, mode)
+        globe()
+        assertEquals(KeyboardMode.LATIN, mode)
         controller.openHandwritingByPen()
-        assertEquals(KeyboardMode.ZHUYIN, mode)
+        assertEquals(KeyboardMode.LATIN, mode)
         assertTrue(chosen)
         open()
         assertEquals(KeyboardMode.HANDWRITING, mode)

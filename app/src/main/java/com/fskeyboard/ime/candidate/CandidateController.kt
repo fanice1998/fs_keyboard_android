@@ -140,6 +140,10 @@ internal class CandidateController(
     /** The symbol or emoji page that is open was opened from handwriting, and returns there. */
     private var openedFromHandwriting = false
 
+    /** This field opens in Latin by itself, not because the user types in English. */
+    private var inLatinField = false
+    private val latinFields = LatinFields()
+
     /** The keyboard in use, looking through its symbol and emoji pages. */
     private val home: KeyboardMode
         get() = if (mode == KeyboardMode.HANDWRITING || openedFromHandwriting) KeyboardMode.HANDWRITING else base
@@ -622,10 +626,13 @@ internal class CandidateController(
         applySavedLetterMode()
         numberPad = NumberPad.NONE
         openedFromHandwriting = false
-        if (emailSuggest.isEmailField(info)) {
+        val latin = emailSuggest.isEmailField(info) || EnglishInputPolicy.opensLatin(info)
+        inLatinField = latin
+        if (latin) {
             // This field opens in Latin. That must not replace the keyboard the user chose.
-            mode = KeyboardMode.LATIN
-            base = KeyboardMode.LATIN
+            val opens = latinFields.modeFor(info, restarting)
+            base = if (opens.isLetters) opens else KeyboardMode.LATIN
+            mode = if (opens == KeyboardMode.HANDWRITING && handwritingListed()) opens else base
         } else {
             info?.let { NumberPad.from(it.inputType) }?.let { pad ->
                 mode = KeyboardMode.NUMBER
@@ -828,12 +835,15 @@ internal class CandidateController(
     /** The keyboard the globe key's list marks as the current one. */
     fun currentKeyboard(): KeyboardMode = home
 
-    /** Switches to [next], one of [KeyboardSwitch.list], and keeps it for the fields to come. */
+    /**
+     * Switches to [next], one of [KeyboardSwitch.list], and keeps it for the fields to come. In a field that
+     * opens in Latin by itself, only that field keeps it.
+     */
     fun chooseKeyboard(next: KeyboardMode) {
         if (closed || mode == KeyboardMode.NUMBER) return
         if (next == KeyboardMode.HANDWRITING) {
             if (!handwritingListed()) return
-            if (!handwritingChosen()) onHandwritingChosen(true)
+            if (inLatinField) latinFields.note(editorInfo(), next) else if (!handwritingChosen()) onHandwritingChosen(true)
         }
         setMode(next)
     }
@@ -1165,10 +1175,13 @@ internal class CandidateController(
         if (leave.zhuyin == CompositionLeave.COMMIT_TYPED && zhuyin.hasComposition) {
             zhuyin.finish()
         }
-        if (next.isLetters && next != base) onLetterMode(next)
+        // A field that opened in Latin by itself says nothing about the keyboard for the other fields.
+        if (next.isLetters && next != base && !inLatinField) onLetterMode(next)
         if (next.isLetters) base = next
         openedFromHandwriting = fromHandwriting && !next.isLetters && next != KeyboardMode.HANDWRITING
-        if (fromHandwriting && next.isLetters && handwritingChosen()) onHandwritingChosen(false)
+        if (fromHandwriting && next.isLetters && handwritingChosen() && !inLatinField) onHandwritingChosen(false)
+        // Not handwriting: the pen opens that for one time.
+        if (inLatinField && next.isLetters) latinFields.note(editorInfo(), next)
         mode = next
         presenter.show(emptyList())
         presenter.publish(null, mode, base)

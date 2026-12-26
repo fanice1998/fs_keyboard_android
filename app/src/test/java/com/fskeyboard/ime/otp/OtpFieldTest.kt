@@ -31,6 +31,19 @@ class OtpFieldTest {
     }
 
     @Test
+    fun aPasswordAPictureCodeAndAnAddressAreNoOtp() {
+        val password = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        assertEquals(OtpFieldKind.NONE, otpFieldKind(info(password) { hintText = "Verify password" }))
+        assertEquals(OtpFieldKind.NONE, otpFieldKind(info { hintText = "Verify your email" }))
+        assertEquals(OtpFieldKind.NONE, otpFieldKind(info { hintText = "圖形驗證碼" }))
+        assertEquals(OtpFieldKind.NONE, otpFieldKind(info(InputType.TYPE_CLASS_NUMBER) { hintText = "圖形驗證碼" }))
+        val pin = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        assertEquals(OtpFieldKind.MAYBE, otpFieldKind(info(pin) { hintText = "提款卡密碼" }))
+        assertEquals(OtpFieldKind.OTP, otpFieldKind(info(pin) { hintText = "簡訊密碼" }))
+        for (hint in listOf("密碼", "圖形驗證碼", "Email")) assertEquals(hint, false, mayTakeMailCode(info { hintText = hint }))
+    }
+
+    @Test
     fun numericPasswordMeansOtp() {
         val type = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
         assertEquals(OtpFieldKind.OTP, otpFieldKind(info(type)))

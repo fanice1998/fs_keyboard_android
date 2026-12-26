@@ -16,7 +16,7 @@ class InterfaceTextTest {
         "decoder/DecoderLoader.kt" to "a sentence that warms up the model",
         "otp/MailOtp.kt" to "words that a mail with a code has",
         "otp/OtpExtractor.kt" to "words that a message with a code has",
-        "otp/OtpField.kt" to "words that a field for a code has",
+        "field/FieldLabel.kt" to "words that fields are labelled with",
         "settings/ThemePreview.kt" to "candidates in the preview",
         "handwriting/CharBoxProbe.kt" to PEN_RECORD,
         "handwriting/InkGestures.kt" to PEN_RECORD,

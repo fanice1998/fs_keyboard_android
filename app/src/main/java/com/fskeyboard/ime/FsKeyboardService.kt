@@ -1562,6 +1562,8 @@ class FsKeyboardService : InputMethodService() {
             val cleared = preferences.learnedClearCount(part)
             if (seenLearnedClears.put(part, cleared) != cleared) controller.forgetLearned(part)
         }
+        // Some apps say so only in the label, which the input type alone does not show.
+        val password = com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(info)
         touchLog?.let { log ->
             // Settings clears the record by bumping this counter and deleting the file.
             val cleared = preferences.touchLogClearCount()
@@ -1569,7 +1571,7 @@ class FsKeyboardService : InputMethodService() {
                 log.clear()
                 seenTouchClear = cleared
             }
-            log.recording = com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
+            log.recording = !password && com.fskeyboard.ime.keyboard.TouchLog.shouldRecord(
                 preferences.touchLogEnabled(),
                 info?.inputType ?: 0,
                 info?.imeOptions ?: 0,
@@ -1581,7 +1583,7 @@ class FsKeyboardService : InputMethodService() {
                 log.clear()
                 seenSelectionClear = cleared
             }
-            log.recording = com.fskeyboard.ime.keyboard.SelectionLog.shouldRecord(
+            log.recording = !password && com.fskeyboard.ime.keyboard.SelectionLog.shouldRecord(
                 preferences.selectionLogEnabled(),
                 info?.inputType ?: 0,
                 info?.imeOptions ?: 0,
@@ -1594,8 +1596,7 @@ class FsKeyboardService : InputMethodService() {
                 log.clear()
                 seenGestureClear = cleared
             }
-            log.recording = preferences.gestureLogEnabled() &&
-                !com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(info) &&
+            log.recording = preferences.gestureLogEnabled() && !password &&
                 com.fskeyboard.ime.otp.otpFieldKind(info) != com.fskeyboard.ime.otp.OtpFieldKind.OTP
         }
         deleteLog?.let { log ->
@@ -1604,7 +1605,7 @@ class FsKeyboardService : InputMethodService() {
                 log.clear()
                 seenDeleteClear = cleared
             }
-            log.recording = com.fskeyboard.ime.keyboard.DeleteLog.shouldRecord(
+            log.recording = !password && com.fskeyboard.ime.keyboard.DeleteLog.shouldRecord(
                 preferences.deleteLogEnabled(),
                 info?.inputType ?: 0,
                 com.fskeyboard.ime.otp.otpFieldKind(info) == com.fskeyboard.ime.otp.OtpFieldKind.OTP,
