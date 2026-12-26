@@ -13,6 +13,10 @@
     <item name="page_try_trades" type="id" />
     <item name="trades_row" type="id" />
     <item name="trades_try_row" type="id" />
+    <item name="trades_ask_switch" type="id" />
+    <item name="trade_question" type="id" />
+    <item name="trade_question_yes" type="id" />
+    <item name="trade_question_no" type="id" />
     <item name="trades_sources_row" type="id" />
     <item name="trade_switch_it" type="id" />
     <item name="trade_switch_fin" type="id" />

@@ -44,7 +44,12 @@ internal class TradesScreen(
             note(R.string.trades_note)
         }
         view.section(R.string.trades_group_try) {
-            card { link(R.id.trades_try_row, 0, R.string.trades_try_title) { open(SettingsPage.TRY_TRADES) }.summary = s(R.string.trades_try_row) }
+            card {
+                link(R.id.trades_try_row, 0, R.string.trades_try_title) { open(SettingsPage.TRY_TRADES) }.summary = s(R.string.trades_try_row)
+                switch(R.id.trades_ask_switch, R.string.trades_ask_switch, R.string.trades_ask_summary, prefs.asksAboutTrades()) {
+                    prefs.setAsksAboutTrades(it)
+                }
+            }
         }
         view.section(R.string.trades_group_lists) {
             card {

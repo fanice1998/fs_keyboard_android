@@ -444,6 +444,11 @@
     <string name="trades_group_lists">Word lists</string>
     <string name="trades_try_title">Try typing</string>
     <string name="trades_try_row">Turn them on while you type and compare</string>
+    <string name="trades_ask_switch">Ask when I often type one kind</string>
+    <string name="trades_ask_summary">Once at most for each kind, and never while you type. Counted on the phone only.</string>
+    <string name="trade_ask">You often type words of “%1$s”. Move them forward?</string>
+    <string name="trade_ask_yes">Yes</string>
+    <string name="trade_ask_no">No</string>
     <string name="trades_try_asks">Type a work word, turn one on</string>
     <string name="trades_try_hint">Type here</string>
     <string name="trades_try_clear">Clear</string>
@@ -752,6 +757,8 @@
     <string name="privacy_stays">What stays on the phone</string>
     <string name="privacy_learned">Learned characters and words</string>
     <string name="privacy_learned_note">The keyboard remembers the characters and words you picked, English words you typed, your punctuation habits, email accounts and recent emoji, and uses them to order suggestions. In password fields, and in fields that ask not to learn (such as private tabs), it remembers none of what you type.</string>
+    <string name="privacy_trades">Which work your words belong to</string>
+    <string name="privacy_trades_note">While a kind of work words is off, the keyboard counts how many of its words you type, and asks about it once you type many. For each word it keeps only a number and the date, and deletes them after two weeks. It keeps no text, sends nothing and leaves it out of the backup. Password fields and fields that ask not to learn do not count. Turn off “Ask when I often type one kind” under “Work words” and nothing is counted.</string>
     <string name="privacy_clipboard">Clipboard</string>
     <string name="privacy_clipboard_note">The keyboard reads what you copied last to offer it for pasting, and looks for a verification code in it. The content is not saved and not sent anywhere. Under “Shortcuts” you can change how long it is offered and whether codes are looked for.</string>
     <string name="privacy_mail">Codes in Gmail notifications</string>
@@ -780,7 +787,7 @@
     <string name="clear_memory_ask">This can\'t be undone. Your settings, theme and background photo stay.</string>
     <string name="clear_words">Learned characters and words</string>
     <string name="clear_words_note">Suggestions go back to how they were when you installed the app</string>
-    <string name="clear_typing">English words, punctuation habits and email accounts</string>
+    <string name="clear_typing">English words, punctuation, email accounts and work words</string>
     <string name="clear_typing_note">Learned again from the start</string>
     <string name="clear_emoji">Recent emoji</string>
     <string name="clear_emoji_note">The history on the emoji keyboard becomes empty</string>

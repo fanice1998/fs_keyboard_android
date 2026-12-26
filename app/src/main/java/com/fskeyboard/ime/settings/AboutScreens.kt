@@ -69,6 +69,7 @@ internal object PrivacyText {
             R.string.privacy_stays,
             listOf(
                 R.string.privacy_learned to R.string.privacy_learned_note,
+                R.string.privacy_trades to R.string.privacy_trades_note,
                 R.string.privacy_clipboard to R.string.privacy_clipboard_note,
                 R.string.privacy_mail to R.string.privacy_mail_note,
                 R.string.privacy_touch to R.string.privacy_touch_note,

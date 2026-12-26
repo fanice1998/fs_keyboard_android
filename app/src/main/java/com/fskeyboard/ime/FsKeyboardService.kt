@@ -112,6 +112,7 @@ import com.fskeyboard.ime.pet.Pets
 import com.fskeyboard.ime.scene.Scenes
 import com.fskeyboard.ime.shop.Paid
 import com.fskeyboard.ime.trade.ExampleTyping
+import com.fskeyboard.ime.trade.TradeAsking
 import com.fskeyboard.ime.trade.TryOut
 import com.fskeyboard.ime.ui.presetAssetPath
 import com.fskeyboard.ime.ui.KeyboardPalette
@@ -157,6 +158,7 @@ class FsKeyboardService : InputMethodService() {
     private var backdrop: ThemeBackdropDrawable? = null
     private var backdropParams: BackdropParams? = null
     private var candidateBar: CandidateBarView? = null
+    private val tradeAsking by lazy { TradeAsking(this) }
     private var compositionPreview: CompositionPreviewPopup? = null
     private var candidatePanel: CandidatePanelView? = null
     private var centerCandidates: CenterCandidateView? = null
@@ -316,6 +318,12 @@ class FsKeyboardService : InputMethodService() {
         )
         controller.deleteLog = deleteLog
         controller.onRow = { reading, first -> TryOut.page?.onRow(reading, first) }
+        controller.onTyped = { text ->
+            petHouse?.typed(text)
+            tradeAsking.typed(text)
+            // Whoever types has seen the question and has something else to do.
+            stopAsking()
+        }
         controller.handwritingKeyboardOn = { KeyboardPreferences(this).handwritingEnabled() }
         controller.penWritingOn = { KeyboardPreferences(this).penWritingEnabled() }
         controller.handwritingChosen = { KeyboardPreferences(this).handwritingChosen() }
@@ -451,6 +459,7 @@ class FsKeyboardService : InputMethodService() {
             }
             onTool = { handleIdleTool(it) }
             onMic = { if (voiceOpen) voiceMic() else openVoice(undoSpace = false) }
+            onTradeAnswer = ::answerTrade
         }
         candidateBar = bar
         // A rebuilt bar has no inline views; a stale count would hide the OTP chip.
@@ -680,7 +689,25 @@ class FsKeyboardService : InputMethodService() {
         keys.addView(view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         keyboard?.guest = view
         petHouse = PetHouse(root, view, PetKeeper(this)) { bar }
-        controller.onTyped = { text -> petHouse?.typed(text) }
+    }
+
+    /** Asks about a trade when the keyboard opens and there is something to ask. */
+    private fun askAboutTrade(info: EditorInfo?) {
+        val bar = candidateBar ?: return
+        bar.asking = tradeAsking.due?.takeIf { com.fskeyboard.ime.candidate.EnglishInputPolicy.mayLearn(info) && TryOut.page == null } ?: return
+        renderAgain()
+        if (bar.asks) tradeAsking.asked(checkNotNull(bar.asking)) else bar.asking = null
+    }
+
+    private fun answerTrade(yes: Boolean) {
+        val trade = candidateBar?.asking ?: return
+        if (yes) KeyboardPreferences(this).setTrade(trade, true)
+        stopAsking()
+        renderAgain()
+    }
+
+    private fun stopAsking() {
+        candidateBar?.asking = null
     }
 
     /** Key latency is a measurement. A window that cannot report frames still types. */
@@ -1514,6 +1541,8 @@ class FsKeyboardService : InputMethodService() {
             Thread { log.save() }.start()
         }
         petHouse?.save()
+        stopAsking()
+        tradeAsking.count()
         super.onFinishInputView(finishingInput)
     }
 
@@ -1615,6 +1644,7 @@ class FsKeyboardService : InputMethodService() {
         // and turns into the first idle chip when a newer release is out.
         updater.maybeCheck { offer -> controller.offerUpdate(offer) }
         NewWords(this).maybeUpdate(Feixue::newWordsChanged)
+        if (!restarting) askAboutTrade(info)
         window?.window?.decorView?.requestApplyInsets()
         latestInsets?.let(::applyNavigationInset)
         // The microphone permission may have just been granted for this very field.

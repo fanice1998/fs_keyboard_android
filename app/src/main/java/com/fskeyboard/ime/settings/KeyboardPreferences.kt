@@ -120,6 +120,22 @@ internal class KeyboardPreferences(context: Context) {
         prefs.edit().putBoolean(KEY_TRADES_SHOWN, true).apply()
     }
 
+    /** Whether to ask about a trade that is off when its words are typed often, see TradeAsking. */
+    fun asksAboutTrades(): Boolean = prefs.getBoolean(KEY_ASKS_ABOUT_TRADES, true)
+
+    fun setAsksAboutTrades(on: Boolean) {
+        prefs.edit().putBoolean(KEY_ASKS_ABOUT_TRADES, on).apply()
+    }
+
+    fun tradesAskedAbout(): Set<Trade> = Trade.entries.filterTo(LinkedHashSet()) { prefs.getBoolean(KEY_ASKED_ABOUT_TRADE + it.id, false) }
+
+    /** The day, since 1970, of the last question. */
+    fun tradesAskedOn(): Long = prefs.getLong(KEY_ASKED_ABOUT_TRADES_ON, Long.MIN_VALUE / 2)
+
+    fun noteTradeAskedAbout(trade: Trade, day: Long) {
+        prefs.edit().putBoolean(KEY_ASKED_ABOUT_TRADE + trade.id, true).putLong(KEY_ASKED_ABOUT_TRADES_ON, day).apply()
+    }
+
     /** Tells [listener] of every change. Preferences hold it weakly, so the caller keeps it. */
     fun watch(listener: android.content.SharedPreferences.OnSharedPreferenceChangeListener) {
         prefs.registerOnSharedPreferenceChangeListener(listener)
@@ -588,6 +604,9 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_TRADE_ON = "trade_on_"
         const val KEY_TRADE_STRENGTH = "trade_strength_"
         const val KEY_TRADES_SHOWN = "tried_trades"
+        const val KEY_ASKS_ABOUT_TRADES = "asks_about_trades"
+        const val KEY_ASKED_ABOUT_TRADE = "asked_about_trade_"
+        const val KEY_ASKED_ABOUT_TRADES_ON = "asked_about_trades_on"
         const val KEY_THEME = "keyboard_theme"
         const val KEY_THEME_SPEC = ThemeSpec.PREF_KEY
         const val KEY_DAILY_IMAGE_DAY = "theme_daily_image_day"

@@ -19,6 +19,7 @@ import android.widget.TextView
 import com.fskeyboard.ime.R
 import com.fskeyboard.ime.keyboard.KeyIcon
 import com.fskeyboard.ime.keyboard.KeyIcons
+import com.fskeyboard.ime.trade.Trade
 import com.fskeyboard.ime.ui.CandidateChrome
 import com.fskeyboard.ime.ui.CandidateRules
 import com.fskeyboard.ime.ui.IdleTool
@@ -67,6 +68,17 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
     /** A tool button was tapped in the idle bar. */
     var onTool: (IdleTool) -> Unit = {}
 
+    /** The answer to the question about [asking]. */
+    var onTradeAnswer: (Boolean) -> Unit = {}
+
+    /** The trade to ask about while the bar has nothing else to say. */
+    var asking: Trade? = null
+
+    /** Whether the question can be seen now. */
+    val asks: Boolean get() = question.visibility == VISIBLE
+
+    private val question = TradeQuestionView(context).apply { onAnswer = { onTradeAnswer(it) } }
+
     private val status = TextView(context)
     /** The reading, in front of the candidates, while the theme puts it in the bar. */
     private val reading = TextView(context)
@@ -100,6 +112,8 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         inline.visibility = GONE
         addView(inline, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
         addView(status, LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        question.visibility = GONE
+        addView(question, LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
         reading.setTextSize(TypedValue.COMPLEX_UNIT_SP, CandidateRules.READING_SP.toFloat())
         reading.maxLines = 1
         reading.visibility = GONE
@@ -144,6 +158,11 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         /** Where the caret stands inside [readingText]. */
         caret: Int? = null,
     ) {
+        val asked = asking?.takeIf {
+            !composing && state.message.isEmpty() && !hasInlineSuggestions && state.candidates.all { word -> word.source == CandidateSource.SUGGESTION }
+        }
+        if (asked != null) question.show(asked, chrome)
+        question.visibility = if (asked != null) VISIBLE else GONE
         // The fixed microphone replaces a voice tool, so there is never a second one.
         val barTools = if (mic) idle.filter { it != IdleTool.VOICE } else idle
         setBackgroundColor(chrome.barFill)
@@ -155,7 +174,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         reading.text = ReadingCaret.mark(barReading, barCaret)
         reading.setTextColor(chrome.text)
         reading.visibility = if (readingOn) VISIBLE else GONE
-        val toolsOn = IdleTools.showing(
+        val toolsOn = asked == null && IdleTools.showing(
             tools = barTools,
             candidatesEmpty = state.candidates.isEmpty(),
             messageEmpty = state.message.isEmpty(),
@@ -167,7 +186,7 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         status.text = state.message
         status.visibility = if (state.message.isEmpty()) GONE else VISIBLE
         // The empty strip gives its width to the tools while they show.
-        scroll.visibility = if (state.message.isEmpty() && !toolsOn) VISIBLE else GONE
+        scroll.visibility = if (state.message.isEmpty() && !toolsOn && asked == null) VISIBLE else GONE
         expand.setTextColor(chrome.text)
         (expand.background as? GradientDrawable)?.setColor(chrome.selected)
         val clipboard = state.candidates.singleOrNull()?.source == CandidateSource.CLIPBOARD
@@ -176,11 +195,11 @@ internal class CandidateBarView(context: Context) : LinearLayout(context) {
         }
         expand.visibility = when {
             clipboard || chipsOnly -> GONE
-            state.candidates.isEmpty() -> INVISIBLE
+            state.candidates.isEmpty() || asked != null -> INVISIBLE
             else -> VISIBLE
         }
-        foldExpand(mic && state.candidates.isEmpty())
-        showMic(mic, chrome)
+        foldExpand(asked != null || mic && state.candidates.isEmpty())
+        showMic(mic && asked == null, chrome)
         placeStrip(clipboard)
         if (!clipboard) clipboardPrompt.dismiss()
         val changed = shown != state.candidates
