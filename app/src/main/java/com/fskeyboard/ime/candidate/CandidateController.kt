@@ -97,6 +97,8 @@ internal class CandidateController(
     private val decoder: Decoder? = null,
     /** Whether 會意 orders the next words by the text in front. Read from KeyboardPreferences by the service. */
     private val nextWordsByContext: () -> Boolean = { false },
+    /** What the trades in use and the user's own list add to the English words. Asked on a thread of its own. */
+    private val tradeEnglish: () -> List<EnglishWord> = { emptyList() },
     /** Layer 3: the touch record and the neighbour readings it feeds the sentence decoder. */
     private val touchLearning: com.fskeyboard.ime.keyboard.TouchLearning? = null,
     private val selectionLog: com.fskeyboard.ime.keyboard.SelectionLog? = null,
@@ -517,6 +519,7 @@ internal class CandidateController(
         // Until they publish, the in-memory tables stay empty, which is the
         // same as a missing file: keys still commit.
         queueStartupFiles()
+        if (startupApplied) loadTradeEnglish()
         loadWordContinuations()
         presenter.publish(null, mode, base)
     }
@@ -543,6 +546,8 @@ internal class CandidateController(
                     if (merged) flushDeferredSaves()
                     forgetAfterStartup.toList().forEach(::forgetLearned)
                     forgetAfterStartup.clear()
+                    // After the packaged words, which its order needs.
+                    loadTradeEnglish()
                     if (closed && shutdownAfterStartup) englishWorker.shutdown()
                 }
             }
@@ -1834,6 +1839,19 @@ internal class CandidateController(
         }
     }
 
+    /** The trades in use have changed, or their words have. */
+    fun loadTradeEnglish() {
+        try {
+            englishWorker.execute {
+                val words = runCatching(tradeEnglish).onFailure { Log.w(TAG, "no English words of the trades", it) }.getOrDefault(emptyList())
+                val ranking = englishLexicon.ranked(words)
+                post { if (!closed) englishLexicon.use(ranking) }
+            }
+        } catch (_: Exception) {
+            // Closed.
+        }
+    }
+
     private fun loadCandidatePreference() {
         if (preferenceLoaded || startupFilesQueued) return
         preferenceLoaded = true
@@ -2200,6 +2218,8 @@ internal class CandidateController(
      * older word; ask for its row again so the right one replaces it without another key.
      */
     fun onDecoderReady() {
+        // The trades in use may be others now.
+        loadTradeEnglish()
         post {
             if (closed || mode != KeyboardMode.ZHUYIN) return@post
             if (zhuyin.hasComposition) zhuyin.reloadAfresh()

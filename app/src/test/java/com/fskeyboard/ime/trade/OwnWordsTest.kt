@@ -43,10 +43,18 @@ class OwnWordsTest {
 
     @Test
     fun whatIsNoWordIsCounted() {
-        val list = read("# 註解\n\n銀行卡\nAPI\n卡\n銀行卡\n銀行的銀行的銀行的\n鑫銀\n")
+        val list = read("# 註解\n\n銀行卡\n123\n卡\n銀行卡\n銀行的銀行的銀行的\n鑫銀\n")
         assertEquals(listOf("銀行卡=ㄧㄣˊ ㄏㄤˊ ㄎㄚˇ"), list.rows())
         assertEquals(4, list.left)
         assertNull(readings.of(""))
+    }
+
+    @Test
+    fun englishWordsAreKeptAsWritten() {
+        val list = read("API\n銀行卡\nAzure DevOps\nkubectl, k9s\nAPI\n")
+        assertEquals(listOf("API", "Azure", "DevOps", "kubectl", "k9s"), list.english)
+        assertEquals(6, list.size)
+        assertEquals(0, list.left)
     }
 
     @Test

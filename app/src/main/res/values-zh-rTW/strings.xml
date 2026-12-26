@@ -423,7 +423,7 @@
     <string name="trades_row_none">讓工作上的詞排前面一點，日常的詞照舊</string>
     <string name="trades_on">開了%1$s</string>
     <string name="trades_none_on">還沒有開</string>
-    <string name="trades_note">開的那一類會往前，日常的詞一直都在。</string>
+    <string name="trades_note">開的那一類會往前，英文也是。日常的詞一直都在。</string>
     <string name="trade_it">資訊科技</string>
     <string name="trade_it_short">資訊</string>
     <string name="trade_fin">金融會計</string>
@@ -481,7 +481,7 @@
     <string name="trades_source_apps">開源軟體的中文介面</string>
     <string name="trades_source_apps_note">TypeScript、Monaco Editor、Node-RED、Airflow、Superset、Home Assistant、Django、JupyterLab。Apache 2.0、MIT、BSD。</string>
     <string name="trades_source_companies">維基百科的公司條目</string>
-    <string name="trades_source_companies_note">公司的中文名稱。CC BY-SA 4.0。</string>
+    <string name="trades_source_companies_note">公司的中文和英文名稱。CC BY-SA 4.0。</string>
     <string name="own_words_title">自己匯入的詞庫</string>
     <string name="own_words_row">像公司的產品和部門名稱</string>
     <string name="own_words_have">%1$s，%2$s 個詞</string>
@@ -489,11 +489,11 @@
     <string name="own_words_pick_note">一行一個詞的文字檔</string>
     <string name="own_words_pick_again">新的檔案會取代現在的</string>
     <string name="own_words_remove">移除</string>
-    <string name="own_words_note">每個詞二到八個字，最多 20,000 個。沒寫注音的，飛雪會自己配。配錯時，在詞的後面寫上注音再選一次檔案，像「毛利率 ㄇㄠˊ ㄌㄧˋ ㄌㄩˋ」。詞只留在這支手機裡，不傳出去，也不進備份。</string>
+    <string name="own_words_note">中文詞二到八個字，英文單字照大小寫寫，最多 20,000 個。沒寫注音的，飛雪會自己配。配錯時，在詞的後面寫上注音再選一次檔案，像「毛利率 ㄇㄠˊ ㄌㄧˋ ㄌㄩˋ」。詞只留在這支手機裡，不傳出去，也不進備份。</string>
     <string name="own_words_listed">匯入的詞</string>
     <string name="own_words_more">還有 %1$s 個</string>
     <string name="own_words_taken">匯入了 %1$s 個詞</string>
-    <string name="own_words_taken_some">匯入了 %1$s 個詞，有 %2$s 行不是二到八個國字，沒有收</string>
+    <string name="own_words_taken_some">匯入了 %1$s 個詞，有 %2$s 行不是二到八個國字或英文單字，沒有收</string>
     <string name="own_words_none">沒有找到能用的詞。檔案要一行一個詞。</string>
     <string name="own_words_failed">這個檔案打不開，或是太大。</string>
     <string name="trades_group_ours">我們做了什麼</string>

@@ -1,6 +1,7 @@
 package com.fskeyboard.ime.trade
 
 import android.content.Context
+import com.fskeyboard.ime.candidate.EnglishLexicon
 import com.fskeyboard.ime.decoder.ReadingTrie
 import com.fskeyboard.ime.decoder.TradeWord
 import com.fskeyboard.ime.decoder.WordPack
@@ -13,13 +14,17 @@ import kotlin.math.ln
 
 /**
  * A list of words from a file of the user's own, like the terms of a company. It has a word per line, and behind it,
- * if one wants, its reading. The words count like those of a trade.
+ * if one wants, its reading. A line in Latin letters holds English words. The words count like those of a trade.
  */
 internal class OwnWordFile private constructor(
     val words: List<TradeWord>,
-    /** Lines with something else than a word of two to eight characters. */
+    /** For the English keyboard, written as in the file. */
+    val english: List<String>,
+    /** Lines with something else than a word of two to eight characters or an English one. */
     val left: Int,
 ) {
+    val size: Int get() = words.size + english.size
+
     companion object {
         const val MOST_WORDS = 20_000
         const val MOST_BYTES = 2_000_000
@@ -38,15 +43,21 @@ internal class OwnWordFile private constructor(
 
         fun read(text: String, readings: Readings): OwnWordFile {
             val words = LinkedHashMap<String, TradeWord>()
+            val english = LinkedHashSet<String>()
             var left = 0
             for (line in text.lineSequence()) {
                 val trimmed = line.trim()
                 if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
+                if (trimmed.all { it.code < 0x80 }) {
+                    val found = trimmed.split(BETWEEN).filter(EnglishLexicon::isValidWord)
+                    if (found.isEmpty() || words.size + english.size >= MOST_WORDS) left++ else english += found
+                    continue
+                }
                 val word = trimmed.split(BETWEEN, 2)
                 val reading = readings.given(word.getOrNull(1).orEmpty(), word[0].length) ?: readings.of(word[0])
-                if (reading == null || words.size >= MOST_WORDS) left++ else words.putIfAbsent(word[0], TradeWord(word[0], reading, TradeWord.UNRATED))
+                if (reading == null || words.size + english.size >= MOST_WORDS) left++ else words.putIfAbsent(word[0], TradeWord(word[0], reading, TradeWord.UNRATED))
             }
-            return OwnWordFile(words.values.toList(), left)
+            return OwnWordFile(words.values.toList(), english.toList(), left)
         }
 
         private fun syllables(text: String): List<String> = text.trim().split(SYLLABLE_ENDS).map { syllable ->
@@ -112,12 +123,16 @@ internal class OwnWords(context: Context) {
     fun words(): List<TradeWord> =
         if (file.isFile) file.bufferedReader().useLines { TradeWord.parse(it) } else emptyList()
 
+    fun english(): List<String> =
+        if (file.isFile) file.bufferedReader().useLines { it.filter(EnglishLexicon::isValidWord).toList() } else emptyList()
+
     /** Replaces the list by [list] from the file [name] and turns it on. */
     fun take(name: String, list: OwnWordFile) {
         val partial = File(file.path + ".partial")
-        partial.writeText(list.words.joinToString("") { "${it.text}\t${it.reading.joinToString(" ")}\n" })
+        val rows = list.words.map { "${it.text}\t${it.reading.joinToString(" ")}" } + list.english
+        partial.writeText(rows.joinToString("") { it + "\n" })
         check(partial.renameTo(file)) { "could not save the words" }
-        prefs.setOwnWords(name, list.words.size)
+        prefs.setOwnWords(name, list.size)
     }
 
     fun remove() {
@@ -127,5 +142,8 @@ internal class OwnWords(context: Context) {
 
     companion object {
         const val FILE = "own-words.tsv"
+
+        /** As common as the technical words that tools/build-english.py raises. */
+        const val ENGLISH_CHANCE = 2e-5
     }
 }

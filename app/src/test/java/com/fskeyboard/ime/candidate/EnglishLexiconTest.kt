@@ -220,4 +220,35 @@ class EnglishLexiconTest {
         assertEquals(listOf(word), shownCandidates(KeyboardMode.ZHUYIN, listOf(word)))
         assertTrue(shownCandidates(KeyboardMode.SYMBOLS, listOf(word)).isEmpty())
     }
+
+    @Test
+    fun aTradesWordsComeForwardWrittenAsTheyShouldBe() {
+        val lexicon = EnglishLexicon()
+        lexicon.load(listOf("the\t900000", "give\t60", "gift\t50", "apple\t40"))
+        fun shown(typed: String) = EnglishSuggest.candidates(typed, lexicon.complete(typed.lowercase(), 8), 8)
+        assertEquals(listOf("give", "gi", "gift"), shown("gi"))
+        lexicon.use(listOf(EnglishWord("GitHub", 1e-3), EnglishWord("API", 1e-4), EnglishWord("gift", 1e-6)))
+        assertEquals(listOf("GitHub", "gi", "give", "gift"), shown("gi"))
+        assertEquals("what was typed stays, so Space does not change it", listOf("github", "GitHub"), shown("github"))
+        assertEquals(listOf("api", "API"), shown("api"))
+        assertEquals(listOf("GitHub", "Git"), shown("Git"))
+        assertEquals("GITHUB", shown("GIT").first())
+        lexicon.use(emptyList())
+        assertEquals(listOf("give", "gi", "gift"), shown("gi"))
+        assertEquals(listOf("api"), shown("api"))
+    }
+
+    @Test
+    fun theTradesWordsStayWhenThePackagedListComesLater() {
+        val lexicon = EnglishLexicon()
+        lexicon.use(listOf(EnglishWord("kubelet", 1e-5)))
+        lexicon.load(listOf("the\t1000", "kubectl\t1"))
+        assertEquals(listOf("kubectl", "kubelet"), lexicon.complete("kube", 8).words)
+    }
+
+    @Test
+    fun aListIsReadRowByRow() {
+        val words = EnglishWord.parse(sequenceOf("# comment", "GitHub\t2e-05", "no chance", "two words\t1e-5", "K8s\t0", ""))
+        assertEquals(listOf("GitHub" to 2e-5), words.map { it.text to it.chance })
+    }
 }

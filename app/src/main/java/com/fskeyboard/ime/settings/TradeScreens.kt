@@ -160,7 +160,7 @@ internal class TradeScreen(activity: Activity, prefs: KeyboardPreferences, onBac
             show("")
             val lists = TradeLists(activity.applicationContext)
             thread(name = "fs-trade-list", isDaemon = true) {
-                val read = runCatching { lists.read(value).map { it.text } }.getOrDefault(emptyList())
+                val read = runCatching { lists.read(value).map { it.text } + lists.english(listOf(value)).getValue(value).map { it.text } }.getOrDefault(emptyList())
                 activity.runOnUiThread {
                     if (trade != value) return@runOnUiThread
                     all = read
