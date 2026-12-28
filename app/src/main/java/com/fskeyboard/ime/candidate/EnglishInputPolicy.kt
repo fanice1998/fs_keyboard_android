@@ -34,6 +34,17 @@ internal object EnglishInputPolicy {
         return true
     }
 
+    /** Whether the app asks for the keys as they are pressed. Every terminal does, and some text fields too. */
+    fun wantsPlainKeys(info: EditorInfo?): Boolean {
+        val type = info?.inputType ?: return false
+        return when (type and InputType.TYPE_MASK_CLASS) {
+            InputType.TYPE_NULL -> true
+            InputType.TYPE_CLASS_TEXT -> type and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0 ||
+                type and InputType.TYPE_MASK_VARIATION == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+            else -> false
+        }
+    }
+
     /**
      * Whether anything typed in the field may be remembered. Never in a password field, and not where
      * the app asks for no learning, as a private browser tab does. A field for an ID or card number or

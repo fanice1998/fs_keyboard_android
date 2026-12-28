@@ -21,6 +21,18 @@ App 打開輸入框時會給鍵盤一份 `EditorInfo`。先看類型（`inputTyp
 
 一般 Android 輸入框（`TextView`、Material 的 `TextInputLayout`）會帶提示文字。Compose、Flutter 做的 App 和 Chrome 的網頁不帶，只能靠類型。鍵盤也看不到 App 設的自動填入種類。
 
+## 終端機
+
+終端機沒有自己的文字：打的字直接交給裡面的程式，讀得到的是程式印回來的畫面，會慢一點。所以送出刪除以後馬上讀，看到的還是舊的，不能拿來判斷刪了沒有。
+
+要求不要建議（`NO_SUGGESTIONS`、`VISIBLE_PASSWORD`）或沒有類型（`TYPE_NULL`）的欄位，如果 `getExtractedText` 又回空的，就當成終端機（`CandidateController.inTerminal`）：
+
+- 刪除只送一次刪除鍵，不用 `deleteSurroundingText`，也不讀前面的字。按住就一直送。
+- 組字中的注音只換成選好的字，不會先送出去再刪掉。
+- 在空白鍵上滑不移動游標，還是一個空白。
+
+一般文字欄位就算有 `NO_SUGGESTIONS`，`getExtractedText` 也有內容，照原本的做法。
+
 ## 加新的字詞
 
 加在 `FieldLabel.kt` 的清單，並在 `FieldLabelTest` 放一個該判中的和一個不該判中的例子。
