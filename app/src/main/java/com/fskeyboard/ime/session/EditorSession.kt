@@ -32,6 +32,12 @@ internal class EditorSession(
     /** Told of all text that was typed and is in the field to stay, a word or a sign at a time. */
     var onWritten: ((String) -> Unit)? = null
 
+    /**
+     * Whether the field is a terminal. The composing text is all it has of its own, so it never ends one unasked,
+     * and what is taken out as text would first go to the program and then need deletes there.
+     */
+    var isTerminal: () -> Boolean = { false }
+
     /** False while something goes into the field that nobody typed. */
     private var typing = true
 
@@ -120,7 +126,7 @@ internal class EditorSession(
 
     /** The composing text, when it cannot be trusted to be one still. */
     private fun openWord(): OpenWord? {
-        if (word.isEmpty() || !reports.wordInDoubt) return null
+        if (word.isEmpty() || !reports.wordInDoubt || isTerminal()) return null
         val place = reports.now ?: return null
         val at = place.start - place.wordStart
         if (place.start != place.end || at !in 0..word.length || place.wordEnd - place.wordStart != word.length) return null

@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Paint
 import android.os.Handler
 import android.os.Looper
+import android.text.InputType
 import android.util.Log
 import android.util.TypedValue
 import android.view.KeyEvent
@@ -177,7 +178,10 @@ internal class CandidateController(
 
     /** Files that exist but could not be read. This process never writes them, so a later start can read them. */
     private val unreadable: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
-    private val editor = EditorSession(connection).apply { onWritten = { text -> if (mayLearn()) onTyped?.invoke(text) } }
+    private val editor = EditorSession(connection).apply {
+        onWritten = { text -> if (mayLearn()) onTyped?.invoke(text) }
+        isTerminal = ::inTerminal
+    }
 
     /**
      * Told of the text that was typed, once it is in the field to stay. Not in a field with a password,
@@ -617,6 +621,7 @@ internal class CandidateController(
         selStart = info?.initialSelStart ?: -1
         selEnd = info?.initialSelEnd ?: -1
         editor.startInput(selStart, selEnd)
+        noOwnText = null
         if (!restarting) {
             recent.setLength(0)
         }
@@ -773,6 +778,8 @@ internal class CandidateController(
             cursorSession = null
             return true
         }
+        // The caret of a terminal cannot be put anywhere, so the slide would only cost the space.
+        if (inTerminal()) return false
         val session = readCursor() ?: return false
         dismissSuggestions()
         cursorSession = session
@@ -1001,7 +1008,7 @@ internal class CandidateController(
         } else {
             val signal = keySignal(
                 kind,
-                editorInfo()?.inputType ?: 0,
+                signalType(),
                 action.shift,
                 modifiers.metaState(),
             )
@@ -1025,7 +1032,7 @@ internal class CandidateController(
         if (action is KeyAction.Backspace) {
             val signal = keySignal(
                 SignalKey.BACKSPACE,
-                editorInfo()?.inputType ?: 0,
+                signalType(),
                 ShiftMode.OFF,
                 modifiers.metaState(),
             )
@@ -1334,7 +1341,7 @@ internal class CandidateController(
         }
         val signal = keySignal(
             SignalKey.BACKSPACE,
-            editorInfo()?.inputType ?: 0,
+            signalType(),
             ShiftMode.OFF,
             modifiers.metaState(),
         )
@@ -1354,6 +1361,25 @@ internal class CandidateController(
             }
         }
     }
+
+    /** What the field in front answered to [inTerminal]. Null until it was asked. */
+    private var noOwnText: Boolean? = null
+
+    /**
+     * A field that passes what it is given on to a program, as a terminal does, and has no text of its own. What can
+     * be read there is what the program printed, which follows a key some time later. Looking there right after a
+     * delete tells nothing about it. Such a field says that it wants no suggestions, and has no text to extract.
+     */
+    private fun inTerminal(): Boolean {
+        noOwnText?.let { return it }
+        if (!EnglishInputPolicy.wantsPlainKeys(editorInfo())) return false
+        // No answer at all can also be an app that is busy. That is asked again the next time.
+        if (editor.textBefore(1) == null) return false
+        return (editor.extractedText(1) == null).also { noOwnText = it }
+    }
+
+    /** The input type that decides how a delete is sent. A terminal gets the key, like a field without a type. */
+    private fun signalType(): Int = if (inTerminal()) InputType.TYPE_NULL else editorInfo()?.inputType ?: 0
 
     /** True when a selection was removed. A neighboring character is left in place. */
     private fun clearSelection(): Boolean {
