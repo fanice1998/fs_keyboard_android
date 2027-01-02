@@ -274,4 +274,21 @@ class VoiceSessionTest {
         s.ready(fresh)
         assertEquals("新的字", s.results(fresh, "新的字").commit)
     }
+
+    @Test
+    fun theOfflineOneGetsTheTimeItNeedsAndNothingElseIsTried() {
+        val session = VoiceSession()
+        session.begin(listOf(VoicePlan.OWN))
+        val round = session.round
+        session.ready(round)
+        session.partial(round, "你")
+        assertEquals(VoiceSession.OWN_WAIT_MS, session.finish().timeoutMs)
+        assertEquals("你好", session.results(round, "你好").commit)
+
+        session.begin(listOf(VoicePlan.OWN))
+        session.ready(session.round)
+        val broken = session.error(session.round, VoiceCode.MODEL)
+        assertNull(broken.start)
+        assertEquals(VoiceReason.MODEL, broken.failure?.reason)
+    }
 }

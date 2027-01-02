@@ -1,0 +1,20 @@
+[package]
+name = "voice_net"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Turns speech into text on the phone for the 飛雪 keyboard, with TinyASR"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+# The model file the app downloads belongs to this version, see docs/voice.md. Change both together.
+[dependencies]
+tinyasr = "=0.2.0"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+debug = false
+strip = true

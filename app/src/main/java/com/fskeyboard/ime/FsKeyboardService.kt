@@ -75,7 +75,13 @@ import com.fskeyboard.ime.ui.PanelLook
 import com.fskeyboard.ime.ui.applyLookToPanels
 import com.fskeyboard.ime.candidate.BarMic
 import com.fskeyboard.ime.keyboard.TapHaptics
+import com.fskeyboard.ime.voice.Speech
 import com.fskeyboard.ime.voice.SystemSpeech
+import com.fskeyboard.ime.voice.VoiceEars
+import com.fskeyboard.ime.voice.VoiceEngine
+import com.fskeyboard.ime.voice.VoiceModel
+import com.fskeyboard.ime.voice.VoiceModelState
+import com.fskeyboard.ime.voice.VoiceNet
 import com.fskeyboard.ime.voice.VoiceCode
 import com.fskeyboard.ime.voice.VoiceField
 import com.fskeyboard.ime.voice.VoiceGrantHub
@@ -171,7 +177,12 @@ class FsKeyboardService : InputMethodService() {
 
     /** Holds the keys and every panel that takes their place. */
     private var keyStage: KeyStage? = null
-    private var speech: SystemSpeech? = null
+    private var speech: Speech? = null
+    private val voiceModel by lazy { VoiceModel.of(this) }
+    private val onVoiceModel: () -> Unit = { voiceModelChanged() }
+
+    /** The phone's voice typing was picked while the offline model is still coming. That is not a choice to keep. */
+    private var phoneForNow = false
     private val voice = VoiceSession()
     private var voiceTimeoutRound = 0
     private val voiceTimeout = Runnable { applyVoice(voice.timeout(voiceTimeoutRound)) }
@@ -401,6 +412,7 @@ class FsKeyboardService : InputMethodService() {
         super.onTrimMemory(level)
         if (!shouldReleaseEngine(level, isInputViewShown)) return
         Feixue.release()
+        VoiceEars.shared.release()
         Log.i(TAG, "word engine released trim=$level")
     }
 
@@ -541,6 +553,8 @@ class FsKeyboardService : InputMethodService() {
             onCancel = { closeVoice() }
             onDone = { applyVoice(voice.finish()) }
             onBack = { closeVoice() }
+            onGet = { voiceModel.download() }
+            onEngine = { chooseEngine(it) }
         }
         controller.onComputerModifiers = { armed ->
             keyboard?.armedComputerKeys = armed
@@ -1949,6 +1963,7 @@ class FsKeyboardService : InputMethodService() {
         }
         showPanel(false)
         voiceOpen = true
+        voiceModel.watch(onVoiceModel)
         showInk()
         keyboard?.visibility = View.INVISIBLE
         if (centerActive) centerCandidates?.visibility = View.INVISIBLE
@@ -1957,16 +1972,63 @@ class FsKeyboardService : InputMethodService() {
         val password = com.fskeyboard.ime.candidate.EnglishInputPolicy.isPassword(currentInputEditorInfo)
         if (undoSpace && password) {
             // A password field from the gesture keeps the old behavior: no listening until the microphone is pressed.
-            showVoiceIdle(if (SystemSpeech.available(this)) "" else getString(R.string.voice_unavailable))
+            val engine = showEngine()
+            if (engine == VoiceEngine.OWN && voiceModel.state != VoiceModelState.Ready) return showVoiceModel()
+            showVoiceIdle(if (engine == VoiceEngine.OWN || SystemSpeech.available(this)) "" else getString(R.string.voice_unavailable))
             return
         }
         beginListening()
+    }
+
+    /** The offline model hears Chinese only, so English typing always goes to the phone's service. */
+    private fun ownVoicePossible(): Boolean = VoiceNet.available && voiceLanguage().startsWith("zh")
+
+    private fun engineNow(): VoiceEngine = when {
+        !ownVoicePossible() || phoneForNow -> VoiceEngine.PHONE
+        else -> KeyboardPreferences(this).voiceEngine()
+    }
+
+    /** Puts the switch where it belongs and answers what it is on. */
+    private fun showEngine(): VoiceEngine = engineNow().also { voiceView?.engine = if (ownVoicePossible()) it else null }
+
+    /** The switch on the voice screen. What was being said goes to nobody, and the other engine starts at once. */
+    private fun chooseEngine(engine: VoiceEngine) {
+        phoneForNow = engine == VoiceEngine.PHONE && voiceModel.state is VoiceModelState.Coming
+        if (!phoneForNow) KeyboardPreferences(this).setVoiceEngine(engine)
+        voice.cancel()
+        voiceView?.removeCallbacks(voiceTimeout)
+        voiceView?.removeCallbacks(voiceStart)
+        destroySpeech()
+        beginListening()
+    }
+
+    private fun voiceModelChanged() {
+        if (voiceModel.state == VoiceModelState.Ready) phoneForNow = false
+        val view = voiceView ?: return
+        // While the phone's service is in use, the download goes on without a word.
+        if (!voiceOpen || view.listening || view.engine != VoiceEngine.OWN) return
+        if (voiceModel.state == VoiceModelState.Ready) showVoiceIdle(getString(R.string.voice_model_ready)) else showVoiceModel()
+    }
+
+    /** The voice screen while the offline model is not on the phone. */
+    private fun showVoiceModel() {
+        val view = voiceView ?: return
+        val state = voiceModel.state
+        val (message, detail) = when (state) {
+            is VoiceModelState.Coming -> getString(R.string.voice_model_coming, state.percent) to getString(R.string.voice_model_coming_note)
+            VoiceModelState.Failed -> getString(R.string.voice_model_failed) to getString(R.string.voice_model_failed_note)
+            else -> getString(R.string.voice_model_missing) to getString(R.string.voice_model_missing_note)
+        }
+        showVoiceIdle(message, detail)
+        view.downloadMegabytes = voiceModel.downloadMegabytes
+        view.model = state
     }
 
     private fun showVoiceIdle(message: String, detail: String = "") {
         val view = voiceView ?: return
         view.ready = false
         view.listening = false
+        view.model = null
         view.partial = ""
         view.detail = detail
         view.message = message
@@ -1979,6 +2041,8 @@ class FsKeyboardService : InputMethodService() {
     }
 
     private fun beginListening() {
+        val engine = showEngine()
+        if (engine == VoiceEngine.OWN && voiceModel.state != VoiceModelState.Ready) return showVoiceModel()
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             showVoiceIdle(getString(R.string.voice_permission))
             val field = fieldOf(currentInputEditorInfo) ?: VoiceField(null, 0, 0)
@@ -1988,11 +2052,15 @@ class FsKeyboardService : InputMethodService() {
             startActivity(intent)
             return
         }
+        if (engine == VoiceEngine.OWN) {
+            applyVoice(voice.begin(listOf(VoicePlan.OWN)))
+            return
+        }
         if (!SystemSpeech.available(this)) {
             showVoiceIdle(getString(R.string.voice_unavailable))
             return
         }
-        applyVoice(voice.begin(speechNow().plans(voiceLanguage())))
+        applyVoice(voice.begin(phoneSpeech().plans(voiceLanguage())))
     }
 
     /**
@@ -2019,6 +2087,7 @@ class FsKeyboardService : InputMethodService() {
         step.partial?.let { view.partial = it }
         when (step.show) {
             VoiceShow.PREPARING -> {
+                view.model = null
                 view.listening = true
                 view.ready = false
                 view.detail = ""
@@ -2043,7 +2112,7 @@ class FsKeyboardService : InputMethodService() {
             speech?.cancel()
         }
         if (step.stopRecognizer) speech?.stop()
-        step.worked?.let { speech?.remember(voiceLanguage(), it) }
+        step.worked?.takeIf { it != VoicePlan.OWN }?.let { phoneSpeech().remember(voiceLanguage(), it) }
         step.timeoutMs?.let { wait ->
             voiceTimeoutRound = voice.round
             view.removeCallbacks(voiceTimeout)
@@ -2059,16 +2128,25 @@ class FsKeyboardService : InputMethodService() {
         if (step.close) closeVoice()
     }
 
-    private fun speechNow(): SystemSpeech = speech ?: SystemSpeech(this).also { speech = it }
+    private fun phoneSpeech(): SystemSpeech = speech as? SystemSpeech ?: SystemSpeech(this).also {
+        destroySpeech()
+        speech = it
+    }
+
+    private fun speechFor(plan: VoicePlan): Speech {
+        if (plan != VoicePlan.OWN) return phoneSpeech()
+        destroySpeech()
+        return VoiceEars.speech(voiceModel, filesDir).also { speech = it }
+    }
 
     private fun voiceLanguage(): String = keyboard?.voiceLanguageTag() ?: "zh-TW"
 
     private fun startRecognizer(plan: VoicePlan) {
         val round = voice.round
-        val started = speechNow().start(
+        val started = speechFor(plan).start(
             voiceLanguage(),
             plan,
-            object : SystemSpeech.Listener {
+            object : Speech.Listener {
                 override fun onReady() = applyVoice(voice.ready(round))
                 override fun onPartial(text: String) = applyVoice(voice.partial(round, text))
                 override fun onEnd() = applyVoice(voice.endOfSpeech(round))
@@ -2097,7 +2175,10 @@ class FsKeyboardService : InputMethodService() {
         destroySpeech()
         if (!voiceOpen) return
         voiceOpen = false
+        voiceModel.unwatch(onVoiceModel)
+        voiceView?.postDelayed({ VoiceEars.shared.releaseIdle() }, VoiceEars.IDLE_MS + 1_000L)
         voiceView?.listening = false
+        voiceView?.model = null
         voiceView?.ready = false
         voiceView?.partial = ""
         voiceView?.message = ""

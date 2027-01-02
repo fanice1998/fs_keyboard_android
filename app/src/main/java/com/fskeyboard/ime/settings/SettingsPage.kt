@@ -39,6 +39,9 @@ internal enum class SettingsPage {
     /** Fewer taps: the clipboard, codes and the swipe shortcuts. */
     QUICK,
     PEN,
+
+    /** Who turns speech into text, and the offline model. */
+    VOICE,
     GESTURES,
     LANGUAGE,
     /** What the keyboard remembers, and the records. */

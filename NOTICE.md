@@ -102,6 +102,34 @@ LLVM's libunwind and compiler-rt from the Android NDK, under the Apache License,
 Version 2.0 with LLVM Exceptions. The text of the Apache License ships in the
 app as app/src/main/assets/licences/apache-2.0.txt.
 
+engine/voice_net, which turns speech into text offline, is built from it and
+TinyASR 0.2.0 (https://github.com/dkaraush/tinyasr), by its authors, published by
+Telegram, under the Apache License, Version 2.0. The library, libvoice_net.so,
+also contains the same parts of the Rust standard library and of LLVM as above.
+
+The model for offline voice is not in the app. When the user asks for it, the app
+downloads two files from the TinyASR repository. The speech model (zh.tzf) is
+under the Apache License, Version 2.0. It was trained by TinyASR's authors mainly
+on YODAS v3 (https://huggingface.co/datasets/espnet/yodas3, ESPnet, CC BY 3.0,
+https://creativecommons.org/licenses/by/3.0/), a corpus of YouTube audio under
+Creative Commons licenses; its dataset card names the sources. The voice detector
+(silero_vad.onnx) is Silero VAD (https://github.com/snakers4/silero-vad), MIT
+License, Copyright (c) 2020-present Silero Team:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of
+this software and associated documentation files (the "Software"), to deal in the
+Software without restriction, including without limitation the rights to use, copy,
+modify, merge, publish, distribute, sublicense, and/or sell copies of the
+Software, and to permit persons to whom the Software is furnished to do so,
+subject to the following conditions: The above copyright notice and this
+permission notice shall be included in all copies or substantial portions of the
+Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS
+OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
+CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 Handwriting is read by Google ML Kit Digital Ink Recognition
 (com.google.mlkit:digital-ink-recognition), used under the ML Kit Terms of
 Service, https://developers.google.com/ml-kit/terms. It needs parts of Google

@@ -25,6 +25,7 @@ internal val SettingsPage.parent: SettingsPage?
         SettingsPage.PICK,
         SettingsPage.QUICK,
         SettingsPage.PEN,
+        SettingsPage.VOICE,
         SettingsPage.LANGUAGE,
         SettingsPage.RECORDS,
         SettingsPage.ABOUT,

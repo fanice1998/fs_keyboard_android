@@ -15,22 +15,10 @@ import android.speech.SpeechRecognizer
  * older run can never reach the new one. It only reports; [VoiceSession] decides.
  * Call from the main thread.
  */
-internal class SystemSpeech(private val context: Context) {
-
-    interface Listener {
-        fun onReady()
-        fun onPartial(text: String)
-        fun onEnd()
-        fun onResults(text: String)
-
-        /** [code] is the recognizer's own number. */
-        fun onError(code: Int)
-    }
-
+internal class SystemSpeech(private val context: Context) : Speech {
     private var recognizer: SpeechRecognizer? = null
 
-    /** False when the recognizer could not be created or started. */
-    fun start(language: String, plan: VoicePlan, listener: Listener): Boolean {
+    override fun start(language: String, plan: VoicePlan, listener: Speech.Listener): Boolean {
         destroy()
         val created = create(plan.service) ?: return false
         recognizer = created
@@ -50,18 +38,16 @@ internal class SystemSpeech(private val context: Context) {
         }
     }
 
-    /** Asks for the final result. It arrives through [Listener.onResults]. */
-    fun stop() {
+    override fun stop() {
         try {
             recognizer?.stopListening()
         } catch (_: Exception) {
         }
     }
 
-    /** Drops whatever was heard. */
-    fun cancel() = destroy()
+    override fun cancel() = destroy()
 
-    fun destroy() {
+    override fun destroy() {
         val active = recognizer ?: return
         recognizer = null
         try {
@@ -118,7 +104,7 @@ internal class SystemSpeech(private val context: Context) {
 
     private inner class Bridge(
         private val owner: SpeechRecognizer,
-        private val out: Listener,
+        private val out: Speech.Listener,
     ) : RecognitionListener {
         private fun current() = recognizer === owner
 
