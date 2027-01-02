@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 class LongTextTest {
     private val pages = mapOf(
         R.id.menu_appearance to R.id.page_appearance, R.id.menu_keyboard to R.id.page_keyboard, R.id.menu_feel to R.id.page_appearance,
-        R.id.menu_pick to R.id.page_pick, R.id.menu_quick to R.id.page_quick, R.id.menu_pen to R.id.page_pen, R.id.menu_language to R.id.page_language,
+        R.id.menu_pick to R.id.page_pick, R.id.menu_quick to R.id.page_quick, R.id.menu_pen to R.id.page_pen, R.id.menu_voice to R.id.page_voice, R.id.menu_language to R.id.page_language,
         R.id.menu_about to R.id.page_about, R.id.menu_records to R.id.page_records,
     )
 

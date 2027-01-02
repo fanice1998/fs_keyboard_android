@@ -42,3 +42,4 @@ keystore.properties
 
 __pycache__/
 /engine/feixue_net/target/
+/engine/voice_net/target/

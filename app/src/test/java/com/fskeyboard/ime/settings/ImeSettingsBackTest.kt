@@ -31,7 +31,7 @@ class ImeSettingsBackTest {
 
     private val pages = listOf(
         R.id.settings_menu, R.id.page_appearance, R.id.page_keyboard, R.id.page_directions, R.id.page_pick,
-        R.id.page_quick, R.id.page_pen, R.id.page_gestures, R.id.page_about, R.id.page_records,
+        R.id.page_quick, R.id.page_pen, R.id.page_voice, R.id.page_gestures, R.id.page_about, R.id.page_records,
         R.id.page_privacy, R.id.page_licences, R.id.page_licence_text,
     )
 
@@ -82,6 +82,7 @@ class ImeSettingsBackTest {
             R.id.menu_pick to R.id.page_pick,
             R.id.menu_quick to R.id.page_quick,
             R.id.menu_pen to R.id.page_pen,
+            R.id.menu_voice to R.id.page_voice,
             R.id.menu_about to R.id.page_about,
             R.id.menu_records to R.id.page_records,
         )) {

@@ -141,6 +141,7 @@ class ImeSettingsActivity : Activity() {
         screens[SettingsPage.DIRECTIONS] = DirectionsScreen(this, prefs, back)
         screens[SettingsPage.PEN] = PenScreen(this, prefs, back) { showPage(SettingsPage.GESTURES) }
         screens[SettingsPage.GESTURES] = GesturesScreen(this, prefs, back)
+        screens[SettingsPage.VOICE] = VoiceScreen(this, prefs, back)
         screens[SettingsPage.LANGUAGE] = LanguageScreen(this, prefs, back)
         screens[SettingsPage.RECORDS] = records
         screens[SettingsPage.PRIVACY] = PrivacyScreen(this, prefs, back)
@@ -426,6 +427,7 @@ class ImeSettingsActivity : Activity() {
         /** The other pages have their preview on the left. */
         val WITH_SIDE_MENU = listOf(
             SettingsPage.PICK, SettingsPage.TRADES, SettingsPage.TRADE_SOURCES, SettingsPage.OWN_WORDS, SettingsPage.QUICK, SettingsPage.PEN, SettingsPage.GESTURES,
+            SettingsPage.VOICE,
             SettingsPage.LANGUAGE,
             SettingsPage.RECORDS, SettingsPage.PRIVACY, SettingsPage.ABOUT, SettingsPage.LICENCES,
         )

@@ -46,6 +46,13 @@
     <item name="trades_try_again" type="id" />
     <item name="page_quick" type="id" />
     <item name="page_pen" type="id" />
+    <item name="page_voice" type="id" />
+    <item name="voice_engine_phone_row" type="id" />
+    <item name="voice_engine_own_row" type="id" />
+    <item name="voice_model_status" type="id" />
+    <item name="voice_model_get" type="id" />
+    <item name="voice_model_cancel" type="id" />
+    <item name="voice_model_delete" type="id" />
     <item name="page_gestures" type="id" />
     <item name="page_language" type="id" />
     <item name="page_about" type="id" />
@@ -75,6 +82,7 @@
     <item name="menu_pick" type="id" />
     <item name="menu_quick" type="id" />
     <item name="menu_pen" type="id" />
+    <item name="menu_voice" type="id" />
     <item name="menu_language" type="id" />
     <item name="language_follow" type="id" />
     <item name="menu_about" type="id" />

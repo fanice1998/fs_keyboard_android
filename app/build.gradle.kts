@@ -180,22 +180,39 @@ if (bundleFeixue) {
     }
 
     // What works the networks out: once for phones, and once for this computer, where the tests run it.
-    val netForPhones = tasks.register<FeixueNetTask>("feixueNet") {
+    val netForPhones = tasks.register<NetTask>("feixueNet") {
         source(rootProject.layout.projectDirectory.dir("engine/feixue_net"))
         sdk.set(androidComponents.sdkComponents.sdkDirectory)
         apiLevel.set(android.defaultConfig.minSdk)
         outputDirectory.set(layout.buildDirectory.dir("generated/feixueNet"))
     }
     androidComponents.onVariants { variant ->
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(netForPhones, FeixueNetTask::outputDirectory)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(netForPhones, NetTask::outputDirectory)
     }
-    val netForTests = tasks.register<FeixueNetTask>("feixueNetForTests") {
+    val netForTests = tasks.register<NetTask>("feixueNetForTests") {
         source(rootProject.layout.projectDirectory.dir("engine/feixue_net"))
         outputDirectory.set(layout.buildDirectory.dir("generated/feixueNetForTests"))
     }
+    // Offline voice typing, in a library of its own. Its model is downloaded on the phone, see docs/voice.md.
+    val voiceForPhones = tasks.register<NetTask>("voiceNet") {
+        source(rootProject.layout.projectDirectory.dir("engine/voice_net"))
+        sdk.set(androidComponents.sdkComponents.sdkDirectory)
+        apiLevel.set(android.defaultConfig.minSdk)
+        outputDirectory.set(layout.buildDirectory.dir("generated/voiceNet"))
+    }
+    androidComponents.onVariants { variant ->
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(voiceForPhones, NetTask::outputDirectory)
+    }
+    val voiceForTests = tasks.register<NetTask>("voiceNetForTests") {
+        source(rootProject.layout.projectDirectory.dir("engine/voice_net"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/voiceNetForTests"))
+    }
     tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
-        dependsOn(netForTests)
-        systemProperty("java.library.path", netForTests.get().outputDirectory.get().asFile.absolutePath)
+        dependsOn(netForTests, voiceForTests)
+        systemProperty(
+            "java.library.path",
+            listOf(netForTests, voiceForTests).joinToString(File.pathSeparator) { it.get().outputDirectory.get().asFile.absolutePath },
+        )
     }
 }
 
@@ -351,8 +368,8 @@ abstract class PackWordsTask : FeixueTask() {
     }
 }
 
-/** Builds engine/feixue_net with cargo: for 64-bit ARM phones when there is an [sdk], otherwise for this computer. */
-abstract class FeixueNetTask : DefaultTask() {
+/** Builds the library of one folder of engine/, named like the folder, with cargo: for 64-bit ARM phones when there is an [sdk], otherwise for this computer. */
+abstract class NetTask : DefaultTask() {
     @get:InputFiles
     abstract val sources: ConfigurableFileCollection
 
@@ -395,7 +412,8 @@ abstract class FeixueNetTask : DefaultTask() {
         }
         val folder = outputDirectory.get().asFile
         folder.deleteRecursively()
-        val name = System.mapLibraryName("feixue_net").let { if (target != null) "libfeixue_net.so" else it }
+        val library = crate.get().asFile.name
+        val name = if (target != null) "lib$library.so" else System.mapLibraryName(library)
         built.resolve(listOfNotNull(target, "release", name).joinToString("/"))
             .copyTo(if (target != null) folder.resolve("arm64-v8a/$name") else folder.resolve(name))
     }

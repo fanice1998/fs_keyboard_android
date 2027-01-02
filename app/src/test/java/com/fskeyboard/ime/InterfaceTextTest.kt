@@ -18,6 +18,7 @@ class InterfaceTextTest {
         "otp/OtpExtractor.kt" to "words that a message with a code has",
         "field/FieldLabel.kt" to "words that fields are labelled with",
         "settings/ThemePreview.kt" to "candidates in the preview",
+        "voice/VoiceWords.kt" to "a spelling of the speech model that is put right",
         "handwriting/CharBoxProbe.kt" to PEN_RECORD,
         "handwriting/InkGestures.kt" to PEN_RECORD,
         "handwriting/InsertGestures.kt" to PEN_RECORD,

@@ -22,6 +22,7 @@ import com.fskeyboard.ime.ui.ThemeSpec
 import com.fskeyboard.ime.ui.pressedFill
 import com.fskeyboard.ime.trade.Trade
 import com.fskeyboard.ime.trade.TradeStrength
+import com.fskeyboard.ime.voice.VoiceEngine
 
 /**
  * Keyboard height, symbol width, key feedback, and the last letter keyboard.
@@ -52,6 +53,12 @@ internal class KeyboardPreferences(context: Context) {
     fun setLandscapeRowHeightDp(rowDp: Int, flush: Boolean = false) {
         val editor = prefs.edit().putInt(KEY_LANDSCAPE_ROW_DP, KeyboardHeight.clampLandscape(rowDp))
         if (flush) editor.commit() else editor.apply()
+    }
+
+    fun voiceEngine(): VoiceEngine = VoiceEngine.of(prefs.getString(KEY_VOICE_ENGINE, null))
+
+    fun setVoiceEngine(engine: VoiceEngine) {
+        prefs.edit().putString(KEY_VOICE_ENGINE, engine.id).apply()
     }
 
     /** Whether the symbol pages opened from zhuyin use full-width Chinese punctuation. */
@@ -661,6 +668,7 @@ internal class KeyboardPreferences(context: Context) {
         const val KEY_OTP_DETECTION = "otp_detection_enabled"
         const val KEY_MAIL_OTP = "mail_otp_enabled"
         const val KEY_CLIP_SHOW_SECONDS = "clipboard_show_seconds"
+        const val KEY_VOICE_ENGINE = "voice_engine"
         const val KEY_HANDWRITING = "handwriting_enabled"
         const val KEY_PEN_WRITING = "pen_writing_enabled"
         const val KEY_HANDWRITING_CHOSEN = "handwriting_chosen"

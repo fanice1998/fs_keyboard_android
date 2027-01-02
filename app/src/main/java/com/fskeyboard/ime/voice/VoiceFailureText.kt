@@ -12,6 +12,7 @@ internal fun voiceFailureText(context: Context, failure: VoiceFailure?): String 
         VoiceReason.BUSY -> R.string.voice_failed_busy
         VoiceReason.SERVER -> R.string.voice_failed_server
         VoiceReason.LANGUAGE -> R.string.voice_failed_language
+        VoiceReason.MODEL -> R.string.voice_failed_model
         VoiceReason.OTHER, null -> R.string.voice_failed
     },
 )

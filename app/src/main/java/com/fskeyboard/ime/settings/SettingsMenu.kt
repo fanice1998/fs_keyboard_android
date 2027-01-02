@@ -22,6 +22,8 @@ import com.fskeyboard.ime.ui.isNightMode
 import com.fskeyboard.ime.ui.loadThemeSpec
 import com.fskeyboard.ime.update.AppUpdater
 import com.fskeyboard.ime.keyboard.KeyboardHeight
+import com.fskeyboard.ime.voice.VoiceEngine
+import com.fskeyboard.ime.voice.VoiceNet
 
 /** One page of the settings. The activity shows one at a time. */
 internal abstract class SettingsScreen(protected val activity: Activity, protected val prefs: KeyboardPreferences) {
@@ -92,6 +94,10 @@ internal enum class SettingsCategory(
         SettingsGroup.TYPING, SettingsPage.PEN, R.id.menu_pen, R.drawable.settings_ic_pen,
         R.string.menu_pen, R.string.menu_pen_asks, R.string.menu_pen_holds,
     ),
+    VOICE(
+        SettingsGroup.TYPING, SettingsPage.VOICE, R.id.menu_voice, R.drawable.settings_ic_voice,
+        R.string.menu_voice, R.string.menu_voice_asks, R.string.menu_voice_holds,
+    ),
     RECORDS(
         SettingsGroup.APP, SettingsPage.RECORDS, R.id.menu_records, R.drawable.settings_ic_shield,
         R.string.menu_records, R.string.menu_records_asks, R.string.menu_records_holds,
@@ -127,6 +133,9 @@ internal class SettingsSummaries(private val activity: Activity, private val pre
                 prefs.penWritingEnabled() -> R.string.summary_pen_only
                 else -> R.string.summary_all_off
             },
+        )
+        SettingsCategory.VOICE -> s(
+            if (VoiceNet.available && prefs.voiceEngine() == VoiceEngine.OWN) R.string.voice_engine_own else R.string.voice_engine_phone,
         )
         SettingsCategory.RECORDS -> {
             val on = listOf(

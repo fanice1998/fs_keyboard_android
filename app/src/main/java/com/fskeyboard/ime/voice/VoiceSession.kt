@@ -53,6 +53,8 @@ internal class VoiceSession {
     /** Ways that cannot do the language. They go last in later rounds. */
     private val hopeless = HashSet<VoicePlan>()
 
+    private val own: Boolean get() = plans.getOrNull(planIndex) == VoicePlan.OWN
+
     private fun live(round: Int): Boolean {
         return round == this.round &&
             (phase == VoicePhase.PREPARING || phase == VoicePhase.LISTENING || phase == VoicePhase.FINISHING)
@@ -99,7 +101,7 @@ internal class VoiceSession {
         phase = VoicePhase.FINISHING
         // The microphone is closed now, so the screen must not go on inviting speech. A service
         // that never sends the final result must not leave the screen waiting either.
-        return VoiceStep(show = VoiceShow.WORKING, timeoutMs = RESULT_WAIT_MS)
+        return VoiceStep(show = VoiceShow.WORKING, timeoutMs = if (own) OWN_WAIT_MS else RESULT_WAIT_MS)
     }
 
     fun results(round: Int, text: String): VoiceStep {
@@ -115,7 +117,7 @@ internal class VoiceSession {
             VoicePhase.PREPARING -> deliver(partial).copy(cancelRecognizer = true)
             VoicePhase.LISTENING, VoicePhase.FINISHING -> {
                 phase = VoicePhase.FINISHING
-                VoiceStep(show = VoiceShow.WORKING, stopRecognizer = true, timeoutMs = DONE_WAIT_MS)
+                VoiceStep(show = VoiceShow.WORKING, stopRecognizer = true, timeoutMs = if (own) OWN_WAIT_MS else DONE_WAIT_MS)
             }
             else -> VoiceStep.NONE
         }
@@ -215,6 +217,9 @@ internal class VoiceSession {
 
         /** After the recognizer heard the end by itself. An online result can take longer. */
         const val RESULT_WAIT_MS = 8_000L
+
+        /** The phone is still at work on what was said, and nothing else would finish it. A slow one needs longer after a long speech. */
+        const val OWN_WAIT_MS = 20_000L
 
         /** For a start to be answered at all. */
         const val ANSWER_WAIT_MS = 4_000L
